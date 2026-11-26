@@ -2,6 +2,7 @@
 #include "calendarspage.h"
 #include "comboboxespage.h"
 #include "inputspage.h"
+#include "labelspage.h"
 #include "popupmenuspage.h"
 #include "progresspage.h"
 #include "selectionpage.h"
@@ -38,6 +39,7 @@ int main(int argc, char* argv[]) {
         ui.tabs->addTab(title);
     };
     addPage(new ButtonsPage(&gallery), QObject::tr("Buttons"));
+    addPage(new LabelsPage(&gallery), QObject::tr("Labels"));
     addPage(new SelectionPage(&gallery), QObject::tr("Selection"));
     addPage(new SwitchesPage(&gallery), QObject::tr("Switches"));
     addPage(new ProgressPage(&gallery), QObject::tr("Progress"));

@@ -34,7 +34,6 @@ void StylePreviewUtils::applyState(QWidget* preview, int state, const QList<anim
             checkState = &property;
     }
     preview->setEnabled(enabled && state != 3);
-    preview->setProperty("styleEditorState", state);
     if (button) {
         button->setCheckable(checkable || state == 4);
         if (state != 4 && checkState && checkState->apply) {
@@ -46,5 +45,6 @@ void StylePreviewUtils::applyState(QWidget* preview, int state, const QList<anim
         }
         button->setDown(state == 2);
     }
+    preview->setProperty("styleEditorState", state);
     preview->update();
 }

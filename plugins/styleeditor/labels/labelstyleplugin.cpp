@@ -1,0 +1,91 @@
+#include "labelstyleplugin.h"
+
+#include "labelstyleproperties.h"
+#include "../utils/styleplugintypeutils.h"
+
+#include "animatedwidgets/labels/clickableiconlabel.h"
+#include "animatedwidgets/labels/iconlabel.h"
+
+#include <QDynamicPropertyChangeEvent>
+
+using animatedwidgets::ButtonState;
+using animatedwidgets::styleeditor::StyleEditorWidgetType;
+using animatedwidgets::styleeditor::StyleWidgetTypeOptions;
+
+namespace {
+
+class ClickableIconLabelPreview final : public animatedwidgets::ClickableIconLabel {
+public:
+    using ClickableIconLabel::ClickableIconLabel;
+
+protected:
+    ButtonState contentState() const override {
+        if (!isEnabled())
+            return ButtonState::Disabled;
+
+        switch (property("styleEditorState").toInt()) {
+            case 1:
+                return ButtonState::Hover;
+            case 2:
+                return ButtonState::Pressed;
+            case 4:
+                return ButtonState::Checked;
+            default:
+                return ClickableIconLabel::contentState();
+        }
+    }
+
+    bool event(QEvent* event) override {
+        if (event->type() == QEvent::DynamicPropertyChange
+            && static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "styleEditorState")
+            refreshContentColor();
+        return ClickableIconLabel::event(event);
+    }
+};
+
+} // namespace
+
+QString LabelStylePlugin::pluginId() const {
+    return QStringLiteral("animatedwidgets.labels");
+}
+
+QString LabelStylePlugin::pluginName() const {
+    return QStringLiteral("Animated Widgets Labels");
+}
+
+QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
+    const QString category = QStringLiteral("Labels");
+    constexpr double categoryOrder = 150.0;
+
+    StyleWidgetTypeOptions iconLabel;
+    iconLabel.id = QStringLiteral("iconlabel");
+    iconLabel.name = QStringLiteral("Icon Label");
+    iconLabel.category = category;
+    iconLabel.categoryOrder = categoryOrder;
+    iconLabel.order = 100.0;
+    iconLabel.suggestedSize = QSize(150, 32);
+    iconLabel.defineProperties = &LabelStyleProperties::iconLabel;
+
+    StyleWidgetTypeOptions clickableIconLabel;
+    clickableIconLabel.id = QStringLiteral("clickableiconlabel");
+    clickableIconLabel.name = QStringLiteral("Clickable Icon Label");
+    clickableIconLabel.category = category;
+    clickableIconLabel.categoryOrder = categoryOrder;
+    clickableIconLabel.order = 200.0;
+    clickableIconLabel.suggestedSize = QSize(150, 32);
+    clickableIconLabel.defineProperties = &LabelStyleProperties::clickableIconLabel;
+
+    auto clickableType = StylePluginTypeUtils::create<animatedwidgets::ClickableIconLabel>(clickableIconLabel);
+    clickableType.create = [](QWidget* parent) {
+        auto* widget = new ClickableIconLabelPreview(parent);
+        widget->setText(QStringLiteral("Preview"));
+        return widget;
+    };
+
+    return {
+        StylePluginTypeUtils::create<animatedwidgets::IconLabel>(iconLabel, [](animatedwidgets::IconLabel* widget) {
+            widget->setText(QStringLiteral("Preview"));
+        }),
+        clickableType
+    };
+}

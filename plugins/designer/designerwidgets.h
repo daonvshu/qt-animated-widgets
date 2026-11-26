@@ -25,6 +25,8 @@
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/labels/clickableiconlabel.h"
+#include "animatedwidgets/labels/iconlabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
 #include "animatedwidgets/sliders/slider.h"
 #include "animatedwidgets/switches/switch.h"
@@ -221,6 +223,18 @@ class TagWidget : public animatedwidgets::TagWidget {
     Q_OBJECT
 public:
     using animatedwidgets::TagWidget::TagWidget;
+};
+
+class IconLabel : public animatedwidgets::IconLabel {
+    Q_OBJECT
+public:
+    using animatedwidgets::IconLabel::IconLabel;
+};
+
+class ClickableIconLabel : public animatedwidgets::ClickableIconLabel {
+    Q_OBJECT
+public:
+    using animatedwidgets::ClickableIconLabel::ClickableIconLabel;
 };
 
 } // namespace aw

@@ -4,6 +4,7 @@
 #include "calendars/calendarplugin.h"
 #include "comboboxes/comboboxplugin.h"
 #include "inputs/inputplugin.h"
+#include "labels/labelplugin.h"
 #include "progressbars/progressbarplugin.h"
 #include "sliders/sliderplugin.h"
 #include "switches/switchplugin.h"
@@ -18,6 +19,8 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new SwitchPlugin(this));
     m_widgets.append(new ProgressBarPlugin(this));
     m_widgets.append(new SliderPlugin(this));
+    m_widgets.append(new LabelPlugin(false, this));
+    m_widgets.append(new LabelPlugin(true, this));
     for (int kind = 0; kind < 11; ++kind) {
         m_widgets.append(new InputPlugin(kind, this));
     }

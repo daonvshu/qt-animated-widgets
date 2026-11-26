@@ -8,3 +8,7 @@
 - Put shared state management and layout behavior in a base class only when they are genuinely common. Put reusable drawing or calculation helpers in utility classes with static methods; do not add free global helper functions. Keep each concrete widget's implementation explicit about the properties and behavior it actually supports.
 - Follow nearby comment conventions. Add comments only where they clarify non-obvious behavior, and keep code, comments, and commit messages free of conversational language.
 - Keep Qt 5 and Qt 6 compatibility when changing public widgets, examples, or Designer plugins.
+
+# Dependency Policy
+
+- This repository is a general-purpose widget library, not a business application. The `mimir-kb` skill and its dependency baseline and selection requirements do not apply to work in this repository.

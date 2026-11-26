@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>LabelsPage</class>
+ <widget class="QWidget" name="LabelsPage">
+  <layout class="QVBoxLayout" name="pageLayout">
+   <property name="leftMargin">
+    <number>20</number>
+   </property>
+   <property name="topMargin">
+    <number>16</number>
+   </property>
+   <property name="rightMargin">
+    <number>20</number>
+   </property>
+   <property name="bottomMargin">
+    <number>16</number>
+   </property>
+   <item>
+    <widget class="QGroupBox" name="plainGroup">
+     <property name="title">
+      <string>Icon labels</string>
+     </property>
+     <layout class="QHBoxLayout" name="plainLayout">
+      <item>
+       <widget class="aw::IconLabel" name="statusLabel">
+        <property name="text">
+         <string>Project files</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources/gallery.qrc">
+          <normaloff>:/animatedwidgets/gallery/folder.svg</normaloff>:/animatedwidgets/gallery/folder.svg</iconset>
+        </property>
+        <property name="contentAlignment">
+         <set>Qt::AlignLeading|Qt::AlignVCenter</set>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="aw::IconLabel" name="stackedLabel">
+        <property name="text">
+         <string>Bookmarks</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources/gallery.qrc">
+          <normaloff>:/animatedwidgets/gallery/bookmark.svg</normaloff>:/animatedwidgets/gallery/bookmark.svg</iconset>
+        </property>
+        <property name="iconPlacement">
+         <enum>animatedwidgets::IconLabel::AboveText</enum>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="clickableGroup">
+     <property name="title">
+      <string>Clickable icon labels</string>
+     </property>
+     <layout class="QVBoxLayout" name="clickableLayout">
+      <item>
+       <widget class="aw::ClickableIconLabel" name="clickableLabel">
+        <property name="text">
+         <string>Documentation</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources/gallery.qrc">
+          <normaloff>:/animatedwidgets/gallery/document.svg</normaloff>:/animatedwidgets/gallery/document.svg</iconset>
+        </property>
+        <property name="contentAlignment">
+         <set>Qt::AlignLeading|Qt::AlignVCenter</set>
+        </property>
+        <property name="iconHint">
+         <bool>true</bool>
+        </property>
+        <property name="contentHover">
+         <color>
+          <red>40</red>
+          <green>100</green>
+          <blue>215</blue>
+         </color>
+        </property>
+        <property name="contentPressed">
+         <color>
+          <red>24</red>
+          <green>62</green>
+          <blue>145</blue>
+         </color>
+        </property>
+        <property name="contentVerticalPadding">
+         <number>5</number>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="aw::ClickableIconLabel" name="disabledLabel">
+        <property name="text">
+         <string>Unavailable</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources/gallery.qrc">
+          <normaloff>:/animatedwidgets/gallery/document.svg</normaloff>:/animatedwidgets/gallery/document.svg</iconset>
+        </property>
+        <property name="contentAlignment">
+         <set>Qt::AlignLeading|Qt::AlignVCenter</set>
+        </property>
+        <property name="iconHint">
+         <bool>true</bool>
+        </property>
+        <property name="contentHover">
+         <color>
+          <red>40</red>
+          <green>100</green>
+          <blue>215</blue>
+         </color>
+        </property>
+        <property name="contentPressed">
+         <color>
+          <red>24</red>
+          <green>62</green>
+          <blue>145</blue>
+         </color>
+        </property>
+        <property name="contentVerticalPadding">
+         <number>5</number>
+        </property>
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="activationStatus">
+        <property name="text">
+         <string>Activate the documentation label.</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <spacer name="pageSpacer">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>40</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>aw::IconLabel</class>
+   <extends>QWidget</extends>
+   <header>animatedwidgets/labels/iconlabel.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::ClickableIconLabel</class>
+   <extends>QWidget</extends>
+   <header>animatedwidgets/labels/clickableiconlabel.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources/gallery.qrc"/>
+ </resources>
+ <connections/>
+</ui>

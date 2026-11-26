@@ -16,6 +16,8 @@ add_library(animatedwidgetsdesigner MODULE
     sliders/sliderplugin.cpp
     inputs/inputplugin.h
     inputs/inputplugin.cpp
+    labels/labelplugin.h
+    labels/labelplugin.cpp
     comboboxes/comboboxplugin.h
     comboboxes/comboboxplugin.cpp
     tags/tagplugin.h

@@ -11,6 +11,9 @@ add_executable(animatedwidgets-gallery
     inputspage.cpp
     inputspage.h
     inputspage.ui
+    labelspage.cpp
+    labelspage.h
+    labelspage.ui
     comboboxespage.cpp
     comboboxespage.h
     comboboxespage.ui

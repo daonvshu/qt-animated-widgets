@@ -23,6 +23,7 @@ function(animatedwidgets_add_style_plugin category)
 endfunction()
 
 add_subdirectory(buttons)
+add_subdirectory(labels)
 add_subdirectory(selections)
 add_subdirectory(switches)
 add_subdirectory(progressbars)
