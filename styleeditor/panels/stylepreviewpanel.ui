@@ -41,6 +41,8 @@ StylePreviewPanel animatedwidgets--LineEdit#previewHeightEdit,
 StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
+StylePreviewPanel animatedwidgets--ComboBox#stateCombo,
+StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     min-height: 28px;
     max-height: 28px;
@@ -49,6 +51,7 @@ StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
 StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
+StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     qproperty-cornerRadius: 4;
 }
@@ -75,7 +78,7 @@ animatedwidgets--LineEdit#previewHeightEdit {
     <number>1</number>
    </property>
    <item>
-    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,0,1,0">
+    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,0,1">
      <property name="spacing">
       <number>12</number>
      </property>
@@ -267,18 +270,92 @@ animatedwidgets--LineEdit#previewHeightEdit {
        </property>
       </spacer>
      </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="previewActionsLayout">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <property name="leftMargin">
+      <number>17</number>
+     </property>
+     <property name="rightMargin">
+      <number>17</number>
+     </property>
+     <item>
+      <widget class="aw::ComboBox" name="stateCombo">
+       <property name="accessibleName">
+        <string>Preview state</string>
+       </property>
+       <property name="cornerRadius">
+        <number>4</number>
+       </property>
+       <property name="contentPadding">
+        <number>6</number>
+       </property>
+       <item>
+        <property name="text">
+         <string>Normal</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Hover</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Pressed</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Disabled</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Checked</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <spacer name="previewActionsSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>10</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="aw::OutlineButton" name="styleSheetButton">
+       <property name="text">
+        <string>Style sheet…</string>
+       </property>
+       <property name="toolTip">
+        <string>Edit the selected widget style’s Qt style sheet.</string>
+       </property>
+      </widget>
+     </item>
      <item>
       <widget class="aw::OutlineButton" name="resetPreviewButton">
        <property name="minimumSize">
         <size>
          <width>0</width>
-         <height>30</height>
+         <height>28</height>
         </size>
        </property>
        <property name="maximumSize">
         <size>
          <width>16777215</width>
-         <height>30</height>
+         <height>28</height>
         </size>
        </property>
        <property name="text">
@@ -368,6 +445,11 @@ animatedwidgets--LineEdit#previewHeightEdit {
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>aw::ComboBox</class>
+   <extends>QComboBox</extends>
+   <header>animatedwidgets/comboboxes/combobox.h</header>
+  </customwidget>
   <customwidget>
    <class>aw::OutlineButton</class>
    <extends>QPushButton</extends>

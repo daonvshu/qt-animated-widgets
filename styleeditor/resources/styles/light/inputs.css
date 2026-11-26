@@ -1,3 +1,10 @@
+QTextEdit#styleSheetEdit {
+    background: #f5f7fb;
+    color: #172033;
+    selection-background-color: #eef0ff;
+    selection-color: #172033;
+}
+
 animatedwidgets--LineEdit,
 animatedwidgets--ComboBox {
     qproperty-backgroundNormal: #f5f7fb;

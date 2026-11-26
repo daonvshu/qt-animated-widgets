@@ -17,6 +17,7 @@ signals:
 
 protected:
     void finish(int result);
+    virtual void blockInputOnClose();
     void keyPressEvent(QKeyEvent* event) override;
 
 private:

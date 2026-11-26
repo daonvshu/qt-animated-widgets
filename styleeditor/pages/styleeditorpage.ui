@@ -415,35 +415,6 @@
             </property>
            </spacer>
           </item>
-          <item>
-           <widget class="aw::ComboBox" name="stateCombo">
-            <item>
-             <property name="text">
-              <string>Normal</string>
-             </property>
-            </item>
-            <item>
-             <property name="text">
-              <string>Hover</string>
-             </property>
-            </item>
-            <item>
-             <property name="text">
-              <string>Pressed</string>
-             </property>
-            </item>
-            <item>
-             <property name="text">
-              <string>Disabled</string>
-             </property>
-            </item>
-            <item>
-             <property name="text">
-              <string>Checked</string>
-             </property>
-            </item>
-           </widget>
-          </item>
          </layout>
         </item>
         <item>
@@ -570,11 +541,6 @@
    <class>aw::PlainTextEdit</class>
    <extends>QPlainTextEdit</extends>
    <header>animatedwidgets/inputs/plaintextedit.h</header>
-  </customwidget>
-  <customwidget>
-   <class>aw::ComboBox</class>
-   <extends>QComboBox</extends>
-   <header>animatedwidgets/comboboxes/combobox.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

@@ -132,13 +132,18 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         m_item = {};
         return;
     }
+    const QString styleSheet = data.value(QStringLiteral("styleSheet")).toString();
+    // Removing a stylesheet does not restore properties previously set by qproperty rules.
     const bool created = !m_preview || m_item.id != data.value(QStringLiteral("id")).toString()
-        || m_item.widgetTypeId != data.value(QStringLiteral("typeId")).toString();
+        || m_item.widgetTypeId != data.value(QStringLiteral("typeId")).toString() || m_item.styleSheet != styleSheet;
     if (created && !createPreview(data)) {
         sendError(message, QStringLiteral("The selected plugin could not create its preview widget."));
         return;
     }
     m_item.displayName = data.value(QStringLiteral("name")).toString();
+    m_item.styleSheet = styleSheet;
+    if (created && !styleSheet.isEmpty())
+        m_preview->setStyleSheet(m_preview->styleSheet() + QLatin1Char('\n') + styleSheet);
     const bool resourcesChanged = updateResources(message.value(QStringLiteral("resources")).toObject());
 
     QList<StyleProperty> values = m_item.properties;
@@ -168,6 +173,7 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     const QJsonObject settings = message.value(QStringLiteral("settings")).toObject();
     const bool widthAuto = settings.value(QStringLiteral("widthAuto")).toBool();
     const bool heightAuto = settings.value(QStringLiteral("heightAuto")).toBool();
+    m_preview->ensurePolished();
     const QSize hint = m_preview->sizeHint();
     const QSize size = StylePreviewUtils::resolveSize(QSize(settings.value(QStringLiteral("width")).toInt(), settings.value(QStringLiteral("height")).toInt()),
                                                      m_item.suggestedSize, hint, widthAuto, heightAuto);

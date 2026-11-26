@@ -8,6 +8,7 @@
 class ColorPickerDialog;
 class StylePopupDialog;
 class StylePreviewClient;
+class StyleSheetPopup;
 class QWindow;
 
 class StylePreviewPanel : public QWidget {
@@ -17,7 +18,7 @@ public:
     explicit StylePreviewPanel(QWidget* parent = nullptr);
     ~StylePreviewPanel() override;
 
-    void setPreview(const StyleEditorItem* item, const StyleResourceSettings& resources = {}, int state = 0);
+    void setPreview(const StyleEditorItem* item, const StyleResourceSettings& resources = {});
 
     QColor previewBackground() const;
     void setPreviewBackground(const QColor& color);
@@ -27,6 +28,8 @@ public:
 signals:
     void settingsEdited(const StylePreviewSettings& settings);
     void backgroundEdited(const QColor& color);
+    void previewStateChanged();
+    void styleSheetEdited(const QString& itemId, const QString& styleSheet);
     void dialogRequested(StylePopupDialog* popup);
     void previewUpdated(const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const QString& code);
 
@@ -41,6 +44,8 @@ private slots:
     void on_previewWidthAutoButton_toggled(bool checked);
     void on_previewHeightAutoButton_toggled(bool checked);
     void on_previewBackgroundButton_clicked();
+    void on_stateCombo_currentIndexChanged(int index);
+    void on_styleSheetButton_clicked();
     void on_resetPreviewButton_clicked();
     void on_previewRetryButton_clicked();
 
@@ -62,6 +67,7 @@ private:
     QPointer<QWidget> m_container;
     QPointer<QWindow> m_foreignWindow;
     QPointer<ColorPickerDialog> m_colorPopup;
+    QPointer<StyleSheetPopup> m_styleSheetPopup;
     StylePreviewSettings m_settings;
     QColor m_background;
     QColor m_themeBackground;
@@ -69,7 +75,6 @@ private:
     QSize m_sizeHint;
     QJsonObject m_itemData;
     StyleResourceSettings m_resources;
-    int m_state = 0;
     quint64 m_generation = 0;
     bool m_layoutReady = false;
     bool m_updatingBackground = false;

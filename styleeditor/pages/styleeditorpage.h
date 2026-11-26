@@ -23,8 +23,6 @@ public:
     void collectDocument(StyleDocument& document) const override;
 
 private slots:
-    void on_stateCombo_currentIndexChanged(int index);
-
     void on_resetAllButton_clicked();
     void on_copyButton_clicked();
 

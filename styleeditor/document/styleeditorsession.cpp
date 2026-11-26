@@ -79,6 +79,7 @@ bool StyleEditorSession::updateItem(int itemIndex, const QString& typeId, const 
         replacement.displayName = name;
         replacement.widgetTypeId = typeId;
         replacement.previewSettings = item.previewSettings;
+        replacement.styleSheet = item.styleSheet;
         if (!initializeItem(replacement, *type))
             return false;
 
@@ -136,6 +137,16 @@ void StyleEditorSession::setPreviewSettings(int itemIndex, const StylePreviewSet
     if (current.size == settings.size && current.widthAuto == settings.widthAuto && current.heightAuto == settings.heightAuto)
         return;
     current = settings;
+    emit contentChanged();
+}
+
+void StyleEditorSession::setStyleSheet(int itemIndex, const QString& styleSheet) {
+    if (itemIndex < 0 || itemIndex >= m_items.size() || m_items.at(itemIndex).styleSheet == styleSheet)
+        return;
+
+    StyleEditorItem& item = m_items[itemIndex];
+    item.styleSheet = styleSheet;
+    item.generatedCode.clear();
     emit contentChanged();
 }
 

@@ -57,6 +57,7 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
         item.displayName = itemObject.value(QStringLiteral("name")).toString();
         item.widgetTypeId = itemObject.value(QStringLiteral("widgetType")).toString();
         item.serializedProperties = itemObject.value(QStringLiteral("properties")).toObject();
+        item.styleSheet = itemObject.value(QStringLiteral("styleSheet")).toString();
         const QJsonObject preview = itemObject.value(QStringLiteral("preview")).toObject();
         const int width = preview.value(QStringLiteral("width")).toInt();
         const int height = preview.value(QStringLiteral("height")).toInt();
@@ -146,6 +147,8 @@ QJsonObject StyleDocumentCodec::toJson(const StyleDocument& document) {
         itemObject.insert(QStringLiteral("widgetType"), item.widgetTypeId);
 
         itemObject.insert(QStringLiteral("properties"), item.serializedProperties);
+        if (!item.styleSheet.isEmpty())
+            itemObject.insert(QStringLiteral("styleSheet"), item.styleSheet);
         QJsonObject preview;
         if (!item.previewSettings.widthAuto && item.previewSettings.size.width() > 0)
             preview.insert(QStringLiteral("width"), item.previewSettings.size.width());

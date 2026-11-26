@@ -25,6 +25,7 @@ public:
     void updatePreviewResult(int itemIndex, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const QString& code);
 
     void setPreviewSettings(int itemIndex, const StylePreviewSettings& settings);
+    void setStyleSheet(int itemIndex, const QString& styleSheet);
 
     const StyleResourceSettings& resourceSettings() const;
     void setResourceSettings(const StyleResourceSettings& settings);

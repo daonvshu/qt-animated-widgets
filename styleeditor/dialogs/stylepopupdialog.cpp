@@ -13,7 +13,7 @@ StylePopupDialog::StylePopupDialog(QWidget* parent)
 
     connect(this, &BasePopupDlg::closeRequested, this, [this] {
         m_finishing = true;
-        setEnabled(false);
+        blockInputOnClose();
     });
     connect(this, &BasePopupDlg::popClosed, this, [this] { emit finished(m_result); });
 }
@@ -36,6 +36,10 @@ void StylePopupDialog::finish(int result) {
 
     m_result = result;
     close();
+}
+
+void StylePopupDialog::blockInputOnClose() {
+    setEnabled(false);
 }
 
 void StylePopupDialog::keyPressEvent(QKeyEvent* event) {

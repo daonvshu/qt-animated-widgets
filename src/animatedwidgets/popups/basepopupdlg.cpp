@@ -255,11 +255,17 @@ void BasePopupDlg::placePopup() {
 void BasePopupDlg::updatePopupPlacement() {
     if (!isVisible() || m_closing || !m_hasPlacementRequest)
         return;
+    stopShowAnimation();
+    placePopup();
+}
+
+void BasePopupDlg::stopShowAnimation() {
+    if (m_closing)
+        return;
     ++m_showGeneration;
     if (m_animation)
         m_animation->stop();
     setWindowOpacity(1.0);
-    placePopup();
 }
 
 void BasePopupDlg::showEvent(QShowEvent* event) {

@@ -109,7 +109,8 @@ QLabel#selectedControlLabel {
     color: #657084;
 }
 
-#StyleWidgetItemPopup QLabel {
+#StyleWidgetItemPopup QLabel,
+#StyleSheetPopup QLabel {
     color: #172033;
 }
 

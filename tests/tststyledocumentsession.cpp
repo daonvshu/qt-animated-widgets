@@ -25,6 +25,7 @@ private slots:
     void sparseCodeExportAndReset();
     void codeExportPreservesExplicitColors();
     void previewSettingsRoundTrip();
+    void widgetStyleSheetRoundTrip();
     void legacyPreviewBackground_data();
     void legacyPreviewBackground();
     void previewSizeFallback();
@@ -343,6 +344,40 @@ void StyleDocumentSessionTest::codeExportPreservesExplicitColors() {
     stored.insert(background.name, QJsonValue(QJsonValue::Null));
     StyleDocumentCodec::applySerializedProperties(item.properties, stored);
     QVERIFY(StyleCodeGenerator::generate(item).contains(QStringLiteral("widget->setBackgroundHover(QColor());")));
+}
+
+void StyleDocumentSessionTest::widgetStyleSheetRoundTrip() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    StyleEditorItem item;
+    item.id = QStringLiteral("primary");
+    item.displayName = QStringLiteral("Primary");
+    item.widgetTypeId = QStringLiteral("examplebutton");
+    item.typeName = QStringLiteral("ExampleButton");
+    item.styleSheet = QStringLiteral("QPushButton {\n    image: url(\":/icons/edit.svg\");\n}");
+
+    StyleDocumentItem other;
+    other.id = QStringLiteral("secondary");
+    other.widgetTypeId = item.widgetTypeId;
+    StyleDocument document;
+    document.items = {item, other};
+
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("styles.json"));
+    QVERIFY2(StyleDocumentCodec::writeFile(path, document, error), qPrintable(error));
+    StyleDocument reopened;
+    QVERIFY2(StyleDocumentCodec::readFile(path, reopened, error), qPrintable(error));
+    QCOMPARE(reopened.items.size(), 2);
+    QCOMPARE(reopened.items.first().styleSheet, item.styleSheet);
+    QVERIFY(reopened.items.last().styleSheet.isEmpty());
+
+    const QString code = StyleCodeGenerator::generate(item);
+    QVERIFY(code.contains(QStringLiteral("widget->setStyleSheet(")));
+    QVERIFY(code.contains(QStringLiteral("QPushButton {\\n")));
+    QVERIFY(code.contains(QStringLiteral("url(\\\":/icons/edit.svg\\\");")));
+    item.styleSheet.clear();
+    QVERIFY(!StyleCodeGenerator::generate(item).contains(QStringLiteral("setStyleSheet")));
 }
 
 void StyleDocumentSessionTest::previewSettingsRoundTrip() {

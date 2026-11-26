@@ -1,6 +1,7 @@
 #include "stylepreviewpanel.h"
 
 #include "../dialogs/colorpickerdialog.h"
+#include "../dialogs/stylesheetpopup.h"
 #include "../preview/stylepreviewclient.h"
 #include "../preview/stylepreviewprotocol.h"
 #include "../utils/styledocumentcodec.h"
@@ -46,16 +47,16 @@ void StylePreviewPanel::createLayout() {
     setPreview(nullptr);
 }
 
-void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResourceSettings& resources, int state) {
+void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResourceSettings& resources) {
     const QString previousId = m_itemData.value(QStringLiteral("id")).toString();
     const QString previousType = m_itemData.value(QStringLiteral("typeId")).toString();
     m_resources = resources;
-    m_state = state;
     m_itemData = {};
     if (item) {
         m_itemData.insert(QStringLiteral("id"), item->id);
         m_itemData.insert(QStringLiteral("typeId"), item->widgetTypeId);
         m_itemData.insert(QStringLiteral("name"), item->displayName);
+        m_itemData.insert(QStringLiteral("styleSheet"), item->styleSheet);
         QJsonObject properties = item->serializedProperties;
         const QJsonObject values = StyleDocumentCodec::serializeProperties(item->properties);
         for (auto it = values.constBegin(); it != values.constEnd(); ++it)
@@ -76,7 +77,8 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
 
     QWidget* const controls[] = {ui.previewWidthEdit, ui.previewHeightEdit,
                                 ui.previewWidthAutoButton, ui.previewHeightAutoButton,
-                                ui.previewBackgroundButton, ui.resetPreviewButton};
+                                ui.previewBackgroundButton, ui.stateCombo,
+                                ui.styleSheetButton, ui.resetPreviewButton};
     for (QWidget* control : controls)
         control->setEnabled(item != nullptr);
     if (item) {
@@ -110,7 +112,7 @@ void StylePreviewPanel::requestPreview() {
         return;
     QJsonObject snapshot;
     snapshot.insert(QStringLiteral("item"), m_itemData);
-    snapshot.insert(QStringLiteral("state"), m_state);
+    snapshot.insert(QStringLiteral("state"), ui.stateCombo->currentIndex());
     snapshot.insert(QStringLiteral("background"), m_background.isValid() ? m_background.name(QColor::HexArgb) : QString());
     snapshot.insert(QStringLiteral("themeBackground"), m_themeBackground.isValid() ? m_themeBackground.name(QColor::HexArgb) : QString());
 
@@ -314,6 +316,26 @@ void StylePreviewPanel::on_previewBackgroundButton_clicked() {
             return;
         setPreviewBackground(color);
         emit backgroundEdited(m_background);
+    });
+    emit dialogRequested(popup);
+}
+
+void StylePreviewPanel::on_stateCombo_currentIndexChanged(int) {
+    emit previewStateChanged();
+}
+
+void StylePreviewPanel::on_styleSheetButton_clicked() {
+    if (m_itemData.isEmpty() || m_styleSheetPopup)
+        return;
+
+    const QString itemId = m_itemData.value(QStringLiteral("id")).toString();
+    const QString styleSheet = m_itemData.value(QStringLiteral("styleSheet")).toString();
+    const quint64 generation = m_generation;
+    auto* popup = new StyleSheetPopup(m_itemData.value(QStringLiteral("name")).toString(), styleSheet, window());
+    m_styleSheetPopup = popup;
+    connect(popup, &StyleSheetPopup::styleSheetEdited, this, [this, itemId, generation](const QString& edited) {
+        if (generation == m_generation && m_itemData.value(QStringLiteral("styleSheet")).toString() != edited)
+            emit styleSheetEdited(itemId, edited);
     });
     emit dialogRequested(popup);
 }

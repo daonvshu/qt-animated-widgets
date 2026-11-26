@@ -128,7 +128,10 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton {
     qproperty-contentNormal: #ffffff;
 }
 
-#StyleWidgetItemPopup animatedwidgets--OutlineButton {
+#StyleWidgetItemPopup animatedwidgets--OutlineButton,
+#StyleSheetPopup animatedwidgets--OutlineButton,
+StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
+StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     qproperty-borderNormal: #d7dde8;
     qproperty-borderHover: #5b67f1;
     qproperty-contentNormal: #172033;

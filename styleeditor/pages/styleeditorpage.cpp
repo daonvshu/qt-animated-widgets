@@ -96,6 +96,15 @@ void StyleEditorPage::connectEditorSignals() {
         editorSession->setPreviewSettings(currentItem, settings);
     });
     connect(ui.previewPanel, &StylePreviewPanel::backgroundEdited, this, &WorkspacePage::contentChanged);
+    connect(ui.previewPanel, &StylePreviewPanel::previewStateChanged, this, &StyleEditorPage::refreshDocumentPreview);
+    connect(ui.previewPanel, &StylePreviewPanel::styleSheetEdited, this, [this](const QString& itemId, const QString& styleSheet) {
+        const int index = editorSession->indexOfItem(itemId);
+        editorSession->setStyleSheet(index, styleSheet);
+        if (index >= 0 && index == currentItem) {
+            rebuildCode();
+            refreshDocumentPreview();
+        }
+    });
     connect(propertyInspector, &StylePropertyInspector::dialogRequested, this, &WorkspacePage::dialogRequested);
     connect(propertyInspector, &StylePropertyInspector::resourceSettingsEdited, this, [this](const StyleResourceSettings& settings) {
         editorSession->setResourceSettings(settings);
@@ -171,7 +180,7 @@ void StyleEditorPage::refreshDocumentPreview() {
     const QList<StyleEditorItem>& items = editorSession->items();
     if (currentItem >= 0 && currentItem < items.size()) {
         const StyleEditorItem& item = items.at(currentItem);
-        ui.previewPanel->setPreview(&item, editorSession->resourceSettings(), ui.stateCombo->currentIndex());
+        ui.previewPanel->setPreview(&item, editorSession->resourceSettings());
         return;
     }
     ui.previewPanel->setPreview(nullptr);
@@ -252,10 +261,6 @@ void StyleEditorPage::rebuildProperties() {
         return;
     }
     propertyInspector->setProperties(items.at(currentItem).properties);
-}
-
-void StyleEditorPage::on_stateCombo_currentIndexChanged(int) {
-    refreshDocumentPreview();
 }
 
 void StyleEditorPage::rebuildCode() {

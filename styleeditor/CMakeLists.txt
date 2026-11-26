@@ -1,6 +1,7 @@
 find_package(QRouter REQUIRED CONFIG)
 find_package(VirtualItemViews REQUIRED CONFIG)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Network)
+find_package(QScintilla2 QUIET CONFIG)
 
 add_executable(animatedwidgets-styleeditor
     main.cpp
@@ -59,6 +60,9 @@ add_executable(animatedwidgets-styleeditor
     dialogs/stylewidgetitempopup.h
     dialogs/stylewidgetitempopup.cpp
     dialogs/stylewidgetitempopup.ui
+    dialogs/stylesheetpopup.h
+    dialogs/stylesheetpopup.cpp
+    dialogs/stylesheetpopup.ui
     dialogs/styleiconresourcepopup.h
     dialogs/styleiconresourcepopup.cpp
     dialogs/styleiconresourcepopup.ui
@@ -147,6 +151,14 @@ target_link_libraries(animatedwidgets-styleeditor PRIVATE
 )
 
 target_include_directories(animatedwidgets-styleeditor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(TARGET qscintilla2)
+    find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS PrintSupport)
+    if(TARGET Qt${QT_VERSION_MAJOR}::PrintSupport)
+        target_link_libraries(animatedwidgets-styleeditor PRIVATE qscintilla2)
+        target_compile_definitions(animatedwidgets-styleeditor PRIVATE ANIMATEDWIDGETS_STYLEEDITOR_HAS_QSCINTILLA)
+    endif()
+endif()
 
 set_target_properties(animatedwidgets-styleeditor PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/styleeditor"

@@ -14,6 +14,7 @@ struct StyleDocumentItem {
     QString widgetTypeId;
     QJsonObject serializedProperties;
     StylePreviewSettings previewSettings;
+    QString styleSheet;
 };
 
 struct StyleDocument {
