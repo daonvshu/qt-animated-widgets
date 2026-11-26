@@ -3,23 +3,62 @@
 #include "document/styledocumentsession.h"
 #include "dialogs/stylemessagepopup.h"
 #include "navigation/styleworkspacerouter.h"
-#include "pages/workspacepage.h"
 #include "pages/thememanagerpage.h"
+#include "pages/workspacepage.h"
 #include "plugins/stylepluginregistry.h"
+#include "settings/styleeditorsettings.h"
 #include "themes/stylethememanager.h"
 
+#include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/popups/popupmenuitem.h"
+
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QMimeData>
+#include <QModelIndex>
 #include <QSignalBlocker>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+
+#include <memory>
+#include <utility>
+
+namespace {
+
+constexpr int kAutoSaveDelay = 400;
+constexpr int kOpenMenuVisibleItems = 12;
+constexpr int kOpenMenuMaximumWidth = 560;
+constexpr int kOpenMenuTextPadding = 56;
+constexpr int kDocumentPathRole = Qt::UserRole + 100;
+
+}
 
 StyleEditorWindow::StyleEditorWindow(QWidget* parent)
     : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("Animated Widgets Style Editor"));
     resize(1600, 920);
+    setAcceptDrops(true);
+
+    autoSaveTimer = new QTimer(this);
+    autoSaveTimer->setSingleShot(true);
+    autoSaveTimer->setInterval(kAutoSaveDelay);
+    connect(autoSaveTimer, &QTimer::timeout, this, [this] {
+        if (documentSession->document().modified)
+            writeCurrentDocument();
+    });
 
     createLayout();
+
+    QTimer::singleShot(200, this, &StyleEditorWindow::restoreLastDocument);
 }
 
 void StyleEditorWindow::closeEvent(QCloseEvent* event) {
@@ -29,16 +68,79 @@ void StyleEditorWindow::closeEvent(QCloseEvent* event) {
         activePopup->activateWindow();
         return;
     }
-    if (closeApproved || !documentSession->document().modified) {
+    if (closeApproved) {
+        event->accept();
+        return;
+    }
+
+    if (!documentSession->document().filePath.isEmpty()) {
+        autoSaveTimer->stop();
+        if (!documentSession->document().modified || writeCurrentDocument(false)) {
+            event->accept();
+            return;
+        }
+
+        event->ignore();
+        auto* popup = new StyleMessagePopup(QStringLiteral("Save failed"),
+            QStringLiteral("The document could not be saved. Close without saving?"), this);
+        popup->setPrimaryAction(StyleMessagePopup::Action::Discard, QStringLiteral("Close without saving"));
+        popup->setCancelVisible(true);
+        connect(popup, &StyleMessagePopup::actionSelected, this, [this](StyleMessagePopup::Action action) {
+            if (action != StyleMessagePopup::Action::Discard)
+                return;
+            runAfterPopupClosed([this] {
+                closeApproved = true;
+                close();
+            });
+        });
+        showPopup(popup);
+        return;
+    }
+
+    if (!documentSession->document().modified) {
         event->accept();
         return;
     }
 
     event->ignore();
-    confirmDiscardChanges([this] {
-        closeApproved = true;
-        close();
+    auto* popup = new StyleMessagePopup(QStringLiteral("Unsaved changes"),
+        QStringLiteral("Save changes to the current document?"), this);
+    popup->setPrimaryAction(StyleMessagePopup::Action::Save, QStringLiteral("Save"));
+    popup->setSecondaryAction(StyleMessagePopup::Action::Discard, QStringLiteral("Discard"));
+    popup->setCancelVisible(true);
+    connect(popup, &StyleMessagePopup::actionSelected, this, [this](StyleMessagePopup::Action action) {
+        if (action == StyleMessagePopup::Action::Discard) {
+            runAfterPopupClosed([this] {
+                closeApproved = true;
+                close();
+            });
+        } else if (action == StyleMessagePopup::Action::Save) {
+            runAfterPopupClosed([this] {
+                if (saveTemporaryDocument()) {
+                    closeApproved = true;
+                    close();
+                }
+            });
+        }
     });
+    showPopup(popup);
+}
+
+void StyleEditorWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (documentPathFromMimeData(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+}
+
+void StyleEditorWindow::dropEvent(QDropEvent* event) {
+    const QString filePath = documentPathFromMimeData(event->mimeData());
+    if (filePath.isEmpty())
+        return;
+
+    event->acceptProposedAction();
+    requestOpenDocument(filePath);
 }
 
 void StyleEditorWindow::createLayout() {
@@ -50,7 +152,11 @@ void StyleEditorWindow::createLayout() {
     pluginRegistry->load(QApplication::applicationDirPath() + QStringLiteral("/plugins/styleeditor"));
 
     documentSession = new StyleDocumentSession(this);
-    connect(documentSession, &StyleDocumentSession::metadataChanged, this, &StyleEditorWindow::updateDocumentHeader);
+    connect(documentSession, &StyleDocumentSession::metadataChanged, this, [this] {
+        updateDocumentHeader();
+        if (documentSession->document().modified && !documentSession->document().filePath.isEmpty())
+            scheduleAutoSave();
+    });
 
     workspaceRouter = new StyleWorkspaceRouter(ui.workspaceStack, pluginRegistry, this);
     connect(workspaceRouter, &StyleWorkspaceRouter::pageCreated, this, &StyleEditorWindow::initializePage);
@@ -88,51 +194,181 @@ void StyleEditorWindow::on_helpNavButton_clicked() {
 }
 
 void StyleEditorWindow::on_newDocumentButton_clicked() {
-    confirmDiscardChanges([this] {
-        documentSession->newDocument();
-        reloadPages();
-    });
+    if (!flushAutoSave())
+        return;
+
+    createNewDocument();
 }
 
 void StyleEditorWindow::on_openDocumentButton_clicked() {
-    confirmDiscardChanges([this] {
-        const QString filePath = QFileDialog::getOpenFileName(this, QStringLiteral("Open style document"),
-            documentSession->document().filePath, QStringLiteral("Style documents (*.json)"));
-        if (filePath.isEmpty())
-            return;
+    showOpenMenu();
+}
 
-        QString errorMessage;
-        if (!documentSession->open(filePath, errorMessage)) {
-            showError(QStringLiteral("Open failed"), errorMessage);
-            return;
-        }
-        reloadPages();
+void StyleEditorWindow::createNewDocument() {
+    QFileDialog dialog(this, QStringLiteral("New style document"), dialogDirectory(),
+        QStringLiteral("Style documents (*.json)"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setDefaultSuffix(QStringLiteral("json"));
+    dialog.selectFile(QStringLiteral("untitled.json"));
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty())
+        return;
+
+    const QString filePath = dialog.selectedFiles().first();
+    if (documentSession->document().filePath.isEmpty()) {
+        writeDocumentTo(filePath);
+        return;
+    }
+
+    documentSession->newDocument();
+    saveFailureReported = false;
+    saveFailureNotified = false;
+    reloadPages();
+
+    QString errorMessage;
+    if (!documentSession->saveTo(filePath, errorMessage)) {
+        showError(QStringLiteral("Save failed"), errorMessage);
+        return;
+    }
+
+    StyleEditorSettings::rememberDocument(filePath);
+    updateDocumentHeader();
+}
+
+void StyleEditorWindow::showOpenMenu() {
+    QList<animatedwidgets::PopupMenuItem> items;
+    for (const QString& filePath : StyleEditorSettings::recentFiles()) {
+        animatedwidgets::PopupMenuItem item;
+        item.text = QDir::toNativeSeparators(filePath);
+        item.values.insert(kDocumentPathRole, filePath);
+        items.append(item);
+    }
+    if (!items.isEmpty()) {
+        animatedwidgets::PopupMenuItem separator;
+        separator.separator = true;
+        items.append(separator);
+    }
+
+    animatedwidgets::PopupMenuItem openItem;
+    openItem.text = QStringLiteral("Open style document...");
+    items.append(openItem);
+
+    auto* popup = new animatedwidgets::PopupMenu(this);
+    popup->setItems(items);
+    StyleThemeManager::preparePopup(popup);
+    if (auto* view = popup->view())
+        view->setTextElideMode(Qt::ElideMiddle);
+
+    const QFontMetrics metrics(popup->view() ? popup->view()->font() : popup->font());
+    int textWidth = 0;
+    for (const auto& item : items) {
+        if (!item.separator)
+            textWidth = qMax(textWidth, metrics.horizontalAdvance(item.text));
+    }
+    popup->setAdaptiveHeight(qBound(ui.openDocumentButton->width(), textWidth + kOpenMenuTextPadding,
+        kOpenMenuMaximumWidth), kOpenMenuVisibleItems);
+    popup->moveToTargetBottom(ui.openDocumentButton, Qt::AlignLeft);
+
+    auto requestedPath = std::make_shared<QString>();
+    auto openDialogRequested = std::make_shared<bool>(false);
+    connect(popup, &animatedwidgets::PopupMenu::itemTriggered, this,
+        [requestedPath, openDialogRequested](const QModelIndex& index) {
+            const QString filePath = index.data(kDocumentPathRole).toString();
+            if (filePath.isEmpty())
+                *openDialogRequested = true;
+            else
+                *requestedPath = filePath;
+        });
+    connect(popup, &animatedwidgets::PopupMenu::popClosed, this,
+        [this, requestedPath, openDialogRequested] {
+            if (*openDialogRequested) {
+                runAfterPopupClosed([this] {
+                    chooseAndOpenDocument();
+                });
+            } else if (!requestedPath->isEmpty()) {
+                const QString filePath = *requestedPath;
+                runAfterPopupClosed([this, filePath] {
+                    requestOpenDocument(filePath);
+                });
+            }
+        });
+    popup->show();
+}
+
+void StyleEditorWindow::chooseAndOpenDocument() {
+    const QString filePath = QFileDialog::getOpenFileName(this, QStringLiteral("Open style document"),
+        dialogDirectory(), QStringLiteral("Style documents (*.json)"));
+    if (filePath.isEmpty())
+        return;
+
+    requestOpenDocument(filePath);
+}
+
+void StyleEditorWindow::requestOpenDocument(const QString& filePath) {
+    if (!QFileInfo::exists(filePath)) {
+        showError(QStringLiteral("Open failed"),
+            QStringLiteral("The document does not exist:\n%1").arg(QDir::toNativeSeparators(filePath)));
+        return;
+    }
+
+    confirmReplaceTemporaryDocument([this, filePath] {
+        openDocument(filePath);
     });
 }
 
-void StyleEditorWindow::on_saveDocumentButton_clicked() {
-    saveDocument();
+void StyleEditorWindow::openDocument(const QString& filePath) {
+    if (!flushAutoSave())
+        return;
+
+    QString errorMessage;
+    if (!documentSession->open(filePath, errorMessage)) {
+        showError(QStringLiteral("Open failed"), errorMessage);
+        return;
+    }
+
+    StyleEditorSettings::rememberDocument(filePath);
+    saveFailureReported = false;
+    saveFailureNotified = false;
+    reloadPages();
+    updateDocumentHeader();
 }
 
-void StyleEditorWindow::on_saveAsDocumentButton_clicked() {
-    saveDocumentAs();
-}
+void StyleEditorWindow::restoreLastDocument() {
+    const QString filePath = StyleEditorSettings::lastDocumentPath();
+    if (filePath.isEmpty())
+        return;
+    if (!QFileInfo::exists(filePath)) {
+        StyleEditorSettings::forgetLastDocument();
+        return;
+    }
 
-void StyleEditorWindow::on_documentNameEdit_textChanged(const QString& name) {
-    if (documentSession)
-        documentSession->setName(name);
+    openDocument(filePath);
 }
 
 void StyleEditorWindow::updateDocumentHeader() {
     const StyleDocument& document = documentSession->document();
-    {
-        const QSignalBlocker blocker(ui.documentNameEdit);
-        ui.documentNameEdit->setText(document.name);
-    }
+    const QString path = document.filePath.isEmpty() ? QStringLiteral("Temporary document")
+        : QDir::toNativeSeparators(document.filePath);
+    ui.documentPathLabel->setText(path);
 
-    const QString path = document.filePath.isEmpty() ? QStringLiteral("Temporary document") : document.filePath;
-    ui.documentPathLabel->setText(path + (document.modified ? QStringLiteral("  ·  Modified") : QString()));
-    setWindowTitle(QStringLiteral("%1 - Animated Widgets Style Editor").arg(document.name));
+    const QString name = document.name.isEmpty() ? QStringLiteral("Untitled") : document.name;
+    setWindowTitle(QStringLiteral("%1 - Animated Widgets Style Editor").arg(name));
+    updateSaveStatus();
+}
+
+void StyleEditorWindow::updateSaveStatus() {
+    const StyleDocument& document = documentSession->document();
+    QString status;
+    if (saveFailureReported) {
+        status = QStringLiteral("Save failed");
+    } else if (document.filePath.isEmpty()) {
+        status = QStringLiteral("Not saved yet");
+    } else if (document.modified) {
+        status = QStringLiteral("Saving...");
+    } else {
+        status = QStringLiteral("All changes saved");
+    }
+    ui.documentHintLabel->setText(status);
 }
 
 void StyleEditorWindow::initializePage(WorkspacePage* page) {
@@ -171,47 +407,63 @@ void StyleEditorWindow::collectPageContent(WorkspacePage* page) {
     documentSession->updateContent(content);
 }
 
-void StyleEditorWindow::saveDocument(const std::function<void(bool)>& completed) {
-    const QString filePath = documentSession->document().filePath;
-    if (filePath.isEmpty()) {
-        saveDocumentAs(completed);
-        return;
-    }
-
-    const bool saved = writeDocument(filePath);
-    if (completed)
-        completed(saved);
+void StyleEditorWindow::scheduleAutoSave() {
+    autoSaveTimer->start();
 }
 
-void StyleEditorWindow::saveDocumentAs(const std::function<void(bool)>& completed) {
-    QFileDialog dialog(this, QStringLiteral("Save style document"), documentSession->document().filePath,
-        QStringLiteral("Style documents (*.json)"));
-    dialog.setAcceptMode(QFileDialog::AcceptSave);
-    dialog.setFileMode(QFileDialog::AnyFile);
-    dialog.setDefaultSuffix(QStringLiteral("json"));
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
-        if (completed)
-            completed(false);
-        return;
-    }
+bool StyleEditorWindow::flushAutoSave() {
+    autoSaveTimer->stop();
+    if (documentSession->document().filePath.isEmpty() || !documentSession->document().modified)
+        return true;
 
-    const bool saved = writeDocument(dialog.selectedFiles().first());
-    if (completed)
-        completed(saved);
+    return writeCurrentDocument();
 }
 
-bool StyleEditorWindow::writeDocument(const QString& filePath) {
+bool StyleEditorWindow::writeCurrentDocument(bool notifyFailure) {
+    if (documentSession->document().filePath.isEmpty())
+        return false;
+
     collectPageContent(workspaceRouter->currentPage());
 
     QString errorMessage;
-    if (documentSession->save(filePath, errorMessage))
-        return true;
-    showError(QStringLiteral("Save failed"), errorMessage);
-    return false;
+    if (!documentSession->save(errorMessage)) {
+        saveFailureReported = true;
+        updateSaveStatus();
+        if (notifyFailure && !saveFailureNotified) {
+            saveFailureNotified = true;
+            showError(QStringLiteral("Save failed"), errorMessage);
+        }
+        return false;
+    }
+
+    saveFailureReported = false;
+    saveFailureNotified = false;
+    updateSaveStatus();
+    return true;
 }
 
-void StyleEditorWindow::confirmDiscardChanges(const std::function<void()>& continuation) {
-    if (!documentSession->document().modified) {
+bool StyleEditorWindow::writeDocumentTo(const QString& filePath) {
+    collectPageContent(workspaceRouter->currentPage());
+
+    QString errorMessage;
+    if (!documentSession->saveTo(filePath, errorMessage)) {
+        saveFailureReported = true;
+        saveFailureNotified = true;
+        updateSaveStatus();
+        showError(QStringLiteral("Save failed"), errorMessage);
+        return false;
+    }
+
+    saveFailureReported = false;
+    saveFailureNotified = false;
+    StyleEditorSettings::rememberDocument(filePath);
+    updateDocumentHeader();
+    return true;
+}
+
+void StyleEditorWindow::confirmReplaceTemporaryDocument(const std::function<void()>& continuation) {
+    const StyleDocument& document = documentSession->document();
+    if (!document.filePath.isEmpty() || !document.modified) {
         continuation();
         return;
     }
@@ -221,19 +473,66 @@ void StyleEditorWindow::confirmDiscardChanges(const std::function<void()>& conti
     popup->setPrimaryAction(StyleMessagePopup::Action::Save, QStringLiteral("Save"));
     popup->setSecondaryAction(StyleMessagePopup::Action::Discard, QStringLiteral("Discard"));
     popup->setCancelVisible(true);
-    connect(popup, &StyleMessagePopup::actionSelected, this, [this, popup, continuation](StyleMessagePopup::Action action) {
-        if (activePopup == popup)
-            activePopup = nullptr;
-        if (action == StyleMessagePopup::Action::Discard) {
-            continuation();
-        } else if (action == StyleMessagePopup::Action::Save) {
-            saveDocument([continuation](bool saved) {
-                if (saved)
+    connect(popup, &StyleMessagePopup::actionSelected, this,
+        [this, continuation](StyleMessagePopup::Action action) {
+            if (action == StyleMessagePopup::Action::Discard) {
+                runAfterPopupClosed([continuation] {
                     continuation();
-            });
-        }
-    });
+                });
+            } else if (action == StyleMessagePopup::Action::Save) {
+                runAfterPopupClosed([this, continuation] {
+                    if (saveTemporaryDocument())
+                        continuation();
+                });
+            }
+        });
     showPopup(popup);
+}
+
+bool StyleEditorWindow::saveTemporaryDocument() {
+    QFileDialog dialog(this, QStringLiteral("Save style document"), dialogDirectory(),
+        QStringLiteral("Style documents (*.json)"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setDefaultSuffix(QStringLiteral("json"));
+    dialog.selectFile(QStringLiteral("untitled.json"));
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty())
+        return false;
+
+    return writeDocumentTo(dialog.selectedFiles().first());
+}
+
+QString StyleEditorWindow::dialogDirectory() const {
+    const QString currentPath = documentSession->document().filePath;
+    if (!currentPath.isEmpty())
+        return QFileInfo(currentPath).absolutePath();
+
+    const QString lastPath = StyleEditorSettings::lastDocumentPath();
+    if (!lastPath.isEmpty())
+        return QFileInfo(lastPath).absolutePath();
+
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+}
+
+QString StyleEditorWindow::documentPathFromMimeData(const QMimeData* mimeData) {
+    if (!mimeData || !mimeData->hasUrls())
+        return QString();
+
+    for (const QUrl& url : mimeData->urls()) {
+        if (!url.isLocalFile())
+            continue;
+
+        const QString filePath = url.toLocalFile();
+        if (QFileInfo(filePath).suffix().compare(QStringLiteral("json"), Qt::CaseInsensitive) == 0)
+            return filePath;
+    }
+    return QString();
+}
+
+void StyleEditorWindow::runAfterPopupClosed(std::function<void()> action) {
+    // A popup handles its own input grab until it is hidden, so a modal dialog
+    // opened from its close handler would leave the application unresponsive.
+    QTimer::singleShot(0, this, std::move(action));
 }
 
 void StyleEditorWindow::showPopup(StylePopupDialog* popup) {

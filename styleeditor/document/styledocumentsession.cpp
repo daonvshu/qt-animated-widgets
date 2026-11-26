@@ -2,6 +2,8 @@
 
 #include "../utils/styledocumentcodec.h"
 
+#include <QFileInfo>
+
 StyleDocumentSession::StyleDocumentSession(QObject* parent)
     : QObject(parent)
 {
@@ -9,14 +11,6 @@ StyleDocumentSession::StyleDocumentSession(QObject* parent)
 
 const StyleDocument& StyleDocumentSession::document() const {
     return m_document;
-}
-
-void StyleDocumentSession::setName(const QString& name) {
-    if (m_document.name == name)
-        return;
-
-    m_document.name = name;
-    markModified();
 }
 
 void StyleDocumentSession::updateContent(const StyleDocument& content) {
@@ -48,9 +42,9 @@ bool StyleDocumentSession::open(const QString& filePath, QString& errorMessage) 
     return true;
 }
 
-bool StyleDocumentSession::save(const QString& filePath, QString& errorMessage) {
+bool StyleDocumentSession::saveTo(const QString& filePath, QString& errorMessage) {
     StyleDocument saved = m_document;
-    saved.name = saved.name.trimmed();
+    saved.name = QFileInfo(filePath).completeBaseName().trimmed();
     if (saved.name.isEmpty())
         saved.name = QStringLiteral("Untitled");
     if (!StyleDocumentCodec::writeFile(filePath, saved, errorMessage))
@@ -61,6 +55,14 @@ bool StyleDocumentSession::save(const QString& filePath, QString& errorMessage) 
     m_document.modified = false;
     emit metadataChanged();
     return true;
+}
+
+bool StyleDocumentSession::save(QString& errorMessage) {
+    if (m_document.filePath.isEmpty()) {
+        errorMessage = QStringLiteral("The document has no file yet.");
+        return false;
+    }
+    return saveTo(m_document.filePath, errorMessage);
 }
 
 void StyleDocumentSession::markModified() {

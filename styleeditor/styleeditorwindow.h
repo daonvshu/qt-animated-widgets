@@ -8,6 +8,10 @@
 #include <functional>
 
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
+class QMimeData;
+class QTimer;
 
 class StyleDocumentSession;
 class StylePluginRegistry;
@@ -24,6 +28,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private slots:
     void on_styleEditorNavButton_clicked();
@@ -35,24 +41,39 @@ private slots:
 
     void on_newDocumentButton_clicked();
     void on_openDocumentButton_clicked();
-    void on_saveDocumentButton_clicked();
-    void on_saveAsDocumentButton_clicked();
 
-    void on_documentNameEdit_textChanged(const QString& name);
     void on_page_contentChanged();
 
 private:
     void createLayout();
     void updateDocumentHeader();
+    void updateSaveStatus();
+
+    void restoreLastDocument();
+    void createNewDocument();
+    void showOpenMenu();
+    void chooseAndOpenDocument();
+    void requestOpenDocument(const QString& filePath);
+    void openDocument(const QString& filePath);
+
     void initializePage(WorkspacePage* page);
     void reloadPages();
     void collectPageContent(WorkspacePage* page);
-    void saveDocument(const std::function<void(bool)>& completed = {});
-    void saveDocumentAs(const std::function<void(bool)>& completed = {});
-    bool writeDocument(const QString& filePath);
-    void confirmDiscardChanges(const std::function<void()>& continuation);
+
+    void scheduleAutoSave();
+    bool flushAutoSave();
+    bool writeCurrentDocument(bool notifyFailure = true);
+    bool writeDocumentTo(const QString& filePath);
+
+    void confirmReplaceTemporaryDocument(const std::function<void()>& continuation);
+    bool saveTemporaryDocument();
+    QString dialogDirectory() const;
+
+    void runAfterPopupClosed(std::function<void()> action);
     void showPopup(StylePopupDialog* popup);
     void showError(const QString& title, const QString& message);
+
+    static QString documentPathFromMimeData(const QMimeData* mimeData);
 
     Ui::StyleEditorWindow ui;
 
@@ -60,7 +81,10 @@ private:
     StyleDocumentSession* documentSession = nullptr;
     StyleWorkspaceRouter* workspaceRouter = nullptr;
     StyleThemeManager* themeManager = nullptr;
+    QTimer* autoSaveTimer = nullptr;
 
     QPointer<StylePopupDialog> activePopup;
+    bool saveFailureReported = false;
+    bool saveFailureNotified = false;
     bool closeApproved = false;
 };

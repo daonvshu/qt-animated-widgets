@@ -17,6 +17,9 @@ private slots:
     void saveOpenAndUnchangedCollection();
     void failedFileOperationsPreserveDocument();
     void newDocumentClearsContent();
+    void saveUsesDocumentPath();
+    void saveWithoutFileFails();
+    void documentNameFollowsFileName();
     void migrateCompatibleProperties();
     void unsetAndTransparentColorsRoundTrip();
     void sparseCodeExportAndReset();
@@ -30,7 +33,6 @@ private slots:
 void StyleDocumentSessionTest::temporaryEditsAndMetadata() {
     StyleDocumentSession session;
     QSignalSpy changes(&session, &StyleDocumentSession::metadataChanged);
-    session.setName(QStringLiteral("Buttons"));
 
     StyleDocument content = session.document();
     StyleDocumentItem item;
@@ -44,13 +46,13 @@ void StyleDocumentSessionTest::temporaryEditsAndMetadata() {
     content.modified = false;
     session.updateContent(content);
 
-    QCOMPARE(session.document().name, QStringLiteral("Buttons"));
+    QCOMPARE(session.document().name, QStringLiteral("Untitled"));
     QVERIFY(session.document().filePath.isEmpty());
     QVERIFY(session.document().modified);
     QCOMPARE(session.document().items.size(), 1);
-    QCOMPARE(changes.count(), 2);
+    QCOMPARE(changes.count(), 1);
     session.updateContent(session.document());
-    QCOMPARE(changes.count(), 2);
+    QCOMPARE(changes.count(), 1);
 }
 
 void StyleDocumentSessionTest::saveOpenAndUnchangedCollection() {
@@ -59,7 +61,6 @@ void StyleDocumentSessionTest::saveOpenAndUnchangedCollection() {
     const QString filePath = directory.filePath(QStringLiteral("styles.json"));
 
     StyleDocumentSession session;
-    session.setName(QStringLiteral("  Buttons  "));
     StyleDocument content = session.document();
     StyleDocumentItem item;
     item.id = QStringLiteral("custom");
@@ -70,9 +71,9 @@ void StyleDocumentSessionTest::saveOpenAndUnchangedCollection() {
     session.updateContent(content);
 
     QString error;
-    QVERIFY2(session.save(filePath, error), qPrintable(error));
+    QVERIFY2(session.saveTo(filePath, error), qPrintable(error));
     QVERIFY(!session.document().modified);
-    QCOMPARE(session.document().name, QStringLiteral("Buttons"));
+    QCOMPARE(session.document().name, QStringLiteral("styles"));
     QCOMPARE(session.document().filePath, filePath);
 
     StyleDocumentSession reopened;
@@ -87,7 +88,7 @@ void StyleDocumentSessionTest::saveOpenAndUnchangedCollection() {
     content.items[0].serializedProperties.insert(QStringLiteral("customSetting"), QStringLiteral("updated"));
     reopened.updateContent(content);
     QVERIFY(reopened.document().modified);
-    QVERIFY2(reopened.save(filePath, error), qPrintable(error));
+    QVERIFY2(reopened.saveTo(filePath, error), qPrintable(error));
     QVERIFY2(session.open(filePath, error), qPrintable(error));
     QCOMPARE(session.document().items.at(0).serializedProperties.value(QStringLiteral("customSetting")).toString(), QStringLiteral("updated"));
 }
@@ -96,28 +97,26 @@ void StyleDocumentSessionTest::failedFileOperationsPreserveDocument() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     StyleDocumentSession session;
-    session.setName(QStringLiteral("Keep this document"));
     const QJsonObject before = StyleDocumentCodec::toJson(session.document());
 
     QString error;
     QVERIFY(!session.open(directory.filePath(QStringLiteral("missing.json")), error));
     QVERIFY(!error.isEmpty());
     QVERIFY(StyleDocumentCodec::toJson(session.document()) == before);
-    QVERIFY(session.document().modified);
+    QVERIFY(!session.document().modified);
 
     error.clear();
-    QVERIFY(!session.save(directory.filePath(QStringLiteral("missing/styles.json")), error));
+    QVERIFY(!session.saveTo(directory.filePath(QStringLiteral("missing/styles.json")), error));
     QVERIFY(!error.isEmpty());
     QVERIFY(StyleDocumentCodec::toJson(session.document()) == before);
     QVERIFY(session.document().filePath.isEmpty());
-    QVERIFY(session.document().modified);
+    QVERIFY(!session.document().modified);
 }
 
 void StyleDocumentSessionTest::newDocumentClearsContent() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     StyleDocumentSession session;
-    session.setName(QStringLiteral(" "));
     StyleDocument content = session.document();
     StyleDocumentItem item;
     item.id = QStringLiteral("primary");
@@ -127,8 +126,8 @@ void StyleDocumentSessionTest::newDocumentClearsContent() {
     content.previewBackground = QColor(Qt::blue);
     session.updateContent(content);
     QString error;
-    QVERIFY2(session.save(directory.filePath(QStringLiteral("styles.json")), error), qPrintable(error));
-    QCOMPARE(session.document().name, QStringLiteral("Untitled"));
+    QVERIFY2(session.saveTo(directory.filePath(QStringLiteral("styles.json")), error), qPrintable(error));
+    QCOMPARE(session.document().name, QStringLiteral("styles"));
 
     session.newDocument();
     QVERIFY(session.document().items.isEmpty());
@@ -136,6 +135,54 @@ void StyleDocumentSessionTest::newDocumentClearsContent() {
     QVERIFY(session.document().filePath.isEmpty());
     QVERIFY(!session.document().modified);
     QCOMPARE(session.document().name, QStringLiteral("Untitled"));
+}
+
+void StyleDocumentSessionTest::saveUsesDocumentPath() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString filePath = directory.filePath(QStringLiteral("styles.json"));
+
+    StyleDocumentSession session;
+    StyleDocument document = session.document();
+    StyleDocumentItem item;
+    item.id = QStringLiteral("primary");
+    item.widgetTypeId = QStringLiteral("filledbutton");
+    item.displayName = QStringLiteral("Primary");
+    document.items.append(item);
+    session.updateContent(document);
+
+    QString error;
+    QVERIFY2(session.saveTo(filePath, error), qPrintable(error));
+    document = session.document();
+    document.items[0].serializedProperties.insert(QStringLiteral("cornerRadius"), 12);
+    session.updateContent(document);
+    QVERIFY(session.document().modified);
+
+    QVERIFY2(session.save(error), qPrintable(error));
+    QVERIFY(!session.document().modified);
+    QCOMPARE(session.document().filePath, filePath);
+
+    StyleDocument reopened;
+    QVERIFY2(StyleDocumentCodec::readFile(filePath, reopened, error), qPrintable(error));
+    QCOMPARE(reopened.items.at(0).serializedProperties.value(QStringLiteral("cornerRadius")).toInt(), 12);
+}
+
+void StyleDocumentSessionTest::saveWithoutFileFails() {
+    StyleDocumentSession session;
+    QString error;
+    QVERIFY(!session.save(error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(session.document().filePath.isEmpty());
+    QVERIFY(!session.document().modified);
+}
+
+void StyleDocumentSessionTest::documentNameFollowsFileName() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    StyleDocumentSession session;
+    QString error;
+    QVERIFY2(session.saveTo(directory.filePath(QStringLiteral("button theme.json")), error), qPrintable(error));
+    QCOMPARE(session.document().name, QStringLiteral("button theme"));
 }
 
 void StyleDocumentSessionTest::migrateCompatibleProperties() {
@@ -326,7 +373,7 @@ void StyleDocumentSessionTest::previewSettingsRoundTrip() {
     QVERIFY(session.document().modified);
     QString error;
     const QString path = directory.filePath(QStringLiteral("preview.json"));
-    QVERIFY2(session.save(path, error), qPrintable(error));
+    QVERIFY2(session.saveTo(path, error), qPrintable(error));
 
     StyleDocumentSession reopened;
     QVERIFY2(reopened.open(path, error), qPrintable(error));
@@ -349,7 +396,7 @@ void StyleDocumentSessionTest::previewSettingsRoundTrip() {
     QCOMPARE(changes.count(), 1);
     reopened.updateContent(document);
     QCOMPARE(changes.count(), 1);
-    QVERIFY2(reopened.save(path, error), qPrintable(error));
+    QVERIFY2(reopened.saveTo(path, error), qPrintable(error));
     QVERIFY2(session.open(path, error), qPrintable(error));
     QVERIFY(!session.document().previewBackground.isValid());
     QVERIFY(!StyleDocumentCodec::toJson(session.document()).contains(QStringLiteral("preview")));
@@ -357,7 +404,7 @@ void StyleDocumentSessionTest::previewSettingsRoundTrip() {
 
     document.items[0].previewSettings = {};
     reopened.updateContent(document);
-    QVERIFY2(reopened.save(path, error), qPrintable(error));
+    QVERIFY2(reopened.saveTo(path, error), qPrintable(error));
     QVERIFY2(session.open(path, error), qPrintable(error));
     QVERIFY(!session.document().items.first().previewSettings.size.isValid());
     QVERIFY(!session.document().items.first().previewSettings.widthAuto);

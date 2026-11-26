@@ -11,12 +11,14 @@ public:
     explicit StyleDocumentSession(QObject* parent = nullptr);
 
     const StyleDocument& document() const;
-    void setName(const QString& name);
     void updateContent(const StyleDocument& content);
 
     void newDocument();
     bool open(const QString& filePath, QString& errorMessage);
-    bool save(const QString& filePath, QString& errorMessage);
+    // Writes the current content to filePath and stores that path in the document.
+    bool saveTo(const QString& filePath, QString& errorMessage);
+    // Writes the current content to the document file; fails when it has no file.
+    bool save(QString& errorMessage);
 
 signals:
     void metadataChanged();

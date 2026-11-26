@@ -401,20 +401,6 @@ QFrame#documentInfoPanel {
     background: transparent;
     border-top-width: 1px;
     border-top-style: solid;
-}
-
-animatedwidgets--LineEdit {
-    min-height: 34px;
-    min-width: 48px;
-    qproperty-cornerRadius: 8;
-    qproperty-contentPadding: 9;
-}
-
-animatedwidgets--ComboBox {
-    min-height: 34px;
-    min-width: 48px;
-    qproperty-cornerRadius: 8;
-    qproperty-contentPadding: 9;
 }</string></property>
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
@@ -443,20 +429,6 @@ animatedwidgets--ComboBox {
            </widget>
           </item>
           <item>
-           <widget class="QLabel" name="documentNameLabel">
-            <property name="text">
-             <string>Document name</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="aw::LineEdit" name="documentNameEdit">
-            <property name="placeholderText">
-             <string>Untitled</string>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QLabel" name="documentPathLabel">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
@@ -475,7 +447,7 @@ animatedwidgets--ComboBox {
           <item>
            <widget class="QLabel" name="documentHintLabel">
             <property name="text">
-             <string>Save the document to keep your widget styles.</string>
+             <string>Not saved yet</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>
@@ -521,18 +493,18 @@ QLabel#pageTitle {
     font-weight: 750;
 }
 
-animatedwidgets--FilledButton {
+animatedwidgets--OutlineButton {
     min-height: 36px;
-    min-width: 48px;
+    min-width: 64px;
     qproperty-cornerRadius: 9;
     qproperty-animateContentColor: true;
     qproperty-iconHint: true;
     qproperty-animationDuration: 300;
 }
 
-animatedwidgets--OutlineButton {
+animatedwidgets--FilledButton {
     min-height: 36px;
-    min-width: 64px;
+    min-width: 48px;
     qproperty-cornerRadius: 9;
     qproperty-animateContentColor: true;
     qproperty-iconHint: true;
@@ -602,23 +574,9 @@ animatedwidgets--OutlineButton {
           </widget>
          </item>
          <item>
-          <widget class="aw::OutlineButton" name="openDocumentButton">
+          <widget class="aw::FilledButton" name="openDocumentButton">
            <property name="text">
             <string>Open</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="aw::OutlineButton" name="saveAsDocumentButton">
-           <property name="text">
-            <string>Save as</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="aw::FilledButton" name="saveDocumentButton">
-           <property name="text">
-            <string>Save style</string>
            </property>
           </widget>
          </item>
@@ -649,11 +607,6 @@ animatedwidgets--OutlineButton {
    <class>aw::HoverButton</class>
    <extends>QPushButton</extends>
    <header>animatedwidgets/buttons/hoverbutton.h</header>
-  </customwidget>
-  <customwidget>
-   <class>aw::LineEdit</class>
-   <extends>QLineEdit</extends>
-   <header>animatedwidgets/inputs/lineedit.h</header>
   </customwidget>
  </customwidgets>
  <resources>

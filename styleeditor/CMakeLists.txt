@@ -76,6 +76,9 @@ add_executable(animatedwidgets-styleeditor
     document/styledocumentsession.h
     document/styledocumentsession.cpp
 
+    settings/styleeditorsettings.h
+    settings/styleeditorsettings.cpp
+
     panels/stylepropertyinspector.h
     panels/stylepropertyinspector.cpp
     panels/stylepreviewpanel.h

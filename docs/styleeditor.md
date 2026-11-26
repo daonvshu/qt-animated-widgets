@@ -37,8 +37,9 @@ retain the public meta-object namespace, such as `animatedwidgets--FilledButton`
 
 The application separates its implementation by responsibility:
 
-- `StyleEditorWindow` owns the document session, file dialogs, save actions and
-  unsaved-change confirmation, and coordinates sidebar navigation.
+- `StyleEditorWindow` owns the document session, the document lifecycle, the
+  automatic save timer and the recent document list, and coordinates sidebar
+  navigation.
 - `navigation/StyleWorkspaceRouter` installs QRouter on the workspace stack,
   registers page meta-types and reuses pages with `pushOrMove2Top`.
 - `pages/StyleEditorPage` owns the editor layout, selection and property editing.
@@ -49,6 +50,9 @@ The application separates its implementation by responsibility:
   they share the `WorkspaceSectionPage` presentation layout.
 - `document/StyleDocumentSession` manages serializable content, file persistence
   and document metadata as a child of the main window.
+- `settings/StyleEditorSettings` stores the recent document list and the last
+  opened document path in `QSettings`, using the same organization and
+  application names as the theme selection.
 - `document/StyleEditorSession` manages editable property data and cached code
   as a child of the editor page; it has no file APIs or preview QWidget instances.
 - `preview/StylePreviewClient` starts and supervises the isolated worker and owns
@@ -118,22 +122,26 @@ are registered in `StyleWorkspaceRouter` before navigation.
 
 After an edit, a page emits `contentChanged`. The main window immediately asks
 that page to collect its content into the window-owned document and updates the
-modified state. This automatic synchronization works for temporary documents
-as well; writing a JSON file remains an explicit Save or Save as action.
-Before writing, the window asks the current page to collect its latest content.
-Pages replace only the content they own, preserving other pages' data. Reserved
-pages collect nothing, so saving from them retains existing widget styles.
-New and Open reload all existing pages; pages created later load the current
-document when first visited.
+modified state. Pages replace only the content they own, preserving other pages'
+data. Reserved pages collect nothing, so committing content retains existing
+widget styles.
+
+The editor works with a document backed by one JSON file. Changes to a document
+that has a file are written back automatically after a short delay; there is no
+save action. A document without a file is temporary and stays in memory: New
+writes the temporary content to the chosen file, while Open and Close ask
+whether to save, discard or keep editing. New from a document that already has a
+file starts a fresh empty document at the chosen path. Open lists the recent
+documents, most recently used first, above an entry for the file dialog, and a
+JSON file dropped on the window opens the same way. The last opened document is
+restored at startup; when it no longer exists, the editor starts with a
+temporary document. New and Open reload all existing pages; pages created later
+load the current document when first visited. The sidebar path label shows the
+current file, and the status label reports whether changes are saved.
 
 Dialog results are delivered asynchronously after the popup close animation.
-New, Open and Close continue only after the unsaved-change choice and, when
-needed, a successful save. File selection supports typed paths, directory
-navigation, JSON filtering and overwrite confirmation without native dialogs
-or nested blocking event loops.
-
-The editor works with a document. A document can remain temporary while it is
-being tuned, or it can be saved as a JSON file with New, Open, Save and Save as.
+File selection supports typed paths, directory navigation, JSON filtering and
+overwrite confirmation without native dialogs or nested blocking event loops.
 The left panel uses a VirtualItemViews tree. Its root nodes show all main types
 from the loaded plugins' `category` fields, including categories without styles.
 Click a root's plus button to open `StyleWidgetItemPopup`, choose a subtype in
