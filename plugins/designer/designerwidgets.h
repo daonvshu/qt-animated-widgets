@@ -25,6 +25,8 @@
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/inputs/textedit.h"
+#include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
@@ -153,6 +155,18 @@ class PlainTextEdit : public animatedwidgets::PlainTextEdit {
 public:
     using animatedwidgets::PlainTextEdit::PlainTextEdit;
 };
+class TextEdit : public animatedwidgets::TextEdit {
+    Q_OBJECT
+public:
+    using animatedwidgets::TextEdit::TextEdit;
+};
+
+class TextBrowser : public animatedwidgets::TextBrowser {
+    Q_OBJECT
+public:
+    using animatedwidgets::TextBrowser::TextBrowser;
+};
+
 class CompositePlainTextEdit : public animatedwidgets::CompositePlainTextEdit {
     Q_OBJECT
 public:

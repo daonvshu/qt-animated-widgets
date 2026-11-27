@@ -9,6 +9,8 @@ public:
     static void passwordLineEdit(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void searchLineEdit(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void plainTextEdit(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void textEdit(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void textBrowser(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void spinBox(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void doubleSpinBox(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void compositeLineEdit(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
@@ -18,9 +20,12 @@ public:
 
 private:
     static animatedwidgets::styleeditor::StylePropertyGroup interaction();
+    static animatedwidgets::styleeditor::StylePropertyGroup browserInteraction();
     static animatedwidgets::styleeditor::StylePropertyGroup lineContent();
     static animatedwidgets::styleeditor::StylePropertyGroup compositeLineContent();
     static animatedwidgets::styleeditor::StylePropertyGroup multilineContent();
+    static animatedwidgets::styleeditor::StylePropertyGroup richTextContent();
+    static animatedwidgets::styleeditor::StylePropertyGroup richTextColors();
     static animatedwidgets::styleeditor::StylePropertyGroup numberContent();
     static animatedwidgets::styleeditor::StylePropertyGroup compositeNumberContent();
     static animatedwidgets::styleeditor::StylePropertyGroup decimals();

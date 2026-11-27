@@ -7,6 +7,8 @@
 #include "animatedwidgets/inputs/passwordlineedit.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
+#include "animatedwidgets/inputs/textedit.h"
+#include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/inputs/spinbox.h"
 #include "animatedwidgets/inputs/doublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
@@ -70,6 +72,24 @@ QList<StyleEditorWidgetType> InputStylePlugin::widgetTypes() const {
     plainTextEdit.order = 400.0;
     plainTextEdit.suggestedSize = QSize(320, 150);
     plainTextEdit.defineProperties = &InputStyleProperties::plainTextEdit;
+
+    StyleWidgetTypeOptions textEdit;
+    textEdit.id = QStringLiteral("textedit");
+    textEdit.name = QStringLiteral("Text Edit");
+    textEdit.category = QStringLiteral("Inputs");
+    textEdit.categoryOrder = 400.0;
+    textEdit.order = 450.0;
+    textEdit.suggestedSize = QSize(320, 150);
+    textEdit.defineProperties = &InputStyleProperties::textEdit;
+
+    StyleWidgetTypeOptions textBrowser;
+    textBrowser.id = QStringLiteral("textbrowser");
+    textBrowser.name = QStringLiteral("Text Browser");
+    textBrowser.category = QStringLiteral("Inputs");
+    textBrowser.categoryOrder = 400.0;
+    textBrowser.order = 460.0;
+    textBrowser.suggestedSize = QSize(320, 150);
+    textBrowser.defineProperties = &InputStyleProperties::textBrowser;
 
     StyleWidgetTypeOptions spinBox;
     spinBox.id = QStringLiteral("spinbox");
@@ -140,6 +160,12 @@ QList<StyleEditorWidgetType> InputStylePlugin::widgetTypes() const {
         }),
         StylePluginTypeUtils::create<animatedwidgets::PlainTextEdit>(plainTextEdit, [](animatedwidgets::PlainTextEdit* widget) {
             widget->setPlaceholderText(QStringLiteral("Enter a message..."));
+        }),
+        StylePluginTypeUtils::create<animatedwidgets::TextEdit>(textEdit, [](animatedwidgets::TextEdit* widget) {
+            widget->setPlaceholderText(QStringLiteral("Enter a message..."));
+        }),
+        StylePluginTypeUtils::create<animatedwidgets::TextBrowser>(textBrowser, [](animatedwidgets::TextBrowser* widget) {
+            widget->setPlainText(QStringLiteral("Preview"));
         }),
         StylePluginTypeUtils::create<animatedwidgets::SpinBox>(spinBox, [](animatedwidgets::SpinBox* widget) {
             widget->setValue(24);

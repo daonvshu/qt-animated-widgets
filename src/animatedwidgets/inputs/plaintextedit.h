@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 
-#include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/inputs/multilineinputappearance.h"
 
 #include <QColor>
 #include <QPlainTextEdit>
@@ -84,37 +84,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    QColor targetBorderColor() const;
-    QColor targetBackgroundColor() const;
-    void refreshInputState(bool immediate = false);
-    void updateTextPalette();
-    void updateContentMargins();
-
-    ValueTransition m_borderTransition;
-    ValueTransition m_backgroundTransition;
-
-    QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
-    QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
-    QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
-    QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
-    QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-
-    QColor m_normalBackgroundColor = QColor(Qt::white);
-    QColor m_hoverBackgroundColor;
-    QColor m_focusBackgroundColor = QColor(Qt::white);
-    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
-    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
-
-    QColor m_textColor = QColor(QStringLiteral("#20242a"));
-    QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
-
-    int m_borderWidth = 1;
-    bool m_borderVisible = true;
-    int m_cornerRadius = 6;
-    int m_contentPadding = 10;
-    int m_animationDuration = 300;
-    bool m_hasError = false;
-    bool m_hovered = false;
+    MultilineInputAppearance m_appearance;
 };
 
 } // namespace animatedwidgets

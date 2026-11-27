@@ -442,11 +442,52 @@
           </widget>
          </item>
          <item row="12" column="0">
+          <widget class="QLabel" name="inputRichTextLabel">
+           <property name="text">
+            <string>Rich text</string>
+           </property>
+          </widget>
+         </item>
+         <item row="12" column="1">
+          <widget class="aw::TextEdit" name="inputRichText">
+           <property name="html">
+            <string>&lt;h3&gt;Reading list&lt;/h3&gt;
+&lt;p&gt;&lt;i&gt;Scroll to see more entries.&lt;/i&gt;&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;A field guide to clouds&lt;/li&gt;
+&lt;li&gt;The history of paper&lt;/li&gt;
+&lt;li&gt;A mapmaker's notebook&lt;/li&gt;
+&lt;li&gt;Stories from the coast&lt;/li&gt;
+&lt;li&gt;A gardener's year&lt;/li&gt;
+&lt;li&gt;An atlas of rivers&lt;/li&gt;
+&lt;li&gt;A beginner's guide to birdwatching&lt;/li&gt;
+&lt;li&gt;Notes on the night sky&lt;/li&gt;
+&lt;/ol&gt;</string>
+           </property>
+          </widget>
+         </item>
+         <item row="13" column="0">
+          <widget class="QLabel" name="inputTextBrowserLabel">
+           <property name="text">
+            <string>Text browser</string>
+           </property>
+          </widget>
+         </item>
+         <item row="13" column="1">
+          <widget class="aw::TextBrowser" name="inputTextBrowser">
+           <property name="source">
+            <url>
+             <string>qrc:/animatedwidgets/gallery/textbrowser/fieldguide.html</string>
+            </url>
+           </property>
+          </widget>
+         </item>
+         <item row="14" column="0">
           <widget class="QLabel" name="inputSpinLabel">
            <property name="text"><string>Integer</string></property>
           </widget>
          </item>
-         <item row="12" column="1">
+         <item row="14" column="1">
           <widget class="aw::SpinBox" name="inputSpin">
            <property name="minimum"><number>-50</number></property>
            <property name="maximum"><number>200</number></property>
@@ -471,17 +512,17 @@
            </property>
           </widget>
          </item>
-         <item row="12" column="2">
+         <item row="14" column="2">
           <widget class="QCheckBox" name="inputSpinErrorCheck">
            <property name="text"><string>Error</string></property>
           </widget>
          </item>
-         <item row="13" column="0">
+         <item row="15" column="0">
           <widget class="QLabel" name="inputDoubleSpinLabel">
            <property name="text"><string>Decimal</string></property>
           </widget>
          </item>
-         <item row="13" column="1">
+         <item row="15" column="1">
           <widget class="aw::DoubleSpinBox" name="inputDoubleSpin">
            <property name="decimals"><number>2</number></property>
            <property name="maximum"><double>100.000000000000000</double></property>
@@ -490,40 +531,40 @@
            <property name="suffix"><string> kg</string></property>
           </widget>
          </item>
-         <item row="13" column="2">
+         <item row="15" column="2">
           <widget class="QCheckBox" name="inputStepButtonsCheck">
            <property name="text"><string>Step buttons</string></property>
            <property name="checked"><bool>true</bool></property>
           </widget>
          </item>
-         <item row="14" column="0">
+         <item row="16" column="0">
           <widget class="QLabel" name="inputSpinDisabledLabel">
            <property name="text"><string>Integer disabled</string></property>
           </widget>
          </item>
-         <item row="14" column="1">
+         <item row="16" column="1">
           <widget class="aw::SpinBox" name="inputSpinDisabled">
            <property name="enabled"><bool>false</bool></property>
            <property name="value"><number>8</number></property>
           </widget>
          </item>
-         <item row="15" column="0">
+         <item row="17" column="0">
           <widget class="QLabel" name="inputCompositeSpinLabel">
            <property name="text"><string>Composite integer</string></property>
           </widget>
          </item>
-         <item row="15" column="1">
+         <item row="17" column="1">
           <widget class="aw::CompositeSpinBox" name="inputCompositeSpin">
            <property name="maximum"><number>1000</number></property>
            <property name="value"><number>25</number></property>
           </widget>
          </item>
-         <item row="16" column="0">
+         <item row="18" column="0">
           <widget class="QLabel" name="inputCompositeDoubleSpinLabel">
            <property name="text"><string>Composite decimal</string></property>
           </widget>
          </item>
-         <item row="16" column="1">
+         <item row="18" column="1">
           <widget class="aw::CompositeDoubleSpinBox" name="inputCompositeDoubleSpin">
            <property name="decimals"><number>2</number></property>
            <property name="maximum"><double>100.000000000000000</double></property>
@@ -584,6 +625,16 @@
    <header>animatedwidgets/inputs/compositeplaintextedit.h</header>
   </customwidget>
   <customwidget>
+   <class>aw::TextEdit</class>
+   <extends>QTextEdit</extends>
+   <header>animatedwidgets/inputs/textedit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::TextBrowser</class>
+   <extends>QTextBrowser</extends>
+   <header>animatedwidgets/inputs/textbrowser.h</header>
+  </customwidget>
+  <customwidget>
    <class>aw::SpinBox</class>
    <extends>QSpinBox</extends>
    <header>animatedwidgets/inputs/spinbox.h</header>
@@ -606,6 +657,7 @@
  </customwidgets>
  <resources>
   <include location="../src/animatedwidgets/inputs/resources/inputs.qrc"/>
+  <include location="resources/gallery.qrc"/>
  </resources>
  <connections/>
 </ui>

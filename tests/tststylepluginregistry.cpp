@@ -16,9 +16,10 @@ private slots:
 };
 
 void StylePluginRegistryTest::independentPluginCatalogs() {
-    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.selections"), 2},
+    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 2},
+                                         {QStringLiteral("animatedwidgets.selections"), 2},
                                          {QStringLiteral("animatedwidgets.switches"), 1},   {QStringLiteral("animatedwidgets.progressbars"), 1},
-                                         {QStringLiteral("animatedwidgets.sliders"), 1},    {QStringLiteral("animatedwidgets.inputs"), 10},
+                                         {QStringLiteral("animatedwidgets.sliders"), 1},    {QStringLiteral("animatedwidgets.inputs"), 13},
                                          {QStringLiteral("animatedwidgets.comboboxes"), 7}, {QStringLiteral("animatedwidgets.tags"), 1},
                                          {QStringLiteral("animatedwidgets.calendars"), 9},  {QStringLiteral("animatedwidgets.popups"), 4}};
     QSet<QString> loaded;
@@ -50,17 +51,29 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
         }
     }
     QCOMPARE(int(loaded.size()), int(expected.size()));
-    QCOMPARE(int(typeIds.size()), 44);
+    QCOMPARE(int(typeIds.size()), 49);
+    QVERIFY(typeIds.contains(QStringLiteral("textedit")));
+    QVERIFY(typeIds.contains(QStringLiteral("textbrowser")));
 }
 
 void StylePluginRegistryTest::displayOrder() {
     StylePluginRegistry registry;
     registry.load(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
     const auto& types = registry.widgetTypes();
-    QCOMPARE(int(types.size()), 44);
-    const QStringList expected = {QStringLiteral("Buttons"), QStringLiteral("Selections"), QStringLiteral("Switches"),
-                                  QStringLiteral("Inputs"), QStringLiteral("Combo boxes"), QStringLiteral("Sliders"),
-                                  QStringLiteral("Progress bars"), QStringLiteral("Tags"), QStringLiteral("Calendars"), QStringLiteral("Popups")};
+    QCOMPARE(int(types.size()), 49);
+    const QList<QPair<QString, double>> expected = {
+        {QStringLiteral("Buttons"), 100.0},
+        {QStringLiteral("Labels"), 150.0},
+        {QStringLiteral("Selections"), 200.0},
+        {QStringLiteral("Switches"), 300.0},
+        {QStringLiteral("Inputs"), 400.0},
+        {QStringLiteral("Combo boxes"), 500.0},
+        {QStringLiteral("Sliders"), 600.0},
+        {QStringLiteral("Progress bars"), 700.0},
+        {QStringLiteral("Tags"), 800.0},
+        {QStringLiteral("Calendars"), 900.0},
+        {QStringLiteral("Popups"), 1000.0}
+    };
     int categoryIndex = -1;
     QString category;
     double order = 0.0;
@@ -68,8 +81,8 @@ void StylePluginRegistryTest::displayOrder() {
         if (type.category != category) {
             ++categoryIndex;
             QVERIFY(categoryIndex < expected.size());
-            QCOMPARE(type.category, expected.at(categoryIndex));
-            QCOMPARE(type.categoryOrder, (categoryIndex + 1) * 100.0);
+            QCOMPARE(type.category, expected.at(categoryIndex).first);
+            QCOMPARE(type.categoryOrder, expected.at(categoryIndex).second);
             category = type.category;
             order = 0.0;
         }

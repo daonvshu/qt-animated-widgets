@@ -2,6 +2,7 @@
 
 #include <QAbstractScrollArea>
 #include <QAbstractItemView>
+#include <QPlainTextEdit>
 
 #ifdef ANIMATEDWIDGETS_HAS_SMOOTHSCROLLBAR
 #include <smoothscroll/smoothscrollcontroller.h>
@@ -10,7 +11,8 @@
 namespace animatedwidgets {
 
 void SmoothScrolling::install(QAbstractScrollArea* area) {
-    if (!area)
+    // QPlainTextEdit scrolls by visual lines, so its scrollbar values are not pixel offsets.
+    if (!area || qobject_cast<QPlainTextEdit*>(area))
         return;
 
     if (auto* view = qobject_cast<QAbstractItemView*>(area)) {

@@ -15,7 +15,7 @@ The following scroll areas install an area-owned `sscroll::SmoothScrollControlle
 
 - PopupMenu views, including replacement views and nested menus. This covers the
   ComboBox, SearchComboBox, MultiSelectComboBox and SearchPopupMenu result lists.
-- PlainTextEdit, including the editor inside CompositePlainTextEdit.
+- TextEdit and TextBrowser, which use pixel-based scroll offsets.
 - MultiSelectComboBox's horizontal tag viewport.
 
 Installation is idempotent through `SmoothScrolling::install()`. The controller
@@ -41,5 +41,6 @@ if (controller) {
 ```
 
 For a popup, use its `popupAboutToShow` signal and `popup->view()` as the area.
-For multiline input, the input itself is the area. Disabling or changing settings
-on one controller affects only that scroll area.
+For TextEdit and TextBrowser, the widget itself is the area. PlainTextEdit and
+CompositePlainTextEdit use Qt's native line-based scrolling. Disabling or changing
+settings on one controller affects only that scroll area.

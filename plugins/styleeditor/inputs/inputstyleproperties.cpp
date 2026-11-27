@@ -83,6 +83,30 @@ void InputStyleProperties::plainTextEdit(StylePropertyBuilder& builder) {
     });
 }
 
+void InputStyleProperties::textEdit(StylePropertyBuilder& builder) {
+    builder.addGroups({
+        interaction(),
+        P::inputBackground(),
+        P::inputBorder(),
+        P::inputShape(),
+        P::animation(),
+        richTextContent(),
+        richTextColors()
+    });
+}
+
+void InputStyleProperties::textBrowser(StylePropertyBuilder& builder) {
+    builder.addGroups({
+        browserInteraction(),
+        P::inputBackground(),
+        P::inputBorder(),
+        P::inputShape(),
+        P::animation(),
+        multilineContent(),
+        richTextColors()
+    });
+}
+
 void InputStyleProperties::spinBox(StylePropertyBuilder& builder) {
     builder.addGroups({
         interaction(),
@@ -196,6 +220,18 @@ StylePropertyGroup InputStyleProperties::interaction() {
     return group;
 }
 
+StylePropertyGroup InputStyleProperties::browserInteraction() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Browser");
+    group.properties = {
+        P::field(QStringLiteral("enabled"), QStringLiteral("Enabled")),
+        P::field(QStringLiteral("hasError"), QStringLiteral("Error state")),
+        P::field(QStringLiteral("openLinks"), QStringLiteral("Open links")),
+        P::field(QStringLiteral("openExternalLinks"), QStringLiteral("Open external links"))
+    };
+    return group;
+}
+
 StylePropertyGroup InputStyleProperties::lineContent() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Content");
@@ -225,6 +261,22 @@ StylePropertyGroup InputStyleProperties::multilineContent() {
     group.properties = {
         P::field(QStringLiteral("plainText"), QStringLiteral("Text")),
         P::field(QStringLiteral("placeholderText"), QStringLiteral("Placeholder"))
+    };
+    return group;
+}
+
+StylePropertyGroup InputStyleProperties::richTextContent() {
+    auto group = multilineContent();
+    group.properties.append(P::field(QStringLiteral("acceptRichText"), QStringLiteral("Accept rich text")));
+    return group;
+}
+
+StylePropertyGroup InputStyleProperties::richTextColors() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Text colors");
+    group.properties = {
+        P::field(QStringLiteral("defaultTextColor"), QStringLiteral("Normal")),
+        P::field(QStringLiteral("disabledTextColor"), QStringLiteral("Disabled"))
     };
     return group;
 }

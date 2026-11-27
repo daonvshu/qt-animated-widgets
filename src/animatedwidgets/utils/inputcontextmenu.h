@@ -27,6 +27,9 @@ private:
     static QString displayText(const QString& text);
     static std::function<void()> captureSelection(QWidget* editor);
 
+    template <typename Editor>
+    static std::function<void()> captureTextCursor(Editor* editor);
+
     QWidget* m_editor = nullptr;
     QPointer<QAbstractSpinBox> m_spinBox;
 };

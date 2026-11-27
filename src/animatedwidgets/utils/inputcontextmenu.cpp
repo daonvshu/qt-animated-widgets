@@ -6,6 +6,7 @@
 #include "animatedwidgets/popups/popupmenustyle.h"
 
 #include <QAbstractItemView>
+#include <QAbstractScrollArea>
 #include <QAction>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
@@ -16,6 +17,7 @@
 #include <QStandardItemModel>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextEdit>
 
 namespace animatedwidgets {
 
@@ -24,8 +26,8 @@ InputContextMenu::InputContextMenu(QWidget* editor, QAbstractSpinBox* spinBox)
     , m_editor(editor)
     , m_spinBox(spinBox)
 {
-    if (auto* plainTextEdit = qobject_cast<QPlainTextEdit*>(editor))
-        connectMenuRequest(editor, plainTextEdit->viewport());
+    if (auto* scrollArea = qobject_cast<QAbstractScrollArea*>(editor))
+        connectMenuRequest(editor, scrollArea->viewport());
     else
         connectMenuRequest(editor, editor);
 
@@ -54,6 +56,8 @@ void InputContextMenu::showMenu(const QPoint& globalPos) {
         standardMenu = lineEdit->createStandardContextMenu();
     else if (auto* plainTextEdit = qobject_cast<QPlainTextEdit*>(m_editor))
         standardMenu = plainTextEdit->createStandardContextMenu(plainTextEdit->viewport()->mapFromGlobal(globalPos));
+    else if (auto* textEdit = qobject_cast<QTextEdit*>(m_editor))
+        standardMenu = textEdit->createStandardContextMenu(textEdit->viewport()->mapFromGlobal(globalPos));
     if (!standardMenu)
         return;
 
@@ -133,6 +137,17 @@ void InputContextMenu::appendStepActions(QMenu* menu) const {
     connect(stepDown, &QAction::triggered, m_spinBox.data(), &QAbstractSpinBox::stepDown);
 }
 
+template <typename Editor>
+std::function<void()> InputContextMenu::captureTextCursor(Editor* editor) {
+    const QPointer<Editor> guard(editor);
+    const QTextCursor cursor = editor->textCursor();
+    const int revision = editor->document()->revision();
+    return [guard, cursor, revision] {
+        if (guard && cursor.document() == guard->document() && guard->document()->revision() == revision)
+            guard->setTextCursor(cursor);
+    };
+}
+
 std::function<void()> InputContextMenu::captureSelection(QWidget* editor) {
     if (auto* input = qobject_cast<QLineEdit*>(editor)) {
         const QPointer<QLineEdit> guard(input);
@@ -146,15 +161,11 @@ std::function<void()> InputContextMenu::captureSelection(QWidget* editor) {
                 guard->setSelection(anchor, cursor - anchor);
         };
     }
-    if (auto* input = qobject_cast<QPlainTextEdit*>(editor)) {
-        const QPointer<QPlainTextEdit> guard(input);
-        const QTextCursor cursor = input->textCursor();
-        const int revision = input->document()->revision();
-        return [guard, cursor, revision] {
-            if (guard && cursor.document() == guard->document() && guard->document()->revision() == revision)
-                guard->setTextCursor(cursor);
-        };
-    }
+    if (auto* input = qobject_cast<QPlainTextEdit*>(editor))
+        return captureTextCursor(input);
+    if (auto* input = qobject_cast<QTextEdit*>(editor))
+        return captureTextCursor(input);
+
     return [] {};
 }
 

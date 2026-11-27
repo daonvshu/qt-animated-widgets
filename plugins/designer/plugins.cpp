@@ -21,7 +21,7 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new SliderPlugin(this));
     m_widgets.append(new LabelPlugin(false, this));
     m_widgets.append(new LabelPlugin(true, this));
-    for (int kind = 0; kind < 11; ++kind) {
+    for (int kind = 0; kind < 13; ++kind) {
         m_widgets.append(new InputPlugin(kind, this));
     }
     for (int kind = 0; kind < 7; ++kind) {

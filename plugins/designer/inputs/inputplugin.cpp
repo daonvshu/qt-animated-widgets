@@ -26,7 +26,7 @@ QIcon InputPlugin::icon() const {
     painter.setBrush(Qt::white);
     painter.drawRoundedRect(QRectF(1, 2, 22, 12), 2.5, 2.5);
     painter.setPen(QPen(QColor(QStringLiteral("#3478f6")), 1.5));
-    if (m_kind >= 6) {
+    if (m_kind >= 6 && m_kind <= 10) {
         painter.drawLine(QPointF(5, 8), QPointF(13, 8));
         painter.drawLine(QPointF(18, 6), QPointF(20, 4));
         painter.drawLine(QPointF(18, 10), QPointF(20, 12));
@@ -34,7 +34,7 @@ QIcon InputPlugin::icon() const {
             painter.drawPoint(QPointF(15, 10));
         if (m_kind >= 8)
             painter.drawLine(QPointF(2, 14), QPointF(22, 14));
-    } else if (m_kind == 4 || m_kind == 5) {
+    } else if (m_kind == 4 || m_kind == 5 || m_kind == 11 || m_kind == 12) {
         for (int y : {5, 8, 11})
             painter.drawLine(QPointF(5, y), QPointF(y == 11 ? 13 : 18, y));
         if (m_kind == 5)
@@ -57,9 +57,10 @@ QString InputPlugin::domXml() const {
     const QStringList objectNames = {QStringLiteral("lineEdit"), QStringLiteral("iconLineEdit"), QStringLiteral("passwordLineEdit"),
                                      QStringLiteral("compositeLineEdit"), QStringLiteral("plainTextEdit"), QStringLiteral("compositePlainTextEdit"),
                                      QStringLiteral("spinBox"), QStringLiteral("doubleSpinBox"), QStringLiteral("compositeSpinBox"),
-                                     QStringLiteral("compositeDoubleSpinBox"), QStringLiteral("searchLineEdit")};
+                                     QStringLiteral("compositeDoubleSpinBox"), QStringLiteral("searchLineEdit"), QStringLiteral("textEdit"),
+                                     QStringLiteral("textBrowser")};
     const QString objectName = objectNames.at(m_kind);
-    if (m_kind >= 6)
+    if ((m_kind >= 6 && m_kind <= 10) || m_kind == 12)
         return QStringLiteral("<widget class=\"%1\" name=\"%2\"/>").arg(className, objectName);
     const QString placeholder = m_kind == 2 ? QStringLiteral("Password") : QStringLiteral("Text");
     return QStringLiteral("<widget class=\"%1\" name=\"%2\">"
@@ -91,6 +92,10 @@ QString InputPlugin::includeFile() const {
         return QStringLiteral("animatedwidgets/inputs/compositedoublespinbox.h");
     if (m_kind == 10)
         return QStringLiteral("animatedwidgets/inputs/searchlineedit.h");
+    if (m_kind == 11)
+        return QStringLiteral("animatedwidgets/inputs/textedit.h");
+    if (m_kind == 12)
+        return QStringLiteral("animatedwidgets/inputs/textbrowser.h");
     return QStringLiteral("animatedwidgets/inputs/compositelineedit.h");
 }
 QString InputPlugin::name() const {
@@ -114,6 +119,10 @@ QString InputPlugin::name() const {
         return QStringLiteral("aw::CompositeDoubleSpinBox");
     if (m_kind == 10)
         return QStringLiteral("aw::SearchLineEdit");
+    if (m_kind == 11)
+        return QStringLiteral("aw::TextEdit");
+    if (m_kind == 12)
+        return QStringLiteral("aw::TextBrowser");
     return QStringLiteral("aw::CompositeLineEdit");
 }
 QString InputPlugin::toolTip() const {
@@ -146,6 +155,10 @@ QWidget* InputPlugin::createWidget(QWidget* parent) {
         return new aw::CompositeDoubleSpinBox(parent);
     if (m_kind == 10)
         return new aw::SearchLineEdit(parent);
+    if (m_kind == 11)
+        return new aw::TextEdit(parent);
+    if (m_kind == 12)
+        return new aw::TextBrowser(parent);
     return new aw::CompositeLineEdit(parent);
 }
 void InputPlugin::initialize(QDesignerFormEditorInterface*) {

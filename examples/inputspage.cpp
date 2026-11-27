@@ -40,6 +40,8 @@ void InputsPage::initializeBasicInputs(Ui::InputsPage& ui) {
 
     connect(ui.inputMultilineErrorCheck, &QCheckBox::toggled, ui.inputMultiline, &PlainTextEdit::setHasError);
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputMultiline, &PlainTextEdit::setAnimationDuration);
+    connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputRichText, &TextEdit::setAnimationDuration);
+    connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputTextBrowser, &TextBrowser::setAnimationDuration);
     connect(ui.passwordAutoHideCheck, &QCheckBox::toggled, ui.inputPassword, &PasswordLineEdit::setAutoHideEnabled);
     connect(ui.inputTrailingIcon, &IconLineEdit::trailingIconClicked, ui.inputTrailingIcon, &QLineEdit::clear);
 }

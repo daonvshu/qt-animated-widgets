@@ -10,5 +10,7 @@
         <file>folder.svg</file>
         <file>document.svg</file>
         <file>bookmark.svg</file>
+        <file>textbrowser/fieldguide.html</file>
+        <file>textbrowser/shorebirds.html</file>
     </qresource>
 </RCC>

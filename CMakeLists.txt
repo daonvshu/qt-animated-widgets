@@ -199,8 +199,14 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/inputs/searchlineedit.cpp
     src/animatedwidgets/inputs/compositeinputbase.h
     src/animatedwidgets/inputs/compositeinputbase.cpp
+    src/animatedwidgets/inputs/multilineinputappearance.h
+    src/animatedwidgets/inputs/multilineinputappearance.cpp
     src/animatedwidgets/inputs/plaintextedit.h
     src/animatedwidgets/inputs/plaintextedit.cpp
+    src/animatedwidgets/inputs/textedit.h
+    src/animatedwidgets/inputs/textedit.cpp
+    src/animatedwidgets/inputs/textbrowser.h
+    src/animatedwidgets/inputs/textbrowser.cpp
     src/animatedwidgets/inputs/spinboxappearance.h
     src/animatedwidgets/inputs/spinboxappearance.cpp
     src/animatedwidgets/inputs/spinbox.h
