@@ -52,7 +52,7 @@ IconLineEdit* TreePopupMenu::searchEditor() const {
 }
 
 void TreePopupMenu::setIconHint(bool enabled) {
-    m_searchEditor->setIconHint(enabled);
+    m_searchEditor->setLeadingIconHint(enabled);
     PopupMenu::setIconHint(enabled);
 }
 

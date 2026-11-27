@@ -16,7 +16,9 @@ class IconLineEdit : public LineEdit {
     Q_OBJECT
     Q_PROPERTY(QIcon leadingIcon READ leadingIcon WRITE setLeadingIcon)
     Q_PROPERTY(QIcon trailingIcon READ trailingIcon WRITE setTrailingIcon)
-    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
+    Q_PROPERTY(bool leadingIconHint READ leadingIconHint WRITE setLeadingIconHint)
+    Q_PROPERTY(bool trailingIconHint READ trailingIconHint WRITE setTrailingIconHint)
     Q_PROPERTY(QSize leadingIconSize READ leadingIconSize WRITE setLeadingIconSize)
     Q_PROPERTY(QSize trailingIconSize READ trailingIconSize WRITE setTrailingIconSize)
     Q_PROPERTY(bool leadingIconVisible READ leadingIconVisible WRITE setLeadingIconVisible)
@@ -46,6 +48,10 @@ public:
     void setTrailingIcon(const QIcon& icon);
     bool iconHint() const;
     void setIconHint(bool enabled);
+    bool leadingIconHint() const;
+    void setLeadingIconHint(bool enabled);
+    bool trailingIconHint() const;
+    void setTrailingIconHint(bool enabled);
     QSize leadingIconSize() const;
     void setLeadingIconSize(const QSize& size);
     QSize trailingIconSize() const;

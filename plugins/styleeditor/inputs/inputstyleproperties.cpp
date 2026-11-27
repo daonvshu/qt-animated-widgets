@@ -34,8 +34,8 @@ void InputStyleProperties::iconLineEdit(StylePropertyBuilder& builder) {
         lineContent(),
         P::textColors(),
         iconLayout(),
-        P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors")),
-        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"))
+        P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
+        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint"))
     });
 }
 
@@ -50,8 +50,8 @@ void InputStyleProperties::passwordLineEdit(StylePropertyBuilder& builder) {
         P::textColors(),
         password(),
         passwordIconLayout(),
-        P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors")),
-        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"))
+        P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
+        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint"))
     });
 }
 
@@ -64,6 +64,9 @@ void InputStyleProperties::searchLineEdit(StylePropertyBuilder& builder) {
         P::animation(),
         lineContent(),
         P::textColors(),
+        iconLayout(),
+        P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
+        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
         suggestionPopup()
     });
 }
@@ -124,8 +127,9 @@ void InputStyleProperties::compositeLineEdit(StylePropertyBuilder& builder) {
     auto* defaults = qobject_cast<CompositeLineEdit*>(builder.defaults());
     if (widget && defaults) {
         P::editorProperties(builder, widget->editor(), defaults->editor(),
-                            {iconLayout(), P::textColors(), P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors")),
-                             P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"))});
+                            {iconLayout(), P::textColors(),
+                             P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
+                             P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint"))});
     }
 }
 
@@ -272,11 +276,12 @@ StylePropertyGroup InputStyleProperties::iconLayout() {
         P::icon(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon")),
         P::field(QStringLiteral("leadingIconVisible"), QStringLiteral("Leading visible")),
         P::field(QStringLiteral("leadingIconSize"), QStringLiteral("Leading size")),
+        P::field(QStringLiteral("leadingIconHint"), QStringLiteral("Tint leading icon")),
         P::icon(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon")),
         P::field(QStringLiteral("trailingIconVisible"), QStringLiteral("Trailing visible")),
         P::field(QStringLiteral("trailingIconSize"), QStringLiteral("Trailing size")),
-        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing")),
-        P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icons"))
+        P::field(QStringLiteral("trailingIconHint"), QStringLiteral("Tint trailing icon")),
+        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
     };
     return group;
 }
@@ -288,10 +293,11 @@ StylePropertyGroup InputStyleProperties::passwordIconLayout() {
         P::icon(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon")),
         P::field(QStringLiteral("leadingIconVisible"), QStringLiteral("Leading visible")),
         P::field(QStringLiteral("leadingIconSize"), QStringLiteral("Leading size")),
+        P::field(QStringLiteral("leadingIconHint"), QStringLiteral("Tint leading icon")),
         P::field(QStringLiteral("trailingIconVisible"), QStringLiteral("Password toggle visible")),
         P::field(QStringLiteral("trailingIconSize"), QStringLiteral("Password toggle size")),
-        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing")),
-        P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icons"))
+        P::field(QStringLiteral("trailingIconHint"), QStringLiteral("Tint password toggle icon")),
+        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
     };
     return group;
 }

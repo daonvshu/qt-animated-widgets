@@ -19,7 +19,8 @@ public:
     static animatedwidgets::styleeditor::StylePropertyGroup compositeLayout();
     static animatedwidgets::styleeditor::StylePropertyGroup animation();
     static animatedwidgets::styleeditor::StylePropertyGroup valueAnimation();
-    static animatedwidgets::styleeditor::StylePropertyGroup iconButtonColors(const QString& prefix, const QString& title);
+    static animatedwidgets::styleeditor::StylePropertyGroup iconButtonColors(const QString& prefix, const QString& title,
+                                                                            const QString& hintProperty = QStringLiteral("iconHint"));
 
     static void editorProperties(animatedwidgets::styleeditor::StylePropertyBuilder& builder, QObject* editor, QObject* defaults,
                                  const QList<animatedwidgets::styleeditor::StylePropertyGroup>& groups);

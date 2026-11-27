@@ -80,6 +80,22 @@ void CompositeLineEdit::setIconHint(bool enabled) {
     m_editor->setIconHint(enabled);
 }
 
+bool CompositeLineEdit::leadingIconHint() const {
+    return m_editor->leadingIconHint();
+}
+
+void CompositeLineEdit::setLeadingIconHint(bool enabled) {
+    m_editor->setLeadingIconHint(enabled);
+}
+
+bool CompositeLineEdit::trailingIconHint() const {
+    return m_editor->trailingIconHint();
+}
+
+void CompositeLineEdit::setTrailingIconHint(bool enabled) {
+    m_editor->setTrailingIconHint(enabled);
+}
+
 QSize CompositeLineEdit::sizeHint() const {
     QSize hint = CompositeInputBase::sizeHint();
     hint.setHeight(qMax(36, hint.height()));

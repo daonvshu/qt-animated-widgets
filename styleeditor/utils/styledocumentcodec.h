@@ -17,5 +17,6 @@ public:
     static bool jsonToVariant(const animatedwidgets::styleeditor::StyleProperty& property, const QJsonValue& value, QVariant& result);
 
 private:
+    static void migrateIconHints(StyleDocumentItem& item);
     static QJsonValue valueToJson(const animatedwidgets::styleeditor::StyleProperty& property);
 };

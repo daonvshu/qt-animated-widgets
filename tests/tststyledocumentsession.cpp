@@ -27,6 +27,7 @@ private slots:
     void previewSettingsRoundTrip();
     void widgetStyleSheetRoundTrip();
     void duplicateLegacyItemIdsAreRepaired();
+    void legacyIconHintsAreSplit();
     void legacyPreviewBackground_data();
     void legacyPreviewBackground();
     void previewSizeFallback();
@@ -409,6 +410,40 @@ void StyleDocumentSessionTest::duplicateLegacyItemIdsAreRepaired() {
     QVERIFY2(StyleDocumentCodec::writeFile(path, document, error), qPrintable(error));
     QVERIFY2(StyleDocumentCodec::readFile(path, document, error), qPrintable(error));
     QCOMPARE(document.items.at(1).id, repairedId);
+}
+
+void StyleDocumentSessionTest::legacyIconHintsAreSplit() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    StyleDocument document;
+    StyleDocumentItem item;
+    item.widgetTypeId = QStringLiteral("passwordlineedit");
+    item.serializedProperties = {{QStringLiteral("iconHint"), true}, {QStringLiteral("trailingIconHint"), false}};
+    document.items.append(item);
+    item.widgetTypeId = QStringLiteral("compositecombobox");
+    item.serializedProperties = {{QStringLiteral("editor.iconHint"), true}};
+    document.items.append(item);
+    item.widgetTypeId = QStringLiteral("multiselectcombobox");
+    item.serializedProperties = {{QStringLiteral("iconHint"), true}};
+    document.items.append(item);
+    item.widgetTypeId = QStringLiteral("spinbox");
+    document.items.append(item);
+
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("styles.json"));
+    QVERIFY2(StyleDocumentCodec::writeFile(path, document, error), qPrintable(error));
+    QVERIFY2(StyleDocumentCodec::readFile(path, document, error), qPrintable(error));
+    QCOMPARE(document.items.size(), 4);
+    const QJsonObject input = {{QStringLiteral("leadingIconHint"), true}, {QStringLiteral("trailingIconHint"), false}};
+    QCOMPARE(document.items.at(0).serializedProperties, input);
+    const QJsonObject combo = {{QStringLiteral("editor.itemIconHint"), true}, {QStringLiteral("editor.arrowIconHint"), true}};
+    QCOMPARE(document.items.at(1).serializedProperties, combo);
+    const QJsonObject multi = {{QStringLiteral("tagIconHint"), true}, {QStringLiteral("clearIconHint"), true},
+                               {QStringLiteral("arrowIconHint"), true}, {QStringLiteral("popupIconHint"), true}};
+    QCOMPARE(document.items.at(2).serializedProperties, multi);
+    const QJsonObject spin = {{QStringLiteral("iconHint"), true}};
+    QCOMPARE(document.items.at(3).serializedProperties, spin);
 }
 
 void StyleDocumentSessionTest::previewSettingsRoundTrip() {

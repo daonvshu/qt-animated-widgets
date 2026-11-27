@@ -203,6 +203,12 @@ void InputsPage::initializeSearchLineEdit(Ui::InputsPage& ui) {
     auto* search = new animatedwidgets::SearchLineEdit(container);
     search->setPlaceholderText(QStringLiteral("Type to filter suggestions"));
     search->setMaximumVisibleItems(6);
+    search->setLeadingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/search.svg")));
+    search->setTrailingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/clear.svg")));
+    connect(search, &IconLineEdit::trailingIconClicked, search, [search] {
+        search->clear();
+        search->clearSuggestions();
+    });
     layout->addWidget(search);
 
     auto* status = new QLabel(QStringLiteral("No suggestion selected"), container);

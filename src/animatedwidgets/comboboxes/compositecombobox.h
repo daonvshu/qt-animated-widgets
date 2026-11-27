@@ -16,7 +16,9 @@ class CompositeComboBox : public CompositeInputBase {
     Q_PROPERTY(bool editable READ isEditable WRITE setEditable)
     Q_PROPERTY(bool popupOnEdit READ popupOnEdit WRITE setPopupOnEdit)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
-    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
+    Q_PROPERTY(bool itemIconHint READ itemIconHint WRITE setItemIconHint)
+    Q_PROPERTY(bool arrowIconHint READ arrowIconHint WRITE setArrowIconHint)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(QString popupScrollBarStyleSheet READ popupScrollBarStyleSheet WRITE setPopupScrollBarStyleSheet)
 
@@ -37,6 +39,10 @@ public:
     void setArrowVisible(bool visible);
     bool iconHint() const;
     void setIconHint(bool enabled);
+    bool itemIconHint() const;
+    void setItemIconHint(bool enabled);
+    bool arrowIconHint() const;
+    void setArrowIconHint(bool enabled);
     int contentPadding() const;
     void setContentPadding(int padding);
 

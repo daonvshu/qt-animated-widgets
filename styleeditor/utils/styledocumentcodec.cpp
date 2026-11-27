@@ -10,6 +10,7 @@
 #include <QJsonParseError>
 #include <QSaveFile>
 #include <QSet>
+#include <QStringList>
 #include <QUuid>
 
 using animatedwidgets::styleeditor::StyleProperty;
@@ -72,6 +73,7 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
         item.previewSettings.heightAuto = preview.value(QStringLiteral("heightAuto")).toBool();
         if (item.widgetTypeId.isEmpty())
             continue;
+        migrateIconHints(item);
         if (item.id.isEmpty())
             item.id = item.widgetTypeId;
         while (itemIds.contains(item.id))
@@ -86,6 +88,36 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
     loaded.modified = false;
     document = loaded;
     return true;
+}
+
+void StyleDocumentCodec::migrateIconHints(StyleDocumentItem& item) {
+    const QString& type = item.widgetTypeId;
+    const QString prefix = (type == QStringLiteral("compositelineedit") || type == QStringLiteral("compositecombobox"))
+        ? QStringLiteral("editor.") : QString();
+    auto& properties = item.serializedProperties;
+    const QString legacyName = prefix + QStringLiteral("iconHint");
+    const QJsonValue legacy = properties.value(legacyName);
+    if (!legacy.isBool())
+        return;
+
+    QStringList hints;
+    if (type == QStringLiteral("iconlineedit") || type == QStringLiteral("passwordlineedit") || type == QStringLiteral("compositelineedit")) {
+        hints = QStringList{QStringLiteral("leadingIconHint"), QStringLiteral("trailingIconHint")};
+    } else if (type == QStringLiteral("combobox") || type == QStringLiteral("searchcombobox") || type == QStringLiteral("creatablecombobox")
+               || type == QStringLiteral("treecombobox") || type == QStringLiteral("cascadercombobox") || type == QStringLiteral("compositecombobox")) {
+        hints = QStringList{QStringLiteral("itemIconHint"), QStringLiteral("arrowIconHint")};
+    } else if (type == QStringLiteral("multiselectcombobox")) {
+        hints = QStringList{QStringLiteral("tagIconHint"), QStringLiteral("clearIconHint"), QStringLiteral("arrowIconHint"), QStringLiteral("popupIconHint")};
+    } else {
+        return;
+    }
+
+    for (const QString& hint : hints) {
+        const QString name = prefix + hint;
+        if (!properties.contains(name))
+            properties.insert(name, legacy);
+    }
+    properties.remove(legacyName);
 }
 
 void StyleDocumentCodec::applySerializedProperties(QList<StyleProperty>& properties, const QJsonObject& values) {

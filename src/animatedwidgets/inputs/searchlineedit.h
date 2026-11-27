@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/inputs/lineedit.h"
+#include "animatedwidgets/inputs/iconlineedit.h"
 
 #include <QColor>
 #include <QPointer>
@@ -13,7 +13,7 @@ namespace animatedwidgets {
 class PopupMenu;
 
 // 带输入建议的搜索输入框：业务侧只需调用 setSuggestions 填充候选项
-class SearchLineEdit : public LineEdit {
+class SearchLineEdit : public IconLineEdit {
     Q_OBJECT
     Q_PROPERTY(int maximumVisibleItems READ maximumVisibleItems WRITE setMaximumVisibleItems)
     Q_PROPERTY(bool highlightEnabled READ highlightEnabled WRITE setHighlightEnabled)

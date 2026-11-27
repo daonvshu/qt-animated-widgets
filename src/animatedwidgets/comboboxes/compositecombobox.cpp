@@ -80,6 +80,22 @@ void CompositeComboBox::setIconHint(bool enabled) {
     m_editor->setIconHint(enabled);
 }
 
+bool CompositeComboBox::itemIconHint() const {
+    return m_editor->itemIconHint();
+}
+
+void CompositeComboBox::setItemIconHint(bool enabled) {
+    m_editor->setItemIconHint(enabled);
+}
+
+bool CompositeComboBox::arrowIconHint() const {
+    return m_editor->arrowIconHint();
+}
+
+void CompositeComboBox::setArrowIconHint(bool enabled) {
+    m_editor->setArrowIconHint(enabled);
+}
+
 int CompositeComboBox::contentPadding() const {
     return m_editor->contentPadding();
 }

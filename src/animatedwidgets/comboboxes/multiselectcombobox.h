@@ -45,7 +45,11 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(bool clearButtonVisible READ clearButtonVisible WRITE setClearButtonVisible)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
     Q_PROPERTY(QIcon arrowIcon READ arrowIcon WRITE setArrowIcon)
-    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
+    Q_PROPERTY(bool tagIconHint READ tagIconHint WRITE setTagIconHint)
+    Q_PROPERTY(bool clearIconHint READ clearIconHint WRITE setClearIconHint)
+    Q_PROPERTY(bool arrowIconHint READ arrowIconHint WRITE setArrowIconHint)
+    Q_PROPERTY(bool popupIconHint READ popupIconHint WRITE setPopupIconHint)
     Q_PROPERTY(QSize arrowIconSize READ arrowIconSize WRITE setArrowIconSize)
     Q_PROPERTY(int popupWidth READ popupWidth WRITE setPopupWidth)
     Q_PROPERTY(int maxVisibleItems READ maxVisibleItems WRITE setMaxVisibleItems)
@@ -119,6 +123,14 @@ public:
     void setArrowIcon(const QIcon& icon);
     bool iconHint() const;
     void setIconHint(bool enabled);
+    bool tagIconHint() const;
+    void setTagIconHint(bool enabled);
+    bool clearIconHint() const;
+    void setClearIconHint(bool enabled);
+    bool arrowIconHint() const;
+    void setArrowIconHint(bool enabled);
+    bool popupIconHint() const;
+    void setPopupIconHint(bool enabled);
     QSize arrowIconSize() const;
     void setArrowIconSize(const QSize& size);
 
@@ -180,7 +192,7 @@ private:
     bool m_searchable = true;
     bool m_clearButtonVisible = true;
     bool m_arrowVisible = true;
-    bool m_iconHint = false;
+    bool m_popupIconHint = false;
     bool m_popupLayoutPending = false;
     bool m_preediting = false;
 };

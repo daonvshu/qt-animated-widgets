@@ -19,7 +19,7 @@
 namespace animatedwidgets {
 
 SearchLineEdit::SearchLineEdit(QWidget* parent)
-    : LineEdit(parent)
+    : IconLineEdit(parent)
 {
     // 输入内容清空时不再保留旧候选项，等待业务侧重新填充
     connect(this, &QLineEdit::textEdited, this, [this](const QString& text) {
@@ -302,23 +302,23 @@ void SearchLineEdit::keyPressEvent(QKeyEvent* event) {
             break;
         }
     }
-    LineEdit::keyPressEvent(event);
+    IconLineEdit::keyPressEvent(event);
 }
 
 void SearchLineEdit::inputMethodEvent(QInputMethodEvent* event) {
     m_preediting = !event->preeditString().isEmpty();
-    LineEdit::inputMethodEvent(event);
+    IconLineEdit::inputMethodEvent(event);
 }
 
 void SearchLineEdit::focusOutEvent(QFocusEvent* event) {
     m_preediting = false;
     hideSuggestions();
-    LineEdit::focusOutEvent(event);
+    IconLineEdit::focusOutEvent(event);
 }
 
 void SearchLineEdit::hideEvent(QHideEvent* event) {
     hideSuggestions();
-    LineEdit::hideEvent(event);
+    IconLineEdit::hideEvent(event);
 }
 
 } // namespace animatedwidgets

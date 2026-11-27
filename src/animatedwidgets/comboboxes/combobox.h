@@ -37,7 +37,9 @@ class ComboBox : public QComboBox {
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
     Q_PROPERTY(QIcon arrowIcon READ arrowIcon WRITE setArrowIcon)
-    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
+    Q_PROPERTY(bool itemIconHint READ itemIconHint WRITE setItemIconHint)
+    Q_PROPERTY(bool arrowIconHint READ arrowIconHint WRITE setArrowIconHint)
     Q_PROPERTY(QSize arrowIconSize READ arrowIconSize WRITE setArrowIconSize)
     Q_PROPERTY(int arrowRightMargin READ arrowRightMargin WRITE setArrowRightMargin)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
@@ -101,6 +103,10 @@ public:
     void setArrowIcon(const QIcon& icon);
     bool iconHint() const;
     void setIconHint(bool enabled);
+    bool itemIconHint() const;
+    void setItemIconHint(bool enabled);
+    bool arrowIconHint() const;
+    void setArrowIconHint(bool enabled);
     QSize arrowIconSize() const;
     void setArrowIconSize(const QSize& size);
     int arrowRightMargin() const;
@@ -185,7 +191,8 @@ private:
     Qt::Alignment m_popupAlign = Qt::AlignLeft;
     bool m_borderVisible = true;
     bool m_arrowVisible = true;
-    bool m_iconHint = false;
+    bool m_itemIconHint = false;
+    bool m_arrowIconHint = false;
     bool m_hasError = false;
     bool m_hovered = false;
     bool m_popupOpen = false;

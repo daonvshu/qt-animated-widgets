@@ -67,7 +67,7 @@ IconLineEdit* SearchPopupMenu::searchEditor() const {
 
 void SearchPopupMenu::setIconHint(bool enabled) {
     if (m_searchEditor)
-        m_searchEditor->setIconHint(enabled);
+        m_searchEditor->setLeadingIconHint(enabled);
     PopupMenu::setIconHint(enabled);
 }
 

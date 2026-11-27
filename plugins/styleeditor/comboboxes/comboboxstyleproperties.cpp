@@ -125,7 +125,7 @@ StylePropertyGroup ComboBoxStyleProperties::arrow() {
         P::when(P::icon(QStringLiteral("arrowIcon"), QStringLiteral("Icon")), QStringLiteral("arrowVisible")),
         P::when(P::field(QStringLiteral("arrowIconSize"), QStringLiteral("Icon size")), QStringLiteral("arrowVisible")),
         P::when(P::field(QStringLiteral("arrowRightMargin"), QStringLiteral("Right margin")), QStringLiteral("arrowVisible")),
-        P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icons"))
+        P::when(P::field(QStringLiteral("arrowIconHint"), QStringLiteral("Tint arrow icon")), QStringLiteral("arrowVisible"))
     };
     return group;
 }
@@ -137,6 +137,7 @@ StylePropertyGroup ComboBoxStyleProperties::popup() {
         P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
         P::field(QStringLiteral("maxVisibleItems"), QStringLiteral("Maximum visible items")),
         P::horizontalAlignment(QStringLiteral("popupAlign"), QStringLiteral("Alignment")),
+        P::field(QStringLiteral("itemIconHint"), QStringLiteral("Tint item icons")),
         P::field(QStringLiteral("popupScrollBarStyleSheet"), QStringLiteral("Scrollbar stylesheet"))
     };
     return group;
@@ -201,6 +202,7 @@ StylePropertyGroup ComboBoxStyleProperties::multiContent() {
         P::field(QStringLiteral("placeholderText"), QStringLiteral("Placeholder")),
         P::field(QStringLiteral("searchable"), QStringLiteral("Searchable")),
         P::field(QStringLiteral("clearButtonVisible"), QStringLiteral("Clear button visible")),
+        P::when(P::field(QStringLiteral("clearIconHint"), QStringLiteral("Tint clear icon")), QStringLiteral("clearButtonVisible")),
         P::field(QStringLiteral("tagSpacing"), QStringLiteral("Tag spacing"))
     };
     return group;
@@ -213,7 +215,7 @@ StylePropertyGroup ComboBoxStyleProperties::multiArrow() {
         P::field(QStringLiteral("arrowVisible"), QStringLiteral("Visible")),
         P::when(P::icon(QStringLiteral("arrowIcon"), QStringLiteral("Icon")), QStringLiteral("arrowVisible")),
         P::when(P::field(QStringLiteral("arrowIconSize"), QStringLiteral("Icon size")), QStringLiteral("arrowVisible")),
-        P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icons"))
+        P::when(P::field(QStringLiteral("arrowIconHint"), QStringLiteral("Tint arrow icon")), QStringLiteral("arrowVisible"))
     };
     return group;
 }
@@ -229,6 +231,7 @@ StylePropertyGroup ComboBoxStyleProperties::tags() {
         P::field(QStringLiteral("tagBorderWidth"), QStringLiteral("Border width")),
         P::field(QStringLiteral("tagContentPadding"), QStringLiteral("Content padding")),
         P::field(QStringLiteral("tagIconSize"), QStringLiteral("Icon size")),
+        P::field(QStringLiteral("tagIconHint"), QStringLiteral("Tint tag icons")),
         P::field(QStringLiteral("tagIconSpacing"), QStringLiteral("Icon spacing"))
     };
     return group;
@@ -252,6 +255,7 @@ StylePropertyGroup ComboBoxStyleProperties::multiPopup() {
     group.properties = {
         P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
         P::field(QStringLiteral("maxVisibleItems"), QStringLiteral("Maximum visible items")),
+        P::field(QStringLiteral("popupIconHint"), QStringLiteral("Tint popup icons")),
         P::field(QStringLiteral("popupScrollBarStyleSheet"), QStringLiteral("Scrollbar stylesheet"))
     };
     return group;

@@ -230,17 +230,53 @@ void MultiSelectComboBox::setSearchText(const QString& text) {
 }
 
 bool MultiSelectComboBox::iconHint() const {
-    return m_iconHint;
+    return tagIconHint() && clearIconHint() && arrowIconHint() && popupIconHint();
 }
 
 void MultiSelectComboBox::setIconHint(bool enabled) {
-    m_iconHint = enabled;
+    setClearIconHint(enabled);
+    setArrowIconHint(enabled);
+    setPopupIconHint(enabled);
+    setTagIconHint(enabled);
+}
+
+bool MultiSelectComboBox::tagIconHint() const {
+    return m_tagStyle.iconHint;
+}
+
+void MultiSelectComboBox::setTagIconHint(bool enabled) {
+    if (m_tagStyle.iconHint == enabled)
+        return;
     m_tagStyle.iconHint = enabled;
+    refreshTags();
+}
+
+bool MultiSelectComboBox::clearIconHint() const {
+    return m_clearButton->iconHint();
+}
+
+void MultiSelectComboBox::setClearIconHint(bool enabled) {
     m_clearButton->setIconHint(enabled);
+}
+
+bool MultiSelectComboBox::arrowIconHint() const {
+    return m_arrowButton->iconHint();
+}
+
+void MultiSelectComboBox::setArrowIconHint(bool enabled) {
     m_arrowButton->setIconHint(enabled);
+}
+
+bool MultiSelectComboBox::popupIconHint() const {
+    return m_popupIconHint;
+}
+
+void MultiSelectComboBox::setPopupIconHint(bool enabled) {
+    if (m_popupIconHint == enabled)
+        return;
+    m_popupIconHint = enabled;
     if (m_popup)
         m_popup->setIconHint(enabled);
-    refreshTags();
 }
 
 int MultiSelectComboBox::contentPadding() const {
@@ -538,7 +574,7 @@ void MultiSelectComboBox::showPopup() {
     style->checkedIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/checked.svg"));
     style->checkedIconAlignment = Qt::AlignRight;
     popup->setListStyle(style);
-    popup->setIconHint(m_iconHint);
+    popup->setIconHint(m_popupIconHint);
     if (!m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(m_scrollBarStyleSheet);
 

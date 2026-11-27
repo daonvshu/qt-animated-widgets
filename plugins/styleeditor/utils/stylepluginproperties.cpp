@@ -135,11 +135,11 @@ StylePropertyGroup StylePluginProperties::valueAnimation() {
     return group;
 }
 
-StylePropertyGroup StylePluginProperties::iconButtonColors(const QString& prefix, const QString& title) {
+StylePropertyGroup StylePluginProperties::iconButtonColors(const QString& prefix, const QString& title, const QString& hintProperty) {
     StylePropertyGroup group;
     group.name = title;
     for (const QString& state : {QStringLiteral("Normal"), QStringLiteral("Hover"), QStringLiteral("Pressed"), QStringLiteral("Disabled")})
-        group.properties.append(when(field(prefix + state + QStringLiteral("Color"), state), QStringLiteral("iconHint")));
+        group.properties.append(when(field(prefix + state + QStringLiteral("Color"), state), hintProperty));
     for (const QString& state : {QStringLiteral("Hover"), QStringLiteral("Pressed"), QStringLiteral("Disabled")})
         group.properties.append(field(prefix + QStringLiteral("Background") + state, QStringLiteral("Background ") + state));
     return group;

@@ -96,7 +96,7 @@
     qproperty-borderWidth: 1;
     qproperty-cornerRadius: 4;
     qproperty-contentPadding: 2;
-    qproperty-iconHint: true;
+    qproperty-trailingIconHint: true;
 }
 
 #ColorPickerDialog animatedwidgets--HoverIconButton#btn_screen {

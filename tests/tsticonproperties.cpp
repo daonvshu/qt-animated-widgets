@@ -10,6 +10,7 @@
 #include "animatedwidgets/inputs/compositespinbox.h"
 #include "animatedwidgets/inputs/doublespinbox.h"
 #include "animatedwidgets/inputs/passwordlineedit.h"
+#include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
 #include "animatedwidgets/popups/cascaderpopupmenu.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
@@ -21,11 +22,14 @@
 #include <QMetaProperty>
 #include <QtTest>
 
+#include <initializer_list>
+
 class IconPropertiesTest : public QObject {
     Q_OBJECT
 
 private slots:
     void discoverableProperties();
+    void independentTintProperties();
     void originalColorsByDefault();
 };
 
@@ -37,13 +41,8 @@ void IconPropertiesTest::discoverableProperties() {
         &FilledIconButton::staticMetaObject, &OutlineIconButton::staticMetaObject,
         &BorderedIconButton::staticMetaObject, &HoverIconButton::staticMetaObject,
         &CheckBox::staticMetaObject, &RadioButton::staticMetaObject, &Switch::staticMetaObject,
-        &IconLineEdit::staticMetaObject, &PasswordLineEdit::staticMetaObject,
         &SpinBox::staticMetaObject, &DoubleSpinBox::staticMetaObject,
-        &CompositeLineEdit::staticMetaObject, &CompositeSpinBox::staticMetaObject,
-        &CompositeDoubleSpinBox::staticMetaObject, &ComboBox::staticMetaObject,
-        &SearchComboBox::staticMetaObject, &CreatableComboBox::staticMetaObject,
-        &TreeComboBox::staticMetaObject, &CascaderComboBox::staticMetaObject,
-        &MultiSelectComboBox::staticMetaObject, &CompositeComboBox::staticMetaObject,
+        &CompositeSpinBox::staticMetaObject, &CompositeDoubleSpinBox::staticMetaObject,
         &TagWidget::staticMetaObject, &PopupMenu::staticMetaObject,
         &SearchPopupMenu::staticMetaObject, &TreePopupMenu::staticMetaObject,
         &CascaderPopupMenu::staticMetaObject
@@ -57,6 +56,33 @@ void IconPropertiesTest::discoverableProperties() {
         QVERIFY2(property.isReadable() && property.isWritable(), meta->className());
         QVERIFY2(property.isDesignable() && property.isStored(), meta->className());
     }
+}
+
+void IconPropertiesTest::independentTintProperties() {
+    using namespace animatedwidgets;
+    const auto verify = [](const QMetaObject& meta, std::initializer_list<const char*> names) {
+        const int legacyIndex = meta.indexOfProperty("iconHint");
+        QVERIFY2(legacyIndex >= 0, meta.className());
+        const auto legacy = meta.property(legacyIndex);
+        QVERIFY(legacy.isWritable() && !legacy.isDesignable() && !legacy.isStored());
+
+        for (const char* name : names) {
+            const int index = meta.indexOfProperty(name);
+            QVERIFY2(index >= 0, name);
+            const auto property = meta.property(index);
+            QCOMPARE(property.userType(), int(QMetaType::Bool));
+            QVERIFY2(property.isReadable() && property.isWritable(), name);
+            QVERIFY2(property.isDesignable() && property.isStored(), name);
+        }
+    };
+
+    for (const QMetaObject* meta : {&IconLineEdit::staticMetaObject, &PasswordLineEdit::staticMetaObject, &SearchLineEdit::staticMetaObject,
+                                   &CompositeLineEdit::staticMetaObject})
+        verify(*meta, {"leadingIconHint", "trailingIconHint"});
+    for (const QMetaObject* meta : {&ComboBox::staticMetaObject, &SearchComboBox::staticMetaObject, &CreatableComboBox::staticMetaObject,
+                                   &TreeComboBox::staticMetaObject, &CascaderComboBox::staticMetaObject, &CompositeComboBox::staticMetaObject})
+        verify(*meta, {"itemIconHint", "arrowIconHint"});
+    verify(MultiSelectComboBox::staticMetaObject, {"tagIconHint", "clearIconHint", "arrowIconHint", "popupIconHint"});
 }
 
 void IconPropertiesTest::originalColorsByDefault() {

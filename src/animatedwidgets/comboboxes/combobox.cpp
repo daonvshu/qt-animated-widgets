@@ -94,15 +94,35 @@ void ComboBox::setPopupOnEdit(bool enabled) {
 }
 
 bool ComboBox::iconHint() const {
-    return m_iconHint;
+    return itemIconHint() && arrowIconHint();
 }
 
 void ComboBox::setIconHint(bool enabled) {
-    if (m_iconHint == enabled)
+    setItemIconHint(enabled);
+    setArrowIconHint(enabled);
+}
+
+bool ComboBox::itemIconHint() const {
+    return m_itemIconHint;
+}
+
+void ComboBox::setItemIconHint(bool enabled) {
+    if (m_itemIconHint == enabled)
         return;
-    m_iconHint = enabled;
+    m_itemIconHint = enabled;
     if (m_popup)
         m_popup->setIconHint(enabled);
+    update();
+}
+
+bool ComboBox::arrowIconHint() const {
+    return m_arrowIconHint;
+}
+
+void ComboBox::setArrowIconHint(bool enabled) {
+    if (m_arrowIconHint == enabled)
+        return;
+    m_arrowIconHint = enabled;
     update();
 }
 
@@ -580,7 +600,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
     if (m_arrowVisible && !m_arrowIcon.isNull()) {
         const qreal arrowX = rightToLeft ? bounds.left() + m_arrowRightMargin : bounds.right() - m_arrowRightMargin - m_arrowIconSize.width();
         const QRectF arrowRect(arrowX, bounds.center().y() - m_arrowIconSize.height() / 2.0, m_arrowIconSize.width(), m_arrowIconSize.height());
-        IconPainter::draw(painter, arrowRect, m_arrowIcon, m_iconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
+        IconPainter::draw(painter, arrowRect, m_arrowIcon, m_arrowIconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
     }
 
@@ -599,7 +619,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
         const QSizeF itemSize = QSizeF(iconSize()).boundedTo(textRect.size());
         const qreal iconX = rightToLeft ? textRect.right() - itemSize.width() : textRect.left();
         IconPainter::draw(painter, QRectF(QPointF(iconX, textRect.center().y() - itemSize.height() / 2.0), itemSize), itemIcon,
-                          m_iconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
+                          m_itemIconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
         if (rightToLeft)
             textRect.setRight(iconX - 6);
@@ -621,7 +641,7 @@ void ComboBox::showPopup() {
     if (!popup)
         return;
     m_popup = popup;
-    popup->setIconHint(m_iconHint);
+    popup->setIconHint(m_itemIconHint);
     if (!m_popupScrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(m_popupScrollBarStyleSheet);
 

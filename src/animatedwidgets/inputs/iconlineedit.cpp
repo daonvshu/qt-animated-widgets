@@ -57,11 +57,27 @@ void IconLineEdit::setTrailingIcon(const QIcon& icon) {
 }
 
 bool IconLineEdit::iconHint() const {
-    return m_leadingButton->iconHint() && m_trailingButton->iconHint();
+    return leadingIconHint() && trailingIconHint();
 }
 
 void IconLineEdit::setIconHint(bool enabled) {
+    setLeadingIconHint(enabled);
+    setTrailingIconHint(enabled);
+}
+
+bool IconLineEdit::leadingIconHint() const {
+    return m_leadingButton->iconHint();
+}
+
+void IconLineEdit::setLeadingIconHint(bool enabled) {
     m_leadingButton->setIconHint(enabled);
+}
+
+bool IconLineEdit::trailingIconHint() const {
+    return m_trailingButton->iconHint();
+}
+
+void IconLineEdit::setTrailingIconHint(bool enabled) {
     m_trailingButton->setIconHint(enabled);
 }
 
