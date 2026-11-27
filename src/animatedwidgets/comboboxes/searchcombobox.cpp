@@ -146,7 +146,7 @@ bool SearchComboBox::event(QEvent* event) {
 }
 
 bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
-    const bool editorEvent = watched == m_searchEditor || watched == this;
+    const bool editorEvent = isEditable() && (watched == m_searchEditor || watched == this);
     if (!editorEvent)
         return ComboBox::eventFilter(watched, event);
 
@@ -176,6 +176,8 @@ bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
 
     if (event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
+        if (editorIsComposing())
+            return false;
         if (key->key() == Qt::Key_Escape && currentPopup()) {
             hidePopup();
             return true;
@@ -192,11 +194,14 @@ bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
             if (m_searchPopup) {
                 if (!m_searchPopup->view()->currentIndex().isValid())
                     m_searchPopup->moveSelection(1);
-                m_searchPopup->triggerCurrentItem();
+                commitCurrentPopupItem();
             } else {
                 m_editing = false;
                 m_query.clear();
+                const QPointer<SearchComboBox> guard(this);
                 restoreSelectionText();
+                if (guard)
+                    clearFocus();
             }
             return true;
         }

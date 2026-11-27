@@ -130,6 +130,8 @@ protected:
     void hidePopup() override;
 
     ComboListPopup* currentPopup() const;
+    bool editorIsComposing() const;
+    void commitCurrentPopupItem();
     virtual ComboListPopup* createPopup();
     virtual bool canShowPopup() const;
     virtual QString displayText() const;
@@ -189,6 +191,7 @@ private:
     bool m_popupOpen = false;
     bool m_popupOnEdit = true;
     bool m_popupNavigation = false;
+    bool m_preediting = false;
 };
 
 } // namespace animatedwidgets

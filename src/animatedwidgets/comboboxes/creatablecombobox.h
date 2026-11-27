@@ -63,7 +63,6 @@ private:
     int m_minimumCreateLength = 1;
     bool m_creationEnabled = true;
     bool m_creationSelected = false;
-    bool m_preediting = false;
 };
 
 } // namespace animatedwidgets

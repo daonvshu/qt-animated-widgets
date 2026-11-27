@@ -61,6 +61,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void inputMethodEvent(QInputMethodEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
@@ -79,6 +80,7 @@ private:
     bool highlightEnabledValue = true;
     QColor highlightColorValue = QColor(QStringLiteral("#1778ff"));
     bool highlightBoldValue = true;
+    bool m_preediting = false;
     QColor popupBackgroundColor = QColor(Qt::white);
     QColor popupBorderColor = QColor(QStringLiteral("#d5dae0"));
     QColor itemTextColor = QColor(QStringLiteral("#20242a"));

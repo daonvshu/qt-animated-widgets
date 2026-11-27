@@ -11,6 +11,7 @@
 #include <QAbstractItemView>
 #include <QFocusEvent>
 #include <QHideEvent>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QStandardItem>
 #include <QStandardItemModel>
@@ -262,15 +263,21 @@ bool SearchLineEdit::activateCurrentSuggestion() {
     if (text.isEmpty()) {
         return false;
     }
+    const QPointer<SearchLineEdit> guard(this);
     hideSuggestions();
+    if (!guard)
+        return true;
     setText(text);
+    if (!guard)
+        return true;
     emit suggestionActivated(text);
-    clearFocus();
+    if (guard)
+        clearFocus();
     return true;
 }
 
 void SearchLineEdit::keyPressEvent(QKeyEvent* event) {
-    if (popup && popup->isVisible()) {
+    if (!m_preediting && popup && popup->isVisible()) {
         switch (event->key()) {
         case Qt::Key_Down:
             moveCurrentSuggestion(1);
@@ -298,7 +305,13 @@ void SearchLineEdit::keyPressEvent(QKeyEvent* event) {
     LineEdit::keyPressEvent(event);
 }
 
+void SearchLineEdit::inputMethodEvent(QInputMethodEvent* event) {
+    m_preediting = !event->preeditString().isEmpty();
+    LineEdit::inputMethodEvent(event);
+}
+
 void SearchLineEdit::focusOutEvent(QFocusEvent* event) {
+    m_preediting = false;
     hideSuggestions();
     LineEdit::focusOutEvent(event);
 }

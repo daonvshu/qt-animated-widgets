@@ -45,6 +45,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     m_bodyLayout->setSpacing(4);
     m_scrollArea = new QScrollArea(m_body);
     m_scrollArea->setFrameShape(QFrame::NoFrame);
+    m_scrollArea->setFocusPolicy(Qt::NoFocus);
     m_scrollArea->setWidgetResizable(true);
     m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -97,6 +98,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     m_bodyLayout->addWidget(m_arrowButton);
     setEditorWidget(m_body);
     setFocusProxy(m_editor);
+    setFocusPolicy(Qt::ClickFocus);
 
     for (auto* widget : {static_cast<QWidget*>(m_editor), m_content, m_scrollArea->viewport()})
         widget->installEventFilter(this);
@@ -659,14 +661,21 @@ bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
                 movePopupSelection(key->key() == Qt::Key_Down ? 1 : -1);
             return true;
         }
-        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || (!m_searchable && key->key() == Qt::Key_Space)) && !m_preediting) {
+        const bool isReturn = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        if (isReturn || (!m_searchable && key->key() == Qt::Key_Space)) {
             if (!m_popup) {
                 showPopup();
             } else {
                 const QModelIndex index = m_popup->view()->currentIndex();
                 if (!index.isValid())
                     movePopupSelection(1);
-                m_model->triggerItem(m_filterModel->mapToSource(m_popup->view()->currentIndex()));
+                const QModelIndex source = m_filterModel->mapToSource(m_popup->view()->currentIndex());
+                if (source.isValid() && source.flags().testFlag(Qt::ItemIsEnabled) && source.flags().testFlag(Qt::ItemIsSelectable)) {
+                    const QPointer<MultiSelectComboBox> guard(this);
+                    m_model->triggerItem(source);
+                    if (guard && m_searchable && isReturn)
+                        clearFocus();
+                }
             }
             return true;
         }

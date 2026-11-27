@@ -8,6 +8,7 @@
 #include <QAbstractItemView>
 #include <QEvent>
 #include <QFontMetricsF>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -27,6 +28,8 @@ ComboBox::ComboBox(QWidget* parent)
 {
     setFrame(false);
     setFocusPolicy(Qt::ClickFocus);
+    // Qt can deliver editable-combo keyboard events directly to the focus proxy.
+    installEventFilter(this);
     setAttribute(Qt::WA_Hover, true);
     Q_INIT_RESOURCE(comboboxes);
     m_arrowIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg"));
@@ -386,17 +389,22 @@ void ComboBox::syncEditor() {
     QLineEdit* editor = lineEdit();
     if (editor == m_editor)
         return;
-    if (m_editor)
+    if (m_editor) {
         m_editor->removeEventFilter(this);
-    if (m_editor)
         disconnect(m_editor, &QLineEdit::textEdited, this, nullptr);
+    }
     m_editor = editor;
+    m_preediting = false;
     if (!m_editor)
         return;
     InputContextMenu::install(m_editor);
     m_editor->setFrame(false);
     m_editor->setAutoFillBackground(false);
     m_editor->installEventFilter(this);
+    connect(editor, &QLineEdit::returnPressed, this, [this, editor = QPointer<QLineEdit>(editor)] {
+        if (editor && editor == lineEdit() && !editor->isReadOnly())
+            clearFocus();
+    }, Qt::QueuedConnection);
     connect(m_editor.data(), &QLineEdit::textEdited, this, [this] {
         m_popupNavigation = false;
         // Run after textEdited handlers so derived controls can update their query first.
@@ -478,8 +486,10 @@ void ComboBox::mousePressEvent(QMouseEvent* event) {
 }
 
 bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == lineEdit() && isEditable()) {
-        if (event->type() == QEvent::MouseButtonRelease
+    if (isEditable() && (watched == lineEdit() || watched == this)) {
+        if (event->type() == QEvent::InputMethod)
+            m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
+        if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease
             && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
             // Preserve the editor's cursor and selection handling before opening the popup.
             QTimer::singleShot(0, this, [this] {
@@ -489,6 +499,7 @@ bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
             });
         }
         if (event->type() == QEvent::FocusOut) {
+            m_preediting = false;
             QTimer::singleShot(0, this, [this] {
                 if (lineEdit() && !lineEdit()->hasFocus() && currentPopup())
                     hidePopup();
@@ -496,6 +507,8 @@ bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
         }
         if (event->type() == QEvent::KeyPress && m_popup) {
             const auto* key = static_cast<QKeyEvent*>(event);
+            if (m_preediting)
+                return false;
             if (key->key() == Qt::Key_Escape) {
                 hidePopup();
                 return true;
@@ -507,7 +520,7 @@ bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
                 if (m_popupNavigation) {
-                    m_popup->triggerCurrentItem();
+                    commitCurrentPopupItem();
                     return true;
                 }
                 hidePopup();
@@ -672,6 +685,20 @@ void ComboBox::hidePopup() {
 
 ComboListPopup* ComboBox::currentPopup() const {
     return m_popup;
+}
+
+bool ComboBox::editorIsComposing() const {
+    return m_preediting;
+}
+
+void ComboBox::commitCurrentPopupItem() {
+    if (!m_popup)
+        return;
+
+    const QPointer<ComboBox> guard(this);
+    m_popup->triggerCurrentItem();
+    if (guard && !m_popup)
+        clearFocus();
 }
 
 ComboListPopup* ComboBox::createPopup() {

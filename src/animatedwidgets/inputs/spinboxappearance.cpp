@@ -28,6 +28,7 @@ void SpinBoxAppearance::setEditor(QLineEdit* editor) {
     InputContextMenu::install(editor, m_owner);
     m_editor->setFrame(false);
     m_editor->setAutoFillBackground(false);
+    QObject::connect(editor, &QLineEdit::returnPressed, m_owner, &QWidget::clearFocus, Qt::QueuedConnection);
     updateEditorPalette();
     updateEditorMargins();
 }

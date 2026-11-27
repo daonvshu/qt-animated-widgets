@@ -6,7 +6,6 @@
 
 #include <QAbstractItemView>
 #include <QAbstractItemModel>
-#include <QInputMethodEvent>
 #include <QKeyEvent>
 
 namespace animatedwidgets {
@@ -64,7 +63,7 @@ void CreatableComboBox::setMinimumCreateLength(int length) {
 
 QString CreatableComboBox::creationCandidate() const {
     if (!m_creationEnabled || !isEnabled() || !isEditable() || !lineEdit()
-        || lineEdit()->isReadOnly() || !lineEdit()->hasAcceptableInput() || m_preediting)
+        || lineEdit()->isReadOnly() || !lineEdit()->hasAcceptableInput() || editorIsComposing())
         return QString();
 
     return ComboCreationUtils::candidate(model(), rootModelIndex(), modelColumn(), lineEdit()->text(),
@@ -183,20 +182,24 @@ bool CreatableComboBox::navigateCreationEntry(int direction) {
 }
 
 bool CreatableComboBox::eventFilter(QObject* watched, QEvent* event) {
-    const bool editorEvent = watched == lineEdit() || watched == this;
-    if (watched == lineEdit() && event->type() == QEvent::InputMethod) {
-        m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
+    const bool editorEvent = isEditable() && (watched == lineEdit() || watched == this);
+    if (editorEvent && event->type() == QEvent::InputMethod) {
+        const bool handled = SearchComboBox::eventFilter(watched, event);
         updateCreationEntry();
+        return handled;
     }
 
     if (editorEvent && event->type() == QEvent::KeyPress) {
         const int key = static_cast<QKeyEvent*>(event)->key();
-        if ((key == Qt::Key_Return || key == Qt::Key_Enter) && m_preediting)
+        if (editorIsComposing())
             return false;
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
             auto* popup = currentPopup();
             if (!creationCandidate().isEmpty() && (m_creationSelected || !popup || !popup->view()->currentIndex().isValid())) {
+                const QPointer<CreatableComboBox> guard(this);
                 requestCreation();
+                if (guard)
+                    clearFocus();
                 return true;
             }
         }
