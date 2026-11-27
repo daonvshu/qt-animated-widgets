@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QSaveFile>
+#include <QSet>
+#include <QUuid>
 
 using animatedwidgets::styleeditor::StyleProperty;
 using animatedwidgets::styleeditor::StylePropertyType;
@@ -48,6 +50,7 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
     }
     loaded.resources.qrcFiles = StyleResourceUtils::qrcSources(loaded.resources);
     const QJsonArray items = root.value(QStringLiteral("items")).toArray();
+    QSet<QString> itemIds;
     for (const QJsonValue& itemValue : items) {
         if (!itemValue.isObject())
             continue;
@@ -71,6 +74,9 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
             continue;
         if (item.id.isEmpty())
             item.id = item.widgetTypeId;
+        while (itemIds.contains(item.id))
+            item.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        itemIds.insert(item.id);
         if (item.displayName.isEmpty())
             item.displayName = item.widgetTypeId;
         if (!hasSharedBackground && !loaded.previewBackground.isValid())

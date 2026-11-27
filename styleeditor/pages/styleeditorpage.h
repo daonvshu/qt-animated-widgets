@@ -4,13 +4,14 @@
 
 #include "ui_styleeditorpage.h"
 
+#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QSet>
 
 class StyleEditorSession;
 class StylePluginRegistry;
 class StylePropertyInspector;
-class StyleWidgetItemPopup;
+class StylePopupDialog;
 class StyleWidgetTreeModel;
 
 class StyleEditorPage : public WorkspacePage {
@@ -34,6 +35,7 @@ private:
     void on_tree_currentChanged(const QModelIndex& index);
     void on_tree_addRequested(const QString& category);
     void on_tree_editRequested(const QString& itemId);
+    void on_tree_removeRequested(const QPersistentModelIndex& index);
 
     void refreshDocumentTree();
     void refreshDocumentPreview();
@@ -41,6 +43,9 @@ private:
     void rebuildCode();
     void showItemPopup(const QString& category, const QString& itemId = QString());
     void applyItemChanges(const QString& itemId, const QString& typeId, const QString& displayName);
+    void removeItem(const QString& itemId);
+    int currentItemIndex() const;
+    void selectTreeItem(const QModelIndex& index);
 
     Ui::StyleEditorPage ui;
 
@@ -49,9 +54,9 @@ private:
     StylePropertyInspector* propertyInspector = nullptr;
     StyleWidgetTreeModel* treeModel = nullptr;
 
-    QPointer<StyleWidgetItemPopup> itemPopup;
+    QPointer<StylePopupDialog> itemPopup;
     QSet<QString> collapsedCategories;
-    int currentItem = -1;
+    QString currentItemId;
 };
 
 Q_DECLARE_METATYPE(StyleEditorPage*)

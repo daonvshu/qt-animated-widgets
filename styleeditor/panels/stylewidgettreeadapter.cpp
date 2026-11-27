@@ -14,6 +14,7 @@ QWidget* StyleWidgetTreeAdapter::createWidget(viv::WidgetType, QWidget* parent) 
         else
             emit addRequested(index.data(StyleWidgetTreeModel::CategoryRole).toString());
     });
+    connect(row, &StyleWidgetTreeRow::removeRequested, this, &StyleWidgetTreeAdapter::removeRequested);
     return row;
 }
 

@@ -3,6 +3,7 @@
 #include <virtualitemviews/widgetadapter.h>
 
 #include <QObject>
+#include <QPersistentModelIndex>
 
 class StyleWidgetTreeAdapter : public QObject, public viv::WidgetAdapter {
     Q_OBJECT
@@ -21,4 +22,5 @@ public:
 signals:
     void addRequested(const QString& category);
     void editRequested(const QString& itemId);
+    void removeRequested(QPersistentModelIndex index);
 };

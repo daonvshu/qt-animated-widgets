@@ -26,6 +26,7 @@ private slots:
     void codeExportPreservesExplicitColors();
     void previewSettingsRoundTrip();
     void widgetStyleSheetRoundTrip();
+    void duplicateLegacyItemIdsAreRepaired();
     void legacyPreviewBackground_data();
     void legacyPreviewBackground();
     void previewSizeFallback();
@@ -378,6 +379,36 @@ void StyleDocumentSessionTest::widgetStyleSheetRoundTrip() {
     QVERIFY(code.contains(QStringLiteral("url(\\\":/icons/edit.svg\\\");")));
     item.styleSheet.clear();
     QVERIFY(!StyleCodeGenerator::generate(item).contains(QStringLiteral("setStyleSheet")));
+}
+
+void StyleDocumentSessionTest::duplicateLegacyItemIdsAreRepaired() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    StyleDocument document;
+    StyleDocumentItem item;
+    item.widgetTypeId = QStringLiteral("filledbutton");
+    item.displayName = QStringLiteral("First");
+    document.items.append(item);
+    item.displayName = QStringLiteral("Second");
+    document.items.append(item);
+    item.id = QStringLiteral("distinct");
+    document.items.append(item);
+
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("styles.json"));
+    QVERIFY2(StyleDocumentCodec::writeFile(path, document, error), qPrintable(error));
+    QVERIFY2(StyleDocumentCodec::readFile(path, document, error), qPrintable(error));
+    QCOMPARE(document.items.at(0).id, QStringLiteral("filledbutton"));
+    const QString repairedId = document.items.at(1).id;
+    QVERIFY(!repairedId.isEmpty());
+    QVERIFY(repairedId != document.items.at(0).id);
+    QCOMPARE(document.items.at(1).displayName, QStringLiteral("Second"));
+    QCOMPARE(document.items.at(2).id, QStringLiteral("distinct"));
+
+    QVERIFY2(StyleDocumentCodec::writeFile(path, document, error), qPrintable(error));
+    QVERIFY2(StyleDocumentCodec::readFile(path, document, error), qPrintable(error));
+    QCOMPARE(document.items.at(1).id, repairedId);
 }
 
 void StyleDocumentSessionTest::previewSettingsRoundTrip() {

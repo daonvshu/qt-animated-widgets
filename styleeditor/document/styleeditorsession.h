@@ -18,6 +18,7 @@ public:
     QList<StyleDocumentItem> collectItems() const;
     int addItem(const QString& typeId, const QString& displayName);
     bool updateItem(int itemIndex, const QString& typeId, const QString& displayName);
+    bool removeItem(int itemIndex);
     int indexOfItem(const QString& id) const;
 
     void setPropertyValue(int itemIndex, const QString& name, const QVariant& value);

@@ -13,10 +13,11 @@ class StyleWidgetTreeModelTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void categoriesAndDocumentIndices();
+    void categoriesAndItemIds();
     void searchByCategoryStyleAndType();
     void unavailableTypesAndStableIds();
-    void floatingPointOrderAndDocumentIndices();
+    void floatingPointOrderAndDocumentOrder();
+    void appendAndRemoveWithoutReset();
     void sharedCategoriesAndDeterministicTies();
     void nonFiniteOrdersUseDefaults();
     void builderForwardsOrderMetadata();
@@ -46,7 +47,7 @@ StyleDocumentItem StyleWidgetTreeModelTest::documentItem(const QString& id, cons
     return item;
 }
 
-void StyleWidgetTreeModelTest::categoriesAndDocumentIndices() {
+void StyleWidgetTreeModelTest::categoriesAndItemIds() {
     const QList<StyleEditorWidgetType> types{
         widgetType(QStringLiteral("filled"), QStringLiteral("Filled button"), QStringLiteral("Buttons")),
         widgetType(QStringLiteral("outline"), QStringLiteral("Outline button"), QStringLiteral("Buttons")),
@@ -68,10 +69,10 @@ void StyleWidgetTreeModelTest::categoriesAndDocumentIndices() {
 
     const QModelIndex button = model.indexForItem(QStringLiteral("button"));
     QCOMPARE(button.parent(), model.index(0, 0));
-    QCOMPARE(button.data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 1);
+    QCOMPARE(button.data(StyleWidgetTreeModel::ItemIdRole).toString(), QStringLiteral("button"));
     QCOMPARE(button.data(StyleWidgetTreeModel::DetailRole).toString(), QStringLiteral("Filled button"));
     QVERIFY(model.flags(button) & Qt::ItemIsSelectable);
-    QCOMPARE(model.indexForItem(QStringLiteral("input")).data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 0);
+    QCOMPARE(model.indexForItem(QStringLiteral("input")).parent(), model.index(1, 0));
     QVERIFY(!model.indexForItem(QString()).isValid());
     QVERIFY(!model.indexForItem(QStringLiteral("missing")).isValid());
 }
@@ -92,7 +93,7 @@ void StyleWidgetTreeModelTest::searchByCategoryStyleAndType() {
     QVERIFY(!model.indexForItem(QStringLiteral("second")).isValid());
 
     model.rebuild(types, items, QStringLiteral("outline"));
-    QCOMPARE(model.indexForItem(QStringLiteral("second")).data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 1);
+    QVERIFY(model.indexForItem(QStringLiteral("second")).isValid());
     model.rebuild(types, items, QStringLiteral("BUTTONS"));
     QCOMPARE(model.rowCount(model.index(0, 0)), 2);
     model.rebuild(types, items, QStringLiteral("Inputs"));
@@ -125,7 +126,7 @@ void StyleWidgetTreeModelTest::unavailableTypesAndStableIds() {
     QCOMPARE(renamed.parent().data().toString(), QStringLiteral("Inputs"));
     QCOMPARE(renamed.data().toString(), QStringLiteral("Renamed input"));
     QCOMPARE(renamed.data(StyleWidgetTreeModel::TypeIdRole).toString(), QStringLiteral("line"));
-    QCOMPARE(renamed.data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 0);
+    QCOMPARE(renamed.data(StyleWidgetTreeModel::ItemIdRole).toString(), QStringLiteral("stable"));
 
     model.rebuild({}, items, QString());
     QCOMPARE(model.rowCount(), 1);
@@ -133,7 +134,7 @@ void StyleWidgetTreeModelTest::unavailableTypesAndStableIds() {
     QCOMPARE(items.at(1).widgetTypeId, QStringLiteral("missing-plugin"));
 }
 
-void StyleWidgetTreeModelTest::floatingPointOrderAndDocumentIndices() {
+void StyleWidgetTreeModelTest::floatingPointOrderAndDocumentOrder() {
     QList<StyleEditorWidgetType> types{
         widgetType(QStringLiteral("input"), QStringLiteral("Input"), QStringLiteral("Inputs"), 200.0),
         widgetType(QStringLiteral("late"), QStringLiteral("A late button"), QStringLiteral("Buttons"), 100.0, 200.0),
@@ -161,8 +162,44 @@ void StyleWidgetTreeModelTest::floatingPointOrderAndDocumentIndices() {
     const QModelIndex early = model.indexForItem(QStringLiteral("early-style"));
     QCOMPARE(late.row(), 0);
     QCOMPARE(early.row(), 1);
-    QCOMPARE(late.data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 0);
-    QCOMPARE(early.data(StyleWidgetTreeModel::ItemIndexRole).toInt(), 1);
+}
+
+void StyleWidgetTreeModelTest::appendAndRemoveWithoutReset() {
+    const QList<StyleEditorWidgetType> types{
+        widgetType(QStringLiteral("filled"), QStringLiteral("Filled button"), QStringLiteral("Buttons")),
+        widgetType(QStringLiteral("line"), QStringLiteral("Line edit"), QStringLiteral("Inputs"))};
+    const StyleDocumentItem first = documentItem(QStringLiteral("first"), QStringLiteral("Match first"), QStringLiteral("line"));
+    const StyleDocumentItem second = documentItem(QStringLiteral("second"), QStringLiteral("Match second"), QStringLiteral("line"));
+    const StyleDocumentItem button = documentItem(QStringLiteral("button"), QStringLiteral("Match button"), QStringLiteral("filled"));
+
+    StyleWidgetTreeModel model;
+    model.rebuild(types, {first, second}, QStringLiteral("match"));
+    const QPersistentModelIndex inputGroup(model.index(0, 0));
+    const QPersistentModelIndex otherStyle(model.indexForItem(second.id));
+    QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
+
+    QVERIFY(!model.appendStyle(documentItem(QStringLiteral("hidden"), QStringLiteral("Hidden"), QStringLiteral("line"))).isValid());
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.appendStyle(button).parent().row(), 0);
+    QCOMPARE(inputGroup.row(), 1);
+    QVERIFY(otherStyle.isValid());
+
+    QVERIFY(model.removeStyle(first.id));
+    QVERIFY(!model.indexForItem(first.id).isValid());
+    QCOMPARE(otherStyle.row(), 0);
+    QCOMPARE(otherStyle.data(StyleWidgetTreeModel::ItemIdRole).toString(), second.id);
+    QCOMPARE(inputGroup.data(StyleWidgetTreeModel::DetailRole).toString(), QStringLiteral("1 styles"));
+    QVERIFY(model.removeStyle(button.id));
+    QCOMPARE(inputGroup.row(), 0);
+    QVERIFY(model.removeStyle(second.id));
+    QCOMPARE(model.rowCount(), 0);
+    QVERIFY(!model.removeStyle(second.id));
+    QCOMPARE(resets.count(), 0);
+
+    model.rebuild(types, {first}, QString());
+    QVERIFY(model.removeStyle(first.id));
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.index(1, 0).data(StyleWidgetTreeModel::DetailRole).toString(), QStringLiteral("0 styles"));
 }
 
 void StyleWidgetTreeModelTest::sharedCategoriesAndDeterministicTies() {

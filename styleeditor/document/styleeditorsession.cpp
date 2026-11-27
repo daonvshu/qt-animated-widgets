@@ -92,6 +92,15 @@ bool StyleEditorSession::updateItem(int itemIndex, const QString& typeId, const 
     return true;
 }
 
+bool StyleEditorSession::removeItem(int itemIndex) {
+    if (itemIndex < 0 || itemIndex >= m_items.size())
+        return false;
+
+    m_items.removeAt(itemIndex);
+    emit contentChanged();
+    return true;
+}
+
 int StyleEditorSession::indexOfItem(const QString& id) const {
     for (int index = 0; index < m_items.size(); ++index) {
         if (m_items.at(index).id == id)
