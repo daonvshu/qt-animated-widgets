@@ -4,9 +4,9 @@
 
 #include <QPainter>
 
-LabelPlugin::LabelPlugin(bool clickable, QObject* parent)
+LabelPlugin::LabelPlugin(Kind kind, QObject* parent)
     : QObject(parent)
-    , m_clickable(clickable)
+    , m_kind(kind)
 {
 }
 
@@ -25,21 +25,31 @@ QIcon LabelPlugin::icon() const {
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QColor color(m_clickable ? QStringLiteral("#3478f6") : QStringLiteral("#64748b"));
+    const bool clickable = m_kind == Kind::ClickableIcon;
+    const QColor color(clickable ? QStringLiteral("#3478f6") : QStringLiteral("#64748b"));
     painter.setPen(Qt::NoPen);
     painter.setBrush(color);
-    painter.drawRoundedRect(QRectF(2, 4, 8, 8), 2, 2);
+    if (m_kind != Kind::Multiline)
+        painter.drawRoundedRect(QRectF(2, 4, 8, 8), 2, 2);
 
     painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap));
-    painter.drawLine(QPointF(13, 6), QPointF(22, 6));
-    painter.drawLine(QPointF(13, 10), QPointF(m_clickable ? 22 : 19, 10));
+    const qreal left = m_kind == Kind::Multiline ? 3 : 13;
+    painter.drawLine(QPointF(left, 6), QPointF(22, 6));
+    painter.drawLine(QPointF(left, 10), QPointF(clickable ? 22 : 19, 10));
     painter.end();
     return QIcon(pixmap);
 }
 
 QString LabelPlugin::domXml() const {
-    const QString objectName = m_clickable ? QStringLiteral("clickableIconLabel") : QStringLiteral("iconLabel");
-    const QString text = m_clickable ? QStringLiteral("Clickable label") : QStringLiteral("Icon label");
+    QString objectName = QStringLiteral("iconLabel");
+    QString text = QStringLiteral("Icon label");
+    if (m_kind == Kind::ClickableIcon) {
+        objectName = QStringLiteral("clickableIconLabel");
+        text = QStringLiteral("Clickable label");
+    } else if (m_kind == Kind::Multiline) {
+        objectName = QStringLiteral("multilineLabel");
+        text = QStringLiteral("Multiline label");
+    }
     return QStringLiteral("<widget class=\"%1\" name=\"%2\"><property name=\"text\"><string>%3</string></property></widget>")
             .arg(name(), objectName, text);
 }
@@ -49,11 +59,15 @@ QString LabelPlugin::group() const {
 }
 
 QString LabelPlugin::includeFile() const {
-    return m_clickable ? QStringLiteral("animatedwidgets/labels/clickableiconlabel.h") : QStringLiteral("animatedwidgets/labels/iconlabel.h");
+    if (m_kind == Kind::Multiline)
+        return QStringLiteral("animatedwidgets/labels/multilinelabel.h");
+    return m_kind == Kind::ClickableIcon ? QStringLiteral("animatedwidgets/labels/clickableiconlabel.h") : QStringLiteral("animatedwidgets/labels/iconlabel.h");
 }
 
 QString LabelPlugin::name() const {
-    return m_clickable ? QStringLiteral("aw::ClickableIconLabel") : QStringLiteral("aw::IconLabel");
+    if (m_kind == Kind::Multiline)
+        return QStringLiteral("aw::MultilineLabel");
+    return m_kind == Kind::ClickableIcon ? QStringLiteral("aw::ClickableIconLabel") : QStringLiteral("aw::IconLabel");
 }
 
 QString LabelPlugin::toolTip() const {
@@ -65,7 +79,9 @@ QString LabelPlugin::whatsThis() const {
 }
 
 QWidget* LabelPlugin::createWidget(QWidget* parent) {
-    if (m_clickable)
+    if (m_kind == Kind::Multiline)
+        return new aw::MultilineLabel(parent);
+    if (m_kind == Kind::ClickableIcon)
         return new aw::ClickableIconLabel(parent);
     return new aw::IconLabel(parent);
 }

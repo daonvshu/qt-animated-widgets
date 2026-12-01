@@ -69,6 +69,8 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/labels/iconlabel.cpp
     src/animatedwidgets/labels/clickableiconlabel.h
     src/animatedwidgets/labels/clickableiconlabel.cpp
+    src/animatedwidgets/labels/multilinelabel.h
+    src/animatedwidgets/labels/multilinelabel.cpp
     src/animatedwidgets/utils/iconlabelcontent.h
     src/animatedwidgets/calendars/calendarstyle.h
     src/animatedwidgets/calendars/calendarstyle.cpp

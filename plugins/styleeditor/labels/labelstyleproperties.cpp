@@ -24,6 +24,27 @@ void LabelStyleProperties::clickableIconLabel(StylePropertyBuilder& builder) {
     });
 }
 
+void LabelStyleProperties::multilineLabel(StylePropertyBuilder& builder) {
+    StylePropertyGroup contentGroup;
+    contentGroup.name = QStringLiteral("Content");
+    contentGroup.properties = {
+        P::field(QStringLiteral("text"), QStringLiteral("Text")),
+        P::field(QStringLiteral("toolTip"), QStringLiteral("Tooltip"))
+    };
+
+    StylePropertyGroup layoutGroup;
+    layoutGroup.name = QStringLiteral("Layout");
+    layoutGroup.properties = {
+        P::field(QStringLiteral("maximumLineCount"), QStringLiteral("Maximum lines (0 = unlimited)")),
+        P::alignment(QStringLiteral("alignment"), QStringLiteral("Text alignment")),
+        P::enumeration(QStringLiteral("elideMode"), QStringLiteral("Elide mode"), QStringLiteral("Qt")),
+        P::field(QStringLiteral("contentHorizontalPadding"), QStringLiteral("Horizontal padding")),
+        P::field(QStringLiteral("contentVerticalPadding"), QStringLiteral("Vertical padding"))
+    };
+
+    builder.addGroups({contentGroup, layoutGroup});
+}
+
 StylePropertyGroup LabelStyleProperties::content() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Content");

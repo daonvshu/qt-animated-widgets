@@ -6,6 +6,7 @@ class LabelStyleProperties {
 public:
     static void iconLabel(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void clickableIconLabel(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void multilineLabel(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
 
 private:
     static animatedwidgets::styleeditor::StylePropertyGroup content();

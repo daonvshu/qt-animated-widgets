@@ -62,7 +62,7 @@ void StylePropertyInspector::setProperties(const QList<StyleProperty>& propertie
         item->setFlags(Qt::ItemIsEnabled);
         item->setToolTip(0, property.description);
         auto* row = createRow(property);
-        item->setSizeHint(0, QSize(0, row->sizeHint().height()));
+        item->setSizeHint(0, QSize(0, row->rowHeight()));
         connect(row, &StylePropertyRow::rowHeightChanged, this, [this, item, generation = m_generation](int height) {
             if (generation == m_generation && item->sizeHint(0).height() != height)
                 item->setSizeHint(0, QSize(0, height));

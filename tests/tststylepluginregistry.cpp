@@ -16,7 +16,7 @@ private slots:
 };
 
 void StylePluginRegistryTest::independentPluginCatalogs() {
-    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 2},
+    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 3},
                                          {QStringLiteral("animatedwidgets.selections"), 2},
                                          {QStringLiteral("animatedwidgets.switches"), 1},   {QStringLiteral("animatedwidgets.progressbars"), 1},
                                          {QStringLiteral("animatedwidgets.sliders"), 1},    {QStringLiteral("animatedwidgets.inputs"), 13},
@@ -52,7 +52,8 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
         }
     }
     QCOMPARE(int(loaded.size()), int(expected.size()));
-    QCOMPARE(int(typeIds.size()), 51);
+    QCOMPARE(int(typeIds.size()), 52);
+    QVERIFY(typeIds.contains(QStringLiteral("multilinelabel")));
     QVERIFY(typeIds.contains(QStringLiteral("textedit")));
     QVERIFY(typeIds.contains(QStringLiteral("textbrowser")));
     QVERIFY(typeIds.contains(QStringLiteral("verticalscrollbar")));
@@ -63,7 +64,7 @@ void StylePluginRegistryTest::displayOrder() {
     StylePluginRegistry registry;
     registry.load(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
     const auto& types = registry.widgetTypes();
-    QCOMPARE(int(types.size()), 51);
+    QCOMPARE(int(types.size()), 52);
     const QList<QPair<QString, double>> expected = {
         {QStringLiteral("Buttons"), 100.0},
         {QStringLiteral("Labels"), 150.0},

@@ -13,6 +13,7 @@ public:
     void setIconReference(const QString& reference, const QString& previewPath);
     void setIconPreview(const QString& previewPath);
     void setAutomaticColorBackground(const QColor& color);
+    int rowHeight() const;
 
 signals:
     void valueEdited(const QVariant& value);
@@ -29,7 +30,6 @@ private slots:
 
 private:
     void createLayout();
-    void updateNameLayout();
     void refreshColor();
 
     Ui::StylePropertyRow ui;

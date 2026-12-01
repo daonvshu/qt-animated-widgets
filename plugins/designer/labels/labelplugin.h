@@ -8,7 +8,9 @@ class LabelPlugin : public QObject, public QDesignerCustomWidgetInterface {
     Q_INTERFACES(QDesignerCustomWidgetInterface)
 
 public:
-    explicit LabelPlugin(bool clickable, QObject* parent = nullptr);
+    enum class Kind { Icon, ClickableIcon, Multiline };
+
+    explicit LabelPlugin(Kind kind, QObject* parent = nullptr);
 
     bool isContainer() const override;
     bool isInitialized() const override;
@@ -23,6 +25,6 @@ public:
     void initialize(QDesignerFormEditorInterface* core) override;
 
 private:
-    bool m_clickable;
+    Kind m_kind;
     bool m_initialized = false;
 };

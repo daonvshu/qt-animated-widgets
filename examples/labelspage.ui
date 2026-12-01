@@ -140,6 +140,41 @@
     </widget>
    </item>
    <item>
+    <widget class="QGroupBox" name="multilineGroup">
+     <property name="title">
+      <string>Multiline labels</string>
+     </property>
+     <layout class="QFormLayout" name="multilineLayout">
+      <item row="0" column="0">
+       <widget class="QLabel" name="multilineEndCaption">
+        <property name="text"><string>Two lines · End ellipsis</string></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="aw::MultilineLabel" name="multilineEndLabel">
+        <property name="maximumSize"><size><width>220</width><height>16777215</height></size></property>
+        <property name="text"><string>The coastal trail starts at the visitor center and winds through the dunes to the old lighthouse.</string></property>
+        <property name="maximumLineCount"><number>2</number></property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="multilineMiddleCaption">
+        <property name="text"><string>Three lines · Centered · Middle ellipsis</string></property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="aw::MultilineLabel" name="multilineMiddleLabel">
+        <property name="maximumSize"><size><width>220</width><height>16777215</height></size></property>
+        <property name="text"><string>Start with a visit to the coastal museum, follow the path past the dunes and the quiet tidal pools, then finish at the lighthouse observation deck.</string></property>
+        <property name="maximumLineCount"><number>3</number></property>
+        <property name="alignment"><set>Qt::AlignHCenter|Qt::AlignVCenter</set></property>
+        <property name="elideMode"><enum>Qt::ElideMiddle</enum></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <spacer name="pageSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -164,6 +199,11 @@
    <class>aw::ClickableIconLabel</class>
    <extends>QWidget</extends>
    <header>animatedwidgets/labels/clickableiconlabel.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::MultilineLabel</class>
+   <extends>QWidget</extends>
+   <header>animatedwidgets/labels/multilinelabel.h</header>
   </customwidget>
  </customwidgets>
  <resources>

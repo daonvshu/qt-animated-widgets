@@ -19,8 +19,9 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new SwitchPlugin(this));
     m_widgets.append(new ProgressBarPlugin(this));
     m_widgets.append(new SliderPlugin(this));
-    m_widgets.append(new LabelPlugin(false, this));
-    m_widgets.append(new LabelPlugin(true, this));
+    m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Icon, this));
+    m_widgets.append(new LabelPlugin(LabelPlugin::Kind::ClickableIcon, this));
+    m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Multiline, this));
     for (int kind = 0; kind < 13; ++kind) {
         m_widgets.append(new InputPlugin(kind, this));
     }

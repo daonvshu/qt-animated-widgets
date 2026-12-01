@@ -5,8 +5,6 @@
 
 #include <QEvent>
 #include <QFileInfo>
-#include <QFontMetrics>
-#include <QTextLayout>
 
 StylePropertyRow::StylePropertyRow(const animatedwidgets::styleeditor::StyleProperty& property, QWidget* parent)
     : QWidget(parent)
@@ -18,7 +16,7 @@ StylePropertyRow::StylePropertyRow(const animatedwidgets::styleeditor::StyleProp
 void StylePropertyRow::createLayout() {
     ui.setupUi(this);
     const QString name = m_property.label.isEmpty() ? m_property.name : m_property.label;
-    ui.nameLabel->setAccessibleName(name);
+    ui.nameLabel->setText(name);
     ui.nameLabel->setToolTip(m_property.description.isEmpty() ? name : name + QLatin1Char('\n') + m_property.description);
     setToolTip(m_property.description);
 
@@ -58,41 +56,21 @@ void StylePropertyRow::createLayout() {
 
     StyleThemeManager::prepareWidget(this);
     ui.nameLabel->installEventFilter(this);
-    updateNameLayout();
 }
 
 bool StylePropertyRow::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == ui.nameLabel && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
-        QMetaObject::invokeMethod(this, &StylePropertyRow::updateNameLayout, Qt::QueuedConnection);
+    if (watched == ui.nameLabel && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
+        QMetaObject::invokeMethod(this, [this] { emit rowHeightChanged(rowHeight()); }, Qt::QueuedConnection);
+    }
 
     return QWidget::eventFilter(watched, event);
 }
 
-void StylePropertyRow::updateNameLayout() {
-    const QString name = ui.nameLabel->accessibleName().simplified();
-    const QFont font = ui.nameLabel->font();
-    const QFontMetrics metrics(font);
-    const int width = ui.nameLabel->contentsRect().width();
-    QString displayName = name;
-    if (width > 0 && metrics.horizontalAdvance(name) > width) {
-        QTextLayout layout(name, font);
-        QTextOption option;
-        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        layout.setTextOption(option);
-        layout.beginLayout();
-        QTextLine firstLine = layout.createLine();
-        firstLine.setLineWidth(width);
-        layout.endLayout();
-
-        const int firstLength = firstLine.textLength();
-        const QString remaining = name.mid(firstLength).trimmed();
-        if (!remaining.isEmpty())
-            displayName = name.left(firstLength).trimmed() + QLatin1Char('\n') + metrics.elidedText(remaining, Qt::ElideRight, width);
-    }
-
-    if (ui.nameLabel->text() != displayName)
-        ui.nameLabel->setText(displayName);
-    emit rowHeightChanged(sizeHint().height());
+int StylePropertyRow::rowHeight() const {
+    const auto margins = ui.rowLayout->contentsMargins();
+    const int labelHeight = ui.nameLabel->heightForWidth(ui.nameLabel->width());
+    const int controlHeight = qMax(ui.editorHost->sizeHint().height(), ui.resetButton->minimumHeight());
+    return qMax(labelHeight, controlHeight) + margins.top() + margins.bottom();
 }
 
 void StylePropertyRow::setIconReference(const QString& reference, const QString& previewPath) {

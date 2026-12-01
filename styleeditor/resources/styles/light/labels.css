@@ -61,11 +61,11 @@ QLabel#selectedControlLabel {
     background: #eef0ff;
 }
 
-#StylePropertyRow QLabel#nameLabel {
+#StylePropertyRow #nameLabel {
     color: #657084;
 }
 
-#StylePropertyRow QLabel#nameLabel:disabled {
+#StylePropertyRow #nameLabel:disabled {
     color: #a8b1bf;
 }
 

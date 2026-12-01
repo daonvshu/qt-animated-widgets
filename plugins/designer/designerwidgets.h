@@ -29,6 +29,7 @@
 #include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/labels/multilinelabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
 #include "animatedwidgets/sliders/slider.h"
 #include "animatedwidgets/switches/switch.h"
@@ -249,6 +250,12 @@ class ClickableIconLabel : public animatedwidgets::ClickableIconLabel {
     Q_OBJECT
 public:
     using animatedwidgets::ClickableIconLabel::ClickableIconLabel;
+};
+
+class MultilineLabel : public animatedwidgets::MultilineLabel {
+    Q_OBJECT
+public:
+    using animatedwidgets::MultilineLabel::MultilineLabel;
 };
 
 } // namespace aw

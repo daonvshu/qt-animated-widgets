@@ -1,0 +1,64 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QMargins>
+#include <QWidget>
+
+class QTextLayout;
+
+namespace animatedwidgets {
+
+class MultilineLabel : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(QString text READ text WRITE setText)
+    Q_PROPERTY(int maximumLineCount READ maximumLineCount WRITE setMaximumLineCount)
+    Q_PROPERTY(Qt::Alignment alignment READ alignment WRITE setAlignment)
+    Q_PROPERTY(Qt::TextElideMode elideMode READ elideMode WRITE setElideMode)
+    Q_PROPERTY(int contentHorizontalPadding READ contentHorizontalPadding WRITE setContentHorizontalPadding)
+    Q_PROPERTY(int contentVerticalPadding READ contentVerticalPadding WRITE setContentVerticalPadding)
+
+public:
+    explicit MultilineLabel(QWidget* parent = nullptr);
+
+    QString text() const;
+    void setText(const QString& text);
+
+    // A maximum of zero allows all lines.
+    int maximumLineCount() const;
+    void setMaximumLineCount(int count);
+
+    Qt::Alignment alignment() const;
+    void setAlignment(Qt::Alignment alignment);
+    Qt::TextElideMode elideMode() const;
+    void setElideMode(Qt::TextElideMode mode);
+
+    int contentHorizontalPadding() const;
+    void setContentHorizontalPadding(int padding);
+    int contentVerticalPadding() const;
+    void setContentVerticalPadding(int padding);
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+    int heightForWidth(int width) const override;
+
+protected:
+    void changeEvent(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    QMargins textMargins() const;
+    QString layoutText() const;
+    qreal layoutLines(QTextLayout& layout, int width) const;
+    QString elidedLine(const QString& tail, int width) const;
+
+    QString m_text;
+    int m_maximumLineCount = 2;
+    Qt::Alignment m_alignment = Qt::AlignLeading | Qt::AlignVCenter;
+    Qt::TextElideMode m_elideMode = Qt::ElideRight;
+
+    int m_horizontalPadding = 0;
+    int m_verticalPadding = 0;
+};
+
+} // namespace animatedwidgets

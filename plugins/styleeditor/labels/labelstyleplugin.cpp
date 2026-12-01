@@ -5,6 +5,7 @@
 
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/labels/multilinelabel.h"
 
 #include <QDynamicPropertyChangeEvent>
 
@@ -75,6 +76,15 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
     clickableIconLabel.suggestedSize = QSize(150, 32);
     clickableIconLabel.defineProperties = &LabelStyleProperties::clickableIconLabel;
 
+    StyleWidgetTypeOptions multilineLabel;
+    multilineLabel.id = QStringLiteral("multilinelabel");
+    multilineLabel.name = QStringLiteral("Multiline Label");
+    multilineLabel.category = category;
+    multilineLabel.categoryOrder = categoryOrder;
+    multilineLabel.order = 300.0;
+    multilineLabel.suggestedSize = QSize(200, 64);
+    multilineLabel.defineProperties = &LabelStyleProperties::multilineLabel;
+
     auto clickableType = StylePluginTypeUtils::create<animatedwidgets::ClickableIconLabel>(clickableIconLabel);
     clickableType.create = [](QWidget* parent) {
         auto* widget = new ClickableIconLabelPreview(parent);
@@ -86,6 +96,9 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
         StylePluginTypeUtils::create<animatedwidgets::IconLabel>(iconLabel, [](animatedwidgets::IconLabel* widget) {
             widget->setText(QStringLiteral("Preview"));
         }),
-        clickableType
+        clickableType,
+        StylePluginTypeUtils::create<animatedwidgets::MultilineLabel>(multilineLabel, [](animatedwidgets::MultilineLabel* widget) {
+            widget->setText(QStringLiteral("Explore the coastal trail, from the visitor center to the old lighthouse and beyond."));
+        })
     };
 }
