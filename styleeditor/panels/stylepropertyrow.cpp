@@ -3,7 +3,10 @@
 #include "../utils/stylepropertyeditorutils.h"
 #include "../themes/stylethememanager.h"
 
+#include <QEvent>
 #include <QFileInfo>
+#include <QFontMetrics>
+#include <QTextLayout>
 
 StylePropertyRow::StylePropertyRow(const animatedwidgets::styleeditor::StyleProperty& property, QWidget* parent)
     : QWidget(parent)
@@ -14,8 +17,9 @@ StylePropertyRow::StylePropertyRow(const animatedwidgets::styleeditor::StyleProp
 
 void StylePropertyRow::createLayout() {
     ui.setupUi(this);
-    ui.nameLabel->setText(m_property.label.isEmpty() ? m_property.name : m_property.label);
-    ui.nameLabel->setToolTip(m_property.description);
+    const QString name = m_property.label.isEmpty() ? m_property.name : m_property.label;
+    ui.nameLabel->setAccessibleName(name);
+    ui.nameLabel->setToolTip(m_property.description.isEmpty() ? name : name + QLatin1Char('\n') + m_property.description);
     setToolTip(m_property.description);
 
     if (m_property.type == animatedwidgets::styleeditor::StylePropertyType::Color) {
@@ -53,6 +57,42 @@ void StylePropertyRow::createLayout() {
     }
 
     StyleThemeManager::prepareWidget(this);
+    ui.nameLabel->installEventFilter(this);
+    updateNameLayout();
+}
+
+bool StylePropertyRow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == ui.nameLabel && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
+        QMetaObject::invokeMethod(this, &StylePropertyRow::updateNameLayout, Qt::QueuedConnection);
+
+    return QWidget::eventFilter(watched, event);
+}
+
+void StylePropertyRow::updateNameLayout() {
+    const QString name = ui.nameLabel->accessibleName().simplified();
+    const QFont font = ui.nameLabel->font();
+    const QFontMetrics metrics(font);
+    const int width = ui.nameLabel->contentsRect().width();
+    QString displayName = name;
+    if (width > 0 && metrics.horizontalAdvance(name) > width) {
+        QTextLayout layout(name, font);
+        QTextOption option;
+        option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        layout.setTextOption(option);
+        layout.beginLayout();
+        QTextLine firstLine = layout.createLine();
+        firstLine.setLineWidth(width);
+        layout.endLayout();
+
+        const int firstLength = firstLine.textLength();
+        const QString remaining = name.mid(firstLength).trimmed();
+        if (!remaining.isEmpty())
+            displayName = name.left(firstLength).trimmed() + QLatin1Char('\n') + metrics.elidedText(remaining, Qt::ElideRight, width);
+    }
+
+    if (ui.nameLabel->text() != displayName)
+        ui.nameLabel->setText(displayName);
+    emit rowHeightChanged(sizeHint().height());
 }
 
 void StylePropertyRow::setIconReference(const QString& reference, const QString& previewPath) {
@@ -96,7 +136,7 @@ void StylePropertyRow::refreshColor() {
     m_colorButton->setText(color.isValid() ? QString() : QStringLiteral("Auto"));
     const QString description = color.isValid() ? color.name(QColor::HexArgb) : QStringLiteral("Automatic derived color");
     m_colorButton->setToolTip(description);
-    m_colorButton->setAccessibleName(ui.nameLabel->text() + QStringLiteral(": ") + description);
+    m_colorButton->setAccessibleName(ui.nameLabel->accessibleName() + QStringLiteral(": ") + description);
 }
 
 void StylePropertyRow::on_resetButton_clicked() {

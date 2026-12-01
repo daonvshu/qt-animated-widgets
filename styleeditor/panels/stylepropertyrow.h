@@ -19,12 +19,17 @@ signals:
     void colorRequested(const QColor& color);
     void iconRequested(const QString& reference);
     void resetRequested();
+    void rowHeightChanged(int height);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void on_resetButton_clicked();
 
 private:
     void createLayout();
+    void updateNameLayout();
     void refreshColor();
 
     Ui::StylePropertyRow ui;

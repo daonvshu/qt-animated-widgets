@@ -1,10 +1,14 @@
 #pragma once
 
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+
 #include <QColor>
 #include <QFont>
 #include <QMargins>
 #include <QSize>
 #include <QString>
+
+#include <optional>
 
 namespace animatedwidgets {
 
@@ -91,12 +95,18 @@ public:
     int shadowRadius = 12; /**< Popup shadow blur radius. */
     bool arrowVisible = true; /**< Whether the popup arrow is visible. */
 
+    std::optional<ScrollBarStyle> scrollbarStyle; /**< Overrides the time-list scrollbar appearance. */
+
     /** @brief Generates stylesheets used by the calendar components. */
     QString buttonStyleSheet() const;
     QString selectorStyleSheet() const;
     QString dateStyleSheet() const;
     QString timeStyleSheet() const;
+    QString timeListStyleSheet() const;
     QString popupStyleSheet(const QString& objectName) const;
+
+    /** @brief Maps the time-list scrollbar settings to the shared scrollbar style. */
+    ScrollBarStyle timeScrollBarStyle() const;
 };
 
 } // namespace animatedwidgets

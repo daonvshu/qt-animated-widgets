@@ -1,10 +1,10 @@
 #include "animatedwidgets/calendars/calendartimeselector.h"
 #include "animatedwidgets/calendars/calendartimeitemstyledelegate.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QBoxLayout>
 #include <QStandardItemModel>
-#include <QScrollBar>
 
 #include "animatedwidgets/utils/calendarstyleutils.h"
 
@@ -91,6 +91,7 @@ QWidget* CalendarTimeSelector::createTimeSelector() {
     hourSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     hourSl->setMouseTracking(true);
     hourSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*hourSl, Qt::Vertical);
     SmoothScrolling::install(hourSl);
     hourSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
     hourSl->setItemDelegate(new CalendarTimeItemStyleDelegate(hourSl));
@@ -112,6 +113,7 @@ QWidget* CalendarTimeSelector::createTimeSelector() {
     minuteSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     minuteSl->setMouseTracking(true);
     minuteSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*minuteSl, Qt::Vertical);
     SmoothScrolling::install(minuteSl);
     minuteSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
     minuteSl->setItemDelegate(new CalendarTimeItemStyleDelegate(minuteSl));
@@ -133,6 +135,7 @@ QWidget* CalendarTimeSelector::createTimeSelector() {
     secondSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     secondSl->setMouseTracking(true);
     secondSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*secondSl, Qt::Vertical);
     SmoothScrolling::install(secondSl);
     secondSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
     secondSl->setItemDelegate(new CalendarTimeItemStyleDelegate(secondSl));
@@ -180,13 +183,173 @@ void CalendarTimeSelector::setCalendarStyle(const CalendarStyle& style) {
     setStyleSheet(style.selectorStyleSheet());
     for (auto* list : {hourSl, minuteSl, secondSl}) {
         list->setFont(style.itemFont);
-        list->setStyleSheet(style.timeStyleSheet());
+        list->setStyleSheet(style.timeListStyleSheet());
         static_cast<CalendarTimeItemStyleDelegate*>(list->itemDelegate())->setCalendarStyle(style);
         list->doItemsLayout();
         list->viewport()->update();
     }
+    applyScrollBarStyle();
     CalendarStyleUtils::applyChildren(this, style);
     update();
+}
+
+ScrollBarStyle CalendarTimeSelector::scrollBarStyle() const {
+    return m_calendarStyle.timeScrollBarStyle();
+}
+
+void CalendarTimeSelector::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_calendarStyle.scrollbarStyle = style;
+    applyScrollBarStyle();
+}
+
+QColor CalendarTimeSelector::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void CalendarTimeSelector::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarTimeSelector::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void CalendarTimeSelector::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarTimeSelector::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void CalendarTimeSelector::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarTimeSelector::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void CalendarTimeSelector::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void CalendarTimeSelector::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void CalendarTimeSelector::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void CalendarTimeSelector::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void CalendarTimeSelector::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void CalendarTimeSelector::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void CalendarTimeSelector::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool CalendarTimeSelector::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void CalendarTimeSelector::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void CalendarTimeSelector::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int CalendarTimeSelector::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void CalendarTimeSelector::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double CalendarTimeSelector::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void CalendarTimeSelector::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
+void CalendarTimeSelector::applyScrollBarStyle() {
+    const auto style = scrollBarStyle();
+    for (auto* list : {hourSl, minuteSl, secondSl}) {
+        if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar())) {
+            scrollBar->setScrollBarStyle(style);
+            scrollBar->setCustomStyleSheet(m_calendarStyle.scrollbarStyleSheet);
+        }
+    }
 }
 
 } // namespace animatedwidgets

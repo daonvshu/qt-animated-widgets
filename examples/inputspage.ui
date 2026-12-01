@@ -327,14 +327,122 @@
           </layout>
          </item>
          <item row="9" column="0">
+          <widget class="QLabel" name="inputSpinLabel">
+           <property name="text"><string>Integer</string></property>
+          </widget>
+         </item>
+         <item row="9" column="1">
+          <widget class="aw::SpinBox" name="inputSpin">
+           <property name="minimum"><number>-50</number></property>
+           <property name="maximum"><number>200</number></property>
+           <property name="value"><number>24</number></property>
+           <property name="backgroundNormal">
+            <color><red>243</red><green>246</green><blue>250</blue></color>
+           </property>
+           <property name="backgroundHover">
+            <color><red>235</red><green>244</green><blue>252</blue></color>
+           </property>
+           <property name="backgroundFocus">
+            <color><red>225</red><green>239</green><blue>255</blue></color>
+           </property>
+           <property name="stepButtonNormalColor">
+            <color><red>38</red><green>94</green><blue>134</blue></color>
+           </property>
+           <property name="stepButtonHoverColor">
+            <color><red>26</red><green>71</green><blue>109</blue></color>
+           </property>
+           <property name="stepButtonBackgroundHover">
+            <color><red>214</red><green>232</green><blue>246</blue></color>
+           </property>
+          </widget>
+         </item>
+         <item row="9" column="2">
+          <widget class="QCheckBox" name="inputSpinErrorCheck">
+           <property name="text"><string>Error</string></property>
+          </widget>
+         </item>
+         <item row="10" column="0">
+          <widget class="QLabel" name="inputDoubleSpinLabel">
+           <property name="text"><string>Decimal</string></property>
+          </widget>
+         </item>
+         <item row="10" column="1">
+          <widget class="aw::DoubleSpinBox" name="inputDoubleSpin">
+           <property name="decimals"><number>2</number></property>
+           <property name="maximum"><double>100.000000000000000</double></property>
+           <property name="singleStep"><double>0.250000000000000</double></property>
+           <property name="value"><double>12.500000000000000</double></property>
+           <property name="suffix"><string> kg</string></property>
+          </widget>
+         </item>
+         <item row="10" column="2">
+          <widget class="QCheckBox" name="inputStepButtonsCheck">
+           <property name="text"><string>Step buttons</string></property>
+           <property name="checked"><bool>true</bool></property>
+          </widget>
+         </item>
+         <item row="11" column="0">
+          <widget class="QLabel" name="inputSpinDisabledLabel">
+           <property name="text"><string>Integer disabled</string></property>
+          </widget>
+         </item>
+         <item row="11" column="1">
+          <widget class="aw::SpinBox" name="inputSpinDisabled">
+           <property name="enabled"><bool>false</bool></property>
+           <property name="value"><number>8</number></property>
+          </widget>
+         </item>
+         <item row="12" column="0">
+          <widget class="QLabel" name="inputCompositeSpinLabel">
+           <property name="text"><string>Composite integer</string></property>
+          </widget>
+         </item>
+         <item row="12" column="1">
+          <widget class="aw::CompositeSpinBox" name="inputCompositeSpin">
+           <property name="maximum"><number>1000</number></property>
+           <property name="value"><number>25</number></property>
+          </widget>
+         </item>
+         <item row="13" column="0">
+          <widget class="QLabel" name="inputCompositeDoubleSpinLabel">
+           <property name="text"><string>Composite decimal</string></property>
+          </widget>
+         </item>
+         <item row="13" column="1">
+          <widget class="aw::CompositeDoubleSpinBox" name="inputCompositeDoubleSpin">
+           <property name="decimals"><number>2</number></property>
+           <property name="maximum"><double>100.000000000000000</double></property>
+           <property name="singleStep"><double>0.250000000000000</double></property>
+           <property name="value"><double>12.500000000000000</double></property>
+          </widget>
+         </item>
+         <item row="14" column="0">
           <widget class="QLabel" name="inputMultilineLabel">
            <property name="text">
             <string>Multiline</string>
            </property>
           </widget>
          </item>
-         <item row="9" column="1">
+         <item row="14" column="1">
           <widget class="aw::PlainTextEdit" name="inputMultiline">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>480</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="lineWrapMode">
+            <enum>QPlainTextEdit::NoWrap</enum>
+           </property>
+           <property name="plainText">
+            <string>Meet at the North Basin visitor center, walk the dunes trail to the observation deck, then continue along the shore to the old lighthouse.</string>
+           </property>
            <property name="placeholderText">
             <string>Enter a longer note</string>
            </property>
@@ -368,22 +476,34 @@
            </property>
           </widget>
          </item>
-         <item row="9" column="2">
+         <item row="14" column="2">
           <widget class="QCheckBox" name="inputMultilineErrorCheck">
            <property name="text">
             <string>Error</string>
            </property>
           </widget>
          </item>
-         <item row="10" column="0">
+         <item row="15" column="0">
           <widget class="QLabel" name="inputMultilineDisabledLabel">
            <property name="text">
             <string>Multiline disabled</string>
            </property>
           </widget>
          </item>
-         <item row="10" column="1">
+         <item row="15" column="1">
           <widget class="aw::PlainTextEdit" name="inputMultilineDisabled">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>200</height>
+            </size>
+           </property>
            <property name="enabled">
             <bool>false</bool>
            </property>
@@ -392,15 +512,27 @@
            </property>
           </widget>
          </item>
-         <item row="11" column="0">
+         <item row="16" column="0">
           <widget class="QLabel" name="inputCompositeMultilineLabel">
            <property name="text">
             <string>Composite multiline</string>
            </property>
           </widget>
          </item>
-         <item row="11" column="1">
+         <item row="16" column="1">
           <widget class="aw::CompositePlainTextEdit" name="inputCompositeMultiline">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>200</height>
+            </size>
+           </property>
            <property name="backgroundNormal">
             <color>
              <red>243</red>
@@ -434,22 +566,34 @@
            </property>
           </widget>
          </item>
-         <item row="11" column="2">
+         <item row="16" column="2">
           <widget class="QCheckBox" name="inputCompositeMultilineErrorCheck">
            <property name="text">
             <string>Error</string>
            </property>
           </widget>
          </item>
-         <item row="12" column="0">
+         <item row="17" column="0">
           <widget class="QLabel" name="inputRichTextLabel">
            <property name="text">
             <string>Rich text</string>
            </property>
           </widget>
          </item>
-         <item row="12" column="1">
+         <item row="17" column="1">
           <widget class="aw::TextEdit" name="inputRichText">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>200</height>
+            </size>
+           </property>
            <property name="html">
             <string>&lt;h3&gt;Reading list&lt;/h3&gt;
 &lt;p&gt;&lt;i&gt;Scroll to see more entries.&lt;/i&gt;&lt;/p&gt;
@@ -462,19 +606,38 @@
 &lt;li&gt;An atlas of rivers&lt;/li&gt;
 &lt;li&gt;A beginner's guide to birdwatching&lt;/li&gt;
 &lt;li&gt;Notes on the night sky&lt;/li&gt;
+&lt;li&gt;A pocket guide to wildflowers&lt;/li&gt;
+&lt;li&gt;Weather along the coast&lt;/li&gt;
+&lt;li&gt;Life in the tidal marsh&lt;/li&gt;
+&lt;li&gt;Trails through the dunes&lt;/li&gt;
 &lt;/ol&gt;</string>
            </property>
           </widget>
          </item>
-         <item row="13" column="0">
+         <item row="18" column="0">
           <widget class="QLabel" name="inputTextBrowserLabel">
            <property name="text">
             <string>Text browser</string>
            </property>
           </widget>
          </item>
-         <item row="13" column="1">
+         <item row="18" column="1">
           <widget class="aw::TextBrowser" name="inputTextBrowser">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>480</width>
+             <height>200</height>
+            </size>
+           </property>
+           <property name="cornerRadius">
+            <number>24</number>
+           </property>
            <property name="source">
             <url>
              <string>qrc:/animatedwidgets/gallery/textbrowser/fieldguide.html</string>
@@ -482,94 +645,11 @@
            </property>
           </widget>
          </item>
-         <item row="14" column="0">
-          <widget class="QLabel" name="inputSpinLabel">
-           <property name="text"><string>Integer</string></property>
-          </widget>
-         </item>
-         <item row="14" column="1">
-          <widget class="aw::SpinBox" name="inputSpin">
-           <property name="minimum"><number>-50</number></property>
-           <property name="maximum"><number>200</number></property>
-           <property name="value"><number>24</number></property>
-           <property name="backgroundNormal">
-            <color><red>243</red><green>246</green><blue>250</blue></color>
+         <item row="18" column="2">
+          <widget class="QCheckBox" name="autoHideScrollbarsCheck">
+           <property name="text">
+            <string>Auto-hide scrollbars</string>
            </property>
-           <property name="backgroundHover">
-            <color><red>235</red><green>244</green><blue>252</blue></color>
-           </property>
-           <property name="backgroundFocus">
-            <color><red>225</red><green>239</green><blue>255</blue></color>
-           </property>
-           <property name="stepButtonNormalColor">
-            <color><red>38</red><green>94</green><blue>134</blue></color>
-           </property>
-           <property name="stepButtonHoverColor">
-            <color><red>26</red><green>71</green><blue>109</blue></color>
-           </property>
-           <property name="stepButtonBackgroundHover">
-            <color><red>214</red><green>232</green><blue>246</blue></color>
-           </property>
-          </widget>
-         </item>
-         <item row="14" column="2">
-          <widget class="QCheckBox" name="inputSpinErrorCheck">
-           <property name="text"><string>Error</string></property>
-          </widget>
-         </item>
-         <item row="15" column="0">
-          <widget class="QLabel" name="inputDoubleSpinLabel">
-           <property name="text"><string>Decimal</string></property>
-          </widget>
-         </item>
-         <item row="15" column="1">
-          <widget class="aw::DoubleSpinBox" name="inputDoubleSpin">
-           <property name="decimals"><number>2</number></property>
-           <property name="maximum"><double>100.000000000000000</double></property>
-           <property name="singleStep"><double>0.250000000000000</double></property>
-           <property name="value"><double>12.500000000000000</double></property>
-           <property name="suffix"><string> kg</string></property>
-          </widget>
-         </item>
-         <item row="15" column="2">
-          <widget class="QCheckBox" name="inputStepButtonsCheck">
-           <property name="text"><string>Step buttons</string></property>
-           <property name="checked"><bool>true</bool></property>
-          </widget>
-         </item>
-         <item row="16" column="0">
-          <widget class="QLabel" name="inputSpinDisabledLabel">
-           <property name="text"><string>Integer disabled</string></property>
-          </widget>
-         </item>
-         <item row="16" column="1">
-          <widget class="aw::SpinBox" name="inputSpinDisabled">
-           <property name="enabled"><bool>false</bool></property>
-           <property name="value"><number>8</number></property>
-          </widget>
-         </item>
-         <item row="17" column="0">
-          <widget class="QLabel" name="inputCompositeSpinLabel">
-           <property name="text"><string>Composite integer</string></property>
-          </widget>
-         </item>
-         <item row="17" column="1">
-          <widget class="aw::CompositeSpinBox" name="inputCompositeSpin">
-           <property name="maximum"><number>1000</number></property>
-           <property name="value"><number>25</number></property>
-          </widget>
-         </item>
-         <item row="18" column="0">
-          <widget class="QLabel" name="inputCompositeDoubleSpinLabel">
-           <property name="text"><string>Composite decimal</string></property>
-          </widget>
-         </item>
-         <item row="18" column="1">
-          <widget class="aw::CompositeDoubleSpinBox" name="inputCompositeDoubleSpin">
-           <property name="decimals"><number>2</number></property>
-           <property name="maximum"><double>100.000000000000000</double></property>
-           <property name="singleStep"><double>0.250000000000000</double></property>
-           <property name="value"><double>12.500000000000000</double></property>
           </widget>
          </item>
         </layout>

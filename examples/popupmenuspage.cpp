@@ -9,6 +9,7 @@
 #include "animatedwidgets/popups/popupmenugroup.h"
 #include "animatedwidgets/popups/searchpopupmenu.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QAbstractItemView>
 #include <QColorDialog>
@@ -22,6 +23,8 @@ PopupMenusPage::PopupMenusPage(QWidget* parent)
     , m_ui(new Ui::PopupMenusPage)
 {
     m_ui->setupUi(this);
+    animatedwidgets::ScrollBar::installOn(*m_ui->settingsScroll);
+
     initializeColorEditors();
     resetSettings();
 

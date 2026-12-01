@@ -3,6 +3,7 @@
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QIcon>
 #include <QGridLayout>
@@ -17,6 +18,7 @@ InputsPage::InputsPage(QWidget* parent)
 {
     Ui::InputsPage ui;
     ui.setupUi(this);
+    animatedwidgets::ScrollBar::installOn(*ui.inputsScrollArea);
 
     initializeBasicInputs(ui);
     initializeCompositeLineEdit(ui);
@@ -42,6 +44,13 @@ void InputsPage::initializeBasicInputs(Ui::InputsPage& ui) {
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputMultiline, &PlainTextEdit::setAnimationDuration);
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputRichText, &TextEdit::setAnimationDuration);
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputTextBrowser, &TextBrowser::setAnimationDuration);
+
+    connect(ui.autoHideScrollbarsCheck, &QCheckBox::toggled, ui.inputTextBrowser, [browser = ui.inputTextBrowser](bool enabled) {
+        auto style = browser->scrollBarStyle();
+        style.autoHideEnabled = enabled;
+        browser->setScrollBarStyle(style);
+    });
+
     connect(ui.passwordAutoHideCheck, &QCheckBox::toggled, ui.inputPassword, &PasswordLineEdit::setAutoHideEnabled);
     connect(ui.inputTrailingIcon, &IconLineEdit::trailingIconClicked, ui.inputTrailingIcon, &QLineEdit::clear);
 }

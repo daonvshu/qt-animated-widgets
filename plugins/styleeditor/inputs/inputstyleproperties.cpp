@@ -1,12 +1,18 @@
 #include "inputstyleproperties.h"
 
+#include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
+#include "animatedwidgets/inputs/compositeplaintextedit.h"
 #include "animatedwidgets/inputs/compositespinbox.h"
 #include "animatedwidgets/inputs/doublespinbox.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
+#include "animatedwidgets/inputs/plaintextedit.h"
+#include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/inputs/textbrowser.h"
+#include "animatedwidgets/inputs/textedit.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -69,6 +75,8 @@ void InputStyleProperties::searchLineEdit(StylePropertyBuilder& builder) {
         P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
         suggestionPopup()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::SearchLineEdit>(builder);
 }
 
 void InputStyleProperties::plainTextEdit(StylePropertyBuilder& builder) {
@@ -81,6 +89,8 @@ void InputStyleProperties::plainTextEdit(StylePropertyBuilder& builder) {
         multilineContent(),
         P::textColors()
     });
+
+    ScrollBarStyleBindings::add<animatedwidgets::PlainTextEdit>(builder);
 }
 
 void InputStyleProperties::textEdit(StylePropertyBuilder& builder) {
@@ -93,6 +103,8 @@ void InputStyleProperties::textEdit(StylePropertyBuilder& builder) {
         richTextContent(),
         richTextColors()
     });
+
+    ScrollBarStyleBindings::add<animatedwidgets::TextEdit>(builder);
 }
 
 void InputStyleProperties::textBrowser(StylePropertyBuilder& builder) {
@@ -105,6 +117,8 @@ void InputStyleProperties::textBrowser(StylePropertyBuilder& builder) {
         multilineContent(),
         richTextColors()
     });
+
+    ScrollBarStyleBindings::add<animatedwidgets::TextBrowser>(builder);
 }
 
 void InputStyleProperties::spinBox(StylePropertyBuilder& builder) {
@@ -168,6 +182,8 @@ void InputStyleProperties::compositePlainTextEdit(StylePropertyBuilder& builder)
         multilineContent(),
         P::textColors()
     });
+
+    ScrollBarStyleBindings::add<animatedwidgets::CompositePlainTextEdit>(builder);
 }
 
 void InputStyleProperties::compositeSpinBox(StylePropertyBuilder& builder) {

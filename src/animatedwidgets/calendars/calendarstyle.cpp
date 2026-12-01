@@ -46,7 +46,26 @@ QString CalendarStyle::timeStyleSheet() const {
             .arg(qMax(0, scrollbarWidth)).arg(scrollbarHandle.name(QColor::HexArgb)).arg(qMax(0, scrollbarCornerRadius))
             .arg(qMax(0, scrollbarMinimumHandleHeight)).arg(qMax(0, scrollbarHandlePadding))
         : scrollbarStyleSheet;
-    return QStringLiteral("QListView{border:none;background:%1;}").arg(timeBackground.name(QColor::HexArgb)) + scrollbar;
+    return timeListStyleSheet() + scrollbar;
+}
+
+QString CalendarStyle::timeListStyleSheet() const {
+    return QStringLiteral("QListView{border:none;background:%1;}").arg(timeBackground.name(QColor::HexArgb));
+}
+
+ScrollBarStyle CalendarStyle::timeScrollBarStyle() const {
+    if (scrollbarStyle)
+        return *scrollbarStyle;
+
+    ScrollBarStyle style;
+    style.handleNormal = scrollbarHandle;
+    style.handleHover = scrollbarHandle.darker(112);
+    style.handlePressed = scrollbarHandle.darker(125);
+    style.extent = qMax(1, scrollbarWidth);
+    style.handleThickness = qMax(1, style.extent - 2 * qBound(0, scrollbarHandlePadding, style.extent / 2));
+    style.cornerRadius = scrollbarCornerRadius;
+    style.minimumHandleLength = scrollbarMinimumHandleHeight;
+    return style;
 }
 
 QString CalendarStyle::popupStyleSheet(const QString& objectName) const {

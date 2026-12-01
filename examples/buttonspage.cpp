@@ -2,6 +2,7 @@
 #include "ui_buttonspage.h"
 
 #include "animatedwidgets/buttons/buttonstatestyle.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QIcon>
 #include <QVector>
@@ -11,6 +12,8 @@ ButtonsPage::ButtonsPage(QWidget* parent)
 {
     Ui::ButtonsPage ui;
     ui.setupUi(this);
+    animatedwidgets::ScrollBar::installOn(*ui.buttonsScrollArea);
+
     const QVector<QPushButton*> textButtons = {ui.filledInteractive, ui.filledChecked,    ui.filledDisabled,      ui.outlineInteractive,
                                                ui.outlineChecked,    ui.outlineDisabled,  ui.borderedInteractive, ui.borderedChecked,
                                                ui.borderedDisabled,  ui.hoverInteractive, ui.hoverChecked,        ui.hoverDisabled};

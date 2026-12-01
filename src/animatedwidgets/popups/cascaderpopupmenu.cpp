@@ -25,6 +25,7 @@ CascaderPopupMenu::CascaderPopupMenu(QWidget* parent)
 
     connect(m_columns, &CascaderColumnView::columnCreated, this, [this](QAbstractItemView* column) {
         configureColumn(column);
+        applyScrollBarStyleTo(*column);
     });
     connect(m_columns, &CascaderColumnView::columnsChanged, this, &CascaderPopupMenu::updateColumnLayout);
     connect(m_columns, &CascaderColumnView::columnTriggered, this, [this](const QModelIndex& index) {
@@ -65,8 +66,12 @@ void CascaderPopupMenu::setColumnWidth(int width) {
 void CascaderPopupMenu::configureColumn(QAbstractItemView* column) {
     column->setItemDelegate(itemDelegate());
     listStyle()->apply(column);
-    column->verticalScrollBar()->setStyleSheet(scrollBarStyleSheet());
-    column->horizontalScrollBar()->setStyleSheet(scrollBarStyleSheet());
+}
+
+void CascaderPopupMenu::applyScrollBarStyle() {
+    PopupMenu::applyScrollBarStyle();
+    for (auto* column : m_columns->columns())
+        applyScrollBarStyleTo(*column);
 }
 
 void CascaderPopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {

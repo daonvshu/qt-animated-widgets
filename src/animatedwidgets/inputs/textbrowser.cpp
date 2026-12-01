@@ -162,6 +162,154 @@ void TextBrowser::setAnimationDuration(int duration) {
     m_appearance.setAnimationDuration(duration);
 }
 
+const ScrollBarStyle& TextBrowser::scrollBarStyle() const {
+    return m_appearance.scrollBarStyle();
+}
+
+void TextBrowser::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_appearance.setScrollBarStyle(style);
+}
+
+QColor TextBrowser::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void TextBrowser::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextBrowser::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void TextBrowser::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextBrowser::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void TextBrowser::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextBrowser::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void TextBrowser::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void TextBrowser::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void TextBrowser::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void TextBrowser::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void TextBrowser::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void TextBrowser::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void TextBrowser::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool TextBrowser::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void TextBrowser::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void TextBrowser::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int TextBrowser::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void TextBrowser::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double TextBrowser::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void TextBrowser::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
 QSize TextBrowser::sizeHint() const {
     QSize hint = QTextBrowser::sizeHint();
     hint.setHeight(qMax(hint.height(), 108));
@@ -169,6 +317,9 @@ QSize TextBrowser::sizeHint() const {
 }
 
 bool TextBrowser::event(QEvent* event) {
+    if (m_appearance.handleFramePaint(event))
+        return true;
+
     const bool handled = QTextBrowser::event(event);
     m_appearance.handleEvent(event);
     return handled;

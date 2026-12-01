@@ -499,6 +499,156 @@ void MultiSelectComboBox::setMaxVisibleItems(int count) {
     schedulePopupLayout();
 }
 
+ScrollBarStyle MultiSelectComboBox::popupScrollBarStyle() const {
+    return m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+}
+
+void MultiSelectComboBox::setPopupScrollBarStyle(const ScrollBarStyle& style) {
+    m_popupScrollBarStyle = style;
+    if (m_popup)
+        m_popup->setScrollBarStyle(style);
+}
+
+QColor MultiSelectComboBox::popupScrollBarHandleNormal() const {
+    return popupScrollBarStyle().handleNormal;
+}
+
+void MultiSelectComboBox::setPopupScrollBarHandleNormal(const QColor& value) {
+    auto style = popupScrollBarStyle();
+    style.handleNormal = value;
+    setPopupScrollBarStyle(style);
+}
+
+QColor MultiSelectComboBox::popupScrollBarHandleHover() const {
+    return popupScrollBarStyle().handleHover;
+}
+
+void MultiSelectComboBox::setPopupScrollBarHandleHover(const QColor& value) {
+    auto style = popupScrollBarStyle();
+    style.handleHover = value;
+    setPopupScrollBarStyle(style);
+}
+
+QColor MultiSelectComboBox::popupScrollBarHandlePressed() const {
+    return popupScrollBarStyle().handlePressed;
+}
+
+void MultiSelectComboBox::setPopupScrollBarHandlePressed(const QColor& value) {
+    auto style = popupScrollBarStyle();
+    style.handlePressed = value;
+    setPopupScrollBarStyle(style);
+}
+
+QColor MultiSelectComboBox::popupScrollBarHandleDisabled() const {
+    return popupScrollBarStyle().handleDisabled;
+}
+
+void MultiSelectComboBox::setPopupScrollBarHandleDisabled(const QColor& value) {
+    auto style = popupScrollBarStyle();
+    style.handleDisabled = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarExtent() const {
+    return popupScrollBarStyle().extent;
+}
+
+void MultiSelectComboBox::setPopupScrollBarExtent(int value) {
+    auto style = popupScrollBarStyle();
+    style.extent = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarHandleThickness() const {
+    return popupScrollBarStyle().handleThickness;
+}
+
+void MultiSelectComboBox::setPopupScrollBarHandleThickness(int value) {
+    auto style = popupScrollBarStyle();
+    style.handleThickness = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarMinimumHandleLength() const {
+    return popupScrollBarStyle().minimumHandleLength;
+}
+
+void MultiSelectComboBox::setPopupScrollBarMinimumHandleLength(int value) {
+    auto style = popupScrollBarStyle();
+    style.minimumHandleLength = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarCornerRadius() const {
+    return popupScrollBarStyle().cornerRadius;
+}
+
+void MultiSelectComboBox::setPopupScrollBarCornerRadius(int value) {
+    auto style = popupScrollBarStyle();
+    style.cornerRadius = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarEndInset() const {
+    return popupScrollBarStyle().endInset;
+}
+
+void MultiSelectComboBox::setPopupScrollBarEndInset(int value) {
+    auto style = popupScrollBarStyle();
+    style.endInset = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarAnimationDuration() const {
+    return popupScrollBarStyle().animationDuration;
+}
+
+void MultiSelectComboBox::setPopupScrollBarAnimationDuration(int value) {
+    auto style = popupScrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setPopupScrollBarStyle(style);
+}
+
+bool MultiSelectComboBox::popupScrollBarAutoHideEnabled() const {
+    return popupScrollBarStyle().autoHideEnabled;
+}
+
+void MultiSelectComboBox::setPopupScrollBarAutoHideEnabled(bool value) {
+    auto style = popupScrollBarStyle();
+    style.autoHideEnabled = value;
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarAutoHideDelay() const {
+    return popupScrollBarStyle().autoHideDelay;
+}
+
+void MultiSelectComboBox::setPopupScrollBarAutoHideDelay(int value) {
+    auto style = popupScrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setPopupScrollBarStyle(style);
+}
+
+int MultiSelectComboBox::popupScrollBarAutoHideAnimationDuration() const {
+    return popupScrollBarStyle().autoHideAnimationDuration;
+}
+
+void MultiSelectComboBox::setPopupScrollBarAutoHideAnimationDuration(int value) {
+    auto style = popupScrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setPopupScrollBarStyle(style);
+}
+
+double MultiSelectComboBox::popupScrollBarIdleOpacity() const {
+    return popupScrollBarStyle().idleOpacity;
+}
+
+void MultiSelectComboBox::setPopupScrollBarIdleOpacity(double value) {
+    auto style = popupScrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setPopupScrollBarStyle(style);
+}
+
 QString MultiSelectComboBox::popupScrollBarStyleSheet() const {
     return m_scrollBarStyleSheet;
 }
@@ -575,6 +725,8 @@ void MultiSelectComboBox::showPopup() {
     style->checkedIconAlignment = Qt::AlignRight;
     popup->setListStyle(style);
     popup->setIconHint(m_popupIconHint);
+    if (m_popupScrollBarStyle)
+        popup->setScrollBarStyle(*m_popupScrollBarStyle);
     if (!m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(m_scrollBarStyleSheet);
 

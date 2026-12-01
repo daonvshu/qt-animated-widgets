@@ -71,14 +71,22 @@ void StyleThemeUtilsTest::themesContainOnlyColorsAndIcons() {
 }
 
 void StyleThemeUtilsTest::scrollBarStylesAreScopedAndComplete() {
+    const QRegularExpression scrollBarRule(QStringLiteral("animatedwidgets--ScrollBar\\s*\\{([^}]+)\\}"));
     for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
         QString error;
-        const QString styleSheet = StyleThemeUtils::loadScrollBarStyleSheet(theme, error);
+        const QString styleSheet = StyleThemeUtils::loadStyleSheet(theme, error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(styleSheet.contains(QStringLiteral("QScrollBar:vertical")));
         QVERIFY(styleSheet.contains(QStringLiteral("QScrollBar:horizontal")));
         QVERIFY(styleSheet.contains(QStringLiteral("::handle:vertical")));
         QVERIFY(styleSheet.contains(QStringLiteral("::handle:horizontal")));
+        const auto rule = scrollBarRule.match(styleSheet);
+        QVERIFY(rule.hasMatch());
+        const QString properties = rule.captured(1);
+        QVERIFY(properties.contains(QStringLiteral("qproperty-handleNormal:")));
+        QVERIFY(properties.contains(QStringLiteral("qproperty-handleHover:")));
+        QVERIFY(properties.contains(QStringLiteral("qproperty-handlePressed:")));
+        QVERIFY(properties.contains(QStringLiteral("qproperty-handleDisabled:")));
     }
 }
 
@@ -86,8 +94,6 @@ void StyleThemeUtilsTest::unknownThemesAreRejected() {
     for (const QString& theme : {QString(), QStringLiteral("../light"), QStringLiteral("LIGHT"), QStringLiteral("custom")}) {
         QString error;
         QVERIFY(StyleThemeUtils::loadStyleSheet(theme, error).isEmpty());
-        QVERIFY(!error.isEmpty());
-        QVERIFY(StyleThemeUtils::loadScrollBarStyleSheet(theme, error).isEmpty());
         QVERIFY(!error.isEmpty());
     }
 }

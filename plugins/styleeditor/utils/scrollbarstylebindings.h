@@ -1,0 +1,56 @@
+#pragma once
+
+#include "styleobjectproperties.h"
+
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+
+class ScrollBarStyleBindings {
+public:
+    template <typename Widget>
+    static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
+        add<Widget>(builder, QStringLiteral("Scrollbar"), QStringLiteral("scrollBar"),
+                    &Widget::scrollBarStyle, &Widget::setScrollBarStyle);
+    }
+
+    template <typename Widget>
+    static void addPopup(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
+        add<Widget>(builder, QStringLiteral("Popup scrollbar"), QStringLiteral("popupScrollBar"),
+                    &Widget::popupScrollBarStyle, &Widget::setPopupScrollBarStyle);
+    }
+
+private:
+    template <typename Widget, typename Getter, typename Setter>
+    static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name,
+                    Getter getter, Setter setter) {
+        using animatedwidgets::ScrollBarStyle;
+        QString setterName = name;
+        setterName[0] = setterName.at(0).toUpper();
+        const QString getterCode = QStringLiteral("widget->%1Style()").arg(name);
+        const QString setterCode = QStringLiteral("set%1Style(style)").arg(setterName);
+        const QString prefix = name + QLatin1Char('.');
+
+        const auto field = [&](const char* key, const char* label, auto member) {
+            StyleObjectProperties::add<Widget>(builder, group, prefix + QString::fromLatin1(key), QString::fromLatin1(label),
+                                               member, getter, setter, getterCode, setterCode);
+        };
+        field("handleNormal", "Handle normal", &ScrollBarStyle::handleNormal);
+        field("handleHover", "Handle hover", &ScrollBarStyle::handleHover);
+        field("handlePressed", "Handle pressed", &ScrollBarStyle::handlePressed);
+        field("handleDisabled", "Handle disabled", &ScrollBarStyle::handleDisabled);
+        field("extent", "Track thickness", &ScrollBarStyle::extent);
+        field("handleThickness", "Handle thickness", &ScrollBarStyle::handleThickness);
+        field("minimumHandleLength", "Minimum handle length", &ScrollBarStyle::minimumHandleLength);
+        field("cornerRadius", "Handle corner radius", &ScrollBarStyle::cornerRadius);
+        field("endInset", "End inset", &ScrollBarStyle::endInset);
+        field("animationDuration", "Color duration (ms)", &ScrollBarStyle::animationDuration);
+        field("autoHideEnabled", "Auto-hide", &ScrollBarStyle::autoHideEnabled);
+        field("idleOpacity", "Idle opacity", &ScrollBarStyle::idleOpacity);
+        field("autoHideDelay", "Hide delay (ms)", &ScrollBarStyle::autoHideDelay);
+        field("autoHideAnimationDuration", "Fade duration (ms)", &ScrollBarStyle::autoHideAnimationDuration);
+
+        const auto autoHide = prefix + QStringLiteral("autoHideEnabled");
+        builder.enabledWhen(prefix + QStringLiteral("idleOpacity"), autoHide);
+        builder.enabledWhen(prefix + QStringLiteral("autoHideDelay"), autoHide);
+        builder.enabledWhen(prefix + QStringLiteral("autoHideAnimationDuration"), autoHide);
+    }
+};

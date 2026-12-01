@@ -6,6 +6,7 @@
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QAbstractItemDelegate>
@@ -30,18 +31,6 @@ namespace animatedwidgets {
 PopupMenu::PopupMenu(QWidget* parent)
     : BasePopupDlg(parent)
 {
-    m_scrollBarStyleSheet = QStringLiteral(
-        "QScrollBar { background: transparent; border: none; }"
-        "QScrollBar:vertical { width: 6px; margin: 0; }"
-        "QScrollBar:horizontal { height: 6px; margin: 0; }"
-        "QScrollBar::handle { background: rgba(128, 128, 128, 64); border-radius: 3px; }"
-        "QScrollBar::handle:hover { background: rgba(128, 128, 128, 112); }"
-        "QScrollBar::handle:pressed { background: rgba(128, 128, 128, 160); }"
-        "QScrollBar::handle:vertical { min-height: 24px; }"
-        "QScrollBar::handle:horizontal { min-width: 24px; }"
-        "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: transparent; }"
-        "QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }");
-
     setObjectName(QStringLiteral("animatedPopupMenu"));
     auto* outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
@@ -115,6 +104,7 @@ void PopupMenu::setView(QAbstractItemView* view) {
     m_view->viewport()->installEventFilter(this);
     m_view->setMouseTracking(true);
     m_view->viewport()->setMouseTracking(true);
+    ScrollBar::installOn(*m_view);
     SmoothScrolling::install(m_view);
     setFocusProxy(m_view);
     if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
@@ -126,6 +116,7 @@ void PopupMenu::setView(QAbstractItemView* view) {
     connectViewSignals();
     connectCurrentIndexSignal();
     applyStyle();
+    applyScrollBarStyle();
 }
 
 QWidget* PopupMenu::topWidget() const {
@@ -231,16 +222,169 @@ void PopupMenu::setIconHint(bool enabled) {
     refreshStyle();
 }
 
+ScrollBarStyle PopupMenu::scrollBarStyle() const {
+    const auto* style = configuredScrollBarStyle();
+    return style ? *style : ScrollBarStyle{};
+}
+
+void PopupMenu::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_scrollBarStyle = style;
+    refreshScrollBarStyles();
+}
+
+QColor PopupMenu::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void PopupMenu::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor PopupMenu::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void PopupMenu::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor PopupMenu::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void PopupMenu::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor PopupMenu::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void PopupMenu::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void PopupMenu::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void PopupMenu::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void PopupMenu::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void PopupMenu::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void PopupMenu::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void PopupMenu::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool PopupMenu::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void PopupMenu::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void PopupMenu::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int PopupMenu::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void PopupMenu::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double PopupMenu::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void PopupMenu::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
 QString PopupMenu::scrollBarStyleSheet() const {
+    if (m_scrollBarStyleSheet.isNull() && m_parentMenu)
+        return m_parentMenu->scrollBarStyleSheet();
+
     return m_scrollBarStyleSheet;
 }
 
 void PopupMenu::setScrollBarStyleSheet(const QString& styleSheet) {
-    if (m_scrollBarStyleSheet == styleSheet)
+    if (!m_scrollBarStyleSheet.isNull() && m_scrollBarStyleSheet == styleSheet)
         return;
 
-    m_scrollBarStyleSheet = styleSheet;
-    applyStyle();
+    m_scrollBarStyleSheet = styleSheet.isNull() ? QStringLiteral("") : styleSheet;
+    refreshScrollBarStyles();
 }
 
 QAbstractItemModel* PopupMenu::model() const {
@@ -473,10 +617,43 @@ void PopupMenu::applyStyle() {
     for (const auto& submenu : m_submenus)
         if (submenu)
             submenu->applyStyle();
+}
 
-    if (m_view) {
-        m_view->verticalScrollBar()->setStyleSheet(m_scrollBarStyleSheet);
-        m_view->horizontalScrollBar()->setStyleSheet(m_scrollBarStyleSheet);
+void PopupMenu::applyScrollBarStyle() {
+    if (m_view)
+        applyScrollBarStyleTo(*m_view);
+}
+
+const ScrollBarStyle* PopupMenu::configuredScrollBarStyle() const {
+    if (m_scrollBarStyle)
+        return &*m_scrollBarStyle;
+
+    return m_parentMenu ? m_parentMenu->configuredScrollBarStyle() : nullptr;
+}
+
+void PopupMenu::refreshScrollBarStyles() {
+    applyScrollBarStyle();
+    for (const auto& submenu : m_submenus) {
+        if (submenu)
+            submenu->refreshScrollBarStyles();
+    }
+}
+
+void PopupMenu::applyScrollBarStyleTo(QAbstractItemView& view) const {
+    const auto* style = configuredScrollBarStyle();
+    const QString styleSheet = scrollBarStyleSheet();
+    if (!style && styleSheet.isNull())
+        return;
+
+    for (auto* bar : {view.verticalScrollBar(), view.horizontalScrollBar()}) {
+        if (auto* scrollBar = qobject_cast<ScrollBar*>(bar)) {
+            if (style)
+                scrollBar->setScrollBarStyle(*style);
+            if (!styleSheet.isNull())
+                scrollBar->setCustomStyleSheet(styleSheet);
+        } else if (!styleSheet.isNull() && bar->styleSheet() != styleSheet) {
+            bar->setStyleSheet(styleSheet);
+        }
     }
 }
 
@@ -567,6 +744,7 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
     if (!submenu) {
         submenu = new PopupMenu(this);
         submenu->m_parentMenu = this;
+        submenu->applyScrollBarStyle();
         submenu->setPopupAnimation(nullptr);
         if (rootMenu()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
             submenu->setWindowFlag(Qt::WindowDoesNotAcceptFocus);
@@ -582,7 +760,6 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
     setHoveredIndex(index);
     if (keyboard)
         m_view->setCurrentIndex(index);
-    submenu->setScrollBarStyleSheet(rootMenu()->scrollBarStyleSheet());
     submenu->applyStyle();
 
     int width = qMax(160, m_view->width());

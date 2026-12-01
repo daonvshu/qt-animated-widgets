@@ -65,8 +65,13 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
     if (property.type == StylePropertyType::Real) {
         auto* spin = new PropertySpinBox<DoubleSpinBox>(parent);
         spin->setDecimals(StyleCodeExpressions::realDecimals);
-        spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
-        spin->setSingleStep(1.0);
+        if (property.name.section(QLatin1Char('.'), -1) == QStringLiteral("idleOpacity")) {
+            spin->setRange(0.0, 1.0);
+            spin->setSingleStep(0.1);
+        } else {
+            spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
+            spin->setSingleStep(1.0);
+        }
         spin->setValue(property.value.toDouble());
         QObject::connect(spin, QOverload<double>::of(&DoubleSpinBox::valueChanged), spin, [changed](double value) {
             changed(StyleCodeExpressions::real(value).toDouble());

@@ -42,5 +42,4 @@ private:
     QPointer<QMainWindow> m_window;
     QPointer<StyleThemeScope> m_scope;
     QString m_theme;
-    QString m_scrollBarStyleSheet;
 };

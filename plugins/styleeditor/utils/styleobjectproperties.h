@@ -5,6 +5,7 @@
 #include <QFont>
 #include <QMargins>
 
+#include <functional>
 #include <type_traits>
 
 class StyleObjectProperties {
@@ -180,6 +181,8 @@ private:
             return StylePropertyType::Boolean;
         else if constexpr (std::is_same_v<Value, int>)
             return StylePropertyType::Integer;
+        else if constexpr (std::is_same_v<Value, double>)
+            return StylePropertyType::Real;
         else if constexpr (std::is_same_v<Value, QSize>)
             return StylePropertyType::Size;
         else if constexpr (std::is_same_v<Value, QIcon>)
@@ -197,6 +200,8 @@ private:
             return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
         else if constexpr (std::is_same_v<Value, int>)
             return QString::number(value.toInt());
+        else if constexpr (std::is_same_v<Value, double>)
+            return StyleCodeExpressions::real(value.toDouble());
         else if constexpr (std::is_same_v<Value, QSize>)
             return QStringLiteral("QSize(%1, %2)").arg(value.toSize().width()).arg(value.toSize().height());
         else if constexpr (std::is_same_v<Value, QIcon>)
@@ -222,18 +227,18 @@ private:
             property.value = QString();
             property.defaultValue = QString();
         } else {
-            property.value = QVariant::fromValue(read(getter(widget)));
-            property.defaultValue = QVariant::fromValue(read(getter(defaults)));
+            property.value = QVariant::fromValue(read(std::invoke(getter, widget)));
+            property.defaultValue = QVariant::fromValue(read(std::invoke(getter, defaults)));
         }
         property.apply = [target = QPointer<Widget>(widget), getter, setter, write](const QVariant& value) {
             if (!target)
                 return;
-            Style style = getter(target.data());
+            Style style = std::invoke(getter, target.data());
             if constexpr (std::is_same_v<Value, QIcon>)
                 write(style, QIcon(value.toString()));
             else
                 write(style, value.value<Value>());
-            setter(target.data(), style);
+            std::invoke(setter, target.data(), style);
         };
         property.codeExpression = &expression<Value>;
         property.codeStatement = [getterCode, setterCode, assignment](const QVariant& value) {

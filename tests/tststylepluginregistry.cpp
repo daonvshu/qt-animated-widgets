@@ -20,6 +20,7 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
                                          {QStringLiteral("animatedwidgets.selections"), 2},
                                          {QStringLiteral("animatedwidgets.switches"), 1},   {QStringLiteral("animatedwidgets.progressbars"), 1},
                                          {QStringLiteral("animatedwidgets.sliders"), 1},    {QStringLiteral("animatedwidgets.inputs"), 13},
+                                         {QStringLiteral("animatedwidgets.scrollbars"), 2},
                                          {QStringLiteral("animatedwidgets.comboboxes"), 7}, {QStringLiteral("animatedwidgets.tags"), 1},
                                          {QStringLiteral("animatedwidgets.calendars"), 9},  {QStringLiteral("animatedwidgets.popups"), 4}};
     QSet<QString> loaded;
@@ -51,16 +52,18 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
         }
     }
     QCOMPARE(int(loaded.size()), int(expected.size()));
-    QCOMPARE(int(typeIds.size()), 49);
+    QCOMPARE(int(typeIds.size()), 51);
     QVERIFY(typeIds.contains(QStringLiteral("textedit")));
     QVERIFY(typeIds.contains(QStringLiteral("textbrowser")));
+    QVERIFY(typeIds.contains(QStringLiteral("verticalscrollbar")));
+    QVERIFY(typeIds.contains(QStringLiteral("horizontalscrollbar")));
 }
 
 void StylePluginRegistryTest::displayOrder() {
     StylePluginRegistry registry;
     registry.load(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
     const auto& types = registry.widgetTypes();
-    QCOMPARE(int(types.size()), 49);
+    QCOMPARE(int(types.size()), 51);
     const QList<QPair<QString, double>> expected = {
         {QStringLiteral("Buttons"), 100.0},
         {QStringLiteral("Labels"), 150.0},
@@ -69,6 +72,7 @@ void StylePluginRegistryTest::displayOrder() {
         {QStringLiteral("Inputs"), 400.0},
         {QStringLiteral("Combo boxes"), 500.0},
         {QStringLiteral("Sliders"), 600.0},
+        {QStringLiteral("Scrollbars"), 650.0},
         {QStringLiteral("Progress bars"), 700.0},
         {QStringLiteral("Tags"), 800.0},
         {QStringLiteral("Calendars"), 900.0},

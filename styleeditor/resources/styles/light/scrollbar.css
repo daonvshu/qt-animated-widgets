@@ -5,3 +5,10 @@ QScrollBar::handle:vertical {
 QScrollBar::handle:horizontal {
     background: #c5ccda;
 }
+
+animatedwidgets--ScrollBar {
+    qproperty-handleNormal: #c5ccda;
+    qproperty-handleHover: #a2aec3;
+    qproperty-handlePressed: #8392ad;
+    qproperty-handleDisabled: #dbe0e9;
+}

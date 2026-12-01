@@ -61,16 +61,10 @@ bool StyleThemeManager::setTheme(const QString& theme) {
         qWarning().noquote() << error;
         return false;
     }
-    const QString scrollBarStyleSheet = StyleThemeUtils::loadScrollBarStyleSheet(theme, error);
-    if (!error.isEmpty()) {
-        qWarning().noquote() << error;
-        return false;
-    }
 
     const bool updatesEnabled = m_window->updatesEnabled();
     m_window->setUpdatesEnabled(false);
     m_theme = theme;
-    m_scrollBarStyleSheet = scrollBarStyleSheet;
     prepareSubtree(m_window);
     m_window->setStyleSheet(styleSheet);
     m_scope->ensurePolished();
@@ -193,8 +187,5 @@ void StyleThemeManager::applyPopupColors(animatedwidgets::PopupMenu* popup) {
         style->separator = m_scope->border();
         style->groupTitleText = m_scope->mutedText();
     }
-    if (popup->scrollBarStyleSheet() == m_scrollBarStyleSheet)
-        popup->refreshStyle();
-    else
-        popup->setScrollBarStyleSheet(m_scrollBarStyleSheet);
+    popup->refreshStyle();
 }

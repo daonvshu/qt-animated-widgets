@@ -163,6 +163,154 @@ void PlainTextEdit::setAnimationDuration(int duration) {
     m_appearance.setAnimationDuration(duration);
 }
 
+const ScrollBarStyle& PlainTextEdit::scrollBarStyle() const {
+    return m_appearance.scrollBarStyle();
+}
+
+void PlainTextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_appearance.setScrollBarStyle(style);
+}
+
+QColor PlainTextEdit::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void PlainTextEdit::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor PlainTextEdit::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void PlainTextEdit::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor PlainTextEdit::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void PlainTextEdit::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor PlainTextEdit::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void PlainTextEdit::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void PlainTextEdit::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void PlainTextEdit::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void PlainTextEdit::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void PlainTextEdit::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void PlainTextEdit::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void PlainTextEdit::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool PlainTextEdit::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void PlainTextEdit::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void PlainTextEdit::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int PlainTextEdit::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void PlainTextEdit::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double PlainTextEdit::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void PlainTextEdit::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
 QSize PlainTextEdit::sizeHint() const {
     QSize hint = QPlainTextEdit::sizeHint();
     hint.setHeight(qMax(hint.height(), 108));
@@ -170,6 +318,9 @@ QSize PlainTextEdit::sizeHint() const {
 }
 
 bool PlainTextEdit::event(QEvent* event) {
+    if (m_appearance.handleFramePaint(event))
+        return true;
+
     const bool handled = QPlainTextEdit::event(event);
     m_appearance.handleEvent(event);
     return handled;

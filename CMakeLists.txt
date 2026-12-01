@@ -193,6 +193,11 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/progressbars/progressbar.cpp
     src/animatedwidgets/sliders/slider.h
     src/animatedwidgets/sliders/slider.cpp
+    src/animatedwidgets/scrollbars/scrollbarstyle.h
+    src/animatedwidgets/scrollbars/scrollbar.h
+    src/animatedwidgets/scrollbars/scrollbar.cpp
+    src/animatedwidgets/scrollbars/scrollbarhandleanimation.h
+    src/animatedwidgets/scrollbars/scrollbarhandleanimation.cpp
     src/animatedwidgets/inputs/lineedit.h
     src/animatedwidgets/inputs/lineedit.cpp
     src/animatedwidgets/inputs/searchlineedit.h

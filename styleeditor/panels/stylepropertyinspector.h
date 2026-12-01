@@ -33,7 +33,7 @@ signals:
     void resourceSettingsEdited(const StyleResourceSettings& settings);
 
 private:
-    QWidget* createRow(const animatedwidgets::styleeditor::StyleProperty& property);
+    StylePropertyRow* createRow(const animatedwidgets::styleeditor::StyleProperty& property);
     void changeValue(const QString& name, const QVariant& value);
     void refreshEnabledStates();
     void showColorPopup(StylePropertyRow* row, const QColor& color, quint64 generation);

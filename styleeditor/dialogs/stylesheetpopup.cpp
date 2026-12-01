@@ -1,6 +1,7 @@
 #include "stylesheetpopup.h"
 
 #include "../themes/stylethemescope.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QFontDatabase>
 #include <QMouseEvent>
@@ -78,6 +79,9 @@ void StyleSheetPopup::createEditor(const QString& styleSheet) {
     const QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
 #ifdef ANIMATEDWIDGETS_STYLEEDITOR_HAS_QSCINTILLA
     auto* editor = new QsciScintilla(ui.editorFrame);
+    editor->replaceVerticalScrollBar(new animatedwidgets::ScrollBar(Qt::Vertical, editor));
+    editor->replaceHorizontalScrollBar(new animatedwidgets::ScrollBar(Qt::Horizontal, editor));
+
     auto* lexer = new QsciLexerCSS(editor);
     const auto* theme = parentWidget() ? parentWidget()->findChild<StyleThemeScope*>() : nullptr;
     const QColor paper = theme ? theme->canvas() : palette().color(QPalette::Base);
@@ -118,6 +122,7 @@ void StyleSheetPopup::createEditor(const QString& styleSheet) {
     });
 #else
     auto* editor = new QTextEdit(ui.editorFrame);
+    animatedwidgets::ScrollBar::installOn(*editor);
     editor->setFont(font);
     editor->setAcceptRichText(false);
     editor->setPlainText(styleSheet);

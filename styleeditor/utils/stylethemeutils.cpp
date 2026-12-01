@@ -26,21 +26,6 @@ QString StyleThemeUtils::loadStyleSheet(const QString& theme, QString& error) {
     return styleSheet;
 }
 
-QString StyleThemeUtils::loadScrollBarStyleSheet(const QString& theme, QString& error) {
-    error.clear();
-    if (theme != QStringLiteral("light") && theme != QStringLiteral("dark")) {
-        error = QStringLiteral("Unknown editor theme: %1").arg(theme);
-        return {};
-    }
-
-    QString styleSheet;
-    for (const QString& directory : {QStringLiteral("comm"), theme}) {
-        if (!appendFile(QStringLiteral(":/styleeditor/styles/%1/scrollbar.css").arg(directory), styleSheet, error))
-            return {};
-    }
-    return styleSheet;
-}
-
 bool StyleThemeUtils::appendFile(const QString& path, QString& styleSheet, QString& error) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {

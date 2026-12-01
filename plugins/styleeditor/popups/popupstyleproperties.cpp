@@ -1,5 +1,6 @@
 #include "popupstyleproperties.h"
 
+#include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/popups/searchpopupmenu.h"
@@ -12,6 +13,11 @@ using animatedwidgets::styleeditor::StylePropertyBuilder;
 using P = StylePluginProperties;
 
 void PopupStyleProperties::popupMenu(StylePropertyBuilder& builder) {
+    commonPopupProperties(builder);
+    ScrollBarStyleBindings::add<PopupMenu>(builder);
+}
+
+void PopupStyleProperties::commonPopupProperties(StylePropertyBuilder& builder) {
     builder.add(QStringLiteral("iconHint"), QStringLiteral("Tint icons"));
     StyleObjectProperties::method<PopupMenu, bool>(
             builder, QStringLiteral("Behavior"), QStringLiteral("autoClose"), QStringLiteral("Close on activation"),
@@ -29,10 +35,12 @@ void PopupStyleProperties::popupMenu(StylePropertyBuilder& builder) {
 }
 
 void PopupStyleProperties::searchPopupMenu(StylePropertyBuilder& builder) {
-    popupMenu(builder);
+    commonPopupProperties(builder);
     builder.addGroups({
         search()
     });
+
+    ScrollBarStyleBindings::add<PopupMenu>(builder);
 }
 
 animatedwidgets::styleeditor::StylePropertyGroup PopupStyleProperties::search() {
@@ -49,7 +57,7 @@ animatedwidgets::styleeditor::StylePropertyGroup PopupStyleProperties::search() 
 }
 
 void PopupStyleProperties::treePopupMenu(StylePropertyBuilder& builder) {
-    popupMenu(builder);
+    commonPopupProperties(builder);
     using animatedwidgets::TreePopupMenu;
     StyleObjectProperties::method<TreePopupMenu, bool>(
             builder, QStringLiteral("Tree"), QStringLiteral("leafOnly"), QStringLiteral("Leaf selection only"),
@@ -59,6 +67,8 @@ void PopupStyleProperties::treePopupMenu(StylePropertyBuilder& builder) {
             builder, QStringLiteral("Tree"), QStringLiteral("searchable"), QStringLiteral("Searchable"),
             [](TreePopupMenu* widget) { return widget->searchable(); }, [](TreePopupMenu* widget, bool value) { widget->setSearchable(value); },
             QStringLiteral("setSearchable(%1)"));
+
+    ScrollBarStyleBindings::add<PopupMenu>(builder);
 }
 
 void PopupStyleProperties::cascaderPopupMenu(StylePropertyBuilder& builder) {

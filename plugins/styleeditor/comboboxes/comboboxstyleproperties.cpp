@@ -1,8 +1,14 @@
 #include "comboboxstyleproperties.h"
 
+#include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
+#include "animatedwidgets/comboboxes/creatablecombobox.h"
+#include "animatedwidgets/comboboxes/multiselectcombobox.h"
+#include "animatedwidgets/comboboxes/searchcombobox.h"
+#include "animatedwidgets/comboboxes/treecombobox.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -20,6 +26,8 @@ void ComboBoxStyleProperties::comboBox(StylePropertyBuilder& builder) {
         P::animation(),
         editing()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::ComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
@@ -34,11 +42,15 @@ void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
         P::animation(),
         search()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::SearchComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::creatableComboBox(StylePropertyBuilder& builder) {
     builder.addGroups(
             {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), popup(), P::animation(), search(), creation()});
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::CreatableComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
@@ -54,6 +66,8 @@ void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
         hierarchy(),
         treeSearch()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::TreeComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
@@ -69,6 +83,8 @@ void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
         hierarchy(),
         cascader()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::CascaderComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder) {
@@ -84,6 +100,8 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
         tagCloseButton(),
         multiPopup()
     });
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::MultiSelectComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
@@ -95,6 +113,8 @@ void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
     if (widget && defaults) {
         P::editorProperties(builder, widget->editor(), defaults->editor(), {P::textColors(), arrow(), popup()});
     }
+
+    ScrollBarStyleBindings::addPopup<animatedwidgets::CompositeComboBox>(builder);
 }
 
 StylePropertyGroup ComboBoxStyleProperties::interaction() {

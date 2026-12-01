@@ -7,6 +7,7 @@ function(animatedwidgets_add_style_plugin category)
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepluginproperties.cpp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/styleplugintypeutils.h
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/styleobjectproperties.h
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/scrollbarstylebindings.h
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepreviewdata.h
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepreviewdata.cpp
     )
@@ -28,6 +29,7 @@ add_subdirectory(selections)
 add_subdirectory(switches)
 add_subdirectory(progressbars)
 add_subdirectory(sliders)
+add_subdirectory(scrollbars)
 add_subdirectory(inputs)
 add_subdirectory(comboboxes)
 add_subdirectory(tags)

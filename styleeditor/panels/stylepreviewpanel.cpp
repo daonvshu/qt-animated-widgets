@@ -7,6 +7,7 @@
 #include "../utils/styledocumentcodec.h"
 #include "../utils/stylepreviewutils.h"
 
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QEvent>
@@ -33,6 +34,7 @@ void StylePreviewPanel::createLayout() {
     m_layoutReady = true;
     ui.previewWidthEdit->setValidator(new QIntValidator(1, 4096, ui.previewWidthEdit));
     ui.previewHeightEdit->setValidator(new QIntValidator(1, 4096, ui.previewHeightEdit));
+    animatedwidgets::ScrollBar::installOn(*ui.previewScrollArea);
     animatedwidgets::SmoothScrolling::install(ui.previewScrollArea);
     ui.previewScrollArea->viewport()->setAutoFillBackground(false);
     ui.previewHost->setAutoFillBackground(false);

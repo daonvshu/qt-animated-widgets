@@ -1,5 +1,6 @@
 #include "animatedwidgets/popups/cascadercolumnview.h"
 
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 #include "animatedwidgets/utils/treemodelutils.h"
 
@@ -113,6 +114,7 @@ void CascaderColumnView::rebuildColumns() {
             column->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
             column->setMouseTracking(true);
             column->viewport()->setMouseTracking(true);
+            ScrollBar::installOn(*column, Qt::Vertical);
             SmoothScrolling::install(column);
             m_columns.append(column);
 

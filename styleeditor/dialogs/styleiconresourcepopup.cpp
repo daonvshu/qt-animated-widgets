@@ -7,6 +7,7 @@
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
 #include "animatedwidgets/popups/popupmenuliststyle.h"
 #include "animatedwidgets/popups/popupmenustyle.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QAbstractItemView>
@@ -39,6 +40,7 @@ void StyleIconResourcePopup::createLayout() {
     setWindowTitle(QStringLiteral("Choose icon"));
     setFocusProxy(ui.searchEdit);
 
+    animatedwidgets::ScrollBar::installOn(*ui.iconTree, Qt::Vertical);
     m_treeModel = new StyleIconTreeModel(ui.iconTree);
     ui.iconTree->setAdapter(new StyleIconTreeAdapter, true);
     ui.iconTree->setModel(m_treeModel);

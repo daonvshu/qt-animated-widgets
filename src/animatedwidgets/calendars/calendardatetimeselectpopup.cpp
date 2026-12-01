@@ -186,6 +186,155 @@ CalendarStyle CalendarDateTimeSelectPopup::calendarStyle() const {
     return m_calendarStyle;
 }
 
+ScrollBarStyle CalendarDateTimeSelectPopup::scrollBarStyle() const {
+    return timeSelector->scrollBarStyle();
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_calendarStyle.scrollbarStyle = style;
+    timeSelector->setScrollBarStyle(style);
+}
+
+QColor CalendarDateTimeSelectPopup::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarDateTimeSelectPopup::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarDateTimeSelectPopup::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor CalendarDateTimeSelectPopup::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool CalendarDateTimeSelectPopup::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int CalendarDateTimeSelectPopup::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double CalendarDateTimeSelectPopup::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
     m_calendarStyle = style;

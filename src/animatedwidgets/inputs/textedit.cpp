@@ -165,6 +165,154 @@ void TextEdit::setAnimationDuration(int duration) {
     m_appearance.setAnimationDuration(duration);
 }
 
+const ScrollBarStyle& TextEdit::scrollBarStyle() const {
+    return m_appearance.scrollBarStyle();
+}
+
+void TextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
+    m_appearance.setScrollBarStyle(style);
+}
+
+QColor TextEdit::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormal;
+}
+
+void TextEdit::setScrollBarHandleNormal(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleNormal = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextEdit::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHover;
+}
+
+void TextEdit::setScrollBarHandleHover(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleHover = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextEdit::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressed;
+}
+
+void TextEdit::setScrollBarHandlePressed(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handlePressed = value;
+    setScrollBarStyle(style);
+}
+
+QColor TextEdit::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabled;
+}
+
+void TextEdit::setScrollBarHandleDisabled(const QColor& value) {
+    auto style = scrollBarStyle();
+    style.handleDisabled = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarExtent() const {
+    return scrollBarStyle().extent;
+}
+
+void TextEdit::setScrollBarExtent(int value) {
+    auto style = scrollBarStyle();
+    style.extent = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarHandleThickness() const {
+    return scrollBarStyle().handleThickness;
+}
+
+void TextEdit::setScrollBarHandleThickness(int value) {
+    auto style = scrollBarStyle();
+    style.handleThickness = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarMinimumHandleLength() const {
+    return scrollBarStyle().minimumHandleLength;
+}
+
+void TextEdit::setScrollBarMinimumHandleLength(int value) {
+    auto style = scrollBarStyle();
+    style.minimumHandleLength = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarCornerRadius() const {
+    return scrollBarStyle().cornerRadius;
+}
+
+void TextEdit::setScrollBarCornerRadius(int value) {
+    auto style = scrollBarStyle();
+    style.cornerRadius = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarEndInset() const {
+    return scrollBarStyle().endInset;
+}
+
+void TextEdit::setScrollBarEndInset(int value) {
+    auto style = scrollBarStyle();
+    style.endInset = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarAnimationDuration() const {
+    return scrollBarStyle().animationDuration;
+}
+
+void TextEdit::setScrollBarAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.animationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+bool TextEdit::scrollBarAutoHideEnabled() const {
+    return scrollBarStyle().autoHideEnabled;
+}
+
+void TextEdit::setScrollBarAutoHideEnabled(bool value) {
+    auto style = scrollBarStyle();
+    style.autoHideEnabled = value;
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarAutoHideDelay() const {
+    return scrollBarStyle().autoHideDelay;
+}
+
+void TextEdit::setScrollBarAutoHideDelay(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideDelay = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+int TextEdit::scrollBarAutoHideAnimationDuration() const {
+    return scrollBarStyle().autoHideAnimationDuration;
+}
+
+void TextEdit::setScrollBarAutoHideAnimationDuration(int value) {
+    auto style = scrollBarStyle();
+    style.autoHideAnimationDuration = qMax(0, value);
+    setScrollBarStyle(style);
+}
+
+double TextEdit::scrollBarIdleOpacity() const {
+    return scrollBarStyle().idleOpacity;
+}
+
+void TextEdit::setScrollBarIdleOpacity(double value) {
+    auto style = scrollBarStyle();
+    style.idleOpacity = qBound(0.0, value, 1.0);
+    setScrollBarStyle(style);
+}
+
 QSize TextEdit::sizeHint() const {
     QSize hint = QTextEdit::sizeHint();
     hint.setHeight(qMax(hint.height(), 108));
@@ -172,6 +320,9 @@ QSize TextEdit::sizeHint() const {
 }
 
 bool TextEdit::event(QEvent* event) {
+    if (m_appearance.handleFramePaint(event))
+        return true;
+
     const bool handled = QTextEdit::event(event);
     m_appearance.handleEvent(event);
     return handled;

@@ -13,6 +13,7 @@ public:
     static void cascaderPopupMenu(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
 
 private:
+    static void commonPopupProperties(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static animatedwidgets::styleeditor::StylePropertyGroup search();
     static void body(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
     static void list(animatedwidgets::styleeditor::StylePropertyBuilder& builder);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QColor>
 
@@ -9,6 +10,7 @@
 class QAbstractScrollArea;
 class QEvent;
 class QPaintEvent;
+class QWidget;
 
 namespace animatedwidgets {
 
@@ -18,6 +20,7 @@ public:
 
     void initialize();
     void handleEvent(QEvent* event);
+    bool handleFramePaint(const QEvent* event) const;
     void paintViewportBackground(QPaintEvent* event) const;
 
     bool hasError() const;
@@ -61,16 +64,25 @@ public:
     int animationDuration() const;
     void setAnimationDuration(int duration);
 
+    const ScrollBarStyle& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarStyle& style);
+
 private:
+    void initializeScrollBars();
+    void updateScrollBarStyles();
+    ScrollBarStyle fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const;
+    static void makeScrollSurfaceTransparent(QWidget* widget);
+
     QColor targetBorderColor() const;
     QColor targetBackgroundColor() const;
     void refreshInputState(bool immediate = false);
     void updateTextPalette();
     void updateContentMargins();
-    void paintFrame() const;
 
     QAbstractScrollArea* m_owner;
     std::function<void(int)> m_applyMargin;
+
+    ScrollBarStyle m_scrollBarStyle;
 
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;

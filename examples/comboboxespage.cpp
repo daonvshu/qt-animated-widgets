@@ -4,6 +4,7 @@
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QLabel>
@@ -16,6 +17,7 @@ ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     Ui::ComboBoxesPage ui;
     ui.setupUi(this);
 
+    animatedwidgets::ScrollBar::installOn(*ui.comboScrollArea);
     animatedwidgets::SmoothScrolling::install(ui.comboScrollArea);
 
     const QStringList choices = {QStringLiteral("Design"), QStringLiteral("Development"), QStringLiteral("Testing"),

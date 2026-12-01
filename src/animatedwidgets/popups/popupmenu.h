@@ -3,6 +3,7 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/popups/popupmenugroup.h"
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QPointer>
 #include <QHash>
@@ -10,6 +11,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <optional>
 
 class QAbstractItemDelegate;
 class QAbstractItemModel;
@@ -27,6 +29,21 @@ class PopupMenuListStyle;
 class PopupMenu : public BasePopupDlg {
     Q_OBJECT
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+
+    Q_PROPERTY(QColor scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
+    Q_PROPERTY(QColor scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
+    Q_PROPERTY(QColor scrollBarHandlePressed READ scrollBarHandlePressed WRITE setScrollBarHandlePressed)
+    Q_PROPERTY(QColor scrollBarHandleDisabled READ scrollBarHandleDisabled WRITE setScrollBarHandleDisabled)
+    Q_PROPERTY(int scrollBarExtent READ scrollBarExtent WRITE setScrollBarExtent)
+    Q_PROPERTY(int scrollBarHandleThickness READ scrollBarHandleThickness WRITE setScrollBarHandleThickness)
+    Q_PROPERTY(int scrollBarMinimumHandleLength READ scrollBarMinimumHandleLength WRITE setScrollBarMinimumHandleLength)
+    Q_PROPERTY(int scrollBarCornerRadius READ scrollBarCornerRadius WRITE setScrollBarCornerRadius)
+    Q_PROPERTY(int scrollBarEndInset READ scrollBarEndInset WRITE setScrollBarEndInset)
+    Q_PROPERTY(int scrollBarAnimationDuration READ scrollBarAnimationDuration WRITE setScrollBarAnimationDuration)
+    Q_PROPERTY(bool scrollBarAutoHideEnabled READ scrollBarAutoHideEnabled WRITE setScrollBarAutoHideEnabled)
+    Q_PROPERTY(int scrollBarAutoHideDelay READ scrollBarAutoHideDelay WRITE setScrollBarAutoHideDelay)
+    Q_PROPERTY(int scrollBarAutoHideAnimationDuration READ scrollBarAutoHideAnimationDuration WRITE setScrollBarAutoHideAnimationDuration)
+    Q_PROPERTY(double scrollBarIdleOpacity READ scrollBarIdleOpacity WRITE setScrollBarIdleOpacity)
 
 public:
     using ViewFactory = std::function<QAbstractItemView*(QWidget*)>;
@@ -58,6 +75,41 @@ public:
     bool iconHint() const;
     virtual void setIconHint(bool enabled);
 
+    ScrollBarStyle scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarStyle& style);
+
+    QColor scrollBarHandleNormal() const;
+    void setScrollBarHandleNormal(const QColor& value);
+    QColor scrollBarHandleHover() const;
+    void setScrollBarHandleHover(const QColor& value);
+    QColor scrollBarHandlePressed() const;
+    void setScrollBarHandlePressed(const QColor& value);
+    QColor scrollBarHandleDisabled() const;
+    void setScrollBarHandleDisabled(const QColor& value);
+
+    int scrollBarExtent() const;
+    void setScrollBarExtent(int value);
+    int scrollBarHandleThickness() const;
+    void setScrollBarHandleThickness(int value);
+    int scrollBarMinimumHandleLength() const;
+    void setScrollBarMinimumHandleLength(int value);
+    int scrollBarCornerRadius() const;
+    void setScrollBarCornerRadius(int value);
+    int scrollBarEndInset() const;
+    void setScrollBarEndInset(int value);
+
+    int scrollBarAnimationDuration() const;
+    void setScrollBarAnimationDuration(int value);
+
+    bool scrollBarAutoHideEnabled() const;
+    void setScrollBarAutoHideEnabled(bool value);
+    int scrollBarAutoHideDelay() const;
+    void setScrollBarAutoHideDelay(int value);
+    int scrollBarAutoHideAnimationDuration() const;
+    void setScrollBarAutoHideAnimationDuration(int value);
+    double scrollBarIdleOpacity() const;
+    void setScrollBarIdleOpacity(double value);
+
     QString scrollBarStyleSheet() const;
     void setScrollBarStyleSheet(const QString& styleSheet);
 
@@ -88,10 +140,14 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     virtual bool includeListInAdaptiveHeight() const;
+    virtual void applyScrollBarStyle();
+    void applyScrollBarStyleTo(QAbstractItemView& view) const;
 
 private:
     void createDefaultView();
     void applyStyle();
+    const ScrollBarStyle* configuredScrollBarStyle() const;
+    void refreshScrollBarStyles();
     void connectViewSignals();
     void connectCurrentIndexSignal();
     void setSlotWidget(QPointer<QWidget>& slot, QWidget* widget, bool top);
@@ -120,6 +176,7 @@ private:
     PopupMenuStyle* m_style = nullptr;
     PopupMenuListStyle* m_listStyle = nullptr;
     ViewFactory m_viewFactory;
+    std::optional<ScrollBarStyle> m_scrollBarStyle;
     QString m_scrollBarStyleSheet;
     bool m_autoClose = true;
 

@@ -61,8 +61,12 @@ void StylePropertyInspector::setProperties(const QList<StyleProperty>& propertie
         auto* item = new QTreeWidgetItem(group);
         item->setFlags(Qt::ItemIsEnabled);
         item->setToolTip(0, property.description);
-        QWidget* row = createRow(property);
+        auto* row = createRow(property);
         item->setSizeHint(0, QSize(0, row->sizeHint().height()));
+        connect(row, &StylePropertyRow::rowHeightChanged, this, [this, item, generation = m_generation](int height) {
+            if (generation == m_generation && item->sizeHint(0).height() != height)
+                item->setSizeHint(0, QSize(0, height));
+        });
         m_propertyItems.insert(property.name, item);
         m_tree->setItemWidget(item, 0, row);
     }
@@ -92,7 +96,7 @@ void StylePropertyInspector::setResourceSettings(const StyleResourceSettings& se
     }
 }
 
-QWidget* StylePropertyInspector::createRow(const StyleProperty& property) {
+StylePropertyRow* StylePropertyInspector::createRow(const StyleProperty& property) {
     auto* row = new StylePropertyRow(property, m_tree);
     const QString name = property.name;
     const quint64 generation = m_generation;

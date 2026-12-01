@@ -8,6 +8,7 @@
 #include "../panels/stylewidgettreemodel.h"
 #include "../plugins/stylepluginregistry.h"
 
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QApplication>
@@ -51,11 +52,13 @@ void StyleEditorPage::createLayout() {
 
     ui.codeEdit->setFont(QFont(QStringLiteral("Cascadia Code"), 10));
 
+    animatedwidgets::ScrollBar::installOn(*ui.propertyList);
     propertyInspector = new StylePropertyInspector(ui.propertyList, ui.propertyList);
     animatedwidgets::SmoothScrolling::install(ui.propertyList);
     editorSession = new StyleEditorSession(*pluginRegistry, ui.previewPanel);
 
     treeModel = new StyleWidgetTreeModel(ui.widgetTree);
+    animatedwidgets::ScrollBar::installOn(*ui.widgetTree, Qt::Vertical);
     auto* adapter = new StyleWidgetTreeAdapter;
     ui.widgetTree->setAdapter(adapter, true);
     ui.widgetTree->setModel(treeModel);
