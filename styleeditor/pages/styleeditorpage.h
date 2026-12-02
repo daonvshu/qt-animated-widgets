@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QSet>
 
+class StyleCodeView;
 class StyleEditorSession;
 class StylePluginRegistry;
 class StylePropertyInspector;
@@ -26,11 +27,14 @@ public:
 private slots:
     void on_resetAllButton_clicked();
     void on_copyButton_clicked();
+    void on_copyStyleSheetButton_clicked();
+    void on_codeModeCombo_currentIndexChanged(int index);
 
     void on_documentSearchEdit_textChanged();
 
 private:
     void createLayout();
+    void createCodeViews();
     void connectEditorSignals();
     void on_tree_currentChanged(const QModelIndex& index);
     void on_tree_addRequested(const QString& category);
@@ -53,6 +57,8 @@ private:
     StyleEditorSession* editorSession = nullptr;
     StylePropertyInspector* propertyInspector = nullptr;
     StyleWidgetTreeModel* treeModel = nullptr;
+    StyleCodeView* cppCodeView = nullptr;
+    StyleCodeView* styleSheetCodeView = nullptr;
 
     QPointer<StylePopupDialog> itemPopup;
     QSet<QString> collapsedCategories;

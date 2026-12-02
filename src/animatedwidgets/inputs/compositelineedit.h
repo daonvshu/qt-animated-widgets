@@ -44,8 +44,6 @@ public:
     bool trailingIconHint() const;
     void setTrailingIconHint(bool enabled);
 
-    QSize sizeHint() const override;
-
 signals:
     void textChanged(const QString& text);
 

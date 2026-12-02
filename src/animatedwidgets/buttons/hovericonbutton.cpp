@@ -179,7 +179,7 @@ void HoverIconButton::updateAnimationTargets(bool immediate) {
 }
 
 QSize HoverIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(iconSize());
+    return ButtonPainter::iconSizeHint(*this, iconSize());
 }
 
 void HoverIconButton::paintEvent(QPaintEvent*) {

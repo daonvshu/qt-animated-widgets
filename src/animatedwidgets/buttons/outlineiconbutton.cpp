@@ -196,7 +196,7 @@ void OutlineIconButton::updateAnimationTargets(bool immediate) {
 }
 
 QSize OutlineIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(iconSize());
+    return ButtonPainter::iconSizeHint(*this, iconSize());
 }
 
 void OutlineIconButton::paintEvent(QPaintEvent*) {

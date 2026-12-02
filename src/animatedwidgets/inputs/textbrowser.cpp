@@ -310,12 +310,6 @@ void TextBrowser::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
-QSize TextBrowser::sizeHint() const {
-    QSize hint = QTextBrowser::sizeHint();
-    hint.setHeight(qMax(hint.height(), 108));
-    return hint;
-}
-
 bool TextBrowser::event(QEvent* event) {
     if (m_appearance.handleFramePaint(event))
         return true;

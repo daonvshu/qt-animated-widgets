@@ -72,7 +72,7 @@ bool StyleEditorSession::updateItem(int itemIndex, const QString& typeId, const 
         if (item.displayName == name)
             return true;
         item.displayName = name;
-        item.generatedCode.clear();
+        item.generatedCode = {};
     } else {
         StyleEditorItem replacement;
         replacement.id = item.id;
@@ -120,7 +120,7 @@ void StyleEditorSession::setPropertyValue(int itemIndex, const QString& name, co
             return;
 
         property.value = value;
-        m_items[itemIndex].generatedCode.clear();
+        m_items[itemIndex].generatedCode = {};
         emit contentChanged();
         emit propertyValuesChanged(itemIndex);
         return;
@@ -133,7 +133,7 @@ void StyleEditorSession::resetProperties(int itemIndex) {
 
     for (StyleProperty& property : m_items[itemIndex].properties)
         property.value = property.defaultValue;
-    m_items[itemIndex].generatedCode.clear();
+    m_items[itemIndex].generatedCode = {};
     emit contentChanged();
     emit propertyValuesChanged(itemIndex);
 }
@@ -155,11 +155,11 @@ void StyleEditorSession::setStyleSheet(int itemIndex, const QString& styleSheet)
 
     StyleEditorItem& item = m_items[itemIndex];
     item.styleSheet = styleSheet;
-    item.generatedCode.clear();
+    item.generatedCode = {};
     emit contentChanged();
 }
 
-void StyleEditorSession::updatePreviewResult(int itemIndex, const QList<StyleProperty>& properties, const QString& code) {
+void StyleEditorSession::updatePreviewResult(int itemIndex, const QList<StyleProperty>& properties, const StyleCodePreview& code) {
     if (itemIndex < 0 || itemIndex >= m_items.size())
         return;
     if (!m_items[itemIndex].inheritedProperties.isEmpty())
@@ -180,7 +180,7 @@ void StyleEditorSession::setResourceSettings(const StyleResourceSettings& settin
     m_resources = settings;
     if (changed) {
         for (StyleEditorItem& item : m_items)
-            item.generatedCode.clear();
+            item.generatedCode = {};
         emit contentChanged();
     }
 }

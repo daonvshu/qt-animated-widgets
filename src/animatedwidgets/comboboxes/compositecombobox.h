@@ -99,8 +99,6 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
-    QSize sizeHint() const override;
-
 signals:
     void currentIndexChanged(int index);
     void currentTextChanged(const QString& text);

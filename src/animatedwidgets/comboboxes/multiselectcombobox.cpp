@@ -659,14 +659,6 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
         m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
-QSize MultiSelectComboBox::sizeHint() const {
-    return QSize(280, qMax(36, CompositeInputBase::sizeHint().height()));
-}
-
-QSize MultiSelectComboBox::minimumSizeHint() const {
-    return QSize(120, sizeHint().height());
-}
-
 void MultiSelectComboBox::clearSelection() {
     m_model->setSelectedIndexes({});
 }
@@ -687,8 +679,10 @@ void MultiSelectComboBox::updateContentLayout() {
     const QString text = m_editor->text().isEmpty() && m_tags.isEmpty() ? placeholderText() : m_editor->text();
     const QFontMetricsF metrics(m_editor->font());
     m_editor->setFixedWidth(qMax(64, qCeil(metrics.horizontalAdvance(text)) + 16));
-    m_editor->setFixedHeight(qMax(24, m_editor->QLineEdit::sizeHint().height()));
-    int height = qMax(m_editor->height(), qMax(m_clearButton->height(), m_arrowButton->height()));
+    m_editor->setFixedHeight(m_editor->sizeHint().height());
+    int height = m_searchable ? m_editor->height() : 0;
+    if (!m_searchable && m_tags.isEmpty())
+        height = m_placeholder->sizeHint().height();
     for (const auto* tag : m_tags)
         height = qMax(height, tag->sizeHint().height());
     m_scrollArea->setFixedHeight(height);

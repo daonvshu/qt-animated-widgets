@@ -107,6 +107,9 @@ protected:
     void updateContentMargins() override;
 
 private:
+    static constexpr int iconButtonPadding = 10;
+    static constexpr int iconButtonVerticalClearance = 8;
+
     QSize effectiveIconSize(const QSize& requested) const;
     void updateIconGeometry();
 

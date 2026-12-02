@@ -10,6 +10,7 @@
 #include <QString>
 
 class QPainter;
+class QWidget;
 
 namespace animatedwidgets {
 
@@ -46,8 +47,8 @@ public:
     static void drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
     static void drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options);
 
-    static QSize textSizeHint(const QSize& contentSize, int horizontalPadding = 0, int verticalPadding = 0);
-    static QSize iconSizeHint(const QSize& iconSize);
+    static QSize textSizeHint(const QWidget& button, const QSize& contentSize, int horizontalPadding, int verticalPadding);
+    static QSize iconSizeHint(const QWidget& button, const QSize& iconSize);
 
     static QSize checkableSizeHint(const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text);
     static QRectF checkableIndicatorRect(const QRectF& bounds, const QSize& indicatorSize, Qt::LayoutDirection direction);

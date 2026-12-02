@@ -79,6 +79,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/plugins/stylepluginregistry.cpp
         ../styleeditor/utils/styledocumentcodec.cpp
         ../styleeditor/utils/styleresourceutils.cpp
+        ../styleeditor/utils/stylewidgettypeutils.cpp
     )
     target_link_libraries(tststylepreviewprotocol PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME tststylepreviewprotocol COMMAND tststylepreviewprotocol)

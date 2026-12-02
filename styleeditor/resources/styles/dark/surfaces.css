@@ -28,6 +28,14 @@ QFrame#documentInfoPanel {
     border-top-color: #343e52;
 }
 
+QSplitter#codeSplitter::handle:horizontal {
+    background: #46536b;
+}
+
+QSplitter#codeSplitter::handle:horizontal:hover {
+    background: #7180f5;
+}
+
 QFrame#previewCanvas {
     background: #171c28;
     border-color: #414d64;

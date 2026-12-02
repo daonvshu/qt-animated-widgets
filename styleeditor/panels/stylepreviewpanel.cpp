@@ -195,7 +195,12 @@ void StylePreviewPanel::receivePreview(const QJsonObject& message) {
     }
     ui.previewStatusLabel->hide();
     ui.previewRetryButton->hide();
-    emit previewUpdated(itemId, properties, message.value(QStringLiteral("code")).toString());
+    const QJsonObject code = message.value(QStringLiteral("code")).toObject();
+    emit previewUpdated(itemId, properties, {
+        code.value(QStringLiteral("cpp")).toString(),
+        code.value(QStringLiteral("mixedCpp")).toString(),
+        code.value(QStringLiteral("styleSheet")).toString()
+    });
 }
 
 void StylePreviewPanel::showStatus(const QString& text, bool retry) {

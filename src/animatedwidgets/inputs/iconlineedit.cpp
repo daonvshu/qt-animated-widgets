@@ -271,7 +271,8 @@ QSize IconLineEdit::sizeHint() const {
         iconHeight = qMax(iconHeight, qMax(m_leadingIconSize.width(), m_leadingIconSize.height()));
     if (m_trailingVisible && !m_trailingIcon.isNull())
         iconHeight = qMax(iconHeight, qMax(m_trailingIconSize.width(), m_trailingIconSize.height()));
-    hint.setHeight(qMax(hint.height(), iconHeight + 18));
+    if (iconHeight > 0)
+        hint.setHeight(qMax(hint.height(), iconHeight + iconButtonPadding + iconButtonVerticalClearance));
     return hint;
 }
 
@@ -289,7 +290,7 @@ bool IconLineEdit::event(QEvent* event) {
 }
 
 QSize IconLineEdit::effectiveIconSize(const QSize& requested) const {
-    const int available = qMax(0, height() - 18);
+    const int available = qMax(0, height() - iconButtonPadding - iconButtonVerticalClearance);
     if (available == 0)
         return QSize(0, 0);
     if (requested.width() <= available && requested.height() <= available)
@@ -303,9 +304,9 @@ void IconLineEdit::updateIconGeometry() {
     HoverIconButton* buttons[] = {m_leadingButton, m_trailingButton};
     for (int i = 0; i < 2; ++i) {
         const QSize iconSize = sizes[i];
-        const int desiredSide = qMax(iconSize.width(), iconSize.height()) + 10;
+        const int desiredSide = qMax(iconSize.width(), iconSize.height()) + iconButtonPadding;
         const int buttonWidth = qMin(desiredSide, iconSize.width() + 2 * contentPadding());
-        const int buttonHeight = qMin(desiredSide, qMax(0, height() - 8));
+        const int buttonHeight = qMin(desiredSide, qMax(0, height() - iconButtonVerticalClearance));
         const int inset = (buttonWidth - iconSize.width()) / 2;
         const bool onLeft = (i == 0) == (layoutDirection() == Qt::LeftToRight);
         const int x = onLeft ? contentPadding() - inset : width() - contentPadding() - iconSize.width() - inset;

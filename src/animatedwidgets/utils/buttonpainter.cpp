@@ -4,6 +4,7 @@
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QStyle>
+#include <QWidget>
 
 #include "animatedwidgets/utils/paintutils.h"
 #include <QtMath>
@@ -23,15 +24,14 @@ QSize ButtonPainter::contentSize(const ButtonContentOptions& options) {
     return vertical ? QSize(qMax(textWidth, iconWidth), textHeight + iconHeight + gap) : QSize(textWidth + iconWidth + gap, qMax(textHeight, iconHeight));
 }
 
-QSize ButtonPainter::textSizeHint(const QSize& contentSize, int horizontalPadding, int verticalPadding) {
-    const int horizontalPaddingSize = 2 * qMax(0, horizontalPadding);
-    const int verticalPaddingSize = 2 * qMax(0, verticalPadding);
-    return QSize(qMax(80, contentSize.width() + qMax(28, horizontalPaddingSize)),
-                 qMax(36, contentSize.height() + qMax(16, verticalPaddingSize)));
+QSize ButtonPainter::textSizeHint(const QWidget& button, const QSize& contentSize, int horizontalPadding, int verticalPadding) {
+    const int margin = qMax(0, button.style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, &button));
+    return contentSize + QSize(qMax(margin, 2 * horizontalPadding), qMax(margin, 2 * verticalPadding));
 }
 
-QSize ButtonPainter::iconSizeHint(const QSize& iconSize) {
-    const int side = qMax(iconSize.width(), iconSize.height()) + 24;
+QSize ButtonPainter::iconSizeHint(const QWidget& button, const QSize& iconSize) {
+    const int margin = qMax(0, button.style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, &button));
+    const int side = qMax(iconSize.width(), iconSize.height()) + 2 * margin;
     return QSize(side, side);
 }
 
@@ -40,8 +40,8 @@ QSize ButtonPainter::checkableSizeHint(const QSize& indicatorSize, int spacing, 
     const bool hasText = !text.isEmpty();
     const int gap = hasText ? qMax(0, spacing) : 0;
     const int textWidth = hasText ? qCeil(metrics.horizontalAdvance(text)) : 0;
-    return QSize(indicatorSize.width() + gap + textWidth + 4,
-                 qMax(indicatorSize.height(), qCeil(metrics.height())) + 4);
+    const int textHeight = hasText ? qCeil(metrics.height()) : 0;
+    return QSize(indicatorSize.width() + gap + textWidth, qMax(indicatorSize.height(), textHeight));
 }
 
 QRectF ButtonPainter::checkableIndicatorRect(const QRectF& bounds, const QSize& indicatorSize, Qt::LayoutDirection direction) {
@@ -51,7 +51,7 @@ QRectF ButtonPainter::checkableIndicatorRect(const QRectF& bounds, const QSize& 
 
 QRectF ButtonPainter::checkableTextRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, Qt::LayoutDirection direction) {
     const qreal x = direction == Qt::RightToLeft ? bounds.left() : bounds.left() + indicatorSize.width() + spacing;
-    const qreal width = bounds.width() - indicatorSize.width() - spacing - 1;
+    const qreal width = qMax(qreal(0), bounds.width() - indicatorSize.width() - spacing);
     return QRectF(x, bounds.top(), width, bounds.height());
 }
 

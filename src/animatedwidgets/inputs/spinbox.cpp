@@ -17,6 +17,7 @@ SpinBox::SpinBox(QWidget* parent)
     setFocusPolicy(Qt::ClickFocus);
     setAttribute(Qt::WA_Hover, true);
     setEditor(lineEdit());
+    setTrailingControlWidth(m_stepButtonSize.width() + m_stepButtonRightMargin + 8);
 
     m_upButton = new HoverIconButton(this);
     m_downButton = new HoverIconButton(this);
@@ -206,10 +207,8 @@ void SpinBox::setAnimationDuration(int duration) {
 }
 
 QSize SpinBox::sizeHint() const {
-    QSize hint = QSpinBox::sizeHint();
-    hint.setWidth(qMax(hint.width(), qMax(96, (m_stepButtonsVisible ? m_stepButtonSize.width() + m_stepButtonRightMargin : 0) + 2 * contentPadding() + 40)));
-    hint.setHeight(qMax(hint.height(), m_stepButtonsVisible ? 2 * m_stepButtonSize.height() + m_stepButtonSpacing + 4 : 34));
-    return hint;
+    const int stepButtonsHeight = m_stepButtonsVisible ? 2 * m_stepButtonSize.height() + m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
+    return sizeHintWithControls(QSpinBox::sizeHint(), stepButtonsHeight);
 }
 
 bool SpinBox::event(QEvent* event) {
@@ -234,8 +233,9 @@ void SpinBox::updateStepButtonGeometry() {
         return;
 
     const int buttonWidth = qMin(m_stepButtonSize.width(), qMax(0, width() - m_stepButtonRightMargin));
-    const int spacing = qMin(m_stepButtonSpacing, qMax(0, height() - 4));
-    const int buttonHeight = qMin(m_stepButtonSize.height(), qMax(0, (height() - 4 - spacing) / 2));
+    const int availableHeight = qMax(0, height() - stepButtonsVerticalClearance);
+    const int spacing = qMin(m_stepButtonSpacing, availableHeight);
+    const int buttonHeight = qMin(m_stepButtonSize.height(), (availableHeight - spacing) / 2);
     const int top = (height() - 2 * buttonHeight - spacing) / 2;
     const int left = width() - m_stepButtonRightMargin - buttonWidth;
     m_upButton->setGeometry(left, top, buttonWidth, buttonHeight);

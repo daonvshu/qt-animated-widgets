@@ -1,5 +1,6 @@
 #pragma once
 
+#include "stylecodepreview.h"
 #include "styledocument.h"
 
 #include "animatedwidgets/styleeditor/api/styleproperty.h"
@@ -9,5 +10,5 @@ struct StyleEditorItem : StyleDocumentItem {
     QList<animatedwidgets::styleeditor::StyleProperty> properties;
     QList<animatedwidgets::styleeditor::StyleProperty> inheritedProperties;
     QSize suggestedSize;
-    QString generatedCode;
+    StyleCodePreview generatedCode;
 };

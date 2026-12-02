@@ -192,9 +192,6 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
-    QSize sizeHint() const override;
-    QSize minimumSizeHint() const override;
-
 public slots:
     void clearSelection();
     void showPopup();

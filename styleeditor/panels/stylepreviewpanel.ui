@@ -29,8 +29,8 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton {
     border: none;
     padding: 0px;
-    min-width: 0px;
-    qproperty-cornerRadius: 4;
+    min-width: 44px;
+    qproperty-contentHorizontalPadding: 6;
     qproperty-borderWidth: 1;
     qproperty-animateContentColor: true;
     qproperty-animationDuration: 300;
@@ -54,6 +54,12 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     qproperty-cornerRadius: 4;
+}
+
+StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
+StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
+    min-width: 112px;
+    qproperty-contentHorizontalPadding: 8;
 }
 
 animatedwidgets--LineEdit#previewWidthEdit,
@@ -136,18 +142,6 @@ animatedwidgets--LineEdit#previewHeightEdit {
        </item>
        <item>
         <widget class="aw::BorderedButton" name="previewWidthAutoButton">
-         <property name="minimumSize">
-          <size>
-           <width>0</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>48</width>
-           <height>28</height>
-          </size>
-         </property>
          <property name="toolTip">
           <string>Let the preview layout determine the width.</string>
          </property>
@@ -203,18 +197,6 @@ animatedwidgets--LineEdit#previewHeightEdit {
        </item>
        <item>
         <widget class="aw::BorderedButton" name="previewHeightAutoButton">
-         <property name="minimumSize">
-          <size>
-           <width>0</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>48</width>
-           <height>28</height>
-          </size>
-         </property>
          <property name="toolTip">
           <string>Let the preview layout determine the height.</string>
          </property>

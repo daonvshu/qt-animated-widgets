@@ -17,6 +17,8 @@
 #include "animatedwidgets/utils/paintutils.h"
 #include <QSignalBlocker>
 #include <QStandardItemModel>
+#include <QStyle>
+#include <QStyleOptionComboBox>
 #include <QTimer>
 
 namespace animatedwidgets {
@@ -518,8 +520,14 @@ void ComboBox::setArrowVisible(bool visible) {
 
 QSize ComboBox::sizeHint() const {
     QSize hint = QComboBox::sizeHint();
-    hint.setWidth(qMax(hint.width(), 120));
-    hint.setHeight(qMax(hint.height(), 34));
+    QStyleOptionComboBox option;
+    initStyleOption(&option);
+    option.rect.setSize(hint);
+    const int nativeTextWidth = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this).width();
+    const int requiredWidth = nativeTextWidth + 2 * m_contentPadding + arrowButtonWidth();
+    hint.setWidth(qMax(hint.width(), requiredWidth));
+    if (m_arrowVisible)
+        hint.setHeight(qMax(hint.height(), m_arrowIconSize.height()));
     return hint;
 }
 
@@ -632,11 +640,15 @@ void ComboBox::updateEditorMargins() {
     m_editor->setTextMargins(m_contentPadding, 0, m_contentPadding, 0);
 }
 
+int ComboBox::arrowButtonWidth() const {
+    return m_arrowVisible ? m_arrowIconSize.width() + m_arrowRightMargin + 8 : 0;
+}
+
 QRect ComboBox::arrowButtonRect() const {
     if (!m_arrowVisible)
         return QRect();
 
-    const int buttonWidth = qMin(width(), m_arrowIconSize.width() + m_arrowRightMargin + 8);
+    const int buttonWidth = qMin(width(), arrowButtonWidth());
     if (layoutDirection() == Qt::RightToLeft)
         return QRect(0, 0, buttonWidth, height());
     return QRect(width() - buttonWidth, 0, buttonWidth, height());
@@ -757,7 +769,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
     if (isEditable())
         return;
 
-    const qreal arrowSpace = m_arrowVisible ? m_arrowIconSize.width() + m_arrowRightMargin + 8.0 : 0.0;
+    const qreal arrowSpace = arrowButtonWidth();
     QRectF textRect = bounds.adjusted(m_contentPadding, 0, -m_contentPadding, 0);
     if (rightToLeft)
         textRect.setLeft(textRect.left() + arrowSpace);

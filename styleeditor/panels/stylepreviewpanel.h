@@ -31,7 +31,7 @@ signals:
     void previewStateChanged();
     void styleSheetEdited(const QString& itemId, const QString& styleSheet);
     void dialogRequested(StylePopupDialog* popup);
-    void previewUpdated(const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const QString& code);
+    void previewUpdated(const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

@@ -90,8 +90,6 @@ public:
     double scrollBarIdleOpacity() const;
     void setScrollBarIdleOpacity(double value);
 
-    QSize sizeHint() const override;
-
 signals:
     void textChanged();
 

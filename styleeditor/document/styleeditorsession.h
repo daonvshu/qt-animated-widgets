@@ -23,7 +23,7 @@ public:
 
     void setPropertyValue(int itemIndex, const QString& name, const QVariant& value);
     void resetProperties(int itemIndex);
-    void updatePreviewResult(int itemIndex, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const QString& code);
+    void updatePreviewResult(int itemIndex, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code);
 
     void setPreviewSettings(int itemIndex, const StylePreviewSettings& settings);
     void setStyleSheet(int itemIndex, const QString& styleSheet);

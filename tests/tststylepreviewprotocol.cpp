@@ -208,11 +208,15 @@ void StylePreviewProtocolTest::sessionPreservesDocumentWhilePreviewIsPending() {
     text.value = QStringLiteral("Original");
     text.defaultValue = QStringLiteral("Default");
     QSignalSpy changes(&session, &StyleEditorSession::contentChanged);
-    session.updatePreviewResult(0, {text}, QStringLiteral("generated"));
+    session.updatePreviewResult(0, {text}, {QStringLiteral("C++"), QStringLiteral("Mixed C++"), QStringLiteral("Style sheet")});
     QCOMPARE(changes.count(), 0);
-    QCOMPARE(session.items().first().generatedCode, QStringLiteral("generated"));
+    QCOMPARE(session.items().first().generatedCode.cpp, QStringLiteral("C++"));
+    QCOMPARE(session.items().first().generatedCode.mixedCpp, QStringLiteral("Mixed C++"));
+    QCOMPARE(session.items().first().generatedCode.styleSheet, QStringLiteral("Style sheet"));
     session.setPropertyValue(0, QStringLiteral("text"), QStringLiteral("Edited"));
-    QVERIFY(session.items().first().generatedCode.isEmpty());
+    QVERIFY(session.items().first().generatedCode.cpp.isEmpty());
+    QVERIFY(session.items().first().generatedCode.mixedCpp.isEmpty());
+    QVERIFY(session.items().first().generatedCode.styleSheet.isEmpty());
     const QJsonObject stored = session.collectItems().first().serializedProperties;
     QCOMPARE(stored.value(QStringLiteral("text")).toString(), QStringLiteral("Edited"));
     QCOMPARE(stored.value(QStringLiteral("extensionValue")).toInt(), 42);

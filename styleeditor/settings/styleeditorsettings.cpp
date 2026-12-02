@@ -70,3 +70,11 @@ void StyleEditorSettings::rememberDocument(const QString& filePath) {
 void StyleEditorSettings::forgetLastDocument() {
     store().remove(QStringLiteral("documents/lastDocumentPath"));
 }
+
+bool StyleEditorSettings::useStyleSheetForCodePreview() {
+    return store().value(QStringLiteral("codePreview/useStyleSheet"), false).toBool();
+}
+
+void StyleEditorSettings::setUseStyleSheetForCodePreview(bool enabled) {
+    store().setValue(QStringLiteral("codePreview/useStyleSheet"), enabled);
+}

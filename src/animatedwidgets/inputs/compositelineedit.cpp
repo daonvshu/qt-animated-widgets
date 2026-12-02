@@ -96,10 +96,4 @@ void CompositeLineEdit::setTrailingIconHint(bool enabled) {
     m_editor->setTrailingIconHint(enabled);
 }
 
-QSize CompositeLineEdit::sizeHint() const {
-    QSize hint = CompositeInputBase::sizeHint();
-    hint.setHeight(qMax(36, hint.height()));
-    return hint;
-}
-
 } // namespace animatedwidgets

@@ -74,8 +74,6 @@ public:
     int animationDuration() const;
     virtual void setAnimationDuration(int duration);
 
-    QSize sizeHint() const override;
-
 signals:
     void hasErrorChanged(bool error);
 

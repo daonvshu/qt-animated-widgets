@@ -399,10 +399,6 @@ void CompositeInputBase::setAnimationDuration(int duration) {
         refreshState(true);
 }
 
-QSize CompositeInputBase::sizeHint() const {
-    return m_layout->sizeHint();
-}
-
 QColor CompositeInputBase::targetBorderColor() const {
     if (!isEnabled())
         return m_disabledBorderColor;

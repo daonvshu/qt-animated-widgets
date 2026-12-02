@@ -494,7 +494,7 @@ QLabel#pageTitle {
 }
 
 animatedwidgets--OutlineButton {
-    min-height: 36px;
+    min-height: 28px;
     min-width: 64px;
     qproperty-cornerRadius: 9;
     qproperty-animateContentColor: true;
@@ -503,7 +503,7 @@ animatedwidgets--OutlineButton {
 }
 
 animatedwidgets--FilledButton {
-    min-height: 36px;
+    min-height: 28px;
     min-width: 48px;
     qproperty-cornerRadius: 9;
     qproperty-animateContentColor: true;

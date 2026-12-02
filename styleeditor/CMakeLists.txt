@@ -71,6 +71,7 @@ add_executable(animatedwidgets-styleeditor
     dialogs/colorpickerdialog.ui
 
     document/styledocument.h
+    document/stylecodepreview.h
     document/stylepreviewsettings.h
     document/styleresourcesettings.h
     document/styleresourceentry.h
@@ -82,6 +83,9 @@ add_executable(animatedwidgets-styleeditor
 
     settings/styleeditorsettings.h
     settings/styleeditorsettings.cpp
+
+    widgets/stylecodeview.h
+    widgets/stylecodeview.cpp
 
     panels/stylepropertyinspector.h
     panels/stylepropertyinspector.cpp

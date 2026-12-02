@@ -29,6 +29,7 @@ private slots:
     void splitAlignmentBindingAndPersistence();
     void sparseExportAfterDocumentRestore();
     void textAndIconExpressionsEscapeResources();
+    void mixedCodePrefersStyleSheet();
     void sizeAndShortcutBindingsRoundTrip();
     void iconHintPersistenceAndSparseExport();
     void invalidDefinitionsAreRejected();
@@ -714,6 +715,50 @@ void StylePropertyBuilderTest::customStatementsAndSparseExport() {
     QVERIFY(StyleCodeGenerator::generate(item).contains(QStringLiteral("widget->editor()->setText(QStringLiteral(\"Preview\"));")));
     QVERIFY(!StyleCodeGenerator::generate(item).contains(QStringLiteral("setEditor.text")));
     QCOMPARE(StyleDocumentCodec::serializeProperties(item.properties).value(QStringLiteral("editor.text")).toString(), QStringLiteral("Preview"));
+}
+
+void StylePropertyBuilderTest::mixedCodePrefersStyleSheet() {
+    StylePropertyTestObject defaults;
+    StylePropertyTestObject object;
+    object.backgroundHover = QColor(80, 120, 160, 100);
+    object.text = QStringLiteral("Example");
+    StylePropertyBuilder builder(&object, &defaults);
+    QVERIFY(builder.add(QStringLiteral("backgroundHover"), QStringLiteral("Hover color")));
+    QVERIFY(builder.add(QStringLiteral("text"), QStringLiteral("Text")));
+    QVERIFY(builder.add(QStringLiteral("iconSize"), QStringLiteral("Icon size")));
+
+    StyleEditorItem item;
+    item.typeName = QStringLiteral("ExampleWidget");
+    item.properties = builder.properties();
+    item.styleSheet = QStringLiteral("/* { */ padding: 4px;\nimage: url(\":/icons/{sample}.svg\");");
+    const StyleCodePreview code = StyleCodeGenerator::generatePreview(item, {}, &object);
+
+    QVERIFY(code.cpp.contains(QStringLiteral("widget->setBackgroundHover(")));
+    QVERIFY(code.cpp.contains(QStringLiteral("widget->setStyleSheet(")));
+    QVERIFY(code.mixedCpp.contains(QStringLiteral("widget->setText(QStringLiteral(\"Example\"));")));
+    QVERIFY(!code.mixedCpp.contains(QStringLiteral("widget->setBackgroundHover(")));
+    QCOMPARE(code.styleSheet, QStringLiteral(
+        "StylePropertyTestObject {\n"
+        "    qproperty-backgroundHover: rgba(80, 120, 160, 100);\n"
+        "\n"
+        "    /* { */ padding: 4px;\n"
+        "    image: url(\":/icons/{sample}.svg\");\n"
+        "}"));
+
+    item.styleSheet = QStringLiteral("animatedwidgets--FilledButton:hover {\n    padding: 4px;\n}");
+    QCOMPARE(StyleCodeGenerator::generatePreview(item, {}, &object).styleSheet, QStringLiteral(
+        "StylePropertyTestObject {\n"
+        "    qproperty-backgroundHover: rgba(80, 120, 160, 100);\n"
+        "}\n\n"
+        "animatedwidgets--FilledButton:hover {\n"
+        "    padding: 4px;\n"
+        "}"));
+
+    item.properties.clear();
+    QCOMPARE(StyleCodeGenerator::generatePreview(item, {}, &object).styleSheet, item.styleSheet);
+    item.styleSheet = QStringLiteral("padding: 4px;");
+    QCOMPARE(StyleCodeGenerator::generatePreview(item, {}, &object).styleSheet,
+        QStringLiteral("StylePropertyTestObject {\n    padding: 4px;\n}"));
 }
 
 QTEST_APPLESS_MAIN(StylePropertyBuilderTest)

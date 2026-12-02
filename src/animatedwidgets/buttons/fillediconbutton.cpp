@@ -188,7 +188,7 @@ void FilledIconButton::updateAnimationTargets(bool immediate) {
 }
 
 QSize FilledIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(iconSize());
+    return ButtonPainter::iconSizeHint(*this, iconSize());
 }
 
 void FilledIconButton::paintEvent(QPaintEvent*) {

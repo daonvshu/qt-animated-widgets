@@ -4,6 +4,7 @@
 #include "../panels/stylepreviewpanel.h"
 #include "../panels/stylepropertyrow.h"
 #include "../utils/stylethemeutils.h"
+#include "../widgets/stylecodeview.h"
 
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
@@ -145,6 +146,8 @@ void StyleThemeManager::applyWidgetColors(QWidget* widget) {
         tree->setBranchIconColor(m_scope->mutedText());
     } else if (auto* panel = qobject_cast<StylePreviewPanel*>(widget)) {
         panel->setThemeBackground(m_scope->canvas());
+    } else if (auto* code = qobject_cast<StyleCodeView*>(widget)) {
+        code->setThemeColors(*m_scope);
     } else if (auto* row = qobject_cast<StylePropertyRow*>(widget)) {
         row->setAutomaticColorBackground(m_scope->automatic());
     } else if (auto* popup = qobject_cast<animatedwidgets::PopupMenu*>(widget)) {

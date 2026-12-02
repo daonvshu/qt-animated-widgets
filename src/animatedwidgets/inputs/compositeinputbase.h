@@ -98,8 +98,6 @@ public:
     int animationDuration() const;
     void setAnimationDuration(int duration);
 
-    QSize sizeHint() const override;
-
 signals:
     void hasErrorChanged(bool error);
     void currentBorderColorChanged(const QColor& color);

@@ -7,6 +7,8 @@
 #include "../panels/stylewidgettreeadapter.h"
 #include "../panels/stylewidgettreemodel.h"
 #include "../plugins/stylepluginregistry.h"
+#include "../settings/styleeditorsettings.h"
+#include "../widgets/stylecodeview.h"
 
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
@@ -15,7 +17,6 @@
 #include <QClipboard>
 #include <QIcon>
 #include <QLabel>
-#include <QPlainTextEdit>
 #include <QSignalBlocker>
 
 StyleEditorPage::StyleEditorPage(const QVariant& data, QWidget* parent)
@@ -50,7 +51,7 @@ void StyleEditorPage::collectDocument(StyleDocument& document) const {
 void StyleEditorPage::createLayout() {
     ui.setupUi(this);
 
-    ui.codeEdit->setFont(QFont(QStringLiteral("Cascadia Code"), 10));
+    createCodeViews();
 
     animatedwidgets::ScrollBar::installOn(*ui.propertyList);
     propertyInspector = new StylePropertyInspector(ui.propertyList, ui.propertyList);
@@ -94,6 +95,19 @@ void StyleEditorPage::createLayout() {
     refreshDocumentTree();
 }
 
+void StyleEditorPage::createCodeViews() {
+    cppCodeView = new StyleCodeView(StyleCodeView::Language::Cpp, ui.cppCodePanel);
+    ui.cppCodeLayout->addWidget(cppCodeView, 1);
+    styleSheetCodeView = new StyleCodeView(StyleCodeView::Language::Css, ui.styleSheetCodePanel);
+    ui.styleSheetCodeLayout->addWidget(styleSheetCodeView, 1);
+    ui.codeSplitter->setStretchFactor(0, 1);
+    ui.codeSplitter->setStretchFactor(1, 1);
+
+    const QSignalBlocker blocker(ui.codeModeCombo);
+    ui.codeModeCombo->addItems({tr("C++ code"), tr("C++ / Style sheet")});
+    ui.codeModeCombo->setCurrentIndex(StyleEditorSettings::useStyleSheetForCodePreview() ? 1 : 0);
+}
+
 void StyleEditorPage::connectEditorSignals() {
     connect(ui.previewPanel, &StylePreviewPanel::dialogRequested, this, &WorkspacePage::dialogRequested);
     connect(ui.previewPanel, &StylePreviewPanel::settingsEdited, this, [this](const StylePreviewSettings& settings) {
@@ -117,12 +131,12 @@ void StyleEditorPage::connectEditorSignals() {
     connect(editorSession, &StyleEditorSession::contentChanged, this, &WorkspacePage::contentChanged);
     connect(editorSession, &StyleEditorSession::propertyValuesChanged, this, [this](int index) {
         if (index == currentItemIndex()) {
-            ui.codeEdit->clear();
+            rebuildCode();
             refreshDocumentPreview();
         }
     });
     connect(ui.previewPanel, &StylePreviewPanel::previewUpdated, this,
-            [this](const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const QString& code) {
+            [this](const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code) {
         if (itemId != currentItemId)
             return;
         const int index = editorSession->indexOfItem(itemId);
@@ -149,7 +163,7 @@ void StyleEditorPage::on_tree_currentChanged(const QModelIndex& index) {
         currentItemId.clear();
         ui.selectedControlLabel->setText(QStringLiteral("Current item: None"));
         propertyInspector->clear();
-        ui.codeEdit->clear();
+        rebuildCode();
         refreshDocumentPreview();
         return;
     }
@@ -350,7 +364,19 @@ void StyleEditorPage::rebuildProperties() {
 
 void StyleEditorPage::rebuildCode() {
     const int index = currentItemIndex();
-    ui.codeEdit->setPlainText(index >= 0 ? editorSession->items().at(index).generatedCode : QString());
+    const StyleCodePreview code = index >= 0 ? editorSession->items().at(index).generatedCode : StyleCodePreview{};
+    const bool mixed = ui.codeModeCombo->currentIndex() == 1;
+    const QString& cpp = mixed ? code.mixedCpp : code.cpp;
+
+    cppCodeView->setText(cpp);
+    styleSheetCodeView->setText(mixed ? code.styleSheet : QString());
+    if (ui.styleSheetCodePanel->isHidden() == mixed) {
+        ui.styleSheetCodePanel->setVisible(mixed);
+        if (mixed)
+            ui.codeSplitter->setSizes({1, 1});
+    }
+    ui.copyButton->setEnabled(!cpp.isEmpty());
+    ui.copyStyleSheetButton->setEnabled(!code.styleSheet.isEmpty());
 }
 
 void StyleEditorPage::on_resetAllButton_clicked() {
@@ -359,7 +385,18 @@ void StyleEditorPage::on_resetAllButton_clicked() {
 }
 
 void StyleEditorPage::on_copyButton_clicked() {
-    QApplication::clipboard()->setText(ui.codeEdit->toPlainText());
+    QApplication::clipboard()->setText(cppCodeView->text());
+}
+
+void StyleEditorPage::on_copyStyleSheetButton_clicked() {
+    QApplication::clipboard()->setText(styleSheetCodeView->text());
+}
+
+void StyleEditorPage::on_codeModeCombo_currentIndexChanged(int index) {
+    if (index < 0)
+        return;
+    StyleEditorSettings::setUseStyleSheetForCodePreview(index == 1);
+    rebuildCode();
 }
 
 void StyleEditorPage::on_documentSearchEdit_textChanged() {

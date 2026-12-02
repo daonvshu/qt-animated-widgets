@@ -95,6 +95,8 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    static constexpr int stepButtonsVerticalClearance = 4;
+
     void updateStepButtons();
     void updateStepButtonGeometry();
 

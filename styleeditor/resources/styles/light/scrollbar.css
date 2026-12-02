@@ -6,6 +6,11 @@ QScrollBar::handle:horizontal {
     background: #c5ccda;
 }
 
+StyleCodeView QAbstractScrollArea::corner,
+QAbstractScrollArea#styleSheetEdit::corner {
+    background: #ffffff;
+}
+
 animatedwidgets--ScrollBar {
     qproperty-handleNormal: #c5ccda;
     qproperty-handleHover: #a2aec3;

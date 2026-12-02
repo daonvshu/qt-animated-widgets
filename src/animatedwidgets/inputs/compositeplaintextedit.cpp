@@ -235,10 +235,4 @@ void CompositePlainTextEdit::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
-QSize CompositePlainTextEdit::sizeHint() const {
-    QSize hint = CompositeInputBase::sizeHint();
-    hint.setHeight(qMax(hint.height(), 110));
-    return hint;
-}
-
 } // namespace animatedwidgets

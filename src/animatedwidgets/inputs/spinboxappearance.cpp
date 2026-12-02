@@ -281,4 +281,8 @@ void SpinBoxAppearance::updateEditorMargins() {
         m_editor->setTextMargins(m_contentPadding, 0, m_trailingControlWidth + m_contentPadding, 0);
 }
 
+QSize SpinBoxAppearance::sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const {
+    return QSize(baseHint.width() + 2 * m_contentPadding + m_trailingControlWidth, qMax(baseHint.height(), stepButtonsHeight));
+}
+
 } // namespace animatedwidgets

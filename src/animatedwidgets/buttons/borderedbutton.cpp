@@ -294,7 +294,7 @@ void BorderedButton::updateAnimationTargets(bool immediate) {
 QSize BorderedButton::sizeHint() const {
     const QSize content =
             ButtonPainter::contentSize(ButtonContentOptions{icon(), iconSize(), text(), font(), {}, m_iconSpacing, false, contentPlacement(m_iconPlacement)});
-    return ButtonPainter::textSizeHint(content, m_contentHorizontalPadding, m_contentVerticalPadding);
+    return ButtonPainter::textSizeHint(*this, content, m_contentHorizontalPadding, m_contentVerticalPadding);
 }
 
 void BorderedButton::paintEvent(QPaintEvent*) {

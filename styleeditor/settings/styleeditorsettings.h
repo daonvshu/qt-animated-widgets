@@ -12,6 +12,9 @@ public:
     static void rememberDocument(const QString& filePath);
     static void forgetLastDocument();
 
+    static bool useStyleSheetForCodePreview();
+    static void setUseStyleSheetForCodePreview(bool enabled);
+
 private:
     static QSettings& store();
     static QString normalizedPath(const QString& filePath);

@@ -263,10 +263,4 @@ void CompositeComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
     m_editor->setPopupScrollBarStyleSheet(styleSheet);
 }
 
-QSize CompositeComboBox::sizeHint() const {
-    QSize hint = CompositeInputBase::sizeHint();
-    hint.setHeight(qMax(36, hint.height()));
-    return hint;
-}
-
 } // namespace animatedwidgets

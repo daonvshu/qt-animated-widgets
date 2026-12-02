@@ -206,6 +206,7 @@ private:
     void updateCompleter();
     void updateEditorPalette();
     void updateEditorMargins();
+    int arrowButtonWidth() const;
     QRect arrowButtonRect() const;
 
     ValueTransition m_borderTransition;

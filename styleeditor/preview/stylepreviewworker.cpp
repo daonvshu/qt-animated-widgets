@@ -198,7 +198,12 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     reply.insert(QStringLiteral("hintWidth"), hint.width());
     reply.insert(QStringLiteral("hintHeight"), hint.height());
     reply.insert(QStringLiteral("properties"), StylePreviewProtocol::encodeProperties(m_item.properties));
-    reply.insert(QStringLiteral("code"), StyleCodeGenerator::generate(m_item, m_resources.projectDirectory));
+    const StyleCodePreview code = StyleCodeGenerator::generatePreview(m_item, m_resources.projectDirectory, m_preview.data());
+    reply.insert(QStringLiteral("code"), QJsonObject{
+        {QStringLiteral("cpp"), code.cpp},
+        {QStringLiteral("mixedCpp"), code.mixedCpp},
+        {QStringLiteral("styleSheet"), code.styleSheet}
+    });
     m_channel->send(reply);
 }
 

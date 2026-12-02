@@ -313,12 +313,6 @@ void TextEdit::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
-QSize TextEdit::sizeHint() const {
-    QSize hint = QTextEdit::sizeHint();
-    hint.setHeight(qMax(hint.height(), 108));
-    return hint;
-}
-
 bool TextEdit::event(QEvent* event) {
     if (m_appearance.handleFramePaint(event))
         return true;

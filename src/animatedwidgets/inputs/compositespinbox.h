@@ -47,8 +47,6 @@ public:
     int contentPadding() const;
     void setContentPadding(int padding);
 
-    QSize sizeHint() const override;
-
 signals:
     void valueChanged(int value);
 

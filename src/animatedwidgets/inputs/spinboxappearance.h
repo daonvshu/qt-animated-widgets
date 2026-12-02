@@ -3,6 +3,7 @@
 #include "animatedwidgets/core/valuetransition.h"
 
 #include <QColor>
+#include <QSize>
 
 class QAbstractSpinBox;
 class QEvent;
@@ -18,6 +19,7 @@ public:
     void setEditor(QLineEdit* editor);
     void handleEvent(QEvent* event);
     void paint(QPainter& painter) const;
+    QSize sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
 
     bool hasError() const;
     void setHasError(bool error);
@@ -92,7 +94,7 @@ private:
     bool m_borderVisible = true;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
-    int m_trailingControlWidth = 34;
+    int m_trailingControlWidth = 0;
     int m_animationDuration = 300;
     bool m_hasError = false;
     bool m_hovered = false;

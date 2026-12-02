@@ -114,10 +114,4 @@ void CompositeSpinBox::setContentPadding(int padding) {
     updateGeometry();
 }
 
-QSize CompositeSpinBox::sizeHint() const {
-    QSize hint = CompositeInputBase::sizeHint();
-    hint.setHeight(qMax(36, hint.height()));
-    return hint;
-}
-
 } // namespace animatedwidgets

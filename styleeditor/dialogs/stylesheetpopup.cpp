@@ -3,7 +3,7 @@
 #include "../themes/stylethemescope.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
-#include <QFontDatabase>
+#include <QApplication>
 #include <QMouseEvent>
 #include <QWindow>
 
@@ -76,7 +76,7 @@ bool StyleSheetPopup::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void StyleSheetPopup::createEditor(const QString& styleSheet) {
-    const QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QFont font = QApplication::font();
 #ifdef ANIMATEDWIDGETS_STYLEEDITOR_HAS_QSCINTILLA
     auto* editor = new QsciScintilla(ui.editorFrame);
     editor->replaceVerticalScrollBar(new animatedwidgets::ScrollBar(Qt::Vertical, editor));
@@ -109,6 +109,7 @@ void StyleSheetPopup::createEditor(const QString& styleSheet) {
     editor->setIndentationsUseTabs(false);
     editor->setTabWidth(4);
     editor->setTabIndents(true);
+    editor->setMarginsFont(font);
     editor->setMarginLineNumbers(0, true);
     editor->setMarginWidth(0, QStringLiteral("00000"));
     editor->setMarginsBackgroundColor(paper);

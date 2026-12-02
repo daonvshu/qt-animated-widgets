@@ -252,7 +252,7 @@ void BorderedIconButton::updateAnimationTargets(bool immediate) {
 }
 
 QSize BorderedIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(iconSize());
+    return ButtonPainter::iconSizeHint(*this, iconSize());
 }
 
 void BorderedIconButton::paintEvent(QPaintEvent*) {

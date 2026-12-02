@@ -203,12 +203,6 @@ void LineEdit::setAnimationDuration(int duration) {
         refreshInputState(true);
 }
 
-QSize LineEdit::sizeHint() const {
-    QSize hint = QLineEdit::sizeHint();
-    hint.setHeight(qMax(hint.height(), 34));
-    return hint;
-}
-
 QColor LineEdit::targetBorderColor() const {
     if (!isEnabled())
         return m_disabledBorderColor;
