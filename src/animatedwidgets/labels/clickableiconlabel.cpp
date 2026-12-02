@@ -9,7 +9,7 @@
 namespace animatedwidgets {
 
 ClickableIconLabel::ClickableIconLabel(QWidget* parent)
-    : QAbstractButton(parent)
+    : LabelBase(parent)
     , m_contentTransition(this)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -19,9 +19,9 @@ ClickableIconLabel::ClickableIconLabel(QWidget* parent)
 
     m_contentTransition.setDuration(300);
     connect(&m_contentTransition, &ValueTransition::valueChanged, this, [this] { update(); });
-    connect(this, &QAbstractButton::pressed, this, [this] { refreshContentColor(); });
-    connect(this, &QAbstractButton::released, this, [this] { refreshContentColor(); });
-    connect(this, &QAbstractButton::toggled, this, [this] { refreshContentColor(); });
+    connect(this, &LabelBase::pressed, this, [this] { refreshContentColor(); });
+    connect(this, &LabelBase::released, this, [this] { refreshContentColor(); });
+    connect(this, &LabelBase::toggled, this, [this] { refreshContentColor(); });
     refreshContentColor(true);
 }
 
@@ -229,7 +229,7 @@ void ClickableIconLabel::paintEvent(QPaintEvent*) {
 bool ClickableIconLabel::event(QEvent* event) {
     const QEvent::Type type = event->type();
     const QPointer<ClickableIconLabel> guard(this);
-    const bool handled = QAbstractButton::event(event);
+    const bool handled = LabelBase::event(event);
     if (!guard)
         return handled;
 

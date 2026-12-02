@@ -25,13 +25,6 @@ void LabelStyleProperties::clickableIconLabel(StylePropertyBuilder& builder) {
 }
 
 void LabelStyleProperties::multilineLabel(StylePropertyBuilder& builder) {
-    StylePropertyGroup contentGroup;
-    contentGroup.name = QStringLiteral("Content");
-    contentGroup.properties = {
-        P::field(QStringLiteral("text"), QStringLiteral("Text")),
-        P::field(QStringLiteral("toolTip"), QStringLiteral("Tooltip"))
-    };
-
     StylePropertyGroup layoutGroup;
     layoutGroup.name = QStringLiteral("Layout");
     layoutGroup.properties = {
@@ -42,7 +35,44 @@ void LabelStyleProperties::multilineLabel(StylePropertyBuilder& builder) {
         P::field(QStringLiteral("contentVerticalPadding"), QStringLiteral("Vertical padding"))
     };
 
-    builder.addGroups({contentGroup, layoutGroup});
+    builder.addGroups({textContent(), layoutGroup});
+}
+
+void LabelStyleProperties::marqueeLabel(StylePropertyBuilder& builder) {
+    StylePropertyGroup layoutGroup;
+    layoutGroup.name = QStringLiteral("Layout");
+    layoutGroup.properties = {
+        P::alignment(QStringLiteral("alignment"), QStringLiteral("Text alignment")),
+        P::field(QStringLiteral("contentHorizontalPadding"), QStringLiteral("Horizontal padding")),
+        P::field(QStringLiteral("contentVerticalPadding"), QStringLiteral("Vertical padding"))
+    };
+
+    StylePropertyGroup scrollGroup;
+    scrollGroup.name = QStringLiteral("Scrolling");
+    const QString enabled = QStringLiteral("scrollEnabled");
+    const QString mode = QStringLiteral("scrollMode");
+    scrollGroup.properties = {
+        P::field(enabled, QStringLiteral("Auto-scroll")),
+        P::when(P::enumeration(mode, QStringLiteral("Scroll mode"), QStringLiteral("animatedwidgets::MarqueeLabel")), enabled),
+        P::when(P::field(QStringLiteral("scrollSpeed"), QStringLiteral("Speed (px/s)")), enabled),
+        P::when(P::field(QStringLiteral("startPause"), QStringLiteral("Pause at start (ms)")), enabled),
+        P::when(P::field(QStringLiteral("endPause"), QStringLiteral("Pause at end (ms)")), enabled),
+        P::when(P::when(P::field(QStringLiteral("loopSpacing"), QStringLiteral("Loop spacing")), mode, QStringLiteral("Continuous")), enabled),
+        P::when(P::field(QStringLiteral("edgeFadeWidth"), QStringLiteral("Edge fade width (px)")), enabled),
+        P::when(P::enumeration(QStringLiteral("elideMode"), QStringLiteral("Elide mode"), QStringLiteral("Qt")), enabled, false)
+    };
+
+    builder.addGroups({textContent(), layoutGroup, scrollGroup});
+}
+
+StylePropertyGroup LabelStyleProperties::textContent() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Content");
+    group.properties = {
+        P::field(QStringLiteral("text"), QStringLiteral("Text")),
+        P::field(QStringLiteral("toolTip"), QStringLiteral("Tooltip"))
+    };
+    return group;
 }
 
 StylePropertyGroup LabelStyleProperties::content() {

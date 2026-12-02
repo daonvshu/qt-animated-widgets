@@ -5,6 +5,7 @@
 
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/labels/marqueelabel.h"
 #include "animatedwidgets/labels/multilinelabel.h"
 
 #include <QDynamicPropertyChangeEvent>
@@ -85,6 +86,15 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
     multilineLabel.suggestedSize = QSize(200, 64);
     multilineLabel.defineProperties = &LabelStyleProperties::multilineLabel;
 
+    StyleWidgetTypeOptions marqueeLabel;
+    marqueeLabel.id = QStringLiteral("marqueelabel");
+    marqueeLabel.name = QStringLiteral("Marquee Label");
+    marqueeLabel.category = category;
+    marqueeLabel.categoryOrder = categoryOrder;
+    marqueeLabel.order = 400.0;
+    marqueeLabel.suggestedSize = QSize(220, 36);
+    marqueeLabel.defineProperties = &LabelStyleProperties::marqueeLabel;
+
     auto clickableType = StylePluginTypeUtils::create<animatedwidgets::ClickableIconLabel>(clickableIconLabel);
     clickableType.create = [](QWidget* parent) {
         auto* widget = new ClickableIconLabelPreview(parent);
@@ -99,6 +109,9 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
         clickableType,
         StylePluginTypeUtils::create<animatedwidgets::MultilineLabel>(multilineLabel, [](animatedwidgets::MultilineLabel* widget) {
             widget->setText(QStringLiteral("Explore the coastal trail, from the visitor center to the old lighthouse and beyond."));
+        }),
+        StylePluginTypeUtils::create<animatedwidgets::MarqueeLabel>(marqueeLabel, [](animatedwidgets::MarqueeLabel* widget) {
+            widget->setText(QStringLiteral("The coastal shuttle leaves from the visitor center every thirty minutes."));
         })
     };
 }

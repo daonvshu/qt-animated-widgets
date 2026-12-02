@@ -8,7 +8,7 @@ class LabelPlugin : public QObject, public QDesignerCustomWidgetInterface {
     Q_INTERFACES(QDesignerCustomWidgetInterface)
 
 public:
-    enum class Kind { Icon, ClickableIcon, Multiline };
+    enum class Kind { Icon, ClickableIcon, Multiline, Marquee };
 
     explicit LabelPlugin(Kind kind, QObject* parent = nullptr);
 

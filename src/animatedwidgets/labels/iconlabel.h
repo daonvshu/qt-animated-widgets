@@ -2,13 +2,12 @@
 
 #include "animatedwidgets/namespacealias.h"
 
+#include "animatedwidgets/labels/labelbase.h"
 #include "animatedwidgets/utils/iconlabelcontent.h"
-
-#include <QWidget>
 
 namespace animatedwidgets {
 
-class IconLabel : public QWidget {
+class IconLabel : public LabelBase {
     Q_OBJECT
     Q_PROPERTY(QString text READ text WRITE setText)
     Q_PROPERTY(QIcon icon READ icon WRITE setIcon)

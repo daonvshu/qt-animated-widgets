@@ -6,7 +6,7 @@
 namespace animatedwidgets {
 
 IconLabel::IconLabel(QWidget* parent)
-    : QWidget(parent)
+    : LabelBase(parent)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 }
@@ -155,7 +155,7 @@ void IconLabel::paintEvent(QPaintEvent*) {
 }
 
 void IconLabel::changeEvent(QEvent* event) {
-    QWidget::changeEvent(event);
+    LabelBase::changeEvent(event);
     if (event->type() == QEvent::FontChange)
         updateGeometry();
 }

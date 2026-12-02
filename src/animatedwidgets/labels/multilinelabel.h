@@ -1,15 +1,15 @@
 #pragma once
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/labels/labelbase.h"
 
 #include <QMargins>
-#include <QWidget>
 
 class QTextLayout;
 
 namespace animatedwidgets {
 
-class MultilineLabel : public QWidget {
+class MultilineLabel : public LabelBase {
     Q_OBJECT
     Q_PROPERTY(QString text READ text WRITE setText)
     Q_PROPERTY(int maximumLineCount READ maximumLineCount WRITE setMaximumLineCount)

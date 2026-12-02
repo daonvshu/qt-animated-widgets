@@ -1,8 +1,9 @@
 #include "animatedwidgets/labels/multilinelabel.h"
 
+#include "animatedwidgets/utils/labellayoututils.h"
+
 #include <QEvent>
 #include <QFontMetrics>
-#include <QFrame>
 #include <QPainter>
 #include <QStyleOption>
 #include <QTextLayout>
@@ -11,7 +12,7 @@
 namespace animatedwidgets {
 
 MultilineLabel::MultilineLabel(QWidget* parent)
-    : QWidget(parent)
+    : LabelBase(parent)
 {
     QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred, QSizePolicy::Label);
     policy.setHeightForWidth(true);
@@ -120,7 +121,7 @@ int MultilineLabel::heightForWidth(int width) const {
 }
 
 void MultilineLabel::changeEvent(QEvent* event) {
-    QWidget::changeEvent(event);
+    LabelBase::changeEvent(event);
     if (event->type() == QEvent::FontChange || event->type() == QEvent::LayoutDirectionChange || event->type() == QEvent::StyleChange) {
         updateGeometry();
         update();
@@ -165,16 +166,7 @@ void MultilineLabel::paintEvent(QPaintEvent*) {
 }
 
 QMargins MultilineLabel::textMargins() const {
-    ensurePolished();
-    QStyleOptionFrame option;
-    option.initFrom(this);
-    option.frameShape = QFrame::NoFrame;
-
-    // Qt's frame contents include the stylesheet's margin, border and padding.
-    const QRect content = style()->subElementRect(QStyle::SE_ShapedFrameContents, &option, this);
-    const QMargins styledMargins(content.left() - option.rect.left(), content.top() - option.rect.top(),
-                                 option.rect.right() - content.right(), option.rect.bottom() - content.bottom());
-    return contentsMargins() + styledMargins + QMargins(m_horizontalPadding, m_verticalPadding, m_horizontalPadding, m_verticalPadding);
+    return LabelLayoutUtils::textMargins(*this, m_horizontalPadding, m_verticalPadding);
 }
 
 QString MultilineLabel::layoutText() const {

@@ -84,7 +84,7 @@
  </widget>
  <customwidgets>
   <customwidget><class>aw::HoverIconButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/hovericonbutton.h</header></customwidget>
-  <customwidget><class>aw::MultilineLabel</class><extends>QWidget</extends><header>animatedwidgets/labels/multilinelabel.h</header></customwidget>
+  <customwidget><class>aw::MultilineLabel</class><extends>QAbstractButton</extends><header>animatedwidgets/labels/multilinelabel.h</header></customwidget>
  </customwidgets>
  <resources><include location="../resources/styleeditor.qrc"/></resources>
  <connections/>

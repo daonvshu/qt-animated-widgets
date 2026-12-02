@@ -29,6 +29,7 @@
 #include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/labels/marqueelabel.h"
 #include "animatedwidgets/labels/multilinelabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
 #include "animatedwidgets/sliders/slider.h"
@@ -256,6 +257,12 @@ class MultilineLabel : public animatedwidgets::MultilineLabel {
     Q_OBJECT
 public:
     using animatedwidgets::MultilineLabel::MultilineLabel;
+};
+
+class MarqueeLabel : public animatedwidgets::MarqueeLabel {
+    Q_OBJECT
+public:
+    using animatedwidgets::MarqueeLabel::MarqueeLabel;
 };
 
 } // namespace aw

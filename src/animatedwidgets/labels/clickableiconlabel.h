@@ -4,13 +4,12 @@
 
 #include "animatedwidgets/buttons/buttonstate.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/labels/labelbase.h"
 #include "animatedwidgets/utils/iconlabelcontent.h"
-
-#include <QAbstractButton>
 
 namespace animatedwidgets {
 
-class ClickableIconLabel : public QAbstractButton {
+class ClickableIconLabel : public LabelBase {
     Q_OBJECT
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
     Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)

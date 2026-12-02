@@ -65,12 +65,17 @@ target_link_libraries(AnimatedWidgetsStyleEditorApi INTERFACE
 
 add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/namespacealias.h
+    src/animatedwidgets/labels/labelbase.h
+    src/animatedwidgets/labels/labelbase.cpp
     src/animatedwidgets/labels/iconlabel.h
     src/animatedwidgets/labels/iconlabel.cpp
     src/animatedwidgets/labels/clickableiconlabel.h
     src/animatedwidgets/labels/clickableiconlabel.cpp
     src/animatedwidgets/labels/multilinelabel.h
     src/animatedwidgets/labels/multilinelabel.cpp
+    src/animatedwidgets/labels/marqueelabel.h
+    src/animatedwidgets/labels/marqueelabel.cpp
+    src/animatedwidgets/utils/labellayoututils.h
     src/animatedwidgets/utils/iconlabelcontent.h
     src/animatedwidgets/calendars/calendarstyle.h
     src/animatedwidgets/calendars/calendarstyle.cpp

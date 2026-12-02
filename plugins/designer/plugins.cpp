@@ -22,6 +22,7 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Icon, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::ClickableIcon, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Multiline, this));
+    m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Marquee, this));
     for (int kind = 0; kind < 13; ++kind) {
         m_widgets.append(new InputPlugin(kind, this));
     }

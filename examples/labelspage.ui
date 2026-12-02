@@ -16,6 +16,13 @@
     <number>16</number>
    </property>
    <item>
+    <widget class="QLabel" name="activationStatus">
+     <property name="text">
+      <string>Click a label to activate it.</string>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QGroupBox" name="plainGroup">
      <property name="title">
       <string>Icon labels</string>
@@ -23,6 +30,7 @@
      <layout class="QHBoxLayout" name="plainLayout">
       <item>
        <widget class="aw::IconLabel" name="statusLabel">
+        <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
         <property name="text">
          <string>Project files</string>
         </property>
@@ -60,6 +68,7 @@
      <layout class="QVBoxLayout" name="clickableLayout">
       <item>
        <widget class="aw::ClickableIconLabel" name="clickableLabel">
+        <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
         <property name="text">
          <string>Documentation</string>
         </property>
@@ -129,13 +138,6 @@
         </property>
        </widget>
       </item>
-      <item>
-       <widget class="QLabel" name="activationStatus">
-        <property name="text">
-         <string>Activate the documentation label.</string>
-        </property>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
@@ -152,6 +154,7 @@
       </item>
       <item row="0" column="1">
        <widget class="aw::MultilineLabel" name="multilineEndLabel">
+        <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
         <property name="maximumSize"><size><width>220</width><height>16777215</height></size></property>
         <property name="text"><string>The coastal trail starts at the visitor center and winds through the dunes to the old lighthouse.</string></property>
         <property name="maximumLineCount"><number>2</number></property>
@@ -175,6 +178,79 @@
     </widget>
    </item>
    <item>
+    <widget class="QGroupBox" name="marqueeGroup">
+     <property name="title">
+      <string>Marquee labels</string>
+     </property>
+     <layout class="QFormLayout" name="marqueeLayout">
+      <item row="0" column="0">
+       <widget class="QLabel" name="marqueeCaption">
+        <property name="text"><string>Pause at ends</string></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="aw::MarqueeLabel" name="marqueeLabel">
+        <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+        <property name="maximumSize"><size><width>240</width><height>16777215</height></size></property>
+        <property name="text"><string>The coastal shuttle leaves from the visitor center every thirty minutes.</string></property>
+        <property name="scrollSpeed"><double>60.000000000000000</double></property>
+        <property name="startPause"><number>1200</number></property>
+        <property name="endPause"><number>800</number></property>
+        <property name="contentHorizontalPadding"><number>8</number></property>
+        <property name="contentVerticalPadding"><number>4</number></property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="continuousMarqueeCaption">
+        <property name="text"><string>Continuous</string></property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="aw::MarqueeLabel" name="continuousMarqueeLabel">
+        <property name="maximumSize"><size><width>240</width><height>16777215</height></size></property>
+        <property name="text"><string>Coastal shuttle service runs every thirty minutes.</string></property>
+        <property name="scrollMode"><enum>animatedwidgets::MarqueeLabel::Continuous</enum></property>
+        <property name="scrollSpeed"><double>60.000000000000000</double></property>
+        <property name="startPause"><number>1200</number></property>
+        <property name="endPause"><number>800</number></property>
+        <property name="loopSpacing"><number>24</number></property>
+        <property name="edgeFadeWidth"><number>16</number></property>
+        <property name="contentHorizontalPadding"><number>8</number></property>
+        <property name="contentVerticalPadding"><number>4</number></property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="elidedMarqueeCaption">
+        <property name="text"><string>Elided text</string></property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="aw::MarqueeLabel" name="elidedMarqueeLabel">
+        <property name="maximumSize"><size><width>240</width><height>16777215</height></size></property>
+        <property name="text"><string>The coastal shuttle leaves from the visitor center every thirty minutes.</string></property>
+        <property name="scrollEnabled"><bool>false</bool></property>
+        <property name="elideMode"><enum>Qt::ElideRight</enum></property>
+        <property name="contentHorizontalPadding"><number>8</number></property>
+        <property name="contentVerticalPadding"><number>4</number></property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QLabel" name="shortMarqueeCaption">
+        <property name="text"><string>Short text</string></property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="aw::MarqueeLabel" name="shortMarqueeLabel">
+        <property name="maximumSize"><size><width>240</width><height>16777215</height></size></property>
+        <property name="text"><string>Visitor center</string></property>
+        <property name="contentHorizontalPadding"><number>8</number></property>
+        <property name="contentVerticalPadding"><number>4</number></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <spacer name="pageSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -192,18 +268,23 @@
  <customwidgets>
   <customwidget>
    <class>aw::IconLabel</class>
-   <extends>QWidget</extends>
+   <extends>QAbstractButton</extends>
    <header>animatedwidgets/labels/iconlabel.h</header>
   </customwidget>
   <customwidget>
    <class>aw::ClickableIconLabel</class>
-   <extends>QWidget</extends>
+   <extends>QAbstractButton</extends>
    <header>animatedwidgets/labels/clickableiconlabel.h</header>
   </customwidget>
   <customwidget>
    <class>aw::MultilineLabel</class>
-   <extends>QWidget</extends>
+   <extends>QAbstractButton</extends>
    <header>animatedwidgets/labels/multilinelabel.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::MarqueeLabel</class>
+   <extends>QAbstractButton</extends>
+   <header>animatedwidgets/labels/marqueelabel.h</header>
   </customwidget>
  </customwidgets>
  <resources>
