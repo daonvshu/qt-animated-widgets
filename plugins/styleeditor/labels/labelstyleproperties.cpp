@@ -59,6 +59,8 @@ void LabelStyleProperties::marqueeLabel(StylePropertyBuilder& builder) {
         P::when(P::field(QStringLiteral("endPause"), QStringLiteral("Pause at end (ms)")), enabled),
         P::when(P::when(P::field(QStringLiteral("loopSpacing"), QStringLiteral("Loop spacing")), mode, QStringLiteral("Continuous")), enabled),
         P::when(P::field(QStringLiteral("edgeFadeWidth"), QStringLiteral("Edge fade width (px)")), enabled),
+        P::when(P::field(QStringLiteral("edgeScale"), QStringLiteral("Edge scale (0–1)")), enabled),
+        P::when(P::field(QStringLiteral("edgeScaleWidth"), QStringLiteral("Edge scale width (px or ratio)")), enabled),
         P::when(P::enumeration(QStringLiteral("elideMode"), QStringLiteral("Elide mode"), QStringLiteral("Qt")), enabled, false)
     };
 

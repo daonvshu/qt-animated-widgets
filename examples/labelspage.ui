@@ -215,6 +215,8 @@
         <property name="endPause"><number>800</number></property>
         <property name="loopSpacing"><number>24</number></property>
         <property name="edgeFadeWidth"><number>16</number></property>
+        <property name="edgeScale"><double>0.550000000000000</double></property>
+        <property name="edgeScaleWidth"><double>0.180000000000000</double></property>
         <property name="contentHorizontalPadding"><number>8</number></property>
         <property name="contentVerticalPadding"><number>4</number></property>
        </widget>

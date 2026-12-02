@@ -65,7 +65,8 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
     if (property.type == StylePropertyType::Real) {
         auto* spin = new PropertySpinBox<DoubleSpinBox>(parent);
         spin->setDecimals(StyleCodeExpressions::realDecimals);
-        if (property.name.section(QLatin1Char('.'), -1) == QStringLiteral("idleOpacity")) {
+        const QString field = property.name.section(QLatin1Char('.'), -1);
+        if (field == QStringLiteral("idleOpacity") || field == QStringLiteral("edgeScale")) {
             spin->setRange(0.0, 1.0);
             spin->setSingleStep(0.1);
         } else {

@@ -163,6 +163,32 @@ void MarqueeLabel::setEdgeFadeWidth(int width) {
     update();
 }
 
+double MarqueeLabel::edgeScale() const {
+    return m_edgeScale;
+}
+
+void MarqueeLabel::setEdgeScale(double scale) {
+    scale = qIsFinite(scale) ? qBound(0.0, scale, 1.0) : 1.0;
+    if (m_edgeScale == scale)
+        return;
+
+    m_edgeScale = scale;
+    update();
+}
+
+double MarqueeLabel::edgeScaleWidth() const {
+    return m_edgeScaleWidth;
+}
+
+void MarqueeLabel::setEdgeScaleWidth(double width) {
+    width = qIsFinite(width) ? qMax(0.0, width) : 0.0;
+    if (m_edgeScaleWidth == width)
+        return;
+
+    m_edgeScaleWidth = width;
+    update();
+}
+
 Qt::TextElideMode MarqueeLabel::elideMode() const {
     return m_elideMode;
 }
@@ -271,9 +297,12 @@ void MarqueeLabel::paintEvent(QPaintEvent*) {
     drawScrollingText(painter, area, QRectF(x, area.top(), textWidth, area.height()), repeatOffset, flags);
 }
 
-void MarqueeLabel::drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags) const {
+void MarqueeLabel::drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags) {
     const QRectF repeatedText = textRect.translated(repeatOffset, 0);
     const auto drawCopies = [&](QPainter& target) {
+        if (m_edgeScale < 1.0 && m_edgeScaleWidth > 0 && drawWarpedText(target, area, textRect, repeatOffset, flags))
+            return;
+
         target.drawText(textRect, flags, m_singleLineText);
         if (repeatOffset != 0 && repeatedText.intersects(area))
             target.drawText(repeatedText, flags, m_singleLineText);
@@ -334,7 +363,94 @@ void MarqueeLabel::drawScrollingText(QPainter& painter, const QRectF& area, cons
     painter.drawImage(area.topLeft(), layer);
 }
 
+void MarqueeLabel::updateTextPixmap(const QSizeF& textSize, const QColor& color, int flags) {
+    const qreal dpr = devicePixelRatioF();
+    if (!m_textPixmap.isNull() && m_textPixmap.devicePixelRatio() == dpr && m_textPixmapSize == textSize
+        && m_textPixmapColor == color && m_textPixmapFlags == flags)
+        return;
+
+    m_textPixmap = QPixmap();
+    const QRectF ink = QFontMetricsF(font(), this).boundingRect(m_singleLineText);
+    m_textPixmapLeft = qCeil(qMax<qreal>(0, -ink.left())) + 1;
+    const qreal width = m_textPixmapLeft + qMax(textSize.width(), ink.right()) + 1;
+    const qreal pixelWidth = width * dpr;
+    const qreal pixelHeight = textSize.height() * dpr;
+    constexpr int maximumRasterExtent = 32767;
+    constexpr int pixelBudget = 16 * 1024 * 1024;
+    if (pixelWidth > maximumRasterExtent || pixelHeight > maximumRasterExtent || pixelWidth * pixelHeight > pixelBudget)
+        return;
+
+    m_textPixmap = QPixmap(qCeil(pixelWidth), qCeil(pixelHeight));
+    if (m_textPixmap.isNull())
+        return;
+
+    m_textPixmap.setDevicePixelRatio(dpr);
+    m_textPixmap.fill(Qt::transparent);
+    m_textPixmapSize = textSize;
+    m_textPixmapColor = color;
+    m_textPixmapFlags = flags;
+
+    QPainter textPainter(&m_textPixmap);
+    textPainter.setFont(font());
+    textPainter.setPen(color);
+    textPainter.drawText(QRectF(QPointF(m_textPixmapLeft, 0), textSize), flags, m_singleLineText);
+}
+
+bool MarqueeLabel::drawWarpedText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags) {
+    updateTextPixmap(textRect.size(), painter.pen().color(), flags);
+    if (m_textPixmap.isNull())
+        return false;
+
+    const qreal dpr = m_textPixmap.devicePixelRatio();
+    const qreal halfWidth = area.width() / 2;
+    const qreal scaleWidth = m_edgeScaleWidth < 1.0 ? m_edgeScaleWidth * halfWidth : qMin<qreal>(m_edgeScaleWidth, halfWidth);
+    const qreal centerY = area.center().y();
+    const qreal strength = 1 - m_edgeScale;
+    const qreal filterInset = 1 / dpr;
+    const qreal originX = painter.deviceTransform().dx();
+    const int firstColumn = qFloor(area.left() * dpr + originX);
+    const int lastColumn = qCeil(area.right() * dpr + originX);
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (int column = firstColumn; column < lastColumn; ++column) {
+        const qreal left = qMax(area.left(), (column - originX) / dpr);
+        const qreal right = qMin(area.right(), (column + 1 - originX) / dpr);
+        if (right <= left)
+            continue;
+
+        const qreal columnCenter = (left + right) / 2;
+        const qreal distanceToEdge = qMin(columnCenter - area.left(), area.right() - columnCenter);
+        const qreal ratio = qMax<qreal>(0, 1 - distanceToEdge / scaleWidth);
+        const qreal scale = 1 - strength * ratio * ratio;
+        const qreal top = centerY + (textRect.top() - centerY) * scale;
+        const qreal height = m_textPixmap.height() / dpr * scale;
+        const qreal columnWidth = right - left;
+        const qreal sampleWidth = columnWidth * dpr;
+
+        painter.save();
+        painter.setClipRect(QRectF(left, area.top(), columnWidth, area.height()), Qt::IntersectClip);
+
+        const auto drawColumn = [&](qreal textX) {
+            const qreal sampleLeft = (left - textX + m_textPixmapLeft) * dpr;
+            if (sampleLeft + sampleWidth <= 0 || sampleLeft >= m_textPixmap.width())
+                return;
+
+            // Preserve horizontal sampling at 1:1 and include neighbors for fractional offsets.
+            painter.drawPixmap(QRectF(left - filterInset, top, columnWidth + 2 * filterInset, height), m_textPixmap,
+                               QRectF(sampleLeft - 1, 0, sampleWidth + 2, m_textPixmap.height()));
+        };
+        drawColumn(textRect.left());
+        if (repeatOffset != 0)
+            drawColumn(textRect.left() + repeatOffset);
+
+        painter.restore();
+    }
+    painter.restore();
+    return true;
+}
+
 void MarqueeLabel::refreshLayout() {
+    m_textPixmap = QPixmap();
     updateGeometry();
     update();
     scheduleRestart();

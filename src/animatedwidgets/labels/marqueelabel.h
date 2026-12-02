@@ -3,6 +3,7 @@
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/labels/labelbase.h"
 
+#include <QPixmap>
 #include <QTimer>
 #include <QVariantAnimation>
 
@@ -21,6 +22,8 @@ class MarqueeLabel : public LabelBase {
     Q_PROPERTY(int endPause READ endPause WRITE setEndPause)
     Q_PROPERTY(int loopSpacing READ loopSpacing WRITE setLoopSpacing)
     Q_PROPERTY(int edgeFadeWidth READ edgeFadeWidth WRITE setEdgeFadeWidth)
+    Q_PROPERTY(double edgeScale READ edgeScale WRITE setEdgeScale)
+    Q_PROPERTY(double edgeScaleWidth READ edgeScaleWidth WRITE setEdgeScaleWidth)
     Q_PROPERTY(Qt::TextElideMode elideMode READ elideMode WRITE setElideMode)
     Q_PROPERTY(int contentHorizontalPadding READ contentHorizontalPadding WRITE setContentHorizontalPadding)
     Q_PROPERTY(int contentVerticalPadding READ contentVerticalPadding WRITE setContentVerticalPadding)
@@ -59,6 +62,16 @@ public:
     int edgeFadeWidth() const;
     void setEdgeFadeWidth(int width);
 
+    // Text height scale at either viewport edge. A value of 1 disables deformation.
+    double edgeScale() const;
+    void setEdgeScale(double scale);
+
+    // Values strictly between 0 and 1 specify the combined fraction of the text viewport width,
+    // split equally between the two edges. Values of 1 or more are logical pixels per edge.
+    // Zero disables deformation.
+    double edgeScaleWidth() const;
+    void setEdgeScaleWidth(double width);
+
     Qt::TextElideMode elideMode() const;
     void setElideMode(Qt::TextElideMode mode);
 
@@ -75,7 +88,9 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    void drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags) const;
+    void drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags);
+    void updateTextPixmap(const QSizeF& textSize, const QColor& color, int flags);
+    bool drawWarpedText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags);
     void refreshLayout();
     void scheduleRestart();
     void restartScrolling();
@@ -94,10 +109,18 @@ private:
     int m_endPause = 1000;
     int m_loopSpacing = 24;
     int m_edgeFadeWidth = 12;
+    double m_edgeScale = 1.0;
+    double m_edgeScaleWidth = 32.0;
     Qt::TextElideMode m_elideMode = Qt::ElideRight;
 
     int m_horizontalPadding = 0;
     int m_verticalPadding = 0;
+
+    QPixmap m_textPixmap;
+    QSizeF m_textPixmapSize;
+    QColor m_textPixmapColor;
+    int m_textPixmapFlags = 0;
+    int m_textPixmapLeft = 0;
 
     QVariantAnimation m_motion;
     QTimer m_pauseTimer;
