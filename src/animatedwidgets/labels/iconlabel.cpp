@@ -1,157 +1,170 @@
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/labels/internal/iconlabelcontent.h"
 
 #include <QEvent>
 #include <QPainter>
 
 namespace animatedwidgets {
 
+struct IconLabel::Private {
+    QString m_text;
+    QIcon m_icon;
+    QSize m_iconSize{16, 16};
+    IconLabelContent m_content;
+    QColor m_contentNormal;
+    QColor m_contentDisabled;
+};
+
 IconLabel::IconLabel(QWidget* parent)
     : LabelBase(parent)
+    , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 }
 
+IconLabel::~IconLabel() = default;
+
 QString IconLabel::text() const {
-    return m_text;
+    return d->m_text;
 }
 
 void IconLabel::setText(const QString& text) {
-    if (m_text == text)
+    if (d->m_text == text)
         return;
-    m_text = text;
+    d->m_text = text;
     updateGeometry();
     update();
 }
 
 QIcon IconLabel::icon() const {
-    return m_icon;
+    return d->m_icon;
 }
 
 void IconLabel::setIcon(const QIcon& icon) {
-    if (m_icon.cacheKey() == icon.cacheKey())
+    if (d->m_icon.cacheKey() == icon.cacheKey())
         return;
-    m_icon = icon;
+    d->m_icon = icon;
     updateGeometry();
     update();
 }
 
 QSize IconLabel::iconSize() const {
-    return m_iconSize;
+    return d->m_iconSize;
 }
 
 void IconLabel::setIconSize(const QSize& iconSize) {
-    if (m_iconSize == iconSize)
+    if (d->m_iconSize == iconSize)
         return;
-    m_iconSize = iconSize;
+    d->m_iconSize = iconSize;
     updateGeometry();
     update();
 }
 
 bool IconLabel::iconHint() const {
-    return m_content.iconHint;
+    return d->m_content.iconHint;
 }
 
 void IconLabel::setIconHint(bool iconHint) {
     if (this->iconHint() == iconHint)
         return;
-    m_content.iconHint = iconHint;
+    d->m_content.iconHint = iconHint;
     update();
 }
 
 int IconLabel::iconSpacing() const {
-    return m_content.spacing;
+    return d->m_content.spacing;
 }
 
 void IconLabel::setIconSpacing(int iconSpacing) {
     iconSpacing = qMax(0, iconSpacing);
     if (this->iconSpacing() == iconSpacing)
         return;
-    m_content.spacing = iconSpacing;
+    d->m_content.spacing = iconSpacing;
     updateGeometry();
     update();
 }
 
 IconLabel::IconPlacement IconLabel::iconPlacement() const {
-    return static_cast<IconPlacement>(m_content.placement);
+    return static_cast<IconPlacement>(d->m_content.placement);
 }
 
 void IconLabel::setIconPlacement(IconPlacement iconPlacement) {
     if (this->iconPlacement() == iconPlacement)
         return;
-    m_content.placement = static_cast<ButtonContentOptions::Placement>(iconPlacement);
+    d->m_content.placement = static_cast<ButtonContentOptions::Placement>(iconPlacement);
     updateGeometry();
     update();
 }
 
 Qt::Alignment IconLabel::contentAlignment() const {
-    return m_content.alignment;
+    return d->m_content.alignment;
 }
 
 void IconLabel::setContentAlignment(Qt::Alignment contentAlignment) {
     if (this->contentAlignment() == contentAlignment)
         return;
-    m_content.alignment = contentAlignment;
+    d->m_content.alignment = contentAlignment;
     update();
 }
 
 int IconLabel::contentHorizontalPadding() const {
-    return m_content.horizontalPadding;
+    return d->m_content.horizontalPadding;
 }
 
 void IconLabel::setContentHorizontalPadding(int contentHorizontalPadding) {
     contentHorizontalPadding = qMax(0, contentHorizontalPadding);
     if (this->contentHorizontalPadding() == contentHorizontalPadding)
         return;
-    m_content.horizontalPadding = contentHorizontalPadding;
+    d->m_content.horizontalPadding = contentHorizontalPadding;
     updateGeometry();
     update();
 }
 
 int IconLabel::contentVerticalPadding() const {
-    return m_content.verticalPadding;
+    return d->m_content.verticalPadding;
 }
 
 void IconLabel::setContentVerticalPadding(int contentVerticalPadding) {
     contentVerticalPadding = qMax(0, contentVerticalPadding);
     if (this->contentVerticalPadding() == contentVerticalPadding)
         return;
-    m_content.verticalPadding = contentVerticalPadding;
+    d->m_content.verticalPadding = contentVerticalPadding;
     updateGeometry();
     update();
 }
 
 QColor IconLabel::contentNormal() const {
-    return m_contentNormal;
+    return d->m_contentNormal;
 }
 
 void IconLabel::setContentNormal(const QColor& color) {
-    if (m_contentNormal == color)
+    if (d->m_contentNormal == color)
         return;
-    m_contentNormal = color;
+    d->m_contentNormal = color;
     update();
 }
 
 QColor IconLabel::contentDisabled() const {
-    return m_contentDisabled;
+    return d->m_contentDisabled;
 }
 
 void IconLabel::setContentDisabled(const QColor& color) {
-    if (m_contentDisabled == color)
+    if (d->m_contentDisabled == color)
         return;
-    m_contentDisabled = color;
+    d->m_contentDisabled = color;
     update();
 }
 
 QSize IconLabel::sizeHint() const {
-    return m_content.sizeHint(m_content.options(*this, icon(), iconSize(), text(), {}));
+    return d->m_content.sizeHint(d->m_content.options(*this, icon(), iconSize(), text(), {}));
 }
 
 void IconLabel::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     const QColor color = isEnabled()
-            ? (m_contentNormal.isValid() ? m_contentNormal : palette().color(QPalette::WindowText))
-            : (m_contentDisabled.isValid() ? m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
-    ButtonPainter::drawContent(painter, QRectF(rect()), m_content.options(*this, m_icon, m_iconSize, m_text, color));
+            ? (d->m_contentNormal.isValid() ? d->m_contentNormal : palette().color(QPalette::WindowText))
+            : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
+    ButtonPainter::drawContent(painter, QRectF(rect()), d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color));
 }
 
 void IconLabel::changeEvent(QEvent* event) {

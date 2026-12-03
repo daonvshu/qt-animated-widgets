@@ -9,14 +9,21 @@
 
 #include <QBoxLayout>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarDateSelectPopup::Private {
+    CalendarStyle m_calendarStyle;
+    QSharedPointer<struct CalendarSectionData> sectionData;
+    class CalendarDateSelector* dateSelector = nullptr;
+};
+
 CalendarDateSelectPopup::CalendarDateSelectPopup(QWidget* parent)
     : BasePopupDlg(parent)
+    , d(new Private)
 {
-    sectionData = QSharedPointer<CalendarSectionData>::create();
+    d->sectionData = QSharedPointer<CalendarSectionData>::create();
 
     setObjectName("CalendarDateSelectPopup");
 
@@ -24,13 +31,13 @@ CalendarDateSelectPopup::CalendarDateSelectPopup(QWidget* parent)
     vLayout->setSpacing(0);
     vLayout->setContentsMargins(0, 0, 0, 0);
 
-    dateSelector = new CalendarDateSelector(this);
-    dateSelector->setSectionData(sectionData);
-    dateSelector->setCurrentDisplayDate(QDate::currentDate());
-    connect(dateSelector, &CalendarDateSelector::dateSelected, this, &CalendarDateSelectPopup::dateSelected);
-    connect(dateSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateSelectPopup::showYearSelector);
-    connect(dateSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateSelectPopup::showMonthSelector);
-    vLayout->addWidget(dateSelector);
+    d->dateSelector = new CalendarDateSelector(this);
+    d->dateSelector->setSectionData(d->sectionData);
+    d->dateSelector->setCurrentDisplayDate(QDate::currentDate());
+    connect(d->dateSelector, &CalendarDateSelector::dateSelected, this, &CalendarDateSelectPopup::dateSelected);
+    connect(d->dateSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateSelectPopup::showYearSelector);
+    connect(d->dateSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateSelectPopup::showMonthSelector);
+    vLayout->addWidget(d->dateSelector);
 
     auto vLine = new QFrame(this);
     vLine->setFixedHeight(1);
@@ -41,9 +48,9 @@ CalendarDateSelectPopup::CalendarDateSelectPopup(QWidget* parent)
     todayBtn->setText(tr("Today"));
     todayBtn->setMinimumHeight(42);
     connect(todayBtn, &HoverButton::clicked, this, [this] {
-        sectionData->selectedDate = QDate::currentDate();
-        dateSelector->setCurrentDisplayDate(sectionData->selectedDate);
-        emit dateSelected(sectionData->selectedDate);
+        d->sectionData->selectedDate = QDate::currentDate();
+        d->dateSelector->setCurrentDisplayDate(d->sectionData->selectedDate);
+        emit dateSelected(d->sectionData->selectedDate);
     });
     vLayout->addWidget(todayBtn);
 
@@ -54,47 +61,49 @@ CalendarDateSelectPopup::CalendarDateSelectPopup(QWidget* parent)
     constexpr int actionHeight = 42;
     resizeContent(dateSelectorWidth, dateSelectorHeight + 1 + actionHeight);
     showArrow(true);
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarDateSelectPopup::~CalendarDateSelectPopup() = default;
 
 void CalendarDateSelectPopup::setSelectedDate(const QDate& date) const {
     if (!date.isValid()) {
         return;
     }
-    sectionData->selectedDate = date;
-    dateSelector->setCurrentDisplayDate(date);
+    d->sectionData->selectedDate = date;
+    d->dateSelector->setCurrentDisplayDate(date);
 }
 
 void CalendarDateSelectPopup::showYearSelector() {
     auto popup = new CalendarYearSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
-    popup->setCurrentYear(dateSelector->currentDisplayDate().year());
-    popup->moveToTargetBottom(dateSelector->yearTarget(), Qt::AlignLeft, 0);
+    popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setCurrentYear(d->dateSelector->currentDisplayDate().year());
+    popup->moveToTargetBottom(d->dateSelector->yearTarget(), Qt::AlignLeft, 0);
     popup->show();
     connect(popup, &CalendarYearSelectPopup::yearSelected, this, [this](int year) {
-        dateSelector->setCurrentDisplayDate(QDate(year, dateSelector->currentDisplayDate().month(), 1));
+        d->dateSelector->setCurrentDisplayDate(QDate(year, d->dateSelector->currentDisplayDate().month(), 1));
     });
 }
 
 void CalendarDateSelectPopup::showMonthSelector() {
     auto popup = new CalendarMonthSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
-    popup->setCurrentDate(dateSelector->currentDisplayDate());
-    popup->moveToTargetBottom(dateSelector->monthTarget(), Qt::AlignLeft, 0);
+    popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setCurrentDate(d->dateSelector->currentDisplayDate());
+    popup->moveToTargetBottom(d->dateSelector->monthTarget(), Qt::AlignLeft, 0);
     popup->show();
     connect(popup, &CalendarMonthSelectPopup::monthSelected, this, [this](int month) {
-        dateSelector->setCurrentDisplayDate(QDate(dateSelector->currentDisplayDate().year(), month, 1));
+        d->dateSelector->setCurrentDisplayDate(QDate(d->dateSelector->currentDisplayDate().year(), month, 1));
     });
 }
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarDateSelectPopup::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarDateSelectPopup::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setStyleSheet(style.popupStyleSheet(objectName()));
     shadowCornerRadius = qMax(0, style.popupCornerRadius);
     shadowColor = style.shadowColor;
@@ -102,7 +111,7 @@ void CalendarDateSelectPopup::setCalendarStyle(const CalendarStyle& style) {
     setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
     setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());
     showArrow(style.arrowVisible);
-    dateSelector->setCalendarStyle(style);
+    d->dateSelector->setCalendarStyle(style);
     CalendarStyleUtils::applyChildren(this, style);
     update();
 }

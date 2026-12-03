@@ -1,5 +1,5 @@
 #include "animatedwidgets/calendars/calendarsectiondata.h"
-#include "animatedwidgets/utils/calendardateutils.h"
+#include "animatedwidgets/calendars/internal/calendardateutils.h"
 
 #include <QtTest>
 

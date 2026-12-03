@@ -14,43 +14,55 @@
 
 namespace animatedwidgets {
 
+struct SearchPopupMenu::Private {
+    QPointer<IconLineEdit> m_searchEditor;
+    QPointer<QVBoxLayout> m_searchHeaderLayout;
+    PopupMenuFilterModel* m_filterModel = nullptr;
+    QPointer<QWidget> m_emptyWidget;
+    int m_searchSpacing = 8;
+    int m_adaptiveWidth = 0;
+    int m_maximumVisibleItems = 0;
+    bool m_heightUpdatePending = false;
+};
+
 SearchPopupMenu::SearchPopupMenu(QWidget* parent)
     : PopupMenu(parent)
+    , d(new Private)
 {
-    m_filterModel = new PopupMenuFilterModel(this);
+    d->m_filterModel = new PopupMenuFilterModel(this);
     SearchPopupMenu::setModel(defaultModel());
 
-    m_searchEditor = new IconLineEdit(this);
+    d->m_searchEditor = new IconLineEdit(this);
     // Keep the native text layer transparent so it cannot cover LineEdit's animated frame.
-    m_searchEditor->setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
-    m_searchEditor->setLeadingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/search.svg")));
-    m_searchEditor->setPlaceholderText(tr("Search"));
-    m_searchEditor->installEventFilter(this);
+    d->m_searchEditor->setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
+    d->m_searchEditor->setLeadingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/search.svg")));
+    d->m_searchEditor->setPlaceholderText(tr("Search"));
+    d->m_searchEditor->installEventFilter(this);
     auto* header = new QWidget(this);
     auto* headerLayout = new QVBoxLayout(header);
-    m_searchHeaderLayout = headerLayout;
-    headerLayout->setContentsMargins(0, 0, 0, m_searchSpacing);
-    headerLayout->addWidget(m_searchEditor);
+    d->m_searchHeaderLayout = headerLayout;
+    headerLayout->setContentsMargins(0, 0, 0, d->m_searchSpacing);
+    headerLayout->addWidget(d->m_searchEditor);
     setTopWidget(header);
-    setFocusProxy(m_searchEditor);
+    setFocusProxy(d->m_searchEditor);
 
     auto* emptyLabel = new QLabel(tr("No results"), this);
     emptyLabel->setAlignment(Qt::AlignCenter);
     emptyLabel->setMinimumHeight(64);
     setEmptyWidget(emptyLabel);
 
-    connect(m_filterModel, &QAbstractItemModel::rowsInserted, this, &SearchPopupMenu::scheduleAdaptiveHeight);
-    connect(m_filterModel, &QAbstractItemModel::rowsRemoved, this, &SearchPopupMenu::scheduleAdaptiveHeight);
-    connect(m_filterModel, &QAbstractItemModel::modelReset, this, &SearchPopupMenu::scheduleAdaptiveHeight);
-    connect(m_filterModel, &QAbstractItemModel::layoutChanged, this, &SearchPopupMenu::scheduleAdaptiveHeight);
-    connect(m_filterModel, &QAbstractItemModel::dataChanged, this, &SearchPopupMenu::scheduleAdaptiveHeight);
+    connect(d->m_filterModel, &QAbstractItemModel::rowsInserted, this, &SearchPopupMenu::scheduleAdaptiveHeight);
+    connect(d->m_filterModel, &QAbstractItemModel::rowsRemoved, this, &SearchPopupMenu::scheduleAdaptiveHeight);
+    connect(d->m_filterModel, &QAbstractItemModel::modelReset, this, &SearchPopupMenu::scheduleAdaptiveHeight);
+    connect(d->m_filterModel, &QAbstractItemModel::layoutChanged, this, &SearchPopupMenu::scheduleAdaptiveHeight);
+    connect(d->m_filterModel, &QAbstractItemModel::dataChanged, this, &SearchPopupMenu::scheduleAdaptiveHeight);
 
-    connect(m_searchEditor.data(), &QLineEdit::textChanged, this, [this](const QString& text) {
-        m_filterModel->setSearchText(text);
+    connect(d->m_searchEditor.data(), &QLineEdit::textChanged, this, [this](const QString& text) {
+        d->m_filterModel->setSearchText(text);
         emit searchTextChanged(text);
     });
     connect(this, &PopupMenu::itemTriggered, this, [this](const QModelIndex& index) {
-        const QPersistentModelIndex source = m_filterModel->mapToSource(index);
+        const QPersistentModelIndex source = d->m_filterModel->mapToSource(index);
         QPointer<SearchPopupMenu> guard(this);
         if (auto* model = qobject_cast<DefaultPopupMenuModel*>(sourceModel()))
             model->triggerItem(source);
@@ -61,77 +73,79 @@ SearchPopupMenu::SearchPopupMenu(QWidget* parent)
     });
 }
 
+SearchPopupMenu::~SearchPopupMenu() = default;
+
 IconLineEdit* SearchPopupMenu::searchEditor() const {
-    return m_searchEditor;
+    return d->m_searchEditor;
 }
 
 void SearchPopupMenu::setIconHint(bool enabled) {
-    if (m_searchEditor)
-        m_searchEditor->setLeadingIconHint(enabled);
+    if (d->m_searchEditor)
+        d->m_searchEditor->setLeadingIconHint(enabled);
     PopupMenu::setIconHint(enabled);
 }
 
 PopupMenuFilterModel* SearchPopupMenu::filterModel() const {
-    return m_filterModel;
+    return d->m_filterModel;
 }
 
 QAbstractItemModel* SearchPopupMenu::sourceModel() const {
-    return m_filterModel->sourceModel();
+    return d->m_filterModel->sourceModel();
 }
 
 void SearchPopupMenu::setModel(QAbstractItemModel* model) {
-    if (model == m_filterModel || (model == sourceModel() && this->model() == m_filterModel))
+    if (model == d->m_filterModel || (model == sourceModel() && this->model() == d->m_filterModel))
         return;
-    m_filterModel->setSourceModel(model);
-    PopupMenu::setModel(m_filterModel);
+    d->m_filterModel->setSourceModel(model);
+    PopupMenu::setModel(d->m_filterModel);
 }
 
 QString SearchPopupMenu::searchText() const {
-    return m_searchEditor ? m_searchEditor->text() : QString();
+    return d->m_searchEditor ? d->m_searchEditor->text() : QString();
 }
 
 void SearchPopupMenu::setPopupSize(const QSize& size) {
-    m_adaptiveWidth = 0;
+    d->m_adaptiveWidth = 0;
     updateEmptyState();
     PopupMenu::setPopupSize(size);
 }
 
 void SearchPopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
-    m_adaptiveWidth = qMax(1, width);
-    m_maximumVisibleItems = qMax(0, maximumVisibleItems);
+    d->m_adaptiveWidth = qMax(1, width);
+    d->m_maximumVisibleItems = qMax(0, maximumVisibleItems);
     updateEmptyState();
-    PopupMenu::setAdaptiveHeight(m_adaptiveWidth, m_maximumVisibleItems);
+    PopupMenu::setAdaptiveHeight(d->m_adaptiveWidth, d->m_maximumVisibleItems);
 }
 
 void SearchPopupMenu::scheduleAdaptiveHeight() {
-    if (m_heightUpdatePending)
+    if (d->m_heightUpdatePending)
         return;
 
     // Coalesce proxy updates and measure only after the filtering operation has finished.
-    m_heightUpdatePending = true;
+    d->m_heightUpdatePending = true;
     QTimer::singleShot(0, this, [this] {
-        m_heightUpdatePending = false;
+        d->m_heightUpdatePending = false;
         updateEmptyState();
-        if (m_adaptiveWidth > 0)
-            setAdaptiveHeight(m_adaptiveWidth, m_maximumVisibleItems);
+        if (d->m_adaptiveWidth > 0)
+            setAdaptiveHeight(d->m_adaptiveWidth, d->m_maximumVisibleItems);
     });
 }
 
 QWidget* SearchPopupMenu::emptyWidget() const {
-    return m_emptyWidget;
+    return d->m_emptyWidget;
 }
 
 void SearchPopupMenu::setEmptyWidget(QWidget* widget) {
-    if (widget == m_emptyWidget || widget == this || widget == view() || widget == topWidget()
-        || widget == bottomWidget() || widget == m_searchEditor || (widget && widget->isAncestorOf(this)))
+    if (widget == d->m_emptyWidget || widget == this || widget == view() || widget == topWidget()
+        || widget == bottomWidget() || widget == d->m_searchEditor || (widget && widget->isAncestorOf(this)))
         return;
 
-    if (m_emptyWidget) {
-        layout()->removeWidget(m_emptyWidget);
-        m_emptyWidget->hide();
-        m_emptyWidget->deleteLater();
+    if (d->m_emptyWidget) {
+        layout()->removeWidget(d->m_emptyWidget);
+        d->m_emptyWidget->hide();
+        d->m_emptyWidget->deleteLater();
     }
-    m_emptyWidget = widget;
+    d->m_emptyWidget = widget;
     if (widget) {
         widget->setParent(this);
         auto* boxLayout = qobject_cast<QVBoxLayout*>(layout());
@@ -160,59 +174,59 @@ void SearchPopupMenu::updateEmptyState() {
 
     if (view())
         view()->setVisible(hasItems);
-    if (m_emptyWidget)
-        m_emptyWidget->setVisible(!hasItems);
+    if (d->m_emptyWidget)
+        d->m_emptyWidget->setVisible(!hasItems);
 }
 
 void SearchPopupMenu::setSearchText(const QString& text) {
-    if (m_searchEditor)
-        m_searchEditor->setText(text);
+    if (d->m_searchEditor)
+        d->m_searchEditor->setText(text);
 }
 
 int SearchPopupMenu::searchSpacing() const {
-    return m_searchSpacing;
+    return d->m_searchSpacing;
 }
 
 void SearchPopupMenu::setSearchSpacing(int spacing) {
     spacing = qMax(0, spacing);
-    if (m_searchSpacing == spacing)
+    if (d->m_searchSpacing == spacing)
         return;
 
-    m_searchSpacing = spacing;
-    if (m_searchHeaderLayout) {
-        QMargins margins = m_searchHeaderLayout->contentsMargins();
+    d->m_searchSpacing = spacing;
+    if (d->m_searchHeaderLayout) {
+        QMargins margins = d->m_searchHeaderLayout->contentsMargins();
         margins.setBottom(spacing);
-        m_searchHeaderLayout->setContentsMargins(margins);
+        d->m_searchHeaderLayout->setContentsMargins(margins);
     }
     scheduleAdaptiveHeight();
 }
 
 bool SearchPopupMenu::highlightEnabled() const {
-    return m_filterModel->highlightEnabled();
+    return d->m_filterModel->highlightEnabled();
 }
 
 void SearchPopupMenu::setHighlightEnabled(bool enabled) {
-    m_filterModel->setHighlightEnabled(enabled);
+    d->m_filterModel->setHighlightEnabled(enabled);
 }
 
 QColor SearchPopupMenu::highlightColor() const {
-    return m_filterModel->highlightColor();
+    return d->m_filterModel->highlightColor();
 }
 
 void SearchPopupMenu::setHighlightColor(const QColor& color) {
-    m_filterModel->setHighlightColor(color);
+    d->m_filterModel->setHighlightColor(color);
 }
 
 bool SearchPopupMenu::highlightBold() const {
-    return m_filterModel->highlightBold();
+    return d->m_filterModel->highlightBold();
 }
 
 void SearchPopupMenu::setHighlightBold(bool bold) {
-    m_filterModel->setHighlightBold(bold);
+    d->m_filterModel->setHighlightBold(bold);
 }
 
 bool SearchPopupMenu::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_searchEditor && event->type() == QEvent::KeyPress) {
+    if (watched == d->m_searchEditor && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) {
             close();

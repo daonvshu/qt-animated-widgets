@@ -4,37 +4,46 @@
 
 namespace animatedwidgets {
 
+struct CascaderComboBox::Private {
+    QString m_pathSeparator = QStringLiteral(" / ");
+    int m_columnWidth = 180;
+    bool m_showFullPath = true;
+};
+
 CascaderComboBox::CascaderComboBox(QWidget* parent)
     : HierarchicalComboBox(parent)
+    , d(new Private)
 {
     setPopupWidth(560);
 }
 
+CascaderComboBox::~CascaderComboBox() = default;
+
 int CascaderComboBox::columnWidth() const {
-    return m_columnWidth;
+    return d->m_columnWidth;
 }
 
 void CascaderComboBox::setColumnWidth(int width) {
-    m_columnWidth = qMax(80, width);
+    d->m_columnWidth = qMax(80, width);
     if (auto* popup = qobject_cast<CascaderPopupMenu*>(currentPopup()))
-        popup->setColumnWidth(m_columnWidth);
+        popup->setColumnWidth(d->m_columnWidth);
 }
 
 bool CascaderComboBox::showFullPath() const {
-    return m_showFullPath;
+    return d->m_showFullPath;
 }
 
 void CascaderComboBox::setShowFullPath(bool enabled) {
-    m_showFullPath = enabled;
+    d->m_showFullPath = enabled;
     update();
 }
 
 QString CascaderComboBox::pathSeparator() const {
-    return m_pathSeparator;
+    return d->m_pathSeparator;
 }
 
 void CascaderComboBox::setPathSeparator(const QString& separator) {
-    m_pathSeparator = separator;
+    d->m_pathSeparator = separator;
     update();
 }
 
@@ -55,14 +64,14 @@ void CascaderComboBox::configurePopup(ComboListPopup* popup) {
     if (!cascader)
         return;
     cascader->setLeafOnly(leafOnly());
-    cascader->setColumnWidth(m_columnWidth);
+    cascader->setColumnWidth(d->m_columnWidth);
     cascader->setCurrentModelIndex(currentModelIndex());
     cascader->setAdaptiveHeight(popupWidth() > 0 ? popupWidth() : width(), maxVisibleItems());
 }
 
 QString CascaderComboBox::displayText() const {
-    return m_showFullPath && currentModelIndex().isValid()
-        ? currentPathTexts().join(m_pathSeparator) : ComboBox::displayText();
+    return d->m_showFullPath && currentModelIndex().isValid()
+        ? currentPathTexts().join(d->m_pathSeparator) : ComboBox::displayText();
 }
 
 } // namespace animatedwidgets

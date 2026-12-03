@@ -1,4 +1,5 @@
 #include "animatedwidgets/inputs/compositeinputbase.h"
+#include "animatedwidgets/core/valuetransition.h"
 
 #include <QApplication>
 #include <QEvent>
@@ -10,14 +11,62 @@
 
 namespace animatedwidgets {
 
+struct CompositeInputBase::Private {
+    explicit Private(CompositeInputBase* owner)
+        : m_borderTransition(owner)
+        , m_backgroundTransition(owner)
+    {
+    }
+
+    QVBoxLayout* m_layout = nullptr;
+    QHBoxLayout* m_middleLayout = nullptr;
+    QWidget* m_middleHost = nullptr;
+    QWidget* m_topHost = nullptr;
+    QWidget* m_bottomHost = nullptr;
+    QWidget* m_leadingHost = nullptr;
+    QWidget* m_trailingHost = nullptr;
+    QWidget* m_editorHost = nullptr;
+    QWidget* m_topDivider = nullptr;
+    QWidget* m_bottomDivider = nullptr;
+    QWidget* m_leadingDivider = nullptr;
+    QWidget* m_trailingDivider = nullptr;
+    QWidget* m_editorWidget = nullptr;
+    QPointer<QWidget> m_topWidget;
+    QPointer<QWidget> m_bottomWidget;
+    QPointer<QWidget> m_leadingWidget;
+    QPointer<QWidget> m_trailingWidget;
+    ValueTransition m_borderTransition;
+    ValueTransition m_backgroundTransition;
+    QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
+    QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
+    QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
+    QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
+    QColor m_normalBackgroundColor = QColor(Qt::white);
+    QColor m_hoverBackgroundColor;
+    QColor m_focusBackgroundColor = QColor(Qt::white);
+    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
+    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
+    int m_borderWidth = 1;
+    int m_horizontalFrameInset = 0;
+    int m_cornerRadius = 6;
+    int m_animationDuration = 300;
+    bool m_borderVisible = true;
+    bool m_drawInputLeftBorder = false;
+    bool m_drawInputRightBorder = false;
+    bool m_drawInputTopBorder = false;
+    bool m_drawInputBottomBorder = false;
+    bool m_hasError = false;
+    bool m_hovered = false;
+};
+
 CompositeInputBase::CompositeInputBase(QWidget* parent)
     : QWidget(parent)
-    , m_borderTransition(this)
-    , m_backgroundTransition(this)
+    , d(new Private(this))
 {
     setAttribute(Qt::WA_Hover, true);
-    m_layout = new QVBoxLayout(this);
-    m_layout->setSpacing(0);
+    d->m_layout = new QVBoxLayout(this);
+    d->m_layout->setSpacing(0);
 
     const auto makeHost = [this] {
         auto* host = new QWidget(this);
@@ -34,48 +83,48 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
         return divider;
     };
 
-    m_topHost = makeHost();
-    m_topHost->hide();
-    m_topDivider = makeDivider();
-    m_layout->addWidget(m_topHost);
-    m_layout->addWidget(m_topDivider);
+    d->m_topHost = makeHost();
+    d->m_topHost->hide();
+    d->m_topDivider = makeDivider();
+    d->m_layout->addWidget(d->m_topHost);
+    d->m_layout->addWidget(d->m_topDivider);
 
-    m_middleHost = new QWidget(this);
-    m_middleLayout = new QHBoxLayout(m_middleHost);
-    m_middleLayout->setContentsMargins(0, 0, 0, 0);
-    m_middleLayout->setSpacing(0);
+    d->m_middleHost = new QWidget(this);
+    d->m_middleLayout = new QHBoxLayout(d->m_middleHost);
+    d->m_middleLayout->setContentsMargins(0, 0, 0, 0);
+    d->m_middleLayout->setSpacing(0);
 
-    m_leadingHost = makeHost();
-    m_leadingHost->hide();
-    m_leadingDivider = makeDivider();
-    m_editorHost = makeHost();
-    m_trailingDivider = makeDivider();
-    m_trailingHost = makeHost();
-    m_trailingHost->hide();
+    d->m_leadingHost = makeHost();
+    d->m_leadingHost->hide();
+    d->m_leadingDivider = makeDivider();
+    d->m_editorHost = makeHost();
+    d->m_trailingDivider = makeDivider();
+    d->m_trailingHost = makeHost();
+    d->m_trailingHost->hide();
 
-    m_middleLayout->addWidget(m_leadingHost);
-    m_middleLayout->addWidget(m_leadingDivider);
-    m_middleLayout->addWidget(m_editorHost, 1);
-    m_middleLayout->addWidget(m_trailingDivider);
-    m_middleLayout->addWidget(m_trailingHost);
-    m_layout->addWidget(m_middleHost, 1);
+    d->m_middleLayout->addWidget(d->m_leadingHost);
+    d->m_middleLayout->addWidget(d->m_leadingDivider);
+    d->m_middleLayout->addWidget(d->m_editorHost, 1);
+    d->m_middleLayout->addWidget(d->m_trailingDivider);
+    d->m_middleLayout->addWidget(d->m_trailingHost);
+    d->m_layout->addWidget(d->m_middleHost, 1);
 
-    m_bottomDivider = makeDivider();
-    m_bottomHost = makeHost();
-    m_bottomHost->hide();
-    m_layout->addWidget(m_bottomDivider);
-    m_layout->addWidget(m_bottomHost);
+    d->m_bottomDivider = makeDivider();
+    d->m_bottomHost = makeHost();
+    d->m_bottomHost->hide();
+    d->m_layout->addWidget(d->m_bottomDivider);
+    d->m_layout->addWidget(d->m_bottomHost);
 
     updateFrameMargins();
     updateDividers();
 
-    for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
-        transition->setDuration(m_animationDuration);
+    for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
+        transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
     }
 
-    connect(&m_borderTransition, &ValueTransition::valueChanged, this,
+    connect(&d->m_borderTransition, &ValueTransition::valueChanged, this,
             [this] { emit currentBorderColorChanged(currentBorderColor()); });
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* current) {
         if ((old && isAncestorOf(old)) || (current && isAncestorOf(current)))
@@ -84,20 +133,24 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
     refreshState(true);
 }
 
+CompositeInputBase::~CompositeInputBase() {
+    disconnect(qApp, nullptr, this, nullptr);
+}
+
 QWidget* CompositeInputBase::topWidget() const {
-    return m_topWidget;
+    return d->m_topWidget;
 }
 
 QWidget* CompositeInputBase::bottomWidget() const {
-    return m_bottomWidget;
+    return d->m_bottomWidget;
 }
 
 QWidget* CompositeInputBase::leadingWidget() const {
-    return m_leadingWidget;
+    return d->m_leadingWidget;
 }
 
 QWidget* CompositeInputBase::trailingWidget() const {
-    return m_trailingWidget;
+    return d->m_trailingWidget;
 }
 
 void CompositeInputBase::setTopWidget(QWidget* widget) {
@@ -118,20 +171,20 @@ void CompositeInputBase::setTrailingWidget(QWidget* widget) {
 
 QWidget* CompositeInputBase::slotWidget(Slot slot) const {
     switch (slot) {
-        case Slot::Top: return m_topWidget;
-        case Slot::Bottom: return m_bottomWidget;
-        case Slot::Leading: return m_leadingWidget;
-        case Slot::Trailing: return m_trailingWidget;
+        case Slot::Top: return d->m_topWidget;
+        case Slot::Bottom: return d->m_bottomWidget;
+        case Slot::Leading: return d->m_leadingWidget;
+        case Slot::Trailing: return d->m_trailingWidget;
     }
     return nullptr;
 }
 
 QWidget* CompositeInputBase::slotHost(Slot slot) const {
     switch (slot) {
-        case Slot::Top: return m_topHost;
-        case Slot::Bottom: return m_bottomHost;
-        case Slot::Leading: return m_leadingHost;
-        case Slot::Trailing: return m_trailingHost;
+        case Slot::Top: return d->m_topHost;
+        case Slot::Bottom: return d->m_bottomHost;
+        case Slot::Leading: return d->m_leadingHost;
+        case Slot::Trailing: return d->m_trailingHost;
     }
     return nullptr;
 }
@@ -144,10 +197,10 @@ void CompositeInputBase::setSlotWidget(Slot slot, QWidget* widget) {
     QWidget* previous = slotWidget(slot);
     if (widget == previous)
         return;
-    if (widget && (widget == this || widget == m_editorWidget || widget->isAncestorOf(this) || widget == m_topHost || widget == m_bottomHost ||
-                   widget == m_leadingHost || widget == m_trailingHost || widget == m_editorHost || widget == m_middleHost ||
-                   (slot != Slot::Top && widget == m_topWidget) || (slot != Slot::Bottom && widget == m_bottomWidget) ||
-                   (slot != Slot::Leading && widget == m_leadingWidget) || (slot != Slot::Trailing && widget == m_trailingWidget)))
+    if (widget && (widget == this || widget == d->m_editorWidget || widget->isAncestorOf(this) || widget == d->m_topHost || widget == d->m_bottomHost ||
+                   widget == d->m_leadingHost || widget == d->m_trailingHost || widget == d->m_editorHost || widget == d->m_middleHost ||
+                   (slot != Slot::Top && widget == d->m_topWidget) || (slot != Slot::Bottom && widget == d->m_bottomWidget) ||
+                   (slot != Slot::Leading && widget == d->m_leadingWidget) || (slot != Slot::Trailing && widget == d->m_trailingWidget)))
         return;
     QWidget* host = slotHost(slot);
     QBoxLayout* layout = slotLayout(slot);
@@ -165,10 +218,10 @@ void CompositeInputBase::setSlotWidget(Slot slot, QWidget* widget) {
     }
 
     switch (slot) {
-        case Slot::Top: m_topWidget = widget; break;
-        case Slot::Bottom: m_bottomWidget = widget; break;
-        case Slot::Leading: m_leadingWidget = widget; break;
-        case Slot::Trailing: m_trailingWidget = widget; break;
+        case Slot::Top: d->m_topWidget = widget; break;
+        case Slot::Bottom: d->m_bottomWidget = widget; break;
+        case Slot::Leading: d->m_leadingWidget = widget; break;
+        case Slot::Trailing: d->m_trailingWidget = widget; break;
     }
 
     if (widget) {
@@ -183,279 +236,279 @@ void CompositeInputBase::setSlotWidget(Slot slot, QWidget* widget) {
 }
 
 void CompositeInputBase::setEditorWidget(QWidget* editor) {
-    if (!editor || m_editorWidget)
+    if (!editor || d->m_editorWidget)
         return;
-    m_editorWidget = editor;
-    editor->setParent(m_editorHost);
-    m_editorHost->layout()->addWidget(editor);
+    d->m_editorWidget = editor;
+    editor->setParent(d->m_editorHost);
+    d->m_editorHost->layout()->addWidget(editor);
     updateGeometry();
 }
 
 void CompositeInputBase::setSlotMargins(const QMargins& top, const QMargins& bottom) {
-    m_topHost->layout()->setContentsMargins(top);
-    m_bottomHost->layout()->setContentsMargins(bottom);
+    d->m_topHost->layout()->setContentsMargins(top);
+    d->m_bottomHost->layout()->setContentsMargins(bottom);
     updateGeometry();
 }
 
 void CompositeInputBase::setHorizontalFrameInset(int extra) {
-    m_horizontalFrameInset = qMax(0, extra);
+    d->m_horizontalFrameInset = qMax(0, extra);
     updateFrameMargins();
 }
 
 bool CompositeInputBase::hasError() const {
-    return m_hasError;
+    return d->m_hasError;
 }
 
 void CompositeInputBase::setHasError(bool error) {
-    if (m_hasError == error)
+    if (d->m_hasError == error)
         return;
-    m_hasError = error;
+    d->m_hasError = error;
     refreshState();
     emit hasErrorChanged(error);
 }
 
 QColor CompositeInputBase::borderNormal() const {
-    return m_normalBorderColor;
+    return d->m_normalBorderColor;
 }
 
 void CompositeInputBase::setBorderNormal(const QColor& color) {
-    m_normalBorderColor = color;
+    d->m_normalBorderColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::borderHover() const {
-    return m_hoverBorderColor;
+    return d->m_hoverBorderColor;
 }
 
 void CompositeInputBase::setBorderHover(const QColor& color) {
-    m_hoverBorderColor = color;
+    d->m_hoverBorderColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::borderFocus() const {
-    return m_focusBorderColor;
+    return d->m_focusBorderColor;
 }
 
 void CompositeInputBase::setBorderFocus(const QColor& color) {
-    m_focusBorderColor = color;
+    d->m_focusBorderColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::borderError() const {
-    return m_errorBorderColor;
+    return d->m_errorBorderColor;
 }
 
 void CompositeInputBase::setBorderError(const QColor& color) {
-    m_errorBorderColor = color;
+    d->m_errorBorderColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::borderDisabled() const {
-    return m_disabledBorderColor;
+    return d->m_disabledBorderColor;
 }
 
 void CompositeInputBase::setBorderDisabled(const QColor& color) {
-    m_disabledBorderColor = color;
+    d->m_disabledBorderColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::currentBorderColor() const {
-    return m_borderTransition.current().value<QColor>();
+    return d->m_borderTransition.current().value<QColor>();
 }
 
 QColor CompositeInputBase::backgroundNormal() const {
-    return m_normalBackgroundColor;
+    return d->m_normalBackgroundColor;
 }
 
 void CompositeInputBase::setBackgroundNormal(const QColor& color) {
-    m_normalBackgroundColor = color;
+    d->m_normalBackgroundColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::backgroundHover() const {
-    return m_hoverBackgroundColor;
+    return d->m_hoverBackgroundColor;
 }
 
 void CompositeInputBase::setBackgroundHover(const QColor& color) {
-    m_hoverBackgroundColor = color;
+    d->m_hoverBackgroundColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::backgroundFocus() const {
-    return m_focusBackgroundColor;
+    return d->m_focusBackgroundColor;
 }
 
 void CompositeInputBase::setBackgroundFocus(const QColor& color) {
-    m_focusBackgroundColor = color;
+    d->m_focusBackgroundColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::backgroundError() const {
-    return m_errorBackgroundColor;
+    return d->m_errorBackgroundColor;
 }
 
 void CompositeInputBase::setBackgroundError(const QColor& color) {
-    m_errorBackgroundColor = color;
+    d->m_errorBackgroundColor = color;
     refreshState();
 }
 
 QColor CompositeInputBase::backgroundDisabled() const {
-    return m_disabledBackgroundColor;
+    return d->m_disabledBackgroundColor;
 }
 
 void CompositeInputBase::setBackgroundDisabled(const QColor& color) {
-    m_disabledBackgroundColor = color;
+    d->m_disabledBackgroundColor = color;
     refreshState();
 }
 
 int CompositeInputBase::borderWidth() const {
-    return m_borderWidth;
+    return d->m_borderWidth;
 }
 
 void CompositeInputBase::setBorderWidth(int width) {
-    m_borderWidth = qMax(0, width);
+    d->m_borderWidth = qMax(0, width);
     updateFrameMargins();
     updateDividers();
     update();
 }
 
 bool CompositeInputBase::isBorderVisible() const {
-    return m_borderVisible;
+    return d->m_borderVisible;
 }
 
 void CompositeInputBase::setBorderVisible(bool visible) {
-    if (m_borderVisible == visible)
+    if (d->m_borderVisible == visible)
         return;
-    m_borderVisible = visible;
+    d->m_borderVisible = visible;
     updateFrameMargins();
     updateDividers();
     update();
 }
 
 int CompositeInputBase::cornerRadius() const {
-    return m_cornerRadius;
+    return d->m_cornerRadius;
 }
 
 void CompositeInputBase::setCornerRadius(int radius) {
-    m_cornerRadius = qMax(0, radius);
+    d->m_cornerRadius = qMax(0, radius);
     update();
 }
 
 bool CompositeInputBase::drawInputLeftBorder() const {
-    return m_drawInputLeftBorder;
+    return d->m_drawInputLeftBorder;
 }
 
 void CompositeInputBase::setDrawInputLeftBorder(bool draw) {
-    m_drawInputLeftBorder = draw;
+    d->m_drawInputLeftBorder = draw;
     updateDividers();
 }
 
 bool CompositeInputBase::drawInputRightBorder() const {
-    return m_drawInputRightBorder;
+    return d->m_drawInputRightBorder;
 }
 
 void CompositeInputBase::setDrawInputRightBorder(bool draw) {
-    m_drawInputRightBorder = draw;
+    d->m_drawInputRightBorder = draw;
     updateDividers();
 }
 
 bool CompositeInputBase::drawInputTopBorder() const {
-    return m_drawInputTopBorder;
+    return d->m_drawInputTopBorder;
 }
 
 void CompositeInputBase::setDrawInputTopBorder(bool draw) {
-    m_drawInputTopBorder = draw;
+    d->m_drawInputTopBorder = draw;
     updateDividers();
 }
 
 bool CompositeInputBase::drawInputBottomBorder() const {
-    return m_drawInputBottomBorder;
+    return d->m_drawInputBottomBorder;
 }
 
 void CompositeInputBase::setDrawInputBottomBorder(bool draw) {
-    m_drawInputBottomBorder = draw;
+    d->m_drawInputBottomBorder = draw;
     updateDividers();
 }
 
 int CompositeInputBase::spacing() const {
-    return m_layout->spacing();
+    return d->m_layout->spacing();
 }
 
 void CompositeInputBase::setSpacing(int spacing) {
     const int value = qMax(0, spacing);
-    m_layout->setSpacing(value);
-    m_middleLayout->setSpacing(value);
+    d->m_layout->setSpacing(value);
+    d->m_middleLayout->setSpacing(value);
 }
 
 int CompositeInputBase::animationDuration() const {
-    return m_animationDuration;
+    return d->m_animationDuration;
 }
 
 void CompositeInputBase::setAnimationDuration(int duration) {
-    m_animationDuration = qMax(0, duration);
-    m_borderTransition.setDuration(m_animationDuration);
-    m_backgroundTransition.setDuration(m_animationDuration);
-    if (m_animationDuration == 0)
+    d->m_animationDuration = qMax(0, duration);
+    d->m_borderTransition.setDuration(d->m_animationDuration);
+    d->m_backgroundTransition.setDuration(d->m_animationDuration);
+    if (d->m_animationDuration == 0)
         refreshState(true);
 }
 
 QColor CompositeInputBase::targetBorderColor() const {
     if (!isEnabled())
-        return m_disabledBorderColor;
-    if (m_hasError)
-        return m_errorBorderColor;
+        return d->m_disabledBorderColor;
+    if (d->m_hasError)
+        return d->m_errorBorderColor;
     QWidget* focused = QApplication::focusWidget();
     if (focused && isAncestorOf(focused))
-        return m_focusBorderColor;
-    if (m_hovered)
-        return m_hoverBorderColor;
-    return m_normalBorderColor;
+        return d->m_focusBorderColor;
+    if (d->m_hovered)
+        return d->m_hoverBorderColor;
+    return d->m_normalBorderColor;
 }
 
 QColor CompositeInputBase::targetBackgroundColor() const {
     if (!isEnabled())
-        return m_disabledBackgroundColor;
-    if (m_hasError)
-        return m_errorBackgroundColor;
+        return d->m_disabledBackgroundColor;
+    if (d->m_hasError)
+        return d->m_errorBackgroundColor;
     QWidget* focused = QApplication::focusWidget();
     if (focused && isAncestorOf(focused))
-        return m_focusBackgroundColor;
-    if (m_hovered && m_hoverBackgroundColor.isValid())
-        return m_hoverBackgroundColor;
-    return m_normalBackgroundColor;
+        return d->m_focusBackgroundColor;
+    if (d->m_hovered && d->m_hoverBackgroundColor.isValid())
+        return d->m_hoverBackgroundColor;
+    return d->m_normalBackgroundColor;
 }
 
 void CompositeInputBase::refreshState(bool immediate) {
-    m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
-    m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
+    d->m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
+    d->m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
 }
 
 void CompositeInputBase::updateFrameMargins() {
-    const int frame = m_borderVisible ? m_borderWidth : 0;
-    m_layout->setContentsMargins(frame + m_horizontalFrameInset, frame, frame + m_horizontalFrameInset, frame);
+    const int frame = d->m_borderVisible ? d->m_borderWidth : 0;
+    d->m_layout->setContentsMargins(frame + d->m_horizontalFrameInset, frame, frame + d->m_horizontalFrameInset, frame);
     updateGeometry();
 }
 
 void CompositeInputBase::updateDividers() {
-    const bool visible = m_borderVisible && m_borderWidth > 0;
+    const bool visible = d->m_borderVisible && d->m_borderWidth > 0;
     const bool leftToRight = layoutDirection() == Qt::LeftToRight;
-    m_leadingDivider->setFixedWidth(m_borderWidth);
-    m_trailingDivider->setFixedWidth(m_borderWidth);
-    m_topDivider->setFixedHeight(m_borderWidth);
-    m_bottomDivider->setFixedHeight(m_borderWidth);
-    m_leadingDivider->setVisible(visible && m_leadingWidget && (leftToRight ? m_drawInputLeftBorder : m_drawInputRightBorder));
-    m_trailingDivider->setVisible(visible && m_trailingWidget && (leftToRight ? m_drawInputRightBorder : m_drawInputLeftBorder));
-    m_topDivider->setVisible(visible && m_topWidget && m_drawInputTopBorder);
-    m_bottomDivider->setVisible(visible && m_bottomWidget && m_drawInputBottomBorder);
+    d->m_leadingDivider->setFixedWidth(d->m_borderWidth);
+    d->m_trailingDivider->setFixedWidth(d->m_borderWidth);
+    d->m_topDivider->setFixedHeight(d->m_borderWidth);
+    d->m_bottomDivider->setFixedHeight(d->m_borderWidth);
+    d->m_leadingDivider->setVisible(visible && d->m_leadingWidget && (leftToRight ? d->m_drawInputLeftBorder : d->m_drawInputRightBorder));
+    d->m_trailingDivider->setVisible(visible && d->m_trailingWidget && (leftToRight ? d->m_drawInputRightBorder : d->m_drawInputLeftBorder));
+    d->m_topDivider->setVisible(visible && d->m_topWidget && d->m_drawInputTopBorder);
+    d->m_bottomDivider->setVisible(visible && d->m_bottomWidget && d->m_drawInputBottomBorder);
     updateGeometry();
     update();
 }
 
 bool CompositeInputBase::event(QEvent* event) {
     if (event->type() == QEvent::Enter)
-        m_hovered = true;
+        d->m_hovered = true;
     if (event->type() == QEvent::Leave)
-        m_hovered = false;
+        d->m_hovered = false;
     const bool handled = QWidget::event(event);
     switch (event->type()) {
         case QEvent::Enter:
@@ -476,26 +529,26 @@ void CompositeInputBase::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF bounds(rect());
-    const bool drawBorder = m_borderVisible && m_borderWidth > 0;
+    const bool drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
     const QColor borderColor = currentBorderColor();
-    const auto border = PaintUtils::borderStroke(painter, bounds, borderColor, drawBorder ? m_borderWidth : 0);
-    painter.setBrush(m_backgroundTransition.current().value<QColor>());
+    const auto border = PaintUtils::borderStroke(painter, bounds, borderColor, drawBorder ? d->m_borderWidth : 0);
+    painter.setBrush(d->m_backgroundTransition.current().value<QColor>());
     painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
     if (!drawBorder)
         return;
 
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(borderColor, m_borderWidth));
-    for (const QWidget* divider : {m_leadingDivider, m_trailingDivider}) {
+    painter.setPen(QPen(borderColor, d->m_borderWidth));
+    for (const QWidget* divider : {d->m_leadingDivider, d->m_trailingDivider}) {
         if (divider->isHidden())
             continue;
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));
         const qreal x = origin.x() + divider->width() / 2.0;
-        const qreal top = m_middleHost->mapTo(this, QPoint(0, 0)).y();
-        painter.drawLine(QPointF(x, top), QPointF(x, top + m_middleHost->height()));
+        const qreal top = d->m_middleHost->mapTo(this, QPoint(0, 0)).y();
+        painter.drawLine(QPointF(x, top), QPointF(x, top + d->m_middleHost->height()));
     }
-    for (const QWidget* divider : {m_topDivider, m_bottomDivider}) {
+    for (const QWidget* divider : {d->m_topDivider, d->m_bottomDivider}) {
         if (divider->isHidden())
             continue;
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));

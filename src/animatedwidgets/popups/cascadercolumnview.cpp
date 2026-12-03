@@ -1,4 +1,5 @@
 #include "animatedwidgets/popups/cascadercolumnview.h"
+#include <QPointer>
 
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
@@ -12,8 +13,17 @@
 
 namespace animatedwidgets {
 
+struct CascaderColumnView::Private {
+    QList<QPointer<QListView>> m_columns;
+    QList<QMetaObject::Connection> m_modelConnections;
+    int m_columnWidth = 180;
+
+    bool m_rebuilding = false;
+};
+
 CascaderColumnView::CascaderColumnView(QWidget* parent)
     : QAbstractItemView(parent)
+    , d(new Private)
 {
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -21,9 +31,9 @@ CascaderColumnView::CascaderColumnView(QWidget* parent)
 }
 
 CascaderColumnView::~CascaderColumnView() {
-    for (const auto& connection : m_modelConnections)
+    for (const auto& connection : d->m_modelConnections)
         disconnect(connection);
-    for (const auto& column : m_columns) {
+    for (const auto& column : d->m_columns) {
         if (column) {
             disconnect(column, nullptr, this, nullptr);
             if (column->selectionModel())
@@ -33,10 +43,10 @@ CascaderColumnView::~CascaderColumnView() {
 }
 
 void CascaderColumnView::setModel(QAbstractItemModel* model) {
-    for (const auto& connection : m_modelConnections)
+    for (const auto& connection : d->m_modelConnections)
         disconnect(connection);
-    m_modelConnections.clear();
-    for (const auto& column : m_columns) {
+    d->m_modelConnections.clear();
+    for (const auto& column : d->m_columns) {
         if (column) {
             disconnect(column, nullptr, this, nullptr);
             if (column->selectionModel())
@@ -45,15 +55,15 @@ void CascaderColumnView::setModel(QAbstractItemModel* model) {
             column->deleteLater();
         }
     }
-    m_columns.clear();
+    d->m_columns.clear();
 
     QAbstractItemView::setModel(model);
     if (model) {
-        m_modelConnections.append(connect(model, &QAbstractItemModel::rowsInserted, this, &CascaderColumnView::rebuildColumns));
-        m_modelConnections.append(connect(model, &QAbstractItemModel::rowsRemoved, this, &CascaderColumnView::rebuildColumns));
-        m_modelConnections.append(connect(model, &QAbstractItemModel::modelReset, this, &CascaderColumnView::rebuildColumns));
-        m_modelConnections.append(connect(model, &QAbstractItemModel::layoutChanged, this, &CascaderColumnView::rebuildColumns));
-        m_modelConnections.append(connect(model, &QAbstractItemModel::dataChanged, this, &CascaderColumnView::rebuildColumns));
+        d->m_modelConnections.append(connect(model, &QAbstractItemModel::rowsInserted, this, &CascaderColumnView::rebuildColumns));
+        d->m_modelConnections.append(connect(model, &QAbstractItemModel::rowsRemoved, this, &CascaderColumnView::rebuildColumns));
+        d->m_modelConnections.append(connect(model, &QAbstractItemModel::modelReset, this, &CascaderColumnView::rebuildColumns));
+        d->m_modelConnections.append(connect(model, &QAbstractItemModel::layoutChanged, this, &CascaderColumnView::rebuildColumns));
+        d->m_modelConnections.append(connect(model, &QAbstractItemModel::dataChanged, this, &CascaderColumnView::rebuildColumns));
     }
     rebuildColumns();
 }
@@ -64,13 +74,13 @@ void CascaderColumnView::setRootIndex(const QModelIndex& index) {
 }
 
 void CascaderColumnView::setColumnWidth(int width) {
-    m_columnWidth = qMax(80, width);
+    d->m_columnWidth = qMax(80, width);
     layoutColumns();
 }
 
 int CascaderColumnView::contentWidth() const {
-    const int count = static_cast<int>(m_columns.size());
-    return count * m_columnWidth + qMax(0, count - 1) * ColumnSpacing;
+    const int count = static_cast<int>(d->m_columns.size());
+    return count * d->m_columnWidth + qMax(0, count - 1) * ColumnSpacing;
 }
 
 QList<QModelIndex> CascaderColumnView::columnRoots() const {
@@ -79,21 +89,21 @@ QList<QModelIndex> CascaderColumnView::columnRoots() const {
 
 QList<QListView*> CascaderColumnView::columns() const {
     QList<QListView*> result;
-    for (const auto& column : m_columns)
+    for (const auto& column : d->m_columns)
         if (column)
             result.append(column);
     return result;
 }
 
 void CascaderColumnView::rebuildColumns() {
-    if (m_rebuilding)
+    if (d->m_rebuilding)
         return;
-    m_rebuilding = true;
+    d->m_rebuilding = true;
     const auto roots = columnRoots();
     const auto path = TreeModelUtils::path(currentIndex(), rootIndex());
 
-    while (m_columns.size() > roots.size()) {
-        auto* column = m_columns.takeLast().data();
+    while (d->m_columns.size() > roots.size()) {
+        auto* column = d->m_columns.takeLast().data();
         if (column) {
             disconnect(column, nullptr, this, nullptr);
             disconnect(column->selectionModel(), nullptr, this, nullptr);
@@ -103,7 +113,7 @@ void CascaderColumnView::rebuildColumns() {
     }
 
     for (int level = 0; level < roots.size(); ++level) {
-        QListView* column = level < m_columns.size() ? m_columns.at(level).data() : nullptr;
+        QListView* column = level < d->m_columns.size() ? d->m_columns.at(level).data() : nullptr;
         if (!column) {
             column = new QListView(viewport());
             column->setModel(model());
@@ -116,7 +126,7 @@ void CascaderColumnView::rebuildColumns() {
             column->viewport()->setMouseTracking(true);
             ScrollBar::installOn(*column, Qt::Vertical);
             SmoothScrolling::install(column);
-            m_columns.append(column);
+            d->m_columns.append(column);
 
             // Rebuild after release so resizing and repositioning cannot interrupt the click.
             connect(column, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
@@ -141,22 +151,22 @@ void CascaderColumnView::rebuildColumns() {
     }
 
     layoutColumns();
-    m_rebuilding = false;
+    d->m_rebuilding = false;
     emit columnsChanged();
 }
 
 void CascaderColumnView::layoutColumns() {
     horizontalScrollBar()->setPageStep(viewport()->width());
     horizontalScrollBar()->setRange(0, qMax(0, contentWidth() - viewport()->width()));
-    for (int level = 0; level < m_columns.size(); ++level) {
-        if (m_columns.at(level))
-            m_columns.at(level)->setGeometry(level * (m_columnWidth + ColumnSpacing) - horizontalOffset(), 0,
-                                             m_columnWidth, viewport()->height());
+    for (int level = 0; level < d->m_columns.size(); ++level) {
+        if (d->m_columns.at(level))
+            d->m_columns.at(level)->setGeometry(level * (d->m_columnWidth + ColumnSpacing) - horizontalOffset(), 0,
+                                             d->m_columnWidth, viewport()->height());
     }
 }
 
 QModelIndex CascaderColumnView::indexAt(const QPoint& point) const {
-    for (const auto& column : m_columns) {
+    for (const auto& column : d->m_columns) {
         if (column && column->geometry().contains(point))
             return column->indexAt(column->viewport()->mapFrom(viewport(), point));
     }
@@ -164,7 +174,7 @@ QModelIndex CascaderColumnView::indexAt(const QPoint& point) const {
 }
 
 QRect CascaderColumnView::visualRect(const QModelIndex& index) const {
-    for (const auto& column : m_columns) {
+    for (const auto& column : d->m_columns) {
         if (column && column->rootIndex() == index.parent()) {
             QRect rect = column->visualRect(index);
             rect.moveTopLeft(column->viewport()->mapTo(viewport(), rect.topLeft()));
@@ -175,12 +185,12 @@ QRect CascaderColumnView::visualRect(const QModelIndex& index) const {
 }
 
 void CascaderColumnView::scrollTo(const QModelIndex& index, ScrollHint hint) {
-    for (int level = 0; level < m_columns.size(); ++level) {
-        auto* column = m_columns.at(level).data();
+    for (int level = 0; level < d->m_columns.size(); ++level) {
+        auto* column = d->m_columns.at(level).data();
         if (!column || column->rootIndex() != index.parent())
             continue;
-        const int left = level * (m_columnWidth + ColumnSpacing);
-        const int right = left + m_columnWidth;
+        const int left = level * (d->m_columnWidth + ColumnSpacing);
+        const int right = left + d->m_columnWidth;
         if (left < horizontalOffset())
             horizontalScrollBar()->setValue(left);
         else if (right > horizontalOffset() + viewport()->width())

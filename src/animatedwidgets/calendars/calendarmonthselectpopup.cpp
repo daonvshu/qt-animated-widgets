@@ -6,12 +6,18 @@
 #include <QDateTime>
 #include <QTimer>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarMonthSelectPopup::Private {
+    CalendarStyle m_calendarStyle;
+    class CalendarMonthSelector* monthSelector = nullptr;
+};
+
 CalendarMonthSelectPopup::CalendarMonthSelectPopup(QWidget* parent)
     : BasePopupDlg(parent)
+    , d(new Private)
 {
     setObjectName("CalendarMonthSelectPopup");
 
@@ -19,30 +25,32 @@ CalendarMonthSelectPopup::CalendarMonthSelectPopup(QWidget* parent)
     vLayout->setContentsMargins(0, 0, 0, 0);
     vLayout->setSpacing(0);
 
-    monthSelector = new CalendarMonthSelector(this);
-    connect(monthSelector, &CalendarMonthSelector::selectedMonthChanged, this, [this](int month) {
+    d->monthSelector = new CalendarMonthSelector(this);
+    connect(d->monthSelector, &CalendarMonthSelector::selectedMonthChanged, this, [this](int month) {
         QTimer::singleShot(1, this, &BasePopupDlg::close);
         emit monthSelected(month);
     });
-    vLayout->addWidget(monthSelector);
+    vLayout->addWidget(d->monthSelector);
 
     resizeContent(280, 41 + 272);
     showArrow(true);
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
 
+CalendarMonthSelectPopup::~CalendarMonthSelectPopup() = default;
+
 void CalendarMonthSelectPopup::setCurrentDate(const QDate& date) const {
-    monthSelector->setCurrentSelectedMonth(date.year(), date.month());
+    d->monthSelector->setCurrentSelectedMonth(date.year(), date.month());
 }
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarMonthSelectPopup::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarMonthSelectPopup::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setStyleSheet(style.popupStyleSheet(objectName()));
     shadowCornerRadius = qMax(0, style.popupCornerRadius);
     shadowColor = style.shadowColor;
@@ -50,7 +58,7 @@ void CalendarMonthSelectPopup::setCalendarStyle(const CalendarStyle& style) {
     setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
     setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());
     showArrow(style.arrowVisible);
-    monthSelector->setCalendarStyle(style);
+    d->monthSelector->setCalendarStyle(style);
     CalendarStyleUtils::applyChildren(this, style);
     update();
 }

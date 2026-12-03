@@ -1,0 +1,78 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QScopedPointer>
+#include <QCheckBox>
+#include <QColor>
+#include <QIcon>
+
+namespace animatedwidgets {
+
+class Switch : public QCheckBox {
+    Q_OBJECT
+    Q_PROPERTY(QColor uncheckedTrackColor READ uncheckedTrackColor WRITE setUncheckedTrackColor)
+    Q_PROPERTY(QColor checkedTrackColor READ checkedTrackColor WRITE setCheckedTrackColor)
+    Q_PROPERTY(QColor disabledTrackColor READ disabledTrackColor WRITE setDisabledTrackColor)
+    Q_PROPERTY(QColor uncheckedThumbColor READ uncheckedThumbColor WRITE setUncheckedThumbColor)
+    Q_PROPERTY(QColor checkedThumbColor READ checkedThumbColor WRITE setCheckedThumbColor)
+    Q_PROPERTY(QColor disabledThumbColor READ disabledThumbColor WRITE setDisabledThumbColor)
+    Q_PROPERTY(QSize trackSize READ trackSize WRITE setTrackSize)
+    Q_PROPERTY(int thumbMargin READ thumbMargin WRITE setThumbMargin)
+    Q_PROPERTY(int handleRadius READ handleRadius WRITE setHandleRadius)
+    Q_PROPERTY(QIcon handleIcon READ handleIcon WRITE setHandleIcon)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(int textSpacing READ textSpacing WRITE setTextSpacing)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+
+public:
+    explicit Switch(QWidget* parent = nullptr);
+    ~Switch() override;
+
+    QColor uncheckedTrackColor() const;
+    void setUncheckedTrackColor(const QColor& color);
+    QColor checkedTrackColor() const;
+    void setCheckedTrackColor(const QColor& color);
+    QColor disabledTrackColor() const;
+    void setDisabledTrackColor(const QColor& color);
+    QColor uncheckedThumbColor() const;
+    void setUncheckedThumbColor(const QColor& color);
+    QColor checkedThumbColor() const;
+    void setCheckedThumbColor(const QColor& color);
+    QColor disabledThumbColor() const;
+    void setDisabledThumbColor(const QColor& color);
+    QSize trackSize() const;
+    void setTrackSize(const QSize& size);
+    int thumbMargin() const;
+    void setThumbMargin(int margin);
+    int handleRadius() const;
+    void setHandleRadius(int radius);
+    QIcon handleIcon() const;
+    void setHandleIcon(const QIcon& icon);
+    bool iconHint() const;
+    void setIconHint(bool enabled);
+    int textSpacing() const;
+    void setTextSpacing(int spacing);
+    int animationDuration() const;
+    void setAnimationDuration(int duration);
+
+    QSize sizeHint() const override;
+
+protected:
+    bool hitButton(const QPoint& pos) const override;
+    void paintEvent(QPaintEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void nextCheckState() override;
+
+private:
+    void updateTargets(bool immediate = false);
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using Switch = animatedwidgets::Switch;
+#endif

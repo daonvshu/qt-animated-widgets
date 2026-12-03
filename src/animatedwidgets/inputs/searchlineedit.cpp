@@ -18,8 +18,26 @@
 
 namespace animatedwidgets {
 
+struct SearchLineEdit::Private {
+    QStringList suggestionItems;
+    QPointer<PopupMenu> popup;
+    std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    QPointer<QStandardItemModel> suggestionModel;
+    int maximumVisibleItemsValue = 8;
+    bool highlightEnabledValue = true;
+    QColor highlightColorValue = QColor(QStringLiteral("#1778ff"));
+    bool highlightBoldValue = true;
+    bool m_preediting = false;
+    QColor popupBackgroundColor = QColor(Qt::white);
+    QColor popupBorderColor = QColor(QStringLiteral("#d5dae0"));
+    QColor itemTextColor = QColor(QStringLiteral("#20242a"));
+    QColor itemHoverBackgroundColor = QColor(QStringLiteral("#F2F3F5"));
+    QColor itemSelectedBackgroundColor = QColor(QStringLiteral("#E3F3FF"));
+};
+
 SearchLineEdit::SearchLineEdit(QWidget* parent)
     : IconLineEdit(parent)
+    , d(new Private)
 {
     // 输入内容清空时不再保留旧候选项，等待业务侧重新填充
     connect(this, &QLineEdit::textEdited, this, [this](const QString& text) {
@@ -29,138 +47,140 @@ SearchLineEdit::SearchLineEdit(QWidget* parent)
     });
 }
 
+SearchLineEdit::~SearchLineEdit() = default;
+
 void SearchLineEdit::setSuggestions(const QStringList& suggestions) {
-    suggestionItems = suggestions;
-    if (suggestionItems.isEmpty() || !hasFocus() || !isVisible()) {
+    d->suggestionItems = suggestions;
+    if (d->suggestionItems.isEmpty() || !hasFocus() || !isVisible()) {
         hideSuggestions();
         return;
     }
 
     ensurePopup();
-    if (!popup || !suggestionModel) {
+    if (!d->popup || !d->suggestionModel) {
         return;
     }
 
     rebuildSuggestionModel();
-    popup->setAdaptiveHeight(qMax(200, width()), maximumVisibleItemsValue);
-    popup->moveToTargetBottom(this, Qt::AlignLeft, 2);
-    popup->show();
-    popup->raise();
+    d->popup->setAdaptiveHeight(qMax(200, width()), d->maximumVisibleItemsValue);
+    d->popup->moveToTargetBottom(this, Qt::AlignLeft, 2);
+    d->popup->show();
+    d->popup->raise();
 }
 
 QStringList SearchLineEdit::suggestions() const {
-    return suggestionItems;
+    return d->suggestionItems;
 }
 
 void SearchLineEdit::clearSuggestions() {
-    suggestionItems.clear();
+    d->suggestionItems.clear();
     hideSuggestions();
 }
 
 bool SearchLineEdit::suggestionsVisible() const {
-    return popup && popup->isVisible();
+    return d->popup && d->popup->isVisible();
 }
 
 int SearchLineEdit::maximumVisibleItems() const {
-    return maximumVisibleItemsValue;
+    return d->maximumVisibleItemsValue;
 }
 
 void SearchLineEdit::setMaximumVisibleItems(int count) {
-    maximumVisibleItemsValue = qMax(1, count);
-    if (popup) {
-        popup->setAdaptiveHeight(qMax(200, width()), maximumVisibleItemsValue);
+    d->maximumVisibleItemsValue = qMax(1, count);
+    if (d->popup) {
+        d->popup->setAdaptiveHeight(qMax(200, width()), d->maximumVisibleItemsValue);
     }
 }
 
 bool SearchLineEdit::highlightEnabled() const {
-    return highlightEnabledValue;
+    return d->highlightEnabledValue;
 }
 
 void SearchLineEdit::setHighlightEnabled(bool enabled) {
-    highlightEnabledValue = enabled;
-    if (popup && popup->isVisible()) {
+    d->highlightEnabledValue = enabled;
+    if (d->popup && d->popup->isVisible()) {
         rebuildSuggestionModel();
     }
 }
 
 QColor SearchLineEdit::highlightColor() const {
-    return highlightColorValue;
+    return d->highlightColorValue;
 }
 
 void SearchLineEdit::setHighlightColor(const QColor& color) {
     if (!color.isValid()) {
         return;
     }
-    highlightColorValue = color;
-    if (popup && popup->isVisible()) {
+    d->highlightColorValue = color;
+    if (d->popup && d->popup->isVisible()) {
         rebuildSuggestionModel();
     }
 }
 
 bool SearchLineEdit::highlightBold() const {
-    return highlightBoldValue;
+    return d->highlightBoldValue;
 }
 
 void SearchLineEdit::setHighlightBold(bool bold) {
-    highlightBoldValue = bold;
-    if (popup && popup->isVisible()) {
+    d->highlightBoldValue = bold;
+    if (d->popup && d->popup->isVisible()) {
         rebuildSuggestionModel();
     }
 }
 
 QColor SearchLineEdit::popupBackground() const {
-    return popupBackgroundColor;
+    return d->popupBackgroundColor;
 }
 
 void SearchLineEdit::setPopupBackground(const QColor& color) {
-    popupBackgroundColor = color;
+    d->popupBackgroundColor = color;
     applyPopupStyle();
 }
 
 QColor SearchLineEdit::popupBorder() const {
-    return popupBorderColor;
+    return d->popupBorderColor;
 }
 
 void SearchLineEdit::setPopupBorder(const QColor& color) {
-    popupBorderColor = color;
+    d->popupBorderColor = color;
     applyPopupStyle();
 }
 
 QColor SearchLineEdit::itemText() const {
-    return itemTextColor;
+    return d->itemTextColor;
 }
 
 void SearchLineEdit::setItemText(const QColor& color) {
-    itemTextColor = color;
+    d->itemTextColor = color;
     applyPopupStyle();
 }
 
 QColor SearchLineEdit::itemHoverBackground() const {
-    return itemHoverBackgroundColor;
+    return d->itemHoverBackgroundColor;
 }
 
 void SearchLineEdit::setItemHoverBackground(const QColor& color) {
-    itemHoverBackgroundColor = color;
+    d->itemHoverBackgroundColor = color;
     applyPopupStyle();
 }
 
 QColor SearchLineEdit::itemSelectedBackground() const {
-    return itemSelectedBackgroundColor;
+    return d->itemSelectedBackgroundColor;
 }
 
 void SearchLineEdit::setItemSelectedBackground(const QColor& color) {
-    itemSelectedBackgroundColor = color;
+    d->itemSelectedBackgroundColor = color;
     applyPopupStyle();
 }
 
 ScrollBarStyle SearchLineEdit::popupScrollBarStyle() const {
-    return m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+    return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
 }
 
 void SearchLineEdit::setPopupScrollBarStyle(const ScrollBarStyle& style) {
-    m_popupScrollBarStyle = style;
-    if (popup)
-        popup->setScrollBarStyle(style);
+    d->m_popupScrollBarStyle = style;
+    if (d->popup)
+        d->popup->setScrollBarStyle(style);
 }
 
 QColor SearchLineEdit::popupScrollBarHandleNormal() const {
@@ -305,27 +325,27 @@ void SearchLineEdit::setPopupScrollBarIdleOpacity(double value) {
 
 void SearchLineEdit::ensurePopup() {
     // 提示层关闭后会自行销毁，这里按需重建
-    if (popup && !popup->isVisible()) {
-        popup->deleteLater();
-        popup = nullptr;
-        suggestionModel = nullptr;
+    if (d->popup && !d->popup->isVisible()) {
+        d->popup->deleteLater();
+        d->popup = nullptr;
+        d->suggestionModel = nullptr;
     }
-    if (popup) {
+    if (d->popup) {
         return;
     }
 
-    popup = new PopupMenu(this);
+    d->popup = new PopupMenu(this);
     // 与 ComboBox 一致：去掉 Qt::Popup，改用不接受焦点的工具窗口
-    popup->setWindowFlags((popup->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask))
+    d->popup->setWindowFlags((d->popup->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask))
                           | Qt::Tool | Qt::WindowDoesNotAcceptFocus);
-    popup->setAttribute(Qt::WA_ShowWithoutActivating);
+    d->popup->setAttribute(Qt::WA_ShowWithoutActivating);
     applyPopupStyle();
-    if (m_popupScrollBarStyle)
-        popup->setScrollBarStyle(*m_popupScrollBarStyle);
+    if (d->m_popupScrollBarStyle)
+        d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
 
-    suggestionModel = new QStandardItemModel(popup);
-    popup->setModel(suggestionModel);
-    connect(popup, &PopupMenu::itemTriggered, this, [this](const QModelIndex& index) {
+    d->suggestionModel = new QStandardItemModel(d->popup);
+    d->popup->setModel(d->suggestionModel);
+    connect(d->popup, &PopupMenu::itemTriggered, this, [this](const QModelIndex& index) {
         const QString text = index.data(Qt::DisplayRole).toString();
         if (text.isEmpty()) {
             return;
@@ -337,53 +357,53 @@ void SearchLineEdit::ensurePopup() {
 }
 
 void SearchLineEdit::rebuildSuggestionModel() {
-    if (!suggestionModel) {
+    if (!d->suggestionModel) {
         return;
     }
-    suggestionModel->clear();
+    d->suggestionModel->clear();
     const QString query = text().trimmed();
-    for (const QString& suggestion : suggestionItems) {
+    for (const QString& suggestion : d->suggestionItems) {
         auto* item = new QStandardItem(suggestion);
         item->setEditable(false);
         item->setData(static_cast<int>(PopupMenuRowType::Option), PopupMenuItem::TypeRole);
-        if (highlightEnabledValue && !query.isEmpty()) {
+        if (d->highlightEnabledValue && !query.isEmpty()) {
             bool matched = false;
             const QString html = TextSearchUtils::searchAndHighlight(
-                    suggestion, query, highlightColorValue, highlightBoldValue, &matched);
+                    suggestion, query, d->highlightColorValue, d->highlightBoldValue, &matched);
             if (matched) {
                 item->setData(html, PopupMenuItem::HighlightRole);
             }
         }
-        suggestionModel->appendRow(item);
+        d->suggestionModel->appendRow(item);
     }
 }
 
 void SearchLineEdit::applyPopupStyle() {
-    if (!popup) {
+    if (!d->popup) {
         return;
     }
     auto* popupStyle = new DefaultPopupMenuStyle();
-    popupStyle->popupBackground = popupBackgroundColor;
-    popupStyle->popupBorder = popupBorderColor;
+    popupStyle->popupBackground = d->popupBackgroundColor;
+    popupStyle->popupBorder = d->popupBorderColor;
     auto* listStyle = new DefaultPopupMenuListStyle();
-    listStyle->itemText = itemTextColor;
-    listStyle->itemHoverBackground = itemHoverBackgroundColor;
-    listStyle->itemSelectedBackground = itemSelectedBackgroundColor;
-    popup->setPopupStyle(popupStyle);
-    popup->setListStyle(listStyle);
+    listStyle->itemText = d->itemTextColor;
+    listStyle->itemHoverBackground = d->itemHoverBackgroundColor;
+    listStyle->itemSelectedBackground = d->itemSelectedBackgroundColor;
+    d->popup->setPopupStyle(popupStyle);
+    d->popup->setListStyle(listStyle);
 }
 
 void SearchLineEdit::hideSuggestions() {
-    if (popup) {
-        popup->hide();
+    if (d->popup) {
+        d->popup->hide();
     }
 }
 
 void SearchLineEdit::moveCurrentSuggestion(int delta) {
-    if (!popup) {
+    if (!d->popup) {
         return;
     }
-    QAbstractItemView* view = popup->view();
+    QAbstractItemView* view = d->popup->view();
     if (!view || !view->model()) {
         return;
     }
@@ -400,10 +420,10 @@ void SearchLineEdit::moveCurrentSuggestion(int delta) {
 }
 
 bool SearchLineEdit::activateCurrentSuggestion() {
-    if (!popup) {
+    if (!d->popup) {
         return false;
     }
-    QAbstractItemView* view = popup->view();
+    QAbstractItemView* view = d->popup->view();
     if (!view || !view->model() || view->model()->rowCount() <= 0) {
         return false;
     }
@@ -429,7 +449,7 @@ bool SearchLineEdit::activateCurrentSuggestion() {
 }
 
 void SearchLineEdit::keyPressEvent(QKeyEvent* event) {
-    if (!m_preediting && popup && popup->isVisible()) {
+    if (!d->m_preediting && d->popup && d->popup->isVisible()) {
         switch (event->key()) {
         case Qt::Key_Down:
             moveCurrentSuggestion(1);
@@ -458,12 +478,12 @@ void SearchLineEdit::keyPressEvent(QKeyEvent* event) {
 }
 
 void SearchLineEdit::inputMethodEvent(QInputMethodEvent* event) {
-    m_preediting = !event->preeditString().isEmpty();
+    d->m_preediting = !event->preeditString().isEmpty();
     IconLineEdit::inputMethodEvent(event);
 }
 
 void SearchLineEdit::focusOutEvent(QFocusEvent* event) {
-    m_preediting = false;
+    d->m_preediting = false;
     hideSuggestions();
     IconLineEdit::focusOutEvent(event);
 }

@@ -1,0 +1,44 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QScopedPointer>
+#include <QEasingCurve>
+#include <QSlider>
+
+namespace animatedwidgets {
+
+class Slider : public QSlider {
+    Q_OBJECT
+    Q_PROPERTY(bool animationEnabled READ animationEnabled WRITE setAnimationEnabled)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type animationEasingCurve READ animationEasingCurve WRITE setAnimationEasingCurve)
+
+public:
+    explicit Slider(QWidget* parent = nullptr);
+    explicit Slider(Qt::Orientation orientation, QWidget* parent = nullptr);
+    ~Slider() override;
+
+    bool animationEnabled() const;
+    void setAnimationEnabled(bool enabled);
+    int animationDuration() const;
+    void setAnimationDuration(int duration);
+    QEasingCurve::Type animationEasingCurve() const;
+    void setAnimationEasingCurve(QEasingCurve::Type type);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+
+private:
+    void initializeAnimation();
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using Slider = animatedwidgets::Slider;
+#endif

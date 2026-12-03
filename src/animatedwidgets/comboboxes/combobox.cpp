@@ -1,8 +1,12 @@
 #include "animatedwidgets/comboboxes/combobox.h"
+#include <optional>
+#include <QPointer>
+#include <QCompleter>
+#include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/iconpainter.h"
-#include "animatedwidgets/popups/popupdismissfilter.h"
+#include "animatedwidgets/popups/internal/popupdismissfilter.h"
 
 #include <QApplication>
 #include <QAbstractItemView>
@@ -23,10 +27,57 @@
 
 namespace animatedwidgets {
 
+struct ComboBox::Private {
+    explicit Private(ComboBox* owner)
+        : m_borderTransition(owner)
+        , m_backgroundTransition(owner)
+    {
+    }
+
+    ValueTransition m_borderTransition;
+    ValueTransition m_backgroundTransition;
+    QPointer<QLineEdit> m_editor;
+    QPointer<ComboListPopup> m_popup;
+    QPointer<QCompleter> m_inlineCompleter;
+    QCompleter::CompletionMode m_savedCompletionMode = QCompleter::PopupCompletion;
+    QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
+    QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
+    QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
+    QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
+    QColor m_normalBackgroundColor = QColor(Qt::white);
+    QColor m_hoverBackgroundColor;
+    QColor m_focusBackgroundColor = QColor(Qt::white);
+    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
+    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
+    QColor m_textColor = QColor(QStringLiteral("#20242a"));
+    QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
+    QIcon m_arrowIcon;
+    QSize m_arrowIconSize = QSize(14, 14);
+    std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    QString m_popupScrollBarStyleSheet;
+    int m_borderWidth = 1;
+    int m_cornerRadius = 6;
+    int m_contentPadding = 10;
+    int m_animationDuration = 300;
+    int m_arrowRightMargin = 10;
+    int m_popupWidth = 0;
+    Qt::Alignment m_popupAlign = Qt::AlignLeft;
+    bool m_borderVisible = true;
+    bool m_arrowVisible = true;
+    bool m_itemIconHint = false;
+    bool m_arrowIconHint = false;
+    bool m_hasError = false;
+    bool m_hovered = false;
+    bool m_popupOpen = false;
+    bool m_popupOnEdit = true;
+    bool m_popupNavigation = false;
+    bool m_preediting = false;
+};
+
 ComboBox::ComboBox(QWidget* parent)
     : QComboBox(parent)
-    , m_borderTransition(this)
-    , m_backgroundTransition(this)
+    , d(new Private(this))
 {
     setFrame(false);
     setFocusPolicy(Qt::ClickFocus);
@@ -34,10 +85,10 @@ ComboBox::ComboBox(QWidget* parent)
     installEventFilter(this);
     setAttribute(Qt::WA_Hover, true);
     Q_INIT_RESOURCE(comboboxes);
-    m_arrowIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg"));
+    d->m_arrowIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg"));
 
-    for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
-        transition->setDuration(m_animationDuration);
+    for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
+        transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
     }
@@ -46,6 +97,17 @@ ComboBox::ComboBox(QWidget* parent)
             refreshState();
     });
     refreshState(true);
+}
+
+ComboBox::~ComboBox() {
+    disconnect(qApp, nullptr, this, nullptr);
+    removeEventFilter(this);
+    if (d->m_editor) {
+        d->m_editor->removeEventFilter(this);
+        disconnect(d->m_editor, nullptr, this, nullptr);
+    }
+    for (auto* popup : findChildren<ComboListPopup*>(QString(), Qt::FindDirectChildrenOnly))
+        disconnect(popup, nullptr, this, nullptr);
 }
 
 bool ComboBox::addGroupTitle(const QString& text) {
@@ -87,11 +149,11 @@ bool ComboBox::isGroupTitle(int index) const {
 }
 
 bool ComboBox::popupOnEdit() const {
-    return m_popupOnEdit;
+    return d->m_popupOnEdit;
 }
 
 void ComboBox::setPopupOnEdit(bool enabled) {
-    m_popupOnEdit = enabled;
+    d->m_popupOnEdit = enabled;
     updateCompleter();
 }
 
@@ -105,260 +167,260 @@ void ComboBox::setIconHint(bool enabled) {
 }
 
 bool ComboBox::itemIconHint() const {
-    return m_itemIconHint;
+    return d->m_itemIconHint;
 }
 
 void ComboBox::setItemIconHint(bool enabled) {
-    if (m_itemIconHint == enabled)
+    if (d->m_itemIconHint == enabled)
         return;
-    m_itemIconHint = enabled;
-    if (m_popup)
-        m_popup->setIconHint(enabled);
+    d->m_itemIconHint = enabled;
+    if (d->m_popup)
+        d->m_popup->setIconHint(enabled);
     update();
 }
 
 bool ComboBox::arrowIconHint() const {
-    return m_arrowIconHint;
+    return d->m_arrowIconHint;
 }
 
 void ComboBox::setArrowIconHint(bool enabled) {
-    if (m_arrowIconHint == enabled)
+    if (d->m_arrowIconHint == enabled)
         return;
-    m_arrowIconHint = enabled;
+    d->m_arrowIconHint = enabled;
     update();
 }
 
 bool ComboBox::hasError() const {
-    return m_hasError;
+    return d->m_hasError;
 }
 
 void ComboBox::setHasError(bool error) {
-    if (m_hasError == error)
+    if (d->m_hasError == error)
         return;
-    m_hasError = error;
+    d->m_hasError = error;
     refreshState();
     emit hasErrorChanged(error);
 }
 
 QColor ComboBox::borderNormal() const {
-    return m_normalBorderColor;
+    return d->m_normalBorderColor;
 }
 
 void ComboBox::setBorderNormal(const QColor& color) {
-    m_normalBorderColor = color;
+    d->m_normalBorderColor = color;
     refreshState();
 }
 
 QColor ComboBox::borderHover() const {
-    return m_hoverBorderColor;
+    return d->m_hoverBorderColor;
 }
 
 void ComboBox::setBorderHover(const QColor& color) {
-    m_hoverBorderColor = color;
+    d->m_hoverBorderColor = color;
     refreshState();
 }
 
 QColor ComboBox::borderFocus() const {
-    return m_focusBorderColor;
+    return d->m_focusBorderColor;
 }
 
 void ComboBox::setBorderFocus(const QColor& color) {
-    m_focusBorderColor = color;
+    d->m_focusBorderColor = color;
     refreshState();
 }
 
 QColor ComboBox::borderError() const {
-    return m_errorBorderColor;
+    return d->m_errorBorderColor;
 }
 
 void ComboBox::setBorderError(const QColor& color) {
-    m_errorBorderColor = color;
+    d->m_errorBorderColor = color;
     refreshState();
 }
 
 QColor ComboBox::borderDisabled() const {
-    return m_disabledBorderColor;
+    return d->m_disabledBorderColor;
 }
 
 void ComboBox::setBorderDisabled(const QColor& color) {
-    m_disabledBorderColor = color;
+    d->m_disabledBorderColor = color;
     refreshState();
 }
 
 QColor ComboBox::backgroundNormal() const {
-    return m_normalBackgroundColor;
+    return d->m_normalBackgroundColor;
 }
 
 void ComboBox::setBackgroundNormal(const QColor& color) {
-    m_normalBackgroundColor = color;
+    d->m_normalBackgroundColor = color;
     refreshState();
 }
 
 QColor ComboBox::backgroundHover() const {
-    return m_hoverBackgroundColor;
+    return d->m_hoverBackgroundColor;
 }
 
 void ComboBox::setBackgroundHover(const QColor& color) {
-    m_hoverBackgroundColor = color;
+    d->m_hoverBackgroundColor = color;
     refreshState();
 }
 
 QColor ComboBox::backgroundFocus() const {
-    return m_focusBackgroundColor;
+    return d->m_focusBackgroundColor;
 }
 
 void ComboBox::setBackgroundFocus(const QColor& color) {
-    m_focusBackgroundColor = color;
+    d->m_focusBackgroundColor = color;
     refreshState();
 }
 
 QColor ComboBox::backgroundError() const {
-    return m_errorBackgroundColor;
+    return d->m_errorBackgroundColor;
 }
 
 void ComboBox::setBackgroundError(const QColor& color) {
-    m_errorBackgroundColor = color;
+    d->m_errorBackgroundColor = color;
     refreshState();
 }
 
 QColor ComboBox::backgroundDisabled() const {
-    return m_disabledBackgroundColor;
+    return d->m_disabledBackgroundColor;
 }
 
 void ComboBox::setBackgroundDisabled(const QColor& color) {
-    m_disabledBackgroundColor = color;
+    d->m_disabledBackgroundColor = color;
     refreshState();
 }
 
 QColor ComboBox::textColor() const {
-    return m_textColor;
+    return d->m_textColor;
 }
 
 void ComboBox::setTextColor(const QColor& color) {
-    m_textColor = color;
+    d->m_textColor = color;
     updateEditorPalette();
     update();
 }
 
 QColor ComboBox::disabledTextColor() const {
-    return m_disabledTextColor;
+    return d->m_disabledTextColor;
 }
 
 void ComboBox::setDisabledTextColor(const QColor& color) {
-    m_disabledTextColor = color;
+    d->m_disabledTextColor = color;
     updateEditorPalette();
     update();
 }
 
 int ComboBox::borderWidth() const {
-    return m_borderWidth;
+    return d->m_borderWidth;
 }
 
 void ComboBox::setBorderWidth(int width) {
-    m_borderWidth = qMax(0, width);
+    d->m_borderWidth = qMax(0, width);
     update();
 }
 
 bool ComboBox::isBorderVisible() const {
-    return m_borderVisible;
+    return d->m_borderVisible;
 }
 
 void ComboBox::setBorderVisible(bool visible) {
-    m_borderVisible = visible;
+    d->m_borderVisible = visible;
     update();
 }
 
 int ComboBox::cornerRadius() const {
-    return m_cornerRadius;
+    return d->m_cornerRadius;
 }
 
 void ComboBox::setCornerRadius(int radius) {
-    m_cornerRadius = qMax(0, radius);
+    d->m_cornerRadius = qMax(0, radius);
     update();
 }
 
 int ComboBox::contentPadding() const {
-    return m_contentPadding;
+    return d->m_contentPadding;
 }
 
 void ComboBox::setContentPadding(int padding) {
-    m_contentPadding = qMax(0, padding);
+    d->m_contentPadding = qMax(0, padding);
     updateEditorMargins();
     updateGeometry();
     update();
 }
 
 int ComboBox::animationDuration() const {
-    return m_animationDuration;
+    return d->m_animationDuration;
 }
 
 void ComboBox::setAnimationDuration(int duration) {
-    m_animationDuration = qMax(0, duration);
-    m_borderTransition.setDuration(m_animationDuration);
-    m_backgroundTransition.setDuration(m_animationDuration);
-    if (m_animationDuration == 0)
+    d->m_animationDuration = qMax(0, duration);
+    d->m_borderTransition.setDuration(d->m_animationDuration);
+    d->m_backgroundTransition.setDuration(d->m_animationDuration);
+    if (d->m_animationDuration == 0)
         refreshState(true);
 }
 
 QIcon ComboBox::arrowIcon() const {
-    return m_arrowIcon;
+    return d->m_arrowIcon;
 }
 
 void ComboBox::setArrowIcon(const QIcon& icon) {
-    m_arrowIcon = icon;
+    d->m_arrowIcon = icon;
     update();
 }
 
 QSize ComboBox::arrowIconSize() const {
-    return m_arrowIconSize;
+    return d->m_arrowIconSize;
 }
 
 void ComboBox::setArrowIconSize(const QSize& size) {
-    m_arrowIconSize = QSize(qMax(1, size.width()), qMax(1, size.height()));
+    d->m_arrowIconSize = QSize(qMax(1, size.width()), qMax(1, size.height()));
     updateEditorMargins();
     updateGeometry();
     update();
 }
 
 int ComboBox::arrowRightMargin() const {
-    return m_arrowRightMargin;
+    return d->m_arrowRightMargin;
 }
 
 void ComboBox::setArrowRightMargin(int margin) {
-    m_arrowRightMargin = qMax(0, margin);
+    d->m_arrowRightMargin = qMax(0, margin);
     updateEditorMargins();
     updateGeometry();
     update();
 }
 
 bool ComboBox::arrowVisible() const {
-    return m_arrowVisible;
+    return d->m_arrowVisible;
 }
 
 int ComboBox::popupWidth() const {
-    return m_popupWidth;
+    return d->m_popupWidth;
 }
 
 void ComboBox::setPopupWidth(int width) {
-    m_popupWidth = qMax(0, width);
+    d->m_popupWidth = qMax(0, width);
 }
 
 Qt::Alignment ComboBox::popupAlign() const {
-    return m_popupAlign;
+    return d->m_popupAlign;
 }
 
 void ComboBox::setPopupAlign(Qt::Alignment align) {
-    m_popupAlign = align;
+    d->m_popupAlign = align;
 }
 
 ScrollBarStyle ComboBox::popupScrollBarStyle() const {
-    return m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+    return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
 }
 
 void ComboBox::setPopupScrollBarStyle(const ScrollBarStyle& style) {
-    m_popupScrollBarStyle = style;
-    if (m_popup)
-        m_popup->setScrollBarStyle(style);
+    d->m_popupScrollBarStyle = style;
+    if (d->m_popup)
+        d->m_popup->setScrollBarStyle(style);
 }
 
 QColor ComboBox::popupScrollBarHandleNormal() const {
@@ -502,17 +564,17 @@ void ComboBox::setPopupScrollBarIdleOpacity(double value) {
 }
 
 QString ComboBox::popupScrollBarStyleSheet() const {
-    return m_popupScrollBarStyleSheet;
+    return d->m_popupScrollBarStyleSheet;
 }
 
 void ComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
-    m_popupScrollBarStyleSheet = styleSheet;
-    if (m_popup)
-        m_popup->setScrollBarStyleSheet(styleSheet);
+    d->m_popupScrollBarStyleSheet = styleSheet;
+    if (d->m_popup)
+        d->m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
 void ComboBox::setArrowVisible(bool visible) {
-    m_arrowVisible = visible;
+    d->m_arrowVisible = visible;
     updateEditorMargins();
     updateGeometry();
     update();
@@ -524,70 +586,70 @@ QSize ComboBox::sizeHint() const {
     initStyleOption(&option);
     option.rect.setSize(hint);
     const int nativeTextWidth = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this).width();
-    const int requiredWidth = nativeTextWidth + 2 * m_contentPadding + arrowButtonWidth();
+    const int requiredWidth = nativeTextWidth + 2 * d->m_contentPadding + arrowButtonWidth();
     hint.setWidth(qMax(hint.width(), requiredWidth));
-    if (m_arrowVisible)
-        hint.setHeight(qMax(hint.height(), m_arrowIconSize.height()));
+    if (d->m_arrowVisible)
+        hint.setHeight(qMax(hint.height(), d->m_arrowIconSize.height()));
     return hint;
 }
 
 QColor ComboBox::targetBorderColor() const {
     if (!isEnabled())
-        return m_disabledBorderColor;
-    if (m_hasError)
-        return m_errorBorderColor;
+        return d->m_disabledBorderColor;
+    if (d->m_hasError)
+        return d->m_errorBorderColor;
     QWidget* focused = QApplication::focusWidget();
-    if (m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
-        return m_focusBorderColor;
-    if (m_hovered)
-        return m_hoverBorderColor;
-    return m_normalBorderColor;
+    if (d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
+        return d->m_focusBorderColor;
+    if (d->m_hovered)
+        return d->m_hoverBorderColor;
+    return d->m_normalBorderColor;
 }
 
 QColor ComboBox::targetBackgroundColor() const {
     if (!isEnabled())
-        return m_disabledBackgroundColor;
-    if (m_hasError)
-        return m_errorBackgroundColor;
+        return d->m_disabledBackgroundColor;
+    if (d->m_hasError)
+        return d->m_errorBackgroundColor;
     QWidget* focused = QApplication::focusWidget();
-    if (m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
-        return m_focusBackgroundColor;
-    if (m_hovered && m_hoverBackgroundColor.isValid())
-        return m_hoverBackgroundColor;
-    return m_normalBackgroundColor;
+    if (d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
+        return d->m_focusBackgroundColor;
+    if (d->m_hovered && d->m_hoverBackgroundColor.isValid())
+        return d->m_hoverBackgroundColor;
+    return d->m_normalBackgroundColor;
 }
 
 void ComboBox::refreshState(bool immediate) {
-    m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
-    m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
+    d->m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
+    d->m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
 }
 
 void ComboBox::syncEditor() {
     updateCompleter();
     QLineEdit* editor = lineEdit();
-    if (editor == m_editor)
+    if (editor == d->m_editor)
         return;
-    if (m_editor) {
-        m_editor->removeEventFilter(this);
-        disconnect(m_editor, &QLineEdit::textEdited, this, nullptr);
+    if (d->m_editor) {
+        d->m_editor->removeEventFilter(this);
+        disconnect(d->m_editor, &QLineEdit::textEdited, this, nullptr);
     }
-    m_editor = editor;
-    m_preediting = false;
-    if (!m_editor)
+    d->m_editor = editor;
+    d->m_preediting = false;
+    if (!d->m_editor)
         return;
-    InputContextMenu::install(m_editor);
-    m_editor->setFrame(false);
-    m_editor->setAutoFillBackground(false);
-    m_editor->installEventFilter(this);
+    InputContextMenu::install(d->m_editor);
+    d->m_editor->setFrame(false);
+    d->m_editor->setAutoFillBackground(false);
+    d->m_editor->installEventFilter(this);
     connect(editor, &QLineEdit::returnPressed, this, [this, editor = QPointer<QLineEdit>(editor)] {
         if (editor && editor == lineEdit() && !editor->isReadOnly())
             clearFocus();
     }, Qt::QueuedConnection);
-    connect(m_editor.data(), &QLineEdit::textEdited, this, [this] {
-        m_popupNavigation = false;
+    connect(d->m_editor.data(), &QLineEdit::textEdited, this, [this] {
+        d->m_popupNavigation = false;
         // Run after textEdited handlers so derived controls can update their query first.
         QTimer::singleShot(0, this, [this] {
-            if (m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
+            if (d->m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
                 && lineEdit()->hasFocus() && !lineEdit()->isReadOnly() && !currentPopup())
                 showPopup();
         });
@@ -598,35 +660,35 @@ void ComboBox::syncEditor() {
 
 void ComboBox::updateCompleter() {
     QCompleter* current = completer();
-    if (m_inlineCompleter && (!m_popupOnEdit || current != m_inlineCompleter)) {
-        m_inlineCompleter->setCompletionMode(m_savedCompletionMode);
-        m_inlineCompleter = nullptr;
+    if (d->m_inlineCompleter && (!d->m_popupOnEdit || current != d->m_inlineCompleter)) {
+        d->m_inlineCompleter->setCompletionMode(d->m_savedCompletionMode);
+        d->m_inlineCompleter = nullptr;
     }
-    if (m_popupOnEdit && current && !m_inlineCompleter) {
-        m_inlineCompleter = current;
-        m_savedCompletionMode = current->completionMode();
+    if (d->m_popupOnEdit && current && !d->m_inlineCompleter) {
+        d->m_inlineCompleter = current;
+        d->m_savedCompletionMode = current->completionMode();
         current->setCompletionMode(QCompleter::InlineCompletion);
     }
 }
 
 void ComboBox::updateEditorPalette() {
-    if (!m_editor)
+    if (!d->m_editor)
         return;
-    QPalette colors = m_editor->palette();
+    QPalette colors = d->m_editor->palette();
     const QColor transparent(0, 0, 0, 0);
     for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
         colors.setColor(group, QPalette::Base, transparent);
-    colors.setColor(QPalette::Active, QPalette::Text, m_textColor);
-    colors.setColor(QPalette::Inactive, QPalette::Text, m_textColor);
-    colors.setColor(QPalette::Disabled, QPalette::Text, m_disabledTextColor);
-    m_editor->setPalette(colors);
+    colors.setColor(QPalette::Active, QPalette::Text, d->m_textColor);
+    colors.setColor(QPalette::Inactive, QPalette::Text, d->m_textColor);
+    colors.setColor(QPalette::Disabled, QPalette::Text, d->m_disabledTextColor);
+    d->m_editor->setPalette(colors);
 }
 
 void ComboBox::updateEditorMargins() {
-    if (!m_editor)
+    if (!d->m_editor)
         return;
 
-    const int inset = m_borderVisible ? m_borderWidth : 0;
+    const int inset = d->m_borderVisible ? d->m_borderWidth : 0;
     QRect editorRect = rect().adjusted(inset, inset, -inset, -inset);
     const QRect buttonRect = arrowButtonRect();
     if (!buttonRect.isEmpty()) {
@@ -636,16 +698,16 @@ void ComboBox::updateEditorMargins() {
             editorRect.setRight(qMin(editorRect.right(), buttonRect.left() - 1));
     }
 
-    m_editor->setGeometry(editorRect);
-    m_editor->setTextMargins(m_contentPadding, 0, m_contentPadding, 0);
+    d->m_editor->setGeometry(editorRect);
+    d->m_editor->setTextMargins(d->m_contentPadding, 0, d->m_contentPadding, 0);
 }
 
 int ComboBox::arrowButtonWidth() const {
-    return m_arrowVisible ? m_arrowIconSize.width() + m_arrowRightMargin + 8 : 0;
+    return d->m_arrowVisible ? d->m_arrowIconSize.width() + d->m_arrowRightMargin + 8 : 0;
 }
 
 QRect ComboBox::arrowButtonRect() const {
-    if (!m_arrowVisible)
+    if (!d->m_arrowVisible)
         return QRect();
 
     const int buttonWidth = qMin(width(), arrowButtonWidth());
@@ -657,7 +719,7 @@ QRect ComboBox::arrowButtonRect() const {
 void ComboBox::mousePressEvent(QMouseEvent* event) {
     if (isEditable() && event->button() == Qt::LeftButton && arrowButtonRect().contains(event->pos())) {
         event->accept();
-        if (m_popup)
+        if (d->m_popup)
             hidePopup();
         else
             showPopup();
@@ -670,38 +732,38 @@ void ComboBox::mousePressEvent(QMouseEvent* event) {
 bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
     if (isEditable() && (watched == lineEdit() || watched == this)) {
         if (event->type() == QEvent::InputMethod)
-            m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
+            d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
         if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease
             && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
             // Preserve the editor's cursor and selection handling before opening the popup.
             QTimer::singleShot(0, this, [this] {
-                if (m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
+                if (d->m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
                     && lineEdit()->hasFocus() && !lineEdit()->isReadOnly() && !currentPopup())
                     showPopup();
             });
         }
         if (event->type() == QEvent::FocusOut) {
-            m_preediting = false;
+            d->m_preediting = false;
             QTimer::singleShot(0, this, [this] {
                 if (lineEdit() && !lineEdit()->hasFocus() && currentPopup())
                     hidePopup();
             });
         }
-        if (event->type() == QEvent::KeyPress && m_popup) {
+        if (event->type() == QEvent::KeyPress && d->m_popup) {
             const auto* key = static_cast<QKeyEvent*>(event);
-            if (m_preediting)
+            if (d->m_preediting)
                 return false;
             if (key->key() == Qt::Key_Escape) {
                 hidePopup();
                 return true;
             }
             if (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down) {
-                m_popupNavigation = true;
-                m_popup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
+                d->m_popupNavigation = true;
+                d->m_popup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
                 return true;
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-                if (m_popupNavigation) {
+                if (d->m_popupNavigation) {
                     commitCurrentPopupItem();
                     return true;
                 }
@@ -716,9 +778,9 @@ bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
 
 bool ComboBox::event(QEvent* event) {
     if (event->type() == QEvent::Enter)
-        m_hovered = true;
+        d->m_hovered = true;
     if (event->type() == QEvent::Leave)
-        m_hovered = false;
+        d->m_hovered = false;
 
     const bool handled = QComboBox::event(event);
     switch (event->type()) {
@@ -752,17 +814,17 @@ void ComboBox::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF bounds(rect());
-    const auto border = PaintUtils::borderStroke(painter, bounds, m_borderTransition.current().value<QColor>(),
-                                                m_borderVisible ? m_borderWidth : 0);
-    painter.setBrush(m_backgroundTransition.current().value<QColor>());
+    const auto border = PaintUtils::borderStroke(painter, bounds, d->m_borderTransition.current().value<QColor>(),
+                                                d->m_borderVisible ? d->m_borderWidth : 0);
+    painter.setBrush(d->m_backgroundTransition.current().value<QColor>());
     painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
 
     const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
-    if (m_arrowVisible && !m_arrowIcon.isNull()) {
-        const qreal arrowX = rightToLeft ? bounds.left() + m_arrowRightMargin : bounds.right() - m_arrowRightMargin - m_arrowIconSize.width();
-        const QRectF arrowRect(arrowX, bounds.center().y() - m_arrowIconSize.height() / 2.0, m_arrowIconSize.width(), m_arrowIconSize.height());
-        IconPainter::draw(painter, arrowRect, m_arrowIcon, m_arrowIconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
+    if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
+        const qreal arrowX = rightToLeft ? bounds.left() + d->m_arrowRightMargin : bounds.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
+        const QRectF arrowRect(arrowX, bounds.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
+        IconPainter::draw(painter, arrowRect, d->m_arrowIcon, d->m_arrowIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
     }
 
@@ -770,7 +832,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
         return;
 
     const qreal arrowSpace = arrowButtonWidth();
-    QRectF textRect = bounds.adjusted(m_contentPadding, 0, -m_contentPadding, 0);
+    QRectF textRect = bounds.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
     if (rightToLeft)
         textRect.setLeft(textRect.left() + arrowSpace);
     else
@@ -781,7 +843,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
         const QSizeF itemSize = QSizeF(iconSize()).boundedTo(textRect.size());
         const qreal iconX = rightToLeft ? textRect.right() - itemSize.width() : textRect.left();
         IconPainter::draw(painter, QRectF(QPointF(iconX, textRect.center().y() - itemSize.height() / 2.0), itemSize), itemIcon,
-                          m_itemIconHint ? (isEnabled() ? m_textColor : m_disabledTextColor) : QColor(),
+                          d->m_itemIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
         if (rightToLeft)
             textRect.setRight(iconX - 6);
@@ -789,25 +851,25 @@ void ComboBox::paintEvent(QPaintEvent*) {
             textRect.setLeft(iconX + itemSize.width() + 6);
     }
 
-    painter.setPen(isEnabled() ? m_textColor : m_disabledTextColor);
+    painter.setPen(isEnabled() ? d->m_textColor : d->m_disabledTextColor);
     const QString label = QFontMetricsF(font()).elidedText(displayText(), Qt::ElideRight, qMax(qreal(0), textRect.width()));
     painter.drawText(textRect, Qt::AlignVCenter | (rightToLeft ? Qt::AlignRight : Qt::AlignLeft), label);
 }
 
 void ComboBox::showPopup() {
-    if (m_popup || !canShowPopup() || !isEnabled())
+    if (d->m_popup || !canShowPopup() || !isEnabled())
         return;
 
-    m_popupNavigation = false;
+    d->m_popupNavigation = false;
     auto* popup = createPopup();
     if (!popup)
         return;
-    m_popup = popup;
-    popup->setIconHint(m_itemIconHint);
-    if (m_popupScrollBarStyle)
-        popup->setScrollBarStyle(*m_popupScrollBarStyle);
-    if (!m_popupScrollBarStyleSheet.isNull())
-        popup->setScrollBarStyleSheet(m_popupScrollBarStyleSheet);
+    d->m_popup = popup;
+    popup->setIconHint(d->m_itemIconHint);
+    if (d->m_popupScrollBarStyle)
+        popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
+    if (!d->m_popupScrollBarStyleSheet.isNull())
+        popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
 
     connect(popup, &ComboListPopup::modelIndexChosen, this, [this](const QModelIndex& index) {
         QPointer<ComboBox> guard(this);
@@ -828,60 +890,60 @@ void ComboBox::showPopup() {
         popup->setCurrentModelIndex(model()->index(row, modelColumn(), rootModelIndex()));
     });
     connect(popup, &BasePopupDlg::closeRequested, this, [this, popup] {
-        if (m_popup == popup) {
-            m_popup = nullptr;
-            m_popupOpen = false;
+        if (d->m_popup == popup) {
+            d->m_popup = nullptr;
+            d->m_popupOpen = false;
             popupClosed();
             refreshState();
         }
     });
     connect(popup, &QObject::destroyed, this, [this] {
-        if (!m_popup) {
-            m_popupOpen = false;
+        if (!d->m_popup) {
+            d->m_popupOpen = false;
             refreshState();
         }
     });
 
     QPointer<ComboBox> guard(this);
     emit popupAboutToShow(popup);
-    if (!guard || m_popup != popup)
+    if (!guard || d->m_popup != popup)
         return;
     popup->view()->setIconSize(iconSize());
-    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), m_popupWidth > 0 ? m_popupWidth : width());
+    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), d->m_popupWidth > 0 ? d->m_popupWidth : width());
     configurePopup(popup);
-    popup->moveToTargetBottom(this, m_popupAlign);
-    m_popupOpen = true;
+    popup->moveToTargetBottom(this, d->m_popupAlign);
+    d->m_popupOpen = true;
     refreshState();
     popup->show();
 }
 
 void ComboBox::hidePopup() {
-    m_popupNavigation = false;
-    if (m_popup) {
-        ComboListPopup* popup = m_popup;
-        m_popup = nullptr;
+    d->m_popupNavigation = false;
+    if (d->m_popup) {
+        ComboListPopup* popup = d->m_popup;
+        d->m_popup = nullptr;
         popupClosed();
         popup->close();
     }
-    m_popupOpen = false;
+    d->m_popupOpen = false;
     refreshState();
 }
 
 ComboListPopup* ComboBox::currentPopup() const {
-    return m_popup;
+    return d->m_popup;
 }
 
 bool ComboBox::editorIsComposing() const {
-    return m_preediting;
+    return d->m_preediting;
 }
 
 void ComboBox::commitCurrentPopupItem() {
-    if (!m_popup)
+    if (!d->m_popup)
         return;
 
     const QPointer<ComboBox> guard(this);
-    m_popup->triggerCurrentItem();
-    if (guard && !m_popup)
+    d->m_popup->triggerCurrentItem();
+    if (guard && !d->m_popup)
         clearFocus();
 }
 

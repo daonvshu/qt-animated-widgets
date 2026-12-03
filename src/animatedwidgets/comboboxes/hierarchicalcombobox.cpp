@@ -1,18 +1,28 @@
 #include "animatedwidgets/comboboxes/hierarchicalcombobox.h"
+#include <QPersistentModelIndex>
 
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/utils/treemodelutils.h"
 
 namespace animatedwidgets {
 
+struct HierarchicalComboBox::Private {
+    QPersistentModelIndex m_treeRoot;
+    QPersistentModelIndex m_lastSelection;
+    bool m_leafOnly = true;
+    bool m_changingSelection = false;
+    bool m_hadSelection = false;
+};
+
 HierarchicalComboBox::HierarchicalComboBox(QWidget* parent)
     : ComboBox(parent)
+    , d(new Private)
 {
     connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
-        if (m_changingSelection)
+        if (d->m_changingSelection)
             return;
         const QModelIndex index = currentModelIndex();
-        if (index.isValid() && !TreeModelUtils::isSelectable(index, m_leafOnly)) {
+        if (index.isValid() && !TreeModelUtils::isSelectable(index, d->m_leafOnly)) {
             setCurrentIndex(-1);
             return;
         }
@@ -20,28 +30,30 @@ HierarchicalComboBox::HierarchicalComboBox(QWidget* parent)
     });
 }
 
+HierarchicalComboBox::~HierarchicalComboBox() = default;
+
 void HierarchicalComboBox::setModel(QAbstractItemModel* model) {
     if (!model || model == this->model())
         return;
     hidePopup();
-    m_treeRoot = QModelIndex();
-    m_changingSelection = true;
+    d->m_treeRoot = QModelIndex();
+    d->m_changingSelection = true;
     QComboBox::setModel(model);
     setRootModelIndex(QModelIndex());
     setCurrentIndex(-1);
-    m_changingSelection = false;
+    d->m_changingSelection = false;
     notifySelection();
 }
 
 QModelIndex HierarchicalComboBox::treeRootIndex() const {
-    return m_treeRoot;
+    return d->m_treeRoot;
 }
 
 void HierarchicalComboBox::setTreeRootIndex(const QModelIndex& index) {
-    if ((index.isValid() && (index.model() != model() || index.column() != 0)) || m_treeRoot == index)
+    if ((index.isValid() && (index.model() != model() || index.column() != 0)) || d->m_treeRoot == index)
         return;
     hidePopup();
-    m_treeRoot = index;
+    d->m_treeRoot = index;
     if (!TreeModelUtils::belongsToRoot(currentModelIndex(), index))
         setCurrentModelIndex(QModelIndex());
 }
@@ -52,13 +64,13 @@ QModelIndex HierarchicalComboBox::currentModelIndex() const {
 
 void HierarchicalComboBox::setCurrentModelIndex(const QModelIndex& index) {
     if (index.isValid() && (index.model() != model() || index.column() != modelColumn()
-        || !TreeModelUtils::belongsToRoot(index, m_treeRoot) || !TreeModelUtils::isSelectable(index, m_leafOnly)))
+        || !TreeModelUtils::belongsToRoot(index, d->m_treeRoot) || !TreeModelUtils::isSelectable(index, d->m_leafOnly)))
         return;
-    m_changingSelection = true;
+    d->m_changingSelection = true;
     // The native combo stores a row relative to its root; preserve the full tree root separately.
-    setRootModelIndex(index.isValid() ? index.parent() : QModelIndex(m_treeRoot));
+    setRootModelIndex(index.isValid() ? index.parent() : QModelIndex(d->m_treeRoot));
     setCurrentIndex(index.isValid() ? index.row() : -1);
-    m_changingSelection = false;
+    d->m_changingSelection = false;
     QPointer<HierarchicalComboBox> guard(this);
     notifySelection();
     if (!guard)
@@ -68,24 +80,24 @@ void HierarchicalComboBox::setCurrentModelIndex(const QModelIndex& index) {
 }
 
 QList<QModelIndex> HierarchicalComboBox::currentPath() const {
-    return TreeModelUtils::path(currentModelIndex(), m_treeRoot);
+    return TreeModelUtils::path(currentModelIndex(), d->m_treeRoot);
 }
 
 bool HierarchicalComboBox::leafOnly() const {
-    return m_leafOnly;
+    return d->m_leafOnly;
 }
 
 void HierarchicalComboBox::setLeafOnly(bool enabled) {
-    if (m_leafOnly == enabled)
+    if (d->m_leafOnly == enabled)
         return;
     hidePopup();
-    m_leafOnly = enabled;
+    d->m_leafOnly = enabled;
     if (currentModelIndex().isValid() && !TreeModelUtils::isSelectable(currentModelIndex(), enabled))
         setCurrentModelIndex(QModelIndex());
 }
 
 QModelIndex HierarchicalComboBox::popupRootModelIndex() const {
-    return m_treeRoot;
+    return d->m_treeRoot;
 }
 
 void HierarchicalComboBox::choosePopupIndex(const QModelIndex& index) {
@@ -97,10 +109,10 @@ void HierarchicalComboBox::choosePopupIndex(const QModelIndex& index) {
 
 void HierarchicalComboBox::notifySelection() {
     const QModelIndex index = currentModelIndex();
-    if (m_lastSelection == index && m_hadSelection == index.isValid())
+    if (d->m_lastSelection == index && d->m_hadSelection == index.isValid())
         return;
-    m_lastSelection = index;
-    m_hadSelection = index.isValid();
+    d->m_lastSelection = index;
+    d->m_hadSelection = index.isValid();
     emit currentModelIndexChanged(index);
 }
 

@@ -7,13 +7,26 @@
 
 namespace animatedwidgets {
 
+struct IconLineEdit::Private {
+    HoverIconButton* m_leadingButton = nullptr;
+    HoverIconButton* m_trailingButton = nullptr;
+    QIcon m_leadingIcon;
+    QIcon m_trailingIcon;
+    QSize m_leadingIconSize = QSize(16, 16);
+    QSize m_trailingIconSize = QSize(16, 16);
+    bool m_leadingVisible = true;
+    bool m_trailingVisible = true;
+    int m_iconSpacing = 6;
+};
+
 IconLineEdit::IconLineEdit(QWidget* parent)
     : LineEdit(parent)
+    , d(new Private)
 {
     Q_INIT_RESOURCE(inputs);
-    m_leadingButton = new HoverIconButton(this);
-    m_trailingButton = new HoverIconButton(this);
-    for (auto* button : {m_leadingButton, m_trailingButton}) {
+    d->m_leadingButton = new HoverIconButton(this);
+    d->m_trailingButton = new HoverIconButton(this);
+    for (auto* button : {d->m_leadingButton, d->m_trailingButton}) {
         button->resize(26, 26);
         button->setVisible(false);
         button->setFocusPolicy(Qt::NoFocus);
@@ -22,36 +35,38 @@ IconLineEdit::IconLineEdit(QWidget* parent)
         button->setContentNormal(QColor(QStringLiteral("#64748b")));
         button->setAnimateContentColor(true);
     }
-    m_leadingButton->setBackgroundHover(QColor(0, 0, 0, 0));
-    m_trailingButton->setCursor(Qt::PointingHandCursor);
-    m_trailingButton->setContentHover(QColor(QStringLiteral("#3478f6")));
-    m_trailingButton->setBackgroundHover(QColor(QStringLiteral("#e9effb")));
-    m_trailingButton->setAnimateContentColor(true);
-    connect(m_leadingButton, &QPushButton::clicked, this, &IconLineEdit::leadingIconClicked);
-    connect(m_trailingButton, &QPushButton::clicked, this, &IconLineEdit::trailingIconClicked);
+    d->m_leadingButton->setBackgroundHover(QColor(0, 0, 0, 0));
+    d->m_trailingButton->setCursor(Qt::PointingHandCursor);
+    d->m_trailingButton->setContentHover(QColor(QStringLiteral("#3478f6")));
+    d->m_trailingButton->setBackgroundHover(QColor(QStringLiteral("#e9effb")));
+    d->m_trailingButton->setAnimateContentColor(true);
+    connect(d->m_leadingButton, &QPushButton::clicked, this, &IconLineEdit::leadingIconClicked);
+    connect(d->m_trailingButton, &QPushButton::clicked, this, &IconLineEdit::trailingIconClicked);
     IconLineEdit::updateContentMargins();
 }
 
+IconLineEdit::~IconLineEdit() = default;
+
 QIcon IconLineEdit::leadingIcon() const {
-    return m_leadingIcon;
+    return d->m_leadingIcon;
 }
 
 void IconLineEdit::setLeadingIcon(const QIcon& icon) {
-    m_leadingIcon = icon;
-    m_leadingButton->setIcon(icon);
-    m_leadingButton->setVisible(m_leadingVisible && !icon.isNull());
+    d->m_leadingIcon = icon;
+    d->m_leadingButton->setIcon(icon);
+    d->m_leadingButton->setVisible(d->m_leadingVisible && !icon.isNull());
     updateContentMargins();
     updateGeometry();
 }
 
 QIcon IconLineEdit::trailingIcon() const {
-    return m_trailingIcon;
+    return d->m_trailingIcon;
 }
 
 void IconLineEdit::setTrailingIcon(const QIcon& icon) {
-    m_trailingIcon = icon;
-    m_trailingButton->setIcon(icon);
-    m_trailingButton->setVisible(m_trailingVisible && !icon.isNull());
+    d->m_trailingIcon = icon;
+    d->m_trailingButton->setIcon(icon);
+    d->m_trailingButton->setVisible(d->m_trailingVisible && !icon.isNull());
     updateContentMargins();
     updateGeometry();
 }
@@ -66,211 +81,211 @@ void IconLineEdit::setIconHint(bool enabled) {
 }
 
 bool IconLineEdit::leadingIconHint() const {
-    return m_leadingButton->iconHint();
+    return d->m_leadingButton->iconHint();
 }
 
 void IconLineEdit::setLeadingIconHint(bool enabled) {
-    m_leadingButton->setIconHint(enabled);
+    d->m_leadingButton->setIconHint(enabled);
 }
 
 bool IconLineEdit::trailingIconHint() const {
-    return m_trailingButton->iconHint();
+    return d->m_trailingButton->iconHint();
 }
 
 void IconLineEdit::setTrailingIconHint(bool enabled) {
-    m_trailingButton->setIconHint(enabled);
+    d->m_trailingButton->setIconHint(enabled);
 }
 
 QSize IconLineEdit::leadingIconSize() const {
-    return m_leadingIconSize;
+    return d->m_leadingIconSize;
 }
 
 void IconLineEdit::setLeadingIconSize(const QSize& size) {
     const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    if (m_leadingIconSize == bounded)
+    if (d->m_leadingIconSize == bounded)
         return;
-    m_leadingIconSize = bounded;
+    d->m_leadingIconSize = bounded;
     updateContentMargins();
     updateGeometry();
 }
 
 QSize IconLineEdit::trailingIconSize() const {
-    return m_trailingIconSize;
+    return d->m_trailingIconSize;
 }
 
 void IconLineEdit::setTrailingIconSize(const QSize& size) {
     const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    if (m_trailingIconSize == bounded)
+    if (d->m_trailingIconSize == bounded)
         return;
-    m_trailingIconSize = bounded;
+    d->m_trailingIconSize = bounded;
     updateContentMargins();
     updateGeometry();
 }
 
 bool IconLineEdit::leadingIconVisible() const {
-    return m_leadingVisible;
+    return d->m_leadingVisible;
 }
 
 void IconLineEdit::setLeadingIconVisible(bool visible) {
-    m_leadingVisible = visible;
-    m_leadingButton->setVisible(visible && !m_leadingIcon.isNull());
+    d->m_leadingVisible = visible;
+    d->m_leadingButton->setVisible(visible && !d->m_leadingIcon.isNull());
     updateContentMargins();
     updateGeometry();
 }
 
 bool IconLineEdit::trailingIconVisible() const {
-    return m_trailingVisible;
+    return d->m_trailingVisible;
 }
 
 void IconLineEdit::setTrailingIconVisible(bool visible) {
-    m_trailingVisible = visible;
-    m_trailingButton->setVisible(visible && !m_trailingIcon.isNull());
+    d->m_trailingVisible = visible;
+    d->m_trailingButton->setVisible(visible && !d->m_trailingIcon.isNull());
     updateContentMargins();
     updateGeometry();
 }
 
 int IconLineEdit::iconSpacing() const {
-    return m_iconSpacing;
+    return d->m_iconSpacing;
 }
 
 void IconLineEdit::setIconSpacing(int spacing) {
-    m_iconSpacing = qMax(0, spacing);
+    d->m_iconSpacing = qMax(0, spacing);
     updateContentMargins();
 }
 
 QColor IconLineEdit::leadingIconNormalColor() const {
-    return m_leadingButton->contentNormal();
+    return d->m_leadingButton->contentNormal();
 }
 
 void IconLineEdit::setLeadingIconNormalColor(const QColor& color) {
-    m_leadingButton->setContentNormal(color);
+    d->m_leadingButton->setContentNormal(color);
 }
 
 QColor IconLineEdit::leadingIconHoverColor() const {
-    return m_leadingButton->contentHover();
+    return d->m_leadingButton->contentHover();
 }
 
 void IconLineEdit::setLeadingIconHoverColor(const QColor& color) {
-    m_leadingButton->setContentHover(color);
+    d->m_leadingButton->setContentHover(color);
 }
 
 QColor IconLineEdit::leadingIconPressedColor() const {
-    return m_leadingButton->contentPressed();
+    return d->m_leadingButton->contentPressed();
 }
 
 void IconLineEdit::setLeadingIconPressedColor(const QColor& color) {
-    m_leadingButton->setContentPressed(color);
+    d->m_leadingButton->setContentPressed(color);
 }
 
 QColor IconLineEdit::leadingIconDisabledColor() const {
-    return m_leadingButton->contentDisabled();
+    return d->m_leadingButton->contentDisabled();
 }
 
 void IconLineEdit::setLeadingIconDisabledColor(const QColor& color) {
-    m_leadingButton->setContentDisabled(color);
+    d->m_leadingButton->setContentDisabled(color);
 }
 
 QColor IconLineEdit::leadingIconBackgroundHover() const {
-    return m_leadingButton->backgroundHover();
+    return d->m_leadingButton->backgroundHover();
 }
 
 void IconLineEdit::setLeadingIconBackgroundHover(const QColor& color) {
-    m_leadingButton->setBackgroundHover(color);
+    d->m_leadingButton->setBackgroundHover(color);
 }
 
 QColor IconLineEdit::leadingIconBackgroundPressed() const {
-    return m_leadingButton->backgroundPressed();
+    return d->m_leadingButton->backgroundPressed();
 }
 
 void IconLineEdit::setLeadingIconBackgroundPressed(const QColor& color) {
-    m_leadingButton->setBackgroundPressed(color);
+    d->m_leadingButton->setBackgroundPressed(color);
 }
 
 QColor IconLineEdit::leadingIconBackgroundDisabled() const {
-    return m_leadingButton->backgroundDisabled();
+    return d->m_leadingButton->backgroundDisabled();
 }
 
 void IconLineEdit::setLeadingIconBackgroundDisabled(const QColor& color) {
-    m_leadingButton->setBackgroundDisabled(color);
+    d->m_leadingButton->setBackgroundDisabled(color);
 }
 
 QColor IconLineEdit::trailingIconNormalColor() const {
-    return m_trailingButton->contentNormal();
+    return d->m_trailingButton->contentNormal();
 }
 
 void IconLineEdit::setTrailingIconNormalColor(const QColor& color) {
-    m_trailingButton->setContentNormal(color);
+    d->m_trailingButton->setContentNormal(color);
 }
 
 QColor IconLineEdit::trailingIconHoverColor() const {
-    return m_trailingButton->contentHover();
+    return d->m_trailingButton->contentHover();
 }
 
 void IconLineEdit::setTrailingIconHoverColor(const QColor& color) {
-    m_trailingButton->setContentHover(color);
+    d->m_trailingButton->setContentHover(color);
 }
 
 QColor IconLineEdit::trailingIconPressedColor() const {
-    return m_trailingButton->contentPressed();
+    return d->m_trailingButton->contentPressed();
 }
 
 void IconLineEdit::setTrailingIconPressedColor(const QColor& color) {
-    m_trailingButton->setContentPressed(color);
+    d->m_trailingButton->setContentPressed(color);
 }
 
 QColor IconLineEdit::trailingIconDisabledColor() const {
-    return m_trailingButton->contentDisabled();
+    return d->m_trailingButton->contentDisabled();
 }
 
 void IconLineEdit::setTrailingIconDisabledColor(const QColor& color) {
-    m_trailingButton->setContentDisabled(color);
+    d->m_trailingButton->setContentDisabled(color);
 }
 
 QColor IconLineEdit::trailingIconBackgroundHover() const {
-    return m_trailingButton->backgroundHover();
+    return d->m_trailingButton->backgroundHover();
 }
 
 void IconLineEdit::setTrailingIconBackgroundHover(const QColor& color) {
-    m_trailingButton->setBackgroundHover(color);
+    d->m_trailingButton->setBackgroundHover(color);
 }
 
 QColor IconLineEdit::trailingIconBackgroundPressed() const {
-    return m_trailingButton->backgroundPressed();
+    return d->m_trailingButton->backgroundPressed();
 }
 
 void IconLineEdit::setTrailingIconBackgroundPressed(const QColor& color) {
-    m_trailingButton->setBackgroundPressed(color);
+    d->m_trailingButton->setBackgroundPressed(color);
 }
 
 QColor IconLineEdit::trailingIconBackgroundDisabled() const {
-    return m_trailingButton->backgroundDisabled();
+    return d->m_trailingButton->backgroundDisabled();
 }
 
 void IconLineEdit::setTrailingIconBackgroundDisabled(const QColor& color) {
-    m_trailingButton->setBackgroundDisabled(color);
+    d->m_trailingButton->setBackgroundDisabled(color);
 }
 
 HoverIconButton* IconLineEdit::leadingButton() const {
-    return m_leadingButton;
+    return d->m_leadingButton;
 }
 
 HoverIconButton* IconLineEdit::trailingButton() const {
-    return m_trailingButton;
+    return d->m_trailingButton;
 }
 
 void IconLineEdit::setAnimationDuration(int duration) {
     LineEdit::setAnimationDuration(duration);
-    m_leadingButton->setAnimationDuration(animationDuration());
-    m_trailingButton->setAnimationDuration(animationDuration());
+    d->m_leadingButton->setAnimationDuration(animationDuration());
+    d->m_trailingButton->setAnimationDuration(animationDuration());
 }
 
 QSize IconLineEdit::sizeHint() const {
     QSize hint = LineEdit::sizeHint();
     int iconHeight = 0;
-    if (m_leadingVisible && !m_leadingIcon.isNull())
-        iconHeight = qMax(iconHeight, qMax(m_leadingIconSize.width(), m_leadingIconSize.height()));
-    if (m_trailingVisible && !m_trailingIcon.isNull())
-        iconHeight = qMax(iconHeight, qMax(m_trailingIconSize.width(), m_trailingIconSize.height()));
+    if (d->m_leadingVisible && !d->m_leadingIcon.isNull())
+        iconHeight = qMax(iconHeight, qMax(d->m_leadingIconSize.width(), d->m_leadingIconSize.height()));
+    if (d->m_trailingVisible && !d->m_trailingIcon.isNull())
+        iconHeight = qMax(iconHeight, qMax(d->m_trailingIconSize.width(), d->m_trailingIconSize.height()));
     if (iconHeight > 0)
         hint.setHeight(qMax(hint.height(), iconHeight + iconButtonPadding + iconButtonVerticalClearance));
     return hint;
@@ -283,7 +298,7 @@ void IconLineEdit::resizeEvent(QResizeEvent* event) {
 
 bool IconLineEdit::event(QEvent* event) {
     const bool handled = LineEdit::event(event);
-    if (event->type() == QEvent::LayoutDirectionChange && m_leadingButton && m_trailingButton) {
+    if (event->type() == QEvent::LayoutDirectionChange && d->m_leadingButton && d->m_trailingButton) {
         updateContentMargins();
     }
     return handled;
@@ -300,8 +315,8 @@ QSize IconLineEdit::effectiveIconSize(const QSize& requested) const {
 }
 
 void IconLineEdit::updateIconGeometry() {
-    const QSize sizes[] = {effectiveIconSize(m_leadingIconSize), effectiveIconSize(m_trailingIconSize)};
-    HoverIconButton* buttons[] = {m_leadingButton, m_trailingButton};
+    const QSize sizes[] = {effectiveIconSize(d->m_leadingIconSize), effectiveIconSize(d->m_trailingIconSize)};
+    HoverIconButton* buttons[] = {d->m_leadingButton, d->m_trailingButton};
     for (int i = 0; i < 2; ++i) {
         const QSize iconSize = sizes[i];
         const int desiredSide = qMax(iconSize.width(), iconSize.height()) + iconButtonPadding;
@@ -316,12 +331,12 @@ void IconLineEdit::updateIconGeometry() {
 }
 
 void IconLineEdit::updateContentMargins() {
-    if (m_leadingButton && m_trailingButton)
+    if (d->m_leadingButton && d->m_trailingButton)
         updateIconGeometry();
-    const QSize leadingSize = effectiveIconSize(m_leadingIconSize);
-    const QSize trailingSize = effectiveIconSize(m_trailingIconSize);
-    const int leadingMargin = contentPadding() + (m_leadingButton && !m_leadingButton->isHidden() ? leadingSize.width() + m_iconSpacing : 0);
-    const int trailingMargin = contentPadding() + (m_trailingButton && !m_trailingButton->isHidden() ? trailingSize.width() + m_iconSpacing : 0);
+    const QSize leadingSize = effectiveIconSize(d->m_leadingIconSize);
+    const QSize trailingSize = effectiveIconSize(d->m_trailingIconSize);
+    const int leadingMargin = contentPadding() + (d->m_leadingButton && !d->m_leadingButton->isHidden() ? leadingSize.width() + d->m_iconSpacing : 0);
+    const int trailingMargin = contentPadding() + (d->m_trailingButton && !d->m_trailingButton->isHidden() ? trailingSize.width() + d->m_iconSpacing : 0);
     if (layoutDirection() == Qt::RightToLeft) {
         setTextMargins(trailingMargin, 0, leadingMargin, 0);
     } else {

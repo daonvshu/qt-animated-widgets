@@ -16,6 +16,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
+include(GNUInstallDirs)
+
 if(MSVC)
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8>")
 endif()
@@ -25,29 +27,29 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Svg)
 find_package(SmoothScrollbar QUIET CONFIG)
 
 add_library(AnimatedWidgetsCore
-    src/animatedwidgets/core/animationspec.h
-    src/animatedwidgets/core/animationcontroller.h
+    include/animatedwidgets/core/animationspec.h
+    include/animatedwidgets/core/animationcontroller.h
     src/animatedwidgets/core/animationcontroller.cpp
-    src/animatedwidgets/core/valuetransition.h
+    include/animatedwidgets/core/valuetransition.h
     src/animatedwidgets/core/valuetransition.cpp
 )
 add_library(AnimatedWidgets::Core ALIAS AnimatedWidgetsCore)
 target_include_directories(AnimatedWidgetsCore PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-    $<INSTALL_INTERFACE:include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 
 add_library(AnimatedWidgetsStyle
-    src/animatedwidgets/style/colorpalette.h
-    src/animatedwidgets/style/widgettheme.h
+    include/animatedwidgets/style/colorpalette.h
+    include/animatedwidgets/style/widgettheme.h
     src/animatedwidgets/style/colorpalette.cpp
     src/animatedwidgets/style/widgettheme.cpp
 )
 add_library(AnimatedWidgets::Style ALIAS AnimatedWidgetsStyle)
 target_include_directories(AnimatedWidgetsStyle PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-    $<INSTALL_INTERFACE:include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(AnimatedWidgetsStyle PUBLIC AnimatedWidgetsCore Qt${QT_VERSION_MAJOR}::Gui)
 
@@ -55,8 +57,8 @@ add_library(AnimatedWidgetsStyleEditorApi INTERFACE)
 add_library(AnimatedWidgets::StyleEditorApi ALIAS AnimatedWidgetsStyleEditorApi)
 set_target_properties(AnimatedWidgetsStyleEditorApi PROPERTIES EXPORT_NAME StyleEditorApi)
 target_include_directories(AnimatedWidgetsStyleEditorApi INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-    $<INSTALL_INTERFACE:include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(AnimatedWidgetsStyleEditorApi INTERFACE
     Qt${QT_VERSION_MAJOR}::Core
@@ -64,217 +66,219 @@ target_link_libraries(AnimatedWidgetsStyleEditorApi INTERFACE
 )
 
 add_library(AnimatedWidgetsWidgets
-    src/animatedwidgets/namespacealias.h
-    src/animatedwidgets/labels/labelbase.h
+    include/animatedwidgets/namespacealias.h
+    include/animatedwidgets/labels/labelbase.h
     src/animatedwidgets/labels/labelbase.cpp
-    src/animatedwidgets/labels/iconlabel.h
+    include/animatedwidgets/labels/iconlabel.h
     src/animatedwidgets/labels/iconlabel.cpp
-    src/animatedwidgets/labels/clickableiconlabel.h
+    include/animatedwidgets/labels/clickableiconlabel.h
     src/animatedwidgets/labels/clickableiconlabel.cpp
-    src/animatedwidgets/labels/multilinelabel.h
+    include/animatedwidgets/labels/multilinelabel.h
     src/animatedwidgets/labels/multilinelabel.cpp
-    src/animatedwidgets/labels/marqueelabel.h
+    include/animatedwidgets/labels/marqueelabel.h
     src/animatedwidgets/labels/marqueelabel.cpp
-    src/animatedwidgets/utils/labellayoututils.h
-    src/animatedwidgets/utils/iconlabelcontent.h
-    src/animatedwidgets/calendars/calendarstyle.h
+    src/animatedwidgets/labels/internal/labellayoututils.h
+    src/animatedwidgets/labels/internal/iconlabelcontent.h
+    include/animatedwidgets/calendars/calendarstyle.h
     src/animatedwidgets/calendars/calendarstyle.cpp
-    src/animatedwidgets/utils/calendarstyleutils.h
-    src/animatedwidgets/utils/calendarstyleutils.cpp
-    src/animatedwidgets/calendars/calendardateitemdelegate.cpp
-    src/animatedwidgets/calendars/calendardateitemdelegate.h
+    src/animatedwidgets/calendars/internal/calendarstyleutils.h
+    src/animatedwidgets/calendars/internal/calendarstyleutils.cpp
+    src/animatedwidgets/calendars/internal/calendardateitemdelegate.cpp
+    src/animatedwidgets/calendars/internal/calendardateitemdelegate.h
     src/animatedwidgets/calendars/calendardaterangeselectpopup.cpp
-    src/animatedwidgets/calendars/calendardaterangeselectpopup.h
+    include/animatedwidgets/calendars/calendardaterangeselectpopup.h
     src/animatedwidgets/calendars/calendardateselector.cpp
-    src/animatedwidgets/calendars/calendardateselector.h
+    include/animatedwidgets/calendars/calendardateselector.h
     src/animatedwidgets/calendars/calendardateselectpopup.cpp
-    src/animatedwidgets/calendars/calendardateselectpopup.h
+    include/animatedwidgets/calendars/calendardateselectpopup.h
     src/animatedwidgets/calendars/calendardatetimeselectpopup.cpp
-    src/animatedwidgets/calendars/calendardatetimeselectpopup.h
+    include/animatedwidgets/calendars/calendardatetimeselectpopup.h
     src/animatedwidgets/calendars/calendarmonthselector.cpp
-    src/animatedwidgets/calendars/calendarmonthselector.h
+    include/animatedwidgets/calendars/calendarmonthselector.h
     src/animatedwidgets/calendars/calendarmonthselectpopup.cpp
-    src/animatedwidgets/calendars/calendarmonthselectpopup.h
-    src/animatedwidgets/calendars/calendarsectiondata.h
-    src/animatedwidgets/calendars/calendartimeitemstyledelegate.cpp
-    src/animatedwidgets/calendars/calendartimeitemstyledelegate.h
+    include/animatedwidgets/calendars/calendarmonthselectpopup.h
+    include/animatedwidgets/calendars/calendarsectiondata.h
+    src/animatedwidgets/calendars/internal/calendartimeitemstyledelegate.cpp
+    src/animatedwidgets/calendars/internal/calendartimeitemstyledelegate.h
     src/animatedwidgets/calendars/calendartimeselector.cpp
-    src/animatedwidgets/calendars/calendartimeselector.h
+    include/animatedwidgets/calendars/calendartimeselector.h
     src/animatedwidgets/calendars/calendaryearselector.cpp
-    src/animatedwidgets/calendars/calendaryearselector.h
+    include/animatedwidgets/calendars/calendaryearselector.h
     src/animatedwidgets/calendars/calendaryearselectpopup.cpp
-    src/animatedwidgets/calendars/calendaryearselectpopup.h
+    include/animatedwidgets/calendars/calendaryearselectpopup.h
     src/animatedwidgets/calendars/resources/calendars.qrc
-    src/animatedwidgets/utils/calendardateutils.h
-    src/animatedwidgets/utils/calendardateutils.cpp
-    src/animatedwidgets/popups/shadowwidget.h
+    src/animatedwidgets/calendars/internal/calendardateutils.h
+    src/animatedwidgets/calendars/internal/calendardateutils.cpp
+    include/animatedwidgets/popups/shadowwidget.h
     src/animatedwidgets/popups/shadowwidget.cpp
-    src/animatedwidgets/popups/basepopupdlg.h
+    include/animatedwidgets/popups/basepopupdlg.h
     src/animatedwidgets/popups/basepopupdlg.cpp
-    src/animatedwidgets/popups/popupanimation.h
+    include/animatedwidgets/popups/popupanimation.h
     src/animatedwidgets/popups/popupanimation.cpp
-    src/animatedwidgets/popups/fadeslidepopupanimation.h
+    include/animatedwidgets/popups/fadeslidepopupanimation.h
     src/animatedwidgets/popups/fadeslidepopupanimation.cpp
-    src/animatedwidgets/popups/popupmenustyle.h
-    src/animatedwidgets/popups/popupdismissfilter.h
-    src/animatedwidgets/popups/popupdismissfilter.cpp
-    src/animatedwidgets/popups/popupmenuitem.h
-    src/animatedwidgets/popups/popupmenunode.h
+    include/animatedwidgets/popups/popupmenustyle.h
+    src/animatedwidgets/popups/internal/popupdismissfilter.h
+    src/animatedwidgets/popups/internal/popupdismissfilter.cpp
+    include/animatedwidgets/popups/popupmenuitem.h
+    include/animatedwidgets/popups/popupmenunode.h
     src/animatedwidgets/popups/popupmenunode.cpp
     src/animatedwidgets/popups/resources/popups.qrc
-    src/animatedwidgets/popups/popupmenurowtype.h
-    src/animatedwidgets/popups/popupmenugroup.h
-    src/animatedwidgets/popups/popupmenufiltermodel.h
+    include/animatedwidgets/popups/popupmenurowtype.h
+    include/animatedwidgets/popups/popupmenugroup.h
+    include/animatedwidgets/popups/popupmenufiltermodel.h
     src/animatedwidgets/popups/popupmenufiltermodel.cpp
-    src/animatedwidgets/popups/searchpopupmenu.h
+    include/animatedwidgets/popups/searchpopupmenu.h
     src/animatedwidgets/popups/searchpopupmenu.cpp
-    src/animatedwidgets/popups/defaultpopupmenumodel.h
+    include/animatedwidgets/popups/defaultpopupmenumodel.h
     src/animatedwidgets/popups/defaultpopupmenumodel.cpp
-    src/animatedwidgets/popups/groupedpopupmenumodel.h
+    include/animatedwidgets/popups/groupedpopupmenumodel.h
     src/animatedwidgets/popups/groupedpopupmenumodel.cpp
-    src/animatedwidgets/popups/popupmenuliststyle.h
-    src/animatedwidgets/popups/popupmenuviewportclip.h
-    src/animatedwidgets/popups/popupmenuviewportclip.cpp
-    src/animatedwidgets/popups/defaultpopupmenuliststyle.h
+    include/animatedwidgets/popups/popupmenuliststyle.h
+    src/animatedwidgets/popups/internal/popupmenuviewportclip.h
+    src/animatedwidgets/popups/internal/popupmenuviewportclip.cpp
+    include/animatedwidgets/popups/defaultpopupmenuliststyle.h
     src/animatedwidgets/popups/defaultpopupmenuliststyle.cpp
-    src/animatedwidgets/popups/defaultpopupmenustyle.h
+    include/animatedwidgets/popups/defaultpopupmenustyle.h
     src/animatedwidgets/popups/defaultpopupmenustyle.cpp
-    src/animatedwidgets/popups/popupmenuitemdelegate.h
+    include/animatedwidgets/popups/popupmenuitemdelegate.h
     src/animatedwidgets/popups/popupmenuitemdelegate.cpp
-    src/animatedwidgets/popups/popupmenu.h
+    include/animatedwidgets/popups/popupmenu.h
     src/animatedwidgets/popups/popupmenu.cpp
-    src/animatedwidgets/popups/treepopupmenu.h
+    include/animatedwidgets/popups/treepopupmenu.h
     src/animatedwidgets/popups/treepopupmenu.cpp
-    src/animatedwidgets/buttons/animatedbuttonbase.h
+    include/animatedwidgets/buttons/buttoncontentoptions.h
+    include/animatedwidgets/buttons/animatedbuttonbase.h
     src/animatedwidgets/buttons/animatedbuttonbase.cpp
-    src/animatedwidgets/buttons/buttonstate.h
-    src/animatedwidgets/buttons/buttonstatestyle.h
+    include/animatedwidgets/buttons/buttonstate.h
+    include/animatedwidgets/buttons/buttonstatestyle.h
     src/animatedwidgets/utils/buttonstatecolors.h
     src/animatedwidgets/utils/buttonstatecolors.cpp
     src/animatedwidgets/utils/inputcontextmenu.h
     src/animatedwidgets/utils/inputcontextmenu.cpp
     src/animatedwidgets/utils/textsearchutils.h
     src/animatedwidgets/utils/textsearchutils.cpp
-    src/animatedwidgets/utils/popupmenuitemdata.h
-    src/animatedwidgets/utils/popupmenuresources.h
+    src/animatedwidgets/popups/internal/popupmenuitemdata.h
+    src/animatedwidgets/popups/internal/popupmenuresources.h
     src/animatedwidgets/utils/widgetresources.h
-    src/animatedwidgets/utils/smoothscrolling.h
+    include/animatedwidgets/utils/smoothscrolling.h
     src/animatedwidgets/utils/smoothscrolling.cpp
     src/animatedwidgets/utils/treemodelutils.h
     src/animatedwidgets/utils/treemodelutils.cpp
-    src/animatedwidgets/utils/combocreationutils.h
-    src/animatedwidgets/utils/combocreationutils.cpp
-    src/animatedwidgets/utils/popupmenuitemdata.cpp
+    src/animatedwidgets/comboboxes/internal/combocreationutils.h
+    src/animatedwidgets/comboboxes/internal/combocreationutils.cpp
+    src/animatedwidgets/popups/internal/popupmenuitemdata.cpp
     src/animatedwidgets/utils/buttonpainter.h
     src/animatedwidgets/utils/buttonpainter.cpp
     src/animatedwidgets/utils/iconpainter.h
     src/animatedwidgets/utils/iconpainter.cpp
-    src/animatedwidgets/utils/checkableiconpainter.h
-    src/animatedwidgets/utils/checkableiconpainter.cpp
-    src/animatedwidgets/buttons/checkableiconanimator.h
-    src/animatedwidgets/buttons/checkableiconanimator.cpp
-    src/animatedwidgets/buttons/radiobutton.h
+    src/animatedwidgets/buttons/internal/checkableiconpainter.h
+    src/animatedwidgets/buttons/internal/checkableiconpainter.cpp
+    src/animatedwidgets/buttons/internal/checkableiconanimator.h
+    src/animatedwidgets/buttons/internal/checkableiconanimator.cpp
+    include/animatedwidgets/buttons/radiobutton.h
     src/animatedwidgets/buttons/radiobutton.cpp
-    src/animatedwidgets/buttons/checkbox.h
+    include/animatedwidgets/buttons/checkbox.h
     src/animatedwidgets/buttons/checkbox.cpp
-    src/animatedwidgets/buttons/filledbutton.h
+    include/animatedwidgets/buttons/filledbutton.h
     src/animatedwidgets/buttons/filledbutton.cpp
-    src/animatedwidgets/buttons/outlinebutton.h
+    include/animatedwidgets/buttons/outlinebutton.h
     src/animatedwidgets/buttons/outlinebutton.cpp
-    src/animatedwidgets/buttons/borderedbutton.h
+    include/animatedwidgets/buttons/borderedbutton.h
     src/animatedwidgets/buttons/borderedbutton.cpp
-    src/animatedwidgets/buttons/hoverbutton.h
+    include/animatedwidgets/buttons/hoverbutton.h
     src/animatedwidgets/buttons/hoverbutton.cpp
-    src/animatedwidgets/buttons/fillediconbutton.h
+    include/animatedwidgets/buttons/fillediconbutton.h
     src/animatedwidgets/buttons/fillediconbutton.cpp
-    src/animatedwidgets/buttons/outlineiconbutton.h
+    include/animatedwidgets/buttons/outlineiconbutton.h
     src/animatedwidgets/buttons/outlineiconbutton.cpp
-    src/animatedwidgets/buttons/borderediconbutton.h
+    include/animatedwidgets/buttons/borderediconbutton.h
     src/animatedwidgets/buttons/borderediconbutton.cpp
-    src/animatedwidgets/buttons/hovericonbutton.h
+    include/animatedwidgets/buttons/hovericonbutton.h
     src/animatedwidgets/buttons/hovericonbutton.cpp
-    src/animatedwidgets/buttons/variantbuttons.h
-    src/animatedwidgets/switches/switch.h
+    include/animatedwidgets/buttons/variantbuttons.h
+    include/animatedwidgets/switches/switch.h
     src/animatedwidgets/switches/switch.cpp
-    src/animatedwidgets/progressbars/progressbar.h
+    include/animatedwidgets/progressbars/progressbar.h
     src/animatedwidgets/progressbars/progressbar.cpp
-    src/animatedwidgets/sliders/slider.h
+    include/animatedwidgets/sliders/slider.h
     src/animatedwidgets/sliders/slider.cpp
-    src/animatedwidgets/scrollbars/scrollbarstyle.h
-    src/animatedwidgets/scrollbars/scrollbar.h
+    include/animatedwidgets/scrollbars/scrollbarstyle.h
+    include/animatedwidgets/scrollbars/scrollbar.h
     src/animatedwidgets/scrollbars/scrollbar.cpp
-    src/animatedwidgets/scrollbars/scrollbarhandleanimation.h
-    src/animatedwidgets/scrollbars/scrollbarhandleanimation.cpp
-    src/animatedwidgets/inputs/lineedit.h
+    src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h
+    src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.cpp
+    include/animatedwidgets/inputs/lineedit.h
     src/animatedwidgets/inputs/lineedit.cpp
-    src/animatedwidgets/inputs/searchlineedit.h
+    include/animatedwidgets/inputs/searchlineedit.h
     src/animatedwidgets/inputs/searchlineedit.cpp
-    src/animatedwidgets/inputs/compositeinputbase.h
+    include/animatedwidgets/inputs/compositeinputbase.h
     src/animatedwidgets/inputs/compositeinputbase.cpp
-    src/animatedwidgets/inputs/multilineinputappearance.h
-    src/animatedwidgets/inputs/multilineinputappearance.cpp
-    src/animatedwidgets/inputs/plaintextedit.h
+    src/animatedwidgets/inputs/internal/multilineinputappearance.h
+    src/animatedwidgets/inputs/internal/multilineinputappearance.cpp
+    include/animatedwidgets/inputs/plaintextedit.h
     src/animatedwidgets/inputs/plaintextedit.cpp
-    src/animatedwidgets/inputs/textedit.h
+    include/animatedwidgets/inputs/textedit.h
     src/animatedwidgets/inputs/textedit.cpp
-    src/animatedwidgets/inputs/textbrowser.h
+    include/animatedwidgets/inputs/textbrowser.h
     src/animatedwidgets/inputs/textbrowser.cpp
-    src/animatedwidgets/inputs/spinboxappearance.h
-    src/animatedwidgets/inputs/spinboxappearance.cpp
-    src/animatedwidgets/inputs/spinbox.h
+    src/animatedwidgets/inputs/internal/spinboxappearance.h
+    src/animatedwidgets/inputs/internal/spinboxappearance.cpp
+    include/animatedwidgets/inputs/spinbox.h
     src/animatedwidgets/inputs/spinbox.cpp
-    src/animatedwidgets/inputs/doublespinbox.h
+    include/animatedwidgets/inputs/doublespinbox.h
     src/animatedwidgets/inputs/doublespinbox.cpp
-    src/animatedwidgets/inputs/iconlineedit.h
+    include/animatedwidgets/inputs/iconlineedit.h
     src/animatedwidgets/inputs/iconlineedit.cpp
-    src/animatedwidgets/inputs/passwordlineedit.h
+    include/animatedwidgets/inputs/passwordlineedit.h
     src/animatedwidgets/inputs/passwordlineedit.cpp
-    src/animatedwidgets/inputs/compositelineedit.h
+    include/animatedwidgets/inputs/compositelineedit.h
     src/animatedwidgets/inputs/compositelineedit.cpp
-    src/animatedwidgets/inputs/compositeplaintextedit.h
+    include/animatedwidgets/inputs/compositeplaintextedit.h
     src/animatedwidgets/inputs/compositeplaintextedit.cpp
-    src/animatedwidgets/inputs/compositespinbox.h
+    include/animatedwidgets/inputs/compositespinbox.h
     src/animatedwidgets/inputs/compositespinbox.cpp
-    src/animatedwidgets/inputs/compositedoublespinbox.h
+    include/animatedwidgets/inputs/compositedoublespinbox.h
     src/animatedwidgets/inputs/compositedoublespinbox.cpp
-    src/animatedwidgets/comboboxes/combobox.h
+    include/animatedwidgets/comboboxes/combobox.h
     src/animatedwidgets/comboboxes/combobox.cpp
-    src/animatedwidgets/comboboxes/searchcombobox.h
+    include/animatedwidgets/comboboxes/searchcombobox.h
     src/animatedwidgets/comboboxes/searchcombobox.cpp
-    src/animatedwidgets/comboboxes/treecombobox.h
+    include/animatedwidgets/comboboxes/treecombobox.h
     src/animatedwidgets/comboboxes/treecombobox.cpp
-    src/animatedwidgets/comboboxes/hierarchicalcombobox.h
+    include/animatedwidgets/comboboxes/hierarchicalcombobox.h
     src/animatedwidgets/comboboxes/hierarchicalcombobox.cpp
-    src/animatedwidgets/comboboxes/cascadercombobox.h
+    include/animatedwidgets/comboboxes/cascadercombobox.h
     src/animatedwidgets/comboboxes/cascadercombobox.cpp
-    src/animatedwidgets/popups/cascaderpopupmenu.h
+    include/animatedwidgets/popups/cascaderpopupmenu.h
     src/animatedwidgets/popups/cascaderpopupmenu.cpp
-    src/animatedwidgets/popups/cascadercolumnview.h
+    include/animatedwidgets/popups/cascadercolumnview.h
     src/animatedwidgets/popups/cascadercolumnview.cpp
-    src/animatedwidgets/popups/cascaderitemdelegate.h
-    src/animatedwidgets/popups/cascaderitemdelegate.cpp
-    src/animatedwidgets/comboboxes/creatablecombobox.h
+    src/animatedwidgets/popups/internal/cascaderitemdelegate.h
+    src/animatedwidgets/popups/internal/cascaderitemdelegate.cpp
+    include/animatedwidgets/comboboxes/creatablecombobox.h
     src/animatedwidgets/comboboxes/creatablecombobox.cpp
-    src/animatedwidgets/comboboxes/treepopupmodel.h
-    src/animatedwidgets/comboboxes/treepopupmodel.cpp
-    src/animatedwidgets/comboboxes/multiselectcombobox.h
+    src/animatedwidgets/comboboxes/internal/treepopupmodel.h
+    src/animatedwidgets/comboboxes/internal/treepopupmodel.cpp
+    include/animatedwidgets/comboboxes/multiselectcombobox.h
     src/animatedwidgets/comboboxes/multiselectcombobox.cpp
-    src/animatedwidgets/tags/tagstyle.h
-    src/animatedwidgets/tags/tagwidget.h
+    include/animatedwidgets/tags/tagstyle.h
+    include/animatedwidgets/tags/tagwidget.h
     src/animatedwidgets/tags/tagwidget.cpp
-    src/animatedwidgets/comboboxes/combolistpopup.h
+    include/animatedwidgets/comboboxes/combolistpopup.h
     src/animatedwidgets/comboboxes/combolistpopup.cpp
-    src/animatedwidgets/comboboxes/combopopupmodel.h
+    include/animatedwidgets/comboboxes/combopopupmodel.h
     src/animatedwidgets/comboboxes/combopopupmodel.cpp
-    src/animatedwidgets/comboboxes/compositecombobox.h
+    include/animatedwidgets/comboboxes/compositecombobox.h
     src/animatedwidgets/comboboxes/compositecombobox.cpp
     src/animatedwidgets/comboboxes/resources/comboboxes.qrc
     src/animatedwidgets/inputs/resources/inputs.qrc
 )
 add_library(AnimatedWidgets::Widgets ALIAS AnimatedWidgetsWidgets)
 target_include_directories(AnimatedWidgetsWidgets PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-    $<INSTALL_INTERFACE:include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_link_libraries(AnimatedWidgetsWidgets PUBLIC
     AnimatedWidgetsStyle
@@ -319,7 +323,7 @@ if(ANIMATEDWIDGETS_ENABLE_INSTALL)
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
-    install(DIRECTORY src/animatedwidgets/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/animatedwidgets
+    install(DIRECTORY include/animatedwidgets/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/animatedwidgets
         FILES_MATCHING PATTERN "*.h")
     install(TARGETS AnimatedWidgetsCore AnimatedWidgetsStyle AnimatedWidgetsStyleEditorApi AnimatedWidgetsWidgets AnimatedWidgets
         EXPORT AnimatedWidgetsTargets

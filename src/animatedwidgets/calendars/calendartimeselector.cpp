@@ -1,19 +1,33 @@
 #include "animatedwidgets/calendars/calendartimeselector.h"
-#include "animatedwidgets/calendars/calendartimeitemstyledelegate.h"
+#include "animatedwidgets/calendars/internal/calendartimeitemstyledelegate.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QBoxLayout>
 #include <QStandardItemModel>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarTimeSelector::Private {
+    CalendarStyle m_calendarStyle;
+
+    QTime currentSelectedTime{ 0, 0, 0 };
+
+    QLabel* timeLabel = nullptr;
+    QListView* hourSl = nullptr;
+    QListView* minuteSl = nullptr;
+    QListView* secondSl = nullptr;
+    QString timeFormat = "HH:mm:ss";
+    std::function<QString(const QTime&)> m_timeLabelFormatter;
+};
+
 CalendarTimeSelector::CalendarTimeSelector(QWidget* parent)
     : QWidget(parent)
+    , d(new Private)
 {
-    m_timeLabelFormatter = [this](const QTime& time) { return time.toString(timeFormat); };
+    d->m_timeLabelFormatter = [this](const QTime& time) { return time.toString(d->timeFormat); };
     auto vLayout = new QVBoxLayout(this);
     vLayout->setContentsMargins(0, 0, 0, 0);
     vLayout->setSpacing(0);
@@ -28,22 +42,24 @@ CalendarTimeSelector::CalendarTimeSelector(QWidget* parent)
     vLayout->addWidget(createTimeSelector());
     vLayout->setStretch(2, 1);
 
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarTimeSelector::~CalendarTimeSelector() = default;
 
 /**
  * @brief Sets the selected time.
  * @param time
  */
 void CalendarTimeSelector::setCurrentTime(const QTime& time) {
-    if (!time.isValid() || currentSelectedTime == time)
+    if (!time.isValid() || d->currentSelectedTime == time)
         return;
-    currentSelectedTime = time;
+    d->currentSelectedTime = time;
     updateTimeLabel();
 
-    hourSl->setCurrentIndex(hourSl->model()->index(time.hour(), 0));
-    minuteSl->setCurrentIndex(minuteSl->model()->index(time.minute(), 0));
-    secondSl->setCurrentIndex(secondSl->model()->index(time.second(), 0));
+    d->hourSl->setCurrentIndex(d->hourSl->model()->index(time.hour(), 0));
+    d->minuteSl->setCurrentIndex(d->minuteSl->model()->index(time.minute(), 0));
+    d->secondSl->setCurrentIndex(d->secondSl->model()->index(time.second(), 0));
     emit timeChanged(time);
 }
 
@@ -52,15 +68,15 @@ void CalendarTimeSelector::setCurrentTime(const QTime& time) {
  * @param format
  */
 void CalendarTimeSelector::setTimeFormat(const QString& format) {
-    timeFormat = format;
-    hourSl->setVisible(format.contains("H") || format.contains("h"));
-    minuteSl->setVisible(format.contains("m"));
-    secondSl->setVisible(format.contains("s"));
+    d->timeFormat = format;
+    d->hourSl->setVisible(format.contains("H") || format.contains("h"));
+    d->minuteSl->setVisible(format.contains("m"));
+    d->secondSl->setVisible(format.contains("s"));
     updateTimeLabel();
 }
 
 void CalendarTimeSelector::setTimeLabelFormatter(const std::function<QString(const QTime&)>& formatter) {
-    m_timeLabelFormatter = formatter ? formatter : [this](const QTime& time) { return time.toString(timeFormat); };
+    d->m_timeLabelFormatter = formatter ? formatter : [this](const QTime& time) { return time.toString(d->timeFormat); };
     updateTimeLabel();
 }
 
@@ -69,11 +85,11 @@ void CalendarTimeSelector::setTimeLabelFormatter(const std::function<QString(con
  * @return
  */
 QWidget* CalendarTimeSelector::createTitle() {
-    timeLabel = new QLabel("00:00:00", this);
-    timeLabel->setFont(m_calendarStyle.titleFont);
-    timeLabel->setAlignment(Qt::AlignCenter);
-    timeLabel->setMinimumHeight(40);
-    return timeLabel;
+    d->timeLabel = new QLabel("00:00:00", this);
+    d->timeLabel->setFont(d->m_calendarStyle.titleFont);
+    d->timeLabel->setAlignment(Qt::AlignCenter);
+    d->timeLabel->setMinimumHeight(40);
+    return d->timeLabel;
 }
 
 /**
@@ -87,101 +103,101 @@ QWidget* CalendarTimeSelector::createTimeSelector() {
     hLayout->setContentsMargins(0, 2, 0, 0);
     hLayout->setSpacing(0);
 
-    hourSl = new QListView(timeSelectorBox);
-    hourSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    hourSl->setMouseTracking(true);
-    hourSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ScrollBar::installOn(*hourSl, Qt::Vertical);
-    SmoothScrolling::install(hourSl);
-    hourSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    hourSl->setItemDelegate(new CalendarTimeItemStyleDelegate(hourSl));
+    d->hourSl = new QListView(timeSelectorBox);
+    d->hourSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    d->hourSl->setMouseTracking(true);
+    d->hourSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*d->hourSl, Qt::Vertical);
+    SmoothScrolling::install(d->hourSl);
+    d->hourSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    d->hourSl->setItemDelegate(new CalendarTimeItemStyleDelegate(d->hourSl));
     auto model = new QStandardItemModel(this);
-    hourSl->setModel(model);
+    d->hourSl->setModel(model);
     for (int i = 0; i < 24; i++) {
         auto item = new QStandardItem(QString("%1").arg(i, 2, 10, QLatin1Char('0')));
         model->appendRow(item);
     }
-    hourSl->setCurrentIndex(hourSl->model()->index(currentSelectedTime.hour(), 0));
-    connect(hourSl, &QListView::clicked, this, [this](const QModelIndex& index) {
-        currentSelectedTime.setHMS(index.data().toInt(), currentSelectedTime.minute(), currentSelectedTime.second());
+    d->hourSl->setCurrentIndex(d->hourSl->model()->index(d->currentSelectedTime.hour(), 0));
+    connect(d->hourSl, &QListView::clicked, this, [this](const QModelIndex& index) {
+        d->currentSelectedTime.setHMS(index.data().toInt(), d->currentSelectedTime.minute(), d->currentSelectedTime.second());
         updateTimeLabel();
-        emit timeChanged(currentSelectedTime);
+        emit timeChanged(d->currentSelectedTime);
     });
-    hLayout->addWidget(hourSl);
+    hLayout->addWidget(d->hourSl);
 
-    minuteSl = new QListView(timeSelectorBox);
-    minuteSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    minuteSl->setMouseTracking(true);
-    minuteSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ScrollBar::installOn(*minuteSl, Qt::Vertical);
-    SmoothScrolling::install(minuteSl);
-    minuteSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    minuteSl->setItemDelegate(new CalendarTimeItemStyleDelegate(minuteSl));
+    d->minuteSl = new QListView(timeSelectorBox);
+    d->minuteSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    d->minuteSl->setMouseTracking(true);
+    d->minuteSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*d->minuteSl, Qt::Vertical);
+    SmoothScrolling::install(d->minuteSl);
+    d->minuteSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    d->minuteSl->setItemDelegate(new CalendarTimeItemStyleDelegate(d->minuteSl));
     model = new QStandardItemModel(this);
-    minuteSl->setModel(model);
+    d->minuteSl->setModel(model);
     for (int i = 0; i < 60; i++) {
         auto item = new QStandardItem(QString("%1").arg(i, 2, 10, QLatin1Char('0')));
         model->appendRow(item);
     }
-    minuteSl->setCurrentIndex(minuteSl->model()->index(currentSelectedTime.minute(), 0));
-    connect(minuteSl, &QListView::clicked, this, [this](const QModelIndex& index) {
-        currentSelectedTime.setHMS(currentSelectedTime.hour(), index.data().toInt(), currentSelectedTime.second());
+    d->minuteSl->setCurrentIndex(d->minuteSl->model()->index(d->currentSelectedTime.minute(), 0));
+    connect(d->minuteSl, &QListView::clicked, this, [this](const QModelIndex& index) {
+        d->currentSelectedTime.setHMS(d->currentSelectedTime.hour(), index.data().toInt(), d->currentSelectedTime.second());
         updateTimeLabel();
-        emit timeChanged(currentSelectedTime);
+        emit timeChanged(d->currentSelectedTime);
     });
-    hLayout->addWidget(minuteSl);
+    hLayout->addWidget(d->minuteSl);
 
-    secondSl = new QListView(timeSelectorBox);
-    secondSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    secondSl->setMouseTracking(true);
-    secondSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ScrollBar::installOn(*secondSl, Qt::Vertical);
-    SmoothScrolling::install(secondSl);
-    secondSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    secondSl->setItemDelegate(new CalendarTimeItemStyleDelegate(secondSl));
+    d->secondSl = new QListView(timeSelectorBox);
+    d->secondSl->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    d->secondSl->setMouseTracking(true);
+    d->secondSl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollBar::installOn(*d->secondSl, Qt::Vertical);
+    SmoothScrolling::install(d->secondSl);
+    d->secondSl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    d->secondSl->setItemDelegate(new CalendarTimeItemStyleDelegate(d->secondSl));
     model = new QStandardItemModel(this);
-    secondSl->setModel(model);
+    d->secondSl->setModel(model);
     for (int i = 0; i < 60; i++) {
         auto item = new QStandardItem(QString("%1").arg(i, 2, 10, QLatin1Char('0')));
         model->appendRow(item);
     }
-    secondSl->setCurrentIndex(secondSl->model()->index(currentSelectedTime.second(), 0));
-    connect(secondSl, &QListView::clicked, this, [this](const QModelIndex& index) {
-        currentSelectedTime.setHMS(currentSelectedTime.hour(), currentSelectedTime.minute(), index.data().toInt());
+    d->secondSl->setCurrentIndex(d->secondSl->model()->index(d->currentSelectedTime.second(), 0));
+    connect(d->secondSl, &QListView::clicked, this, [this](const QModelIndex& index) {
+        d->currentSelectedTime.setHMS(d->currentSelectedTime.hour(), d->currentSelectedTime.minute(), index.data().toInt());
         updateTimeLabel();
-        emit timeChanged(currentSelectedTime);
+        emit timeChanged(d->currentSelectedTime);
     });
-    hLayout->addWidget(secondSl);
+    hLayout->addWidget(d->secondSl);
 
     return timeSelectorBox;
 }
 
 void CalendarTimeSelector::updateTimeLabel() const {
-    timeLabel->setText(m_timeLabelFormatter(currentSelectedTime));
+    d->timeLabel->setText(d->m_timeLabelFormatter(d->currentSelectedTime));
 }
 
 /** @brief Returns the currently selected time. */
 QTime CalendarTimeSelector::currentTime() const {
-    return currentSelectedTime;
+    return d->currentSelectedTime;
 }
 
 /** @brief Returns the display format used by the time selector. */
 QString CalendarTimeSelector::displayTimeFormat() const {
-    return timeFormat;
+    return d->timeFormat;
 }
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarTimeSelector::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarTimeSelector::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());
-    for (auto* list : {hourSl, minuteSl, secondSl}) {
+    for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
         list->setFont(style.itemFont);
         list->setStyleSheet(style.timeListStyleSheet());
         static_cast<CalendarTimeItemStyleDelegate*>(list->itemDelegate())->setCalendarStyle(style);
@@ -194,11 +210,11 @@ void CalendarTimeSelector::setCalendarStyle(const CalendarStyle& style) {
 }
 
 ScrollBarStyle CalendarTimeSelector::scrollBarStyle() const {
-    return m_calendarStyle.timeScrollBarStyle();
+    return d->m_calendarStyle.timeScrollBarStyle();
 }
 
 void CalendarTimeSelector::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_calendarStyle.scrollbarStyle = style;
+    d->m_calendarStyle.scrollbarStyle = style;
     applyScrollBarStyle();
 }
 
@@ -344,10 +360,10 @@ void CalendarTimeSelector::setScrollBarIdleOpacity(double value) {
 
 void CalendarTimeSelector::applyScrollBarStyle() {
     const auto style = scrollBarStyle();
-    for (auto* list : {hourSl, minuteSl, secondSl}) {
+    for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
         if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar())) {
             scrollBar->setScrollBarStyle(style);
-            scrollBar->setCustomStyleSheet(m_calendarStyle.scrollbarStyleSheet);
+            scrollBar->setCustomStyleSheet(d->m_calendarStyle.scrollbarStyleSheet);
         }
     }
 }

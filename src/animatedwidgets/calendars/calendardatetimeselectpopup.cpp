@@ -10,22 +10,34 @@
 
 #include <QBoxLayout>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarDateTimeSelectPopup::Private {
+    CalendarStyle m_calendarStyle;
+    QSharedPointer<struct CalendarSectionData> sectionData;
+    class CalendarDateSelector* dateSelector = nullptr;
+    class CalendarTimeSelector* timeSelector = nullptr;
+    QLabel* dateTimeLabel = nullptr;
+    QString dateFormat = QStringLiteral("yyyy-MM-dd");
+    QString timeFormat = QStringLiteral("HH:mm:ss");
+    std::function<QString(const QDateTime&)> m_dateTimeLabelFormatter;
+};
+
 CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
     : BasePopupDlg(parent)
+    , d(new Private)
 {
-    m_dateTimeLabelFormatter = [this](const QDateTime& value) {
+    d->m_dateTimeLabelFormatter = [this](const QDateTime& value) {
         QString text;
-        if (!dateFormat.isEmpty())
-            text += value.date().toString(dateFormat) + QStringLiteral(" ");
-        if (!timeFormat.isEmpty())
-            text += value.time().toString(timeFormat);
+        if (!d->dateFormat.isEmpty())
+            text += value.date().toString(d->dateFormat) + QStringLiteral(" ");
+        if (!d->timeFormat.isEmpty())
+            text += value.time().toString(d->timeFormat);
         return text;
     };
-    sectionData = QSharedPointer<CalendarSectionData>::create();
+    d->sectionData = QSharedPointer<CalendarSectionData>::create();
 
     setObjectName("CalendarDateTimeSelectPopup");
 
@@ -38,16 +50,16 @@ CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
         hLayout->setSpacing(0);
         hLayout->setContentsMargins(0, 0, 0, 0);
 
-        dateSelector = new CalendarDateSelector(this);
-        dateSelector->setSectionData(sectionData);
-        dateSelector->setCurrentDisplayDate(QDate::currentDate());
-        dateSelector->setMinimumWidth(280);
-        connect(dateSelector, &CalendarDateSelector::dateSelected, this, [this](const QDate&) {
+        d->dateSelector = new CalendarDateSelector(this);
+        d->dateSelector->setSectionData(d->sectionData);
+        d->dateSelector->setCurrentDisplayDate(QDate::currentDate());
+        d->dateSelector->setMinimumWidth(280);
+        connect(d->dateSelector, &CalendarDateSelector::dateSelected, this, [this](const QDate&) {
             updateDateTimeLabel();
         });
-        connect(dateSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateTimeSelectPopup::showYearSelector);
-        connect(dateSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateTimeSelectPopup::showMonthSelector);
-        hLayout->addWidget(dateSelector);
+        connect(d->dateSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateTimeSelectPopup::showYearSelector);
+        connect(d->dateSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateTimeSelectPopup::showMonthSelector);
+        hLayout->addWidget(d->dateSelector);
 
         auto hLine = new QFrame(this);
         hLine->setFixedWidth(1);
@@ -55,13 +67,13 @@ CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
         hLine->setProperty("calendarVerticalSeparator", true);
         hLayout->addWidget(hLine);
 
-        timeSelector = new CalendarTimeSelector(this);
-        timeSelector->setCurrentTime(sectionData->selectedTime);
-        connect(timeSelector, &CalendarTimeSelector::timeChanged, this, [this](const QTime& time) {
-            sectionData->selectedTime = time;
+        d->timeSelector = new CalendarTimeSelector(this);
+        d->timeSelector->setCurrentTime(d->sectionData->selectedTime);
+        connect(d->timeSelector, &CalendarTimeSelector::timeChanged, this, [this](const QTime& time) {
+            d->sectionData->selectedTime = time;
             updateDateTimeLabel();
         });
-        hLayout->addWidget(timeSelector);
+        hLayout->addWidget(d->timeSelector);
 
         vLayout->addLayout(hLayout);
     }
@@ -79,16 +91,16 @@ CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
         layout->setSpacing(0);
         layout->setContentsMargins(12, 0, 12, 0);
 
-        dateTimeLabel = new QLabel(this);
-        dateTimeLabel->setObjectName(QStringLiteral("calendarValueLabel"));
-        dateTimeLabel->setFont(m_calendarStyle.itemFont);
-        layout->addWidget(dateTimeLabel);
+        d->dateTimeLabel = new QLabel(this);
+        d->dateTimeLabel->setObjectName(QStringLiteral("calendarValueLabel"));
+        d->dateTimeLabel->setFont(d->m_calendarStyle.itemFont);
+        layout->addWidget(d->dateTimeLabel);
 
         layout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum));
         auto confirmBtn = new FilledButton(this);
         connect(confirmBtn, &FilledButton::clicked, this, [this] {
             QPointer<CalendarDateTimeSelectPopup> guard(this);
-            emit datetimeSelected(QDateTime(sectionData->selectedDate, sectionData->selectedTime));
+            emit datetimeSelected(QDateTime(d->sectionData->selectedDate, d->sectionData->selectedTime));
             if (guard)
                 close();
         });
@@ -108,27 +120,29 @@ CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
     resizeContent(dateSelectorWidth + 1 + timeSelectorWidth, dateSelectorHeight + 1 + actionHeight);
     showArrow(true);
     updateDateTimeLabel();
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarDateTimeSelectPopup::~CalendarDateTimeSelectPopup() = default;
 
 void CalendarDateTimeSelectPopup::setSelectedDatetime(const QDateTime& datetime) const {
     if (!datetime.isValid())
         return;
-    sectionData->selectedDate = datetime.date();
-    sectionData->selectedTime = datetime.time();
-    dateSelector->setCurrentDisplayDate(datetime.date());
-    timeSelector->setCurrentTime(datetime.time());
+    d->sectionData->selectedDate = datetime.date();
+    d->sectionData->selectedTime = datetime.time();
+    d->dateSelector->setCurrentDisplayDate(datetime.date());
+    d->timeSelector->setCurrentTime(datetime.time());
     updateDateTimeLabel();
 }
 
 void CalendarDateTimeSelectPopup::setDateFormat(const QString& format) {
-    dateFormat = format;
+    d->dateFormat = format;
     updateDateTimeLabel();
 }
 
 void CalendarDateTimeSelectPopup::setTimeFormat(const QString& format) {
-    timeFormat = format;
-    timeSelector->setTimeFormat(format);
+    d->timeFormat = format;
+    d->timeSelector->setTimeFormat(format);
     int col = 3;
     if (!format.contains("H") && !format.contains("h")) {
         col--;
@@ -144,12 +158,12 @@ void CalendarDateTimeSelectPopup::setTimeFormat(const QString& format) {
 }
 
 void CalendarDateTimeSelectPopup::setDateTimeLabelFormatter(const std::function<QString(const QDateTime&)>& formatter) {
-    m_dateTimeLabelFormatter = formatter ? formatter : [this](const QDateTime& value) {
+    d->m_dateTimeLabelFormatter = formatter ? formatter : [this](const QDateTime& value) {
         QString text;
-        if (!dateFormat.isEmpty())
-            text += value.date().toString(dateFormat) + QStringLiteral(" ");
-        if (!timeFormat.isEmpty())
-            text += value.time().toString(timeFormat);
+        if (!d->dateFormat.isEmpty())
+            text += value.date().toString(d->dateFormat) + QStringLiteral(" ");
+        if (!d->timeFormat.isEmpty())
+            text += value.time().toString(d->timeFormat);
         return text;
     };
     updateDateTimeLabel();
@@ -157,42 +171,42 @@ void CalendarDateTimeSelectPopup::setDateTimeLabelFormatter(const std::function<
 
 void CalendarDateTimeSelectPopup::showYearSelector() {
     auto popup = new CalendarYearSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
-    popup->setCurrentYear(dateSelector->currentDisplayDate().year());
-    popup->moveToTargetBottom(dateSelector->yearTarget(), Qt::AlignLeft, 0);
+    popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setCurrentYear(d->dateSelector->currentDisplayDate().year());
+    popup->moveToTargetBottom(d->dateSelector->yearTarget(), Qt::AlignLeft, 0);
     popup->show();
     connect(popup, &CalendarYearSelectPopup::yearSelected, this, [this](int year) {
-        dateSelector->setCurrentDisplayDate(QDate(year, dateSelector->currentDisplayDate().month(), 1));
+        d->dateSelector->setCurrentDisplayDate(QDate(year, d->dateSelector->currentDisplayDate().month(), 1));
     });
 }
 
 void CalendarDateTimeSelectPopup::showMonthSelector() {
     auto popup = new CalendarMonthSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
-    popup->setCurrentDate(dateSelector->currentDisplayDate());
-    popup->moveToTargetBottom(dateSelector->monthTarget(), Qt::AlignLeft, 0);
+    popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setCurrentDate(d->dateSelector->currentDisplayDate());
+    popup->moveToTargetBottom(d->dateSelector->monthTarget(), Qt::AlignLeft, 0);
     popup->show();
     connect(popup, &CalendarMonthSelectPopup::monthSelected, this, [this](int month) {
-        dateSelector->setCurrentDisplayDate(QDate(dateSelector->currentDisplayDate().year(), month, 1));
+        d->dateSelector->setCurrentDisplayDate(QDate(d->dateSelector->currentDisplayDate().year(), month, 1));
     });
 }
 
 void CalendarDateTimeSelectPopup::updateDateTimeLabel() const {
-    dateTimeLabel->setText(m_dateTimeLabelFormatter(QDateTime(sectionData->selectedDate, sectionData->selectedTime)));
+    d->dateTimeLabel->setText(d->m_dateTimeLabelFormatter(QDateTime(d->sectionData->selectedDate, d->sectionData->selectedTime)));
 }
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarDateTimeSelectPopup::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 ScrollBarStyle CalendarDateTimeSelectPopup::scrollBarStyle() const {
-    return timeSelector->scrollBarStyle();
+    return d->timeSelector->scrollBarStyle();
 }
 
 void CalendarDateTimeSelectPopup::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_calendarStyle.scrollbarStyle = style;
-    timeSelector->setScrollBarStyle(style);
+    d->m_calendarStyle.scrollbarStyle = style;
+    d->timeSelector->setScrollBarStyle(style);
 }
 
 QColor CalendarDateTimeSelectPopup::scrollBarHandleNormal() const {
@@ -337,7 +351,7 @@ void CalendarDateTimeSelectPopup::setScrollBarIdleOpacity(double value) {
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setStyleSheet(style.popupStyleSheet(objectName()));
     shadowCornerRadius = qMax(0, style.popupCornerRadius);
     shadowColor = style.shadowColor;
@@ -345,9 +359,9 @@ void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
     setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
     setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());
     showArrow(style.arrowVisible);
-    dateSelector->setCalendarStyle(style);
-    timeSelector->setCalendarStyle(style);
-    dateTimeLabel->setFont(style.itemFont);
+    d->dateSelector->setCalendarStyle(style);
+    d->timeSelector->setCalendarStyle(style);
+    d->dateTimeLabel->setFont(style.itemFont);
     CalendarStyleUtils::applyChildren(this, style);
     update();
 }

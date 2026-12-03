@@ -2,6 +2,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
 
 add_executable(tstcalendardateutils tstcalendardateutils.cpp)
 target_link_libraries(tstcalendardateutils PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstcalendardateutils PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstcalendardateutils COMMAND tstcalendardateutils)
 
 add_executable(tstanimationcontroller tstanimationcontroller.cpp)
@@ -14,6 +15,7 @@ add_test(NAME tstvaluetransition COMMAND tstvaluetransition)
 
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)
 target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstbuttonstatecolors COMMAND tstbuttonstatecolors)
 
 add_executable(tsticonproperties tsticonproperties.cpp)
@@ -30,18 +32,22 @@ add_test(NAME tstgroupedpopupmenumodel COMMAND tstgroupedpopupmenumodel)
 
 add_executable(tstcombopopupmodel tstcombopopupmodel.cpp)
 target_link_libraries(tstcombopopupmodel PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstcombopopupmodel PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstcombopopupmodel COMMAND tstcombopopupmodel)
 
 add_executable(tstcombocreationutils tstcombocreationutils.cpp)
 target_link_libraries(tstcombocreationutils PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstcombocreationutils PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstcombocreationutils COMMAND tstcombocreationutils)
 
 add_executable(tsttreepathutils tsttreepathutils.cpp)
 target_link_libraries(tsttreepathutils PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tsttreepathutils PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tsttreepathutils COMMAND tsttreepathutils)
 
 add_executable(tstpopupmenufiltermodel tstpopupmenufiltermodel.cpp)
 target_link_libraries(tstpopupmenufiltermodel PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstpopupmenufiltermodel PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstpopupmenufiltermodel COMMAND tstpopupmenufiltermodel)
 
 if(BUILD_STYLE_EDITOR)

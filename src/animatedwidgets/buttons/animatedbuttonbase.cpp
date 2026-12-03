@@ -1,64 +1,82 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
+#include "animatedwidgets/core/valuetransition.h"
 
 #include <QEvent>
 #include <QStyleOptionButton>
 
 namespace animatedwidgets {
 
+struct AnimatedButtonBase::Private {
+    explicit Private(AnimatedButtonBase* owner)
+        : m_backgroundTransition(owner)
+        , m_borderTransition(owner)
+        , m_contentTransition(owner)
+    {
+    }
+
+    ValueTransition m_backgroundTransition;
+    ValueTransition m_borderTransition;
+    ValueTransition m_contentTransition;
+    int m_animationDuration = 300;
+    int m_darkerStep = 15;
+    bool m_animateContentColor = false;
+    bool m_iconHint = false;
+};
+
 AnimatedButtonBase::AnimatedButtonBase(QWidget* parent)
     : QPushButton(parent)
-    , m_backgroundTransition(this)
-    , m_borderTransition(this)
-    , m_contentTransition(this)
+    , d(new Private(this))
 {
     setAutoDefault(false);
     setAttribute(Qt::WA_Hover, true);
-    for (auto* transition : {&m_backgroundTransition, &m_borderTransition, &m_contentTransition}) {
-        transition->setDuration(m_animationDuration);
+    for (auto* transition : {&d->m_backgroundTransition, &d->m_borderTransition, &d->m_contentTransition}) {
+        transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
     }
     connect(this, &QPushButton::toggled, this, [this] { refreshButtonState(); });
 }
 
+AnimatedButtonBase::~AnimatedButtonBase() = default;
+
 int AnimatedButtonBase::animationDuration() const {
-    return m_animationDuration;
+    return d->m_animationDuration;
 }
 
 void AnimatedButtonBase::setAnimationDuration(int duration) {
-    m_animationDuration = qMax(0, duration);
-    for (auto* transition : {&m_backgroundTransition, &m_borderTransition, &m_contentTransition}) {
-        transition->setDuration(m_animationDuration);
+    d->m_animationDuration = qMax(0, duration);
+    for (auto* transition : {&d->m_backgroundTransition, &d->m_borderTransition, &d->m_contentTransition}) {
+        transition->setDuration(d->m_animationDuration);
     }
-    refreshButtonState(m_animationDuration == 0);
+    refreshButtonState(d->m_animationDuration == 0);
 }
 
 int AnimatedButtonBase::darkerStep() const {
-    return m_darkerStep;
+    return d->m_darkerStep;
 }
 
 void AnimatedButtonBase::setDarkerStep(int step) {
-    m_darkerStep = qMax(0, step);
+    d->m_darkerStep = qMax(0, step);
     refreshButtonState();
 }
 
 bool AnimatedButtonBase::animateContentColor() const {
-    return m_animateContentColor;
+    return d->m_animateContentColor;
 }
 
 void AnimatedButtonBase::setAnimateContentColor(bool enabled) {
-    m_animateContentColor = enabled;
+    d->m_animateContentColor = enabled;
     refreshButtonState();
 }
 
 bool AnimatedButtonBase::iconHint() const {
-    return m_iconHint;
+    return d->m_iconHint;
 }
 
 void AnimatedButtonBase::setIconHint(bool enabled) {
-    if (m_iconHint == enabled)
+    if (d->m_iconHint == enabled)
         return;
-    m_iconHint = enabled;
+    d->m_iconHint = enabled;
     update();
 }
 
@@ -81,27 +99,27 @@ void AnimatedButtonBase::refreshButtonState(bool immediate) {
 }
 
 void AnimatedButtonBase::animateBackgroundColor(const QColor& target, bool immediate) {
-    m_backgroundTransition.setTarget(target, immediate || !isVisible());
+    d->m_backgroundTransition.setTarget(target, immediate || !isVisible());
 }
 
 void AnimatedButtonBase::animateBorderColor(const QColor& target, bool immediate) {
-    m_borderTransition.setTarget(target, immediate || !isVisible());
+    d->m_borderTransition.setTarget(target, immediate || !isVisible());
 }
 
 void AnimatedButtonBase::animateContentColor(const QColor& target, bool immediate) {
-    m_contentTransition.setTarget(target, immediate || !isVisible());
+    d->m_contentTransition.setTarget(target, immediate || !isVisible());
 }
 
 QColor AnimatedButtonBase::animatedBackgroundColor() const {
-    return m_backgroundTransition.current().value<QColor>();
+    return d->m_backgroundTransition.current().value<QColor>();
 }
 
 QColor AnimatedButtonBase::animatedBorderColor() const {
-    return m_borderTransition.current().value<QColor>();
+    return d->m_borderTransition.current().value<QColor>();
 }
 
 QColor AnimatedButtonBase::animatedContentColor() const {
-    return m_contentTransition.current().value<QColor>();
+    return d->m_contentTransition.current().value<QColor>();
 }
 
 ButtonContentOptions::Placement AnimatedButtonBase::contentPlacement(IconPlacement placement) {

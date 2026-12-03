@@ -1,4 +1,5 @@
 #include "animatedwidgets/switches/switch.h"
+#include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
 #include <QEvent>
@@ -11,14 +12,37 @@
 
 namespace animatedwidgets {
 
+struct Switch::Private {
+    explicit Private(Switch* owner)
+        : m_position(owner)
+        , m_trackColor(owner)
+        , m_thumbColor(owner)
+    {
+    }
+
+    QColor m_uncheckedTrackColor = QColor(QStringLiteral("#c8ccd4"));
+    QColor m_checkedTrackColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_disabledTrackColor = QColor(QStringLiteral("#e5e7eb"));
+    QColor m_uncheckedThumbColor = QColor(Qt::white);
+    QColor m_checkedThumbColor = QColor(Qt::white);
+    QColor m_disabledThumbColor = QColor(QStringLiteral("#a8adb7"));
+    QSize m_trackSize = QSize(44, 24);
+    int m_thumbMargin = 3;
+    int m_handleRadius = 0;
+    QIcon m_handleIcon;
+    bool m_iconHint = false;
+    int m_textSpacing = 8;
+    ValueTransition m_position;
+    ValueTransition m_trackColor;
+    ValueTransition m_thumbColor;
+};
+
 Switch::Switch(QWidget* parent)
     : QCheckBox(parent)
-    , m_position(this)
-    , m_trackColor(this)
-    , m_thumbColor(this)
+    , d(new Private(this))
 {
     setTristate(false);
-    for (auto* transition : {&m_position, &m_trackColor, &m_thumbColor}) {
+    for (auto* transition : {&d->m_position, &d->m_trackColor, &d->m_thumbColor}) {
         transition->setDuration(300);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
     }
@@ -26,125 +50,127 @@ Switch::Switch(QWidget* parent)
     updateTargets(true);
 }
 
+Switch::~Switch() = default;
+
 QColor Switch::uncheckedTrackColor() const {
-    return m_uncheckedTrackColor;
+    return d->m_uncheckedTrackColor;
 }
 
 void Switch::setUncheckedTrackColor(const QColor& color) {
-    m_uncheckedTrackColor = color;
+    d->m_uncheckedTrackColor = color;
     updateTargets(true);
 }
 
 QColor Switch::checkedTrackColor() const {
-    return m_checkedTrackColor;
+    return d->m_checkedTrackColor;
 }
 
 void Switch::setCheckedTrackColor(const QColor& color) {
-    m_checkedTrackColor = color;
+    d->m_checkedTrackColor = color;
     updateTargets(true);
 }
 
 QColor Switch::disabledTrackColor() const {
-    return m_disabledTrackColor;
+    return d->m_disabledTrackColor;
 }
 
 void Switch::setDisabledTrackColor(const QColor& color) {
-    m_disabledTrackColor = color;
+    d->m_disabledTrackColor = color;
     updateTargets(true);
 }
 
 QColor Switch::uncheckedThumbColor() const {
-    return m_uncheckedThumbColor;
+    return d->m_uncheckedThumbColor;
 }
 
 void Switch::setUncheckedThumbColor(const QColor& color) {
-    m_uncheckedThumbColor = color;
+    d->m_uncheckedThumbColor = color;
     updateTargets(true);
 }
 
 QColor Switch::checkedThumbColor() const {
-    return m_checkedThumbColor;
+    return d->m_checkedThumbColor;
 }
 
 void Switch::setCheckedThumbColor(const QColor& color) {
-    m_checkedThumbColor = color;
+    d->m_checkedThumbColor = color;
     updateTargets(true);
 }
 
 QColor Switch::disabledThumbColor() const {
-    return m_disabledThumbColor;
+    return d->m_disabledThumbColor;
 }
 
 void Switch::setDisabledThumbColor(const QColor& color) {
-    m_disabledThumbColor = color;
+    d->m_disabledThumbColor = color;
     updateTargets(true);
 }
 
 QSize Switch::trackSize() const {
-    return m_trackSize;
+    return d->m_trackSize;
 }
 
 void Switch::setTrackSize(const QSize& size) {
     const int height = qMax(2, size.height());
-    m_trackSize = QSize(qMax(height, size.width()), height);
+    d->m_trackSize = QSize(qMax(height, size.width()), height);
     updateGeometry();
     update();
 }
 
 int Switch::thumbMargin() const {
-    return m_thumbMargin;
+    return d->m_thumbMargin;
 }
 
 void Switch::setThumbMargin(int margin) {
-    m_thumbMargin = qMax(0, margin);
+    d->m_thumbMargin = qMax(0, margin);
     update();
 }
 
 int Switch::handleRadius() const {
-    return m_handleRadius > 0 ? m_handleRadius : qMax(1, (m_trackSize.height() - 2 * m_thumbMargin) / 2);
+    return d->m_handleRadius > 0 ? d->m_handleRadius : qMax(1, (d->m_trackSize.height() - 2 * d->m_thumbMargin) / 2);
 }
 
 void Switch::setHandleRadius(int radius) {
-    m_handleRadius = qMax(0, radius);
+    d->m_handleRadius = qMax(0, radius);
     update();
 }
 
 QIcon Switch::handleIcon() const {
-    return m_handleIcon;
+    return d->m_handleIcon;
 }
 
 void Switch::setHandleIcon(const QIcon& icon) {
-    m_handleIcon = icon;
+    d->m_handleIcon = icon;
     update();
 }
 
 bool Switch::iconHint() const {
-    return m_iconHint;
+    return d->m_iconHint;
 }
 
 void Switch::setIconHint(bool enabled) {
-    if (m_iconHint == enabled)
+    if (d->m_iconHint == enabled)
         return;
-    m_iconHint = enabled;
+    d->m_iconHint = enabled;
     update();
 }
 
 int Switch::textSpacing() const {
-    return m_textSpacing;
+    return d->m_textSpacing;
 }
 
 void Switch::setTextSpacing(int spacing) {
-    m_textSpacing = qMax(0, spacing);
+    d->m_textSpacing = qMax(0, spacing);
     updateGeometry();
     update();
 }
 
 int Switch::animationDuration() const {
-    return m_position.duration();
+    return d->m_position.duration();
 }
 
 void Switch::setAnimationDuration(int duration) {
-    for (auto* transition : {&m_position, &m_trackColor, &m_thumbColor}) {
+    for (auto* transition : {&d->m_position, &d->m_trackColor, &d->m_thumbColor}) {
         transition->setDuration(duration);
     }
     if (duration <= 0)
@@ -154,14 +180,14 @@ void Switch::setAnimationDuration(int duration) {
 QSize Switch::sizeHint() const {
     const bool hasText = !text().isEmpty();
     const QFontMetricsF metrics(font());
-    const int width = m_trackSize.width() + (hasText ? m_textSpacing + qCeil(metrics.horizontalAdvance(text())) : 0);
-    return QSize(width + 4, qMax(m_trackSize.height(), hasText ? qCeil(metrics.height()) : 0) + 4);
+    const int width = d->m_trackSize.width() + (hasText ? d->m_textSpacing + qCeil(metrics.horizontalAdvance(text())) : 0);
+    return QSize(width + 4, qMax(d->m_trackSize.height(), hasText ? qCeil(metrics.height()) : 0) + 4);
 }
 
 void Switch::updateTargets(bool immediate) {
-    m_position.setTarget(isChecked() ? 1.0 : 0.0, immediate);
-    m_trackColor.setTarget(!isEnabled() ? m_disabledTrackColor : (isChecked() ? m_checkedTrackColor : m_uncheckedTrackColor), immediate);
-    m_thumbColor.setTarget(!isEnabled() ? m_disabledThumbColor : (isChecked() ? m_checkedThumbColor : m_uncheckedThumbColor), immediate);
+    d->m_position.setTarget(isChecked() ? 1.0 : 0.0, immediate);
+    d->m_trackColor.setTarget(!isEnabled() ? d->m_disabledTrackColor : (isChecked() ? d->m_checkedTrackColor : d->m_uncheckedTrackColor), immediate);
+    d->m_thumbColor.setTarget(!isEnabled() ? d->m_disabledThumbColor : (isChecked() ? d->m_checkedThumbColor : d->m_uncheckedThumbColor), immediate);
 }
 
 bool Switch::hitButton(const QPoint& pos) const {
@@ -173,33 +199,33 @@ void Switch::paintEvent(QPaintEvent*) {
     painter.setRenderHint(QPainter::Antialiasing);
     const QRect bounds = rect();
     const qreal centerY = bounds.top() + bounds.height() / 2.0;
-    const int trackX = layoutDirection() == Qt::RightToLeft ? bounds.right() - m_trackSize.width() - 1 : bounds.left() + 2;
-    const QRectF track(trackX, centerY - m_trackSize.height() / 2.0, m_trackSize.width(), m_trackSize.height());
+    const int trackX = layoutDirection() == Qt::RightToLeft ? bounds.right() - d->m_trackSize.width() - 1 : bounds.left() + 2;
+    const QRectF track(trackX, centerY - d->m_trackSize.height() / 2.0, d->m_trackSize.width(), d->m_trackSize.height());
     painter.setPen(Qt::NoPen);
-    painter.setBrush(m_trackColor.current().value<QColor>());
+    painter.setBrush(d->m_trackColor.current().value<QColor>());
     painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
 
-    const qreal margin = qMin(qreal(m_thumbMargin), (track.height() - 2) / 2);
+    const qreal margin = qMin(qreal(d->m_thumbMargin), (track.height() - 2) / 2);
     const qreal radius = qMin(qreal(handleRadius()), (track.height() - 2 * margin) / 2);
     const qreal diameter = 2 * radius;
     const qreal travel = qMax(qreal(0), track.width() - 2 * (margin + radius));
-    const qreal progress = qBound(qreal(0), m_position.current().toReal(), qreal(1));
+    const qreal progress = qBound(qreal(0), d->m_position.current().toReal(), qreal(1));
     const qreal offset = (layoutDirection() == Qt::RightToLeft ? 1.0 - progress : progress) * travel;
     const QRectF handle(track.left() + margin + offset, track.center().y() - radius, diameter, diameter);
-    if (m_handleIcon.isNull()) {
-        painter.setBrush(m_thumbColor.current().value<QColor>());
+    if (d->m_handleIcon.isNull()) {
+        painter.setBrush(d->m_thumbColor.current().value<QColor>());
         painter.drawEllipse(handle);
     } else {
         const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
         const QIcon::State state = isChecked() ? QIcon::On : QIcon::Off;
-        IconPainter::draw(painter, handle, m_handleIcon, m_iconHint ? m_thumbColor.current().value<QColor>() : QColor(), mode, state);
+        IconPainter::draw(painter, handle, d->m_handleIcon, d->m_iconHint ? d->m_thumbColor.current().value<QColor>() : QColor(), mode, state);
     }
 
     if (!text().isEmpty()) {
-        const int trackRight = trackX + m_trackSize.width();
+        const int trackRight = trackX + d->m_trackSize.width();
         const QRect textRect = layoutDirection() == Qt::RightToLeft
-                ? QRect(bounds.left() + 2, bounds.top(), qMax(0, trackX - m_textSpacing - bounds.left() - 2), bounds.height())
-                : QRect(trackRight + m_textSpacing, bounds.top(), qMax(0, bounds.right() - trackRight - m_textSpacing), bounds.height());
+                ? QRect(bounds.left() + 2, bounds.top(), qMax(0, trackX - d->m_textSpacing - bounds.left() - 2), bounds.height())
+                : QRect(trackRight + d->m_textSpacing, bounds.top(), qMax(0, bounds.right() - trackRight - d->m_textSpacing), bounds.height());
         const int alignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
         style()->drawItemText(&painter, textRect, alignment | Qt::TextShowMnemonic, palette(), isEnabled(), text(), QPalette::WindowText);
     }
@@ -207,7 +233,7 @@ void Switch::paintEvent(QPaintEvent*) {
     if (hasFocus()) {
         QStyleOptionFocusRect option;
         option.initFrom(this);
-        option.rect = QRect(QPoint(), m_trackSize).adjusted(-2, -2, 2, 2);
+        option.rect = QRect(QPoint(), d->m_trackSize).adjusted(-2, -2, 2, 2);
         option.backgroundColor = palette().color(QPalette::Window);
 
         painter.save();

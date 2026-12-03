@@ -1,4 +1,5 @@
 #include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/inputs/internal/spinboxappearance.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 
@@ -8,22 +9,38 @@
 
 namespace animatedwidgets {
 
+struct SpinBox::Private {
+    explicit Private(SpinBox* owner)
+        : appearance(owner)
+    {
+    }
+
+    SpinBoxAppearance appearance;
+
+    HoverIconButton* m_upButton = nullptr;
+    HoverIconButton* m_downButton = nullptr;
+    QSize m_stepButtonSize = QSize(22, 15);
+    int m_stepButtonSpacing = 0;
+    int m_stepButtonRightMargin = 4;
+    bool m_stepButtonsVisible = true;
+};
+
 SpinBox::SpinBox(QWidget* parent)
     : QSpinBox(parent)
-    , SpinBoxAppearance(this)
+    , d(new Private(this))
 {
     setFrame(false);
     setButtonSymbols(QAbstractSpinBox::NoButtons);
     setFocusPolicy(Qt::ClickFocus);
     setAttribute(Qt::WA_Hover, true);
-    setEditor(lineEdit());
-    setTrailingControlWidth(m_stepButtonSize.width() + m_stepButtonRightMargin + 8);
+    d->appearance.setEditor(lineEdit());
+    d->appearance.setTrailingControlWidth(d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8);
 
-    m_upButton = new HoverIconButton(this);
-    m_downButton = new HoverIconButton(this);
-    m_upButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/stepup.svg")));
-    m_downButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/stepdown.svg")));
-    for (auto* button : {m_upButton, m_downButton}) {
+    d->m_upButton = new HoverIconButton(this);
+    d->m_downButton = new HoverIconButton(this);
+    d->m_upButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/stepup.svg")));
+    d->m_downButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/stepdown.svg")));
+    for (auto* button : {d->m_upButton, d->m_downButton}) {
         button->setIconSize(QSize(12, 12));
         button->setCornerRadius(3);
         button->setBackgroundHover(QColor(QStringLiteral("#e9f1ff")));
@@ -34,193 +51,331 @@ SpinBox::SpinBox(QWidget* parent)
         button->setAutoRepeatInterval(80);
     }
 
-    connect(m_upButton, &QPushButton::clicked, this, [this] { stepUp(); });
-    connect(m_downButton, &QPushButton::clicked, this, [this] { stepDown(); });
+    connect(d->m_upButton, &QPushButton::clicked, this, [this] { stepUp(); });
+    connect(d->m_downButton, &QPushButton::clicked, this, [this] { stepDown(); });
     connect(this, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] { updateStepButtons(); });
     updateStepButtons();
+}
+
+SpinBox::~SpinBox() = default;
+
+bool SpinBox::hasError() const {
+    return d->appearance.hasError();
+}
+
+QColor SpinBox::borderNormal() const {
+    return d->appearance.borderNormal();
+}
+
+void SpinBox::setBorderNormal(const QColor& color) {
+    d->appearance.setBorderNormal(color);
+}
+
+QColor SpinBox::borderHover() const {
+    return d->appearance.borderHover();
+}
+
+void SpinBox::setBorderHover(const QColor& color) {
+    d->appearance.setBorderHover(color);
+}
+
+QColor SpinBox::borderFocus() const {
+    return d->appearance.borderFocus();
+}
+
+void SpinBox::setBorderFocus(const QColor& color) {
+    d->appearance.setBorderFocus(color);
+}
+
+QColor SpinBox::borderError() const {
+    return d->appearance.borderError();
+}
+
+void SpinBox::setBorderError(const QColor& color) {
+    d->appearance.setBorderError(color);
+}
+
+QColor SpinBox::borderDisabled() const {
+    return d->appearance.borderDisabled();
+}
+
+void SpinBox::setBorderDisabled(const QColor& color) {
+    d->appearance.setBorderDisabled(color);
+}
+
+QColor SpinBox::backgroundNormal() const {
+    return d->appearance.backgroundNormal();
+}
+
+void SpinBox::setBackgroundNormal(const QColor& color) {
+    d->appearance.setBackgroundNormal(color);
+}
+
+QColor SpinBox::backgroundHover() const {
+    return d->appearance.backgroundHover();
+}
+
+void SpinBox::setBackgroundHover(const QColor& color) {
+    d->appearance.setBackgroundHover(color);
+}
+
+QColor SpinBox::backgroundFocus() const {
+    return d->appearance.backgroundFocus();
+}
+
+void SpinBox::setBackgroundFocus(const QColor& color) {
+    d->appearance.setBackgroundFocus(color);
+}
+
+QColor SpinBox::backgroundError() const {
+    return d->appearance.backgroundError();
+}
+
+void SpinBox::setBackgroundError(const QColor& color) {
+    d->appearance.setBackgroundError(color);
+}
+
+QColor SpinBox::backgroundDisabled() const {
+    return d->appearance.backgroundDisabled();
+}
+
+void SpinBox::setBackgroundDisabled(const QColor& color) {
+    d->appearance.setBackgroundDisabled(color);
+}
+
+QColor SpinBox::textColor() const {
+    return d->appearance.textColor();
+}
+
+void SpinBox::setTextColor(const QColor& color) {
+    d->appearance.setTextColor(color);
+}
+
+QColor SpinBox::disabledTextColor() const {
+    return d->appearance.disabledTextColor();
+}
+
+void SpinBox::setDisabledTextColor(const QColor& color) {
+    d->appearance.setDisabledTextColor(color);
+}
+
+int SpinBox::borderWidth() const {
+    return d->appearance.borderWidth();
+}
+
+void SpinBox::setBorderWidth(int width) {
+    d->appearance.setBorderWidth(width);
+}
+
+bool SpinBox::isBorderVisible() const {
+    return d->appearance.isBorderVisible();
+}
+
+void SpinBox::setBorderVisible(bool visible) {
+    d->appearance.setBorderVisible(visible);
+}
+
+int SpinBox::cornerRadius() const {
+    return d->appearance.cornerRadius();
+}
+
+void SpinBox::setCornerRadius(int radius) {
+    d->appearance.setCornerRadius(radius);
+}
+
+int SpinBox::contentPadding() const {
+    return d->appearance.contentPadding();
+}
+
+void SpinBox::setContentPadding(int padding) {
+    d->appearance.setContentPadding(padding);
+}
+
+int SpinBox::animationDuration() const {
+    return d->appearance.animationDuration();
 }
 
 void SpinBox::setHasError(bool error) {
     if (hasError() == error)
         return;
-    SpinBoxAppearance::setHasError(error);
+    d->appearance.setHasError(error);
     emit hasErrorChanged(error);
 }
 
 QSize SpinBox::stepButtonSize() const {
-    return m_stepButtonSize;
+    return d->m_stepButtonSize;
 }
 
 void SpinBox::setStepButtonSize(const QSize& size) {
     const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    if (m_stepButtonSize == bounded)
+    if (d->m_stepButtonSize == bounded)
         return;
-    m_stepButtonSize = bounded;
-    setTrailingControlWidth(m_stepButtonsVisible ? m_stepButtonSize.width() + m_stepButtonRightMargin + 8 : 0);
+    d->m_stepButtonSize = bounded;
+    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
     updateStepButtonGeometry();
 }
 
 int SpinBox::stepButtonSpacing() const {
-    return m_stepButtonSpacing;
+    return d->m_stepButtonSpacing;
 }
 
 void SpinBox::setStepButtonSpacing(int spacing) {
-    m_stepButtonSpacing = qMax(0, spacing);
+    d->m_stepButtonSpacing = qMax(0, spacing);
     updateGeometry();
     updateStepButtonGeometry();
 }
 
 int SpinBox::stepButtonRightMargin() const {
-    return m_stepButtonRightMargin;
+    return d->m_stepButtonRightMargin;
 }
 
 void SpinBox::setStepButtonRightMargin(int margin) {
-    m_stepButtonRightMargin = qMax(0, margin);
-    setTrailingControlWidth(m_stepButtonsVisible ? m_stepButtonSize.width() + m_stepButtonRightMargin + 8 : 0);
+    d->m_stepButtonRightMargin = qMax(0, margin);
+    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
     updateStepButtonGeometry();
 }
 
 QSize SpinBox::stepIconSize() const {
-    return m_upButton->iconSize();
+    return d->m_upButton->iconSize();
 }
 
 void SpinBox::setStepIconSize(const QSize& size) {
     const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    m_upButton->setIconSize(bounded);
-    m_downButton->setIconSize(bounded);
+    d->m_upButton->setIconSize(bounded);
+    d->m_downButton->setIconSize(bounded);
 }
 
 QIcon SpinBox::stepUpIcon() const {
-    return m_upButton->icon();
+    return d->m_upButton->icon();
 }
 
 void SpinBox::setStepUpIcon(const QIcon& icon) {
-    m_upButton->setIcon(icon);
+    d->m_upButton->setIcon(icon);
 }
 
 QIcon SpinBox::stepDownIcon() const {
-    return m_downButton->icon();
+    return d->m_downButton->icon();
 }
 
 void SpinBox::setStepDownIcon(const QIcon& icon) {
-    m_downButton->setIcon(icon);
+    d->m_downButton->setIcon(icon);
 }
 
 bool SpinBox::iconHint() const {
-    return m_upButton->iconHint() && m_downButton->iconHint();
+    return d->m_upButton->iconHint() && d->m_downButton->iconHint();
 }
 
 void SpinBox::setIconHint(bool enabled) {
-    m_upButton->setIconHint(enabled);
-    m_downButton->setIconHint(enabled);
+    d->m_upButton->setIconHint(enabled);
+    d->m_downButton->setIconHint(enabled);
 }
 
 bool SpinBox::stepButtonsVisible() const {
-    return m_stepButtonsVisible;
+    return d->m_stepButtonsVisible;
 }
 
 void SpinBox::setStepButtonsVisible(bool visible) {
-    if (m_stepButtonsVisible == visible)
+    if (d->m_stepButtonsVisible == visible)
         return;
-    m_stepButtonsVisible = visible;
-    m_upButton->setVisible(visible);
-    m_downButton->setVisible(visible);
-    setTrailingControlWidth(visible ? m_stepButtonSize.width() + m_stepButtonRightMargin + 8 : 0);
+    d->m_stepButtonsVisible = visible;
+    d->m_upButton->setVisible(visible);
+    d->m_downButton->setVisible(visible);
+    d->appearance.setTrailingControlWidth(visible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
     updateGeometry();
 }
 
 QColor SpinBox::stepButtonNormalColor() const {
-    return m_upButton->contentNormal();
+    return d->m_upButton->contentNormal();
 }
 
 void SpinBox::setStepButtonNormalColor(const QColor& color) {
-    m_upButton->setContentNormal(color);
-    m_downButton->setContentNormal(color);
+    d->m_upButton->setContentNormal(color);
+    d->m_downButton->setContentNormal(color);
 }
 
 QColor SpinBox::stepButtonHoverColor() const {
-    return m_upButton->contentHover();
+    return d->m_upButton->contentHover();
 }
 
 void SpinBox::setStepButtonHoverColor(const QColor& color) {
-    m_upButton->setContentHover(color);
-    m_downButton->setContentHover(color);
+    d->m_upButton->setContentHover(color);
+    d->m_downButton->setContentHover(color);
 }
 
 QColor SpinBox::stepButtonPressedColor() const {
-    return m_upButton->contentPressed();
+    return d->m_upButton->contentPressed();
 }
 
 void SpinBox::setStepButtonPressedColor(const QColor& color) {
-    m_upButton->setContentPressed(color);
-    m_downButton->setContentPressed(color);
+    d->m_upButton->setContentPressed(color);
+    d->m_downButton->setContentPressed(color);
 }
 
 QColor SpinBox::stepButtonDisabledColor() const {
-    return m_upButton->contentDisabled();
+    return d->m_upButton->contentDisabled();
 }
 
 void SpinBox::setStepButtonDisabledColor(const QColor& color) {
-    m_upButton->setContentDisabled(color);
-    m_downButton->setContentDisabled(color);
+    d->m_upButton->setContentDisabled(color);
+    d->m_downButton->setContentDisabled(color);
 }
 
 QColor SpinBox::stepButtonBackgroundHover() const {
-    return m_upButton->backgroundHover();
+    return d->m_upButton->backgroundHover();
 }
 
 void SpinBox::setStepButtonBackgroundHover(const QColor& color) {
-    m_upButton->setBackgroundHover(color);
-    m_downButton->setBackgroundHover(color);
+    d->m_upButton->setBackgroundHover(color);
+    d->m_downButton->setBackgroundHover(color);
 }
 
 QColor SpinBox::stepButtonBackgroundPressed() const {
-    return m_upButton->backgroundPressed();
+    return d->m_upButton->backgroundPressed();
 }
 
 void SpinBox::setStepButtonBackgroundPressed(const QColor& color) {
-    m_upButton->setBackgroundPressed(color);
-    m_downButton->setBackgroundPressed(color);
+    d->m_upButton->setBackgroundPressed(color);
+    d->m_downButton->setBackgroundPressed(color);
 }
 
 QColor SpinBox::stepButtonBackgroundDisabled() const {
-    return m_upButton->backgroundDisabled();
+    return d->m_upButton->backgroundDisabled();
 }
 
 void SpinBox::setStepButtonBackgroundDisabled(const QColor& color) {
-    m_upButton->setBackgroundDisabled(color);
-    m_downButton->setBackgroundDisabled(color);
+    d->m_upButton->setBackgroundDisabled(color);
+    d->m_downButton->setBackgroundDisabled(color);
 }
 
 HoverIconButton* SpinBox::stepUpButton() const {
-    return m_upButton;
+    return d->m_upButton;
 }
 
 HoverIconButton* SpinBox::stepDownButton() const {
-    return m_downButton;
+    return d->m_downButton;
 }
 
 void SpinBox::setAnimationDuration(int duration) {
-    SpinBoxAppearance::setAnimationDuration(duration);
-    m_upButton->setAnimationDuration(animationDuration());
-    m_downButton->setAnimationDuration(animationDuration());
+    d->appearance.setAnimationDuration(duration);
+    d->m_upButton->setAnimationDuration(animationDuration());
+    d->m_downButton->setAnimationDuration(animationDuration());
 }
 
 QSize SpinBox::sizeHint() const {
-    const int stepButtonsHeight = m_stepButtonsVisible ? 2 * m_stepButtonSize.height() + m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
-    return sizeHintWithControls(QSpinBox::sizeHint(), stepButtonsHeight);
+    const int stepButtonsHeight = d->m_stepButtonsVisible ? 2 * d->m_stepButtonSize.height() + d->m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
+    return d->appearance.sizeHintWithControls(QSpinBox::sizeHint(), stepButtonsHeight);
 }
 
 bool SpinBox::event(QEvent* event) {
     const bool handled = QSpinBox::event(event);
-    handleEvent(event);
+    d->appearance.handleEvent(event);
     return handled;
 }
 
 void SpinBox::paintEvent(QPaintEvent*) {
     updateStepButtons();
     QPainter painter(this);
-    paint(painter);
+    d->appearance.paint(painter);
 }
 
 void SpinBox::resizeEvent(QResizeEvent* event) {
@@ -229,23 +384,23 @@ void SpinBox::resizeEvent(QResizeEvent* event) {
 }
 
 void SpinBox::updateStepButtonGeometry() {
-    if (!m_upButton)
+    if (!d->m_upButton)
         return;
 
-    const int buttonWidth = qMin(m_stepButtonSize.width(), qMax(0, width() - m_stepButtonRightMargin));
+    const int buttonWidth = qMin(d->m_stepButtonSize.width(), qMax(0, width() - d->m_stepButtonRightMargin));
     const int availableHeight = qMax(0, height() - stepButtonsVerticalClearance);
-    const int spacing = qMin(m_stepButtonSpacing, availableHeight);
-    const int buttonHeight = qMin(m_stepButtonSize.height(), (availableHeight - spacing) / 2);
+    const int spacing = qMin(d->m_stepButtonSpacing, availableHeight);
+    const int buttonHeight = qMin(d->m_stepButtonSize.height(), (availableHeight - spacing) / 2);
     const int top = (height() - 2 * buttonHeight - spacing) / 2;
-    const int left = width() - m_stepButtonRightMargin - buttonWidth;
-    m_upButton->setGeometry(left, top, buttonWidth, buttonHeight);
-    m_downButton->setGeometry(left, top + buttonHeight + spacing, buttonWidth, buttonHeight);
+    const int left = width() - d->m_stepButtonRightMargin - buttonWidth;
+    d->m_upButton->setGeometry(left, top, buttonWidth, buttonHeight);
+    d->m_downButton->setGeometry(left, top + buttonHeight + spacing, buttonWidth, buttonHeight);
 }
 
 void SpinBox::updateStepButtons() {
     const StepEnabled steps = stepEnabled();
-    m_upButton->setEnabled(isEnabled() && (steps & StepUpEnabled));
-    m_downButton->setEnabled(isEnabled() && (steps & StepDownEnabled));
+    d->m_upButton->setEnabled(isEnabled() && (steps & StepUpEnabled));
+    d->m_downButton->setEnabled(isEnabled() && (steps & StepDownEnabled));
 }
 
 } // namespace animatedwidgets

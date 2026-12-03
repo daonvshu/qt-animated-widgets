@@ -1,5 +1,5 @@
 #include "animatedwidgets/comboboxes/combopopupmodel.h"
-#include "animatedwidgets/comboboxes/treepopupmodel.h"
+#include "animatedwidgets/comboboxes/internal/treepopupmodel.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"

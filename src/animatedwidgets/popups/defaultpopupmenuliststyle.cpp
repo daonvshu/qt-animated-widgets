@@ -1,5 +1,5 @@
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
-#include "animatedwidgets/popups/popupmenuviewportclip.h"
+#include "animatedwidgets/popups/internal/popupmenuviewportclip.h"
 
 #include <QAbstractItemView>
 

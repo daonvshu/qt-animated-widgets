@@ -6,12 +6,23 @@
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarYearSelector::Private {
+    CalendarStyle m_calendarStyle;
+
+    int currentFirstYear = -1;
+    int currentSelectedYear = -1;
+    QLabel* yearRangeLabel = nullptr;
+    QButtonGroup* yearButtonGroup = nullptr;
+    QGridLayout* selectorLayout = nullptr;
+};
+
 CalendarYearSelector::CalendarYearSelector(QWidget* parent)
     : QWidget(parent)
+    , d(new Private)
 {
     WidgetResources::initializeCalendars();
     setCurrentSelectedYear(QDate::currentDate().year());
@@ -32,20 +43,22 @@ CalendarYearSelector::CalendarYearSelector(QWidget* parent)
 
 
     reloadYears();
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarYearSelector::~CalendarYearSelector() = default;
 
 void CalendarYearSelector::setCurrentSelectedYear(int year) {
     if (year < 1 || year > 9999)
         return;
-    currentSelectedYear = year;
-    currentFirstYear = qMax(1, year / 10 * 10);
+    d->currentSelectedYear = year;
+    d->currentFirstYear = qMax(1, year / 10 * 10);
     reloadYears();
 }
 
 /** @brief Returns the selected year. */
 int CalendarYearSelector::selectedYear() const {
-    return currentSelectedYear;
+    return d->currentSelectedYear;
 }
 
 /**
@@ -64,23 +77,23 @@ QWidget* CalendarYearSelector::createTitle() {
     btnPrevYear->setIcon(QIcon(QStringLiteral(":/animatedwidgets/calendars/yearleft.svg")));
     hBox->addWidget(btnPrevYear);
     connect(btnPrevYear, &QPushButton::clicked, this, [this] {
-        currentFirstYear = qMax(1, currentFirstYear - 10);
+        d->currentFirstYear = qMax(1, d->currentFirstYear - 10);
         reloadYears();
     });
 
     // date
-    yearRangeLabel = new QLabel(title);
-    yearRangeLabel->setFont(m_calendarStyle.titleFont);
-    yearRangeLabel->setText(tr("%1 - %2").arg(currentFirstYear).arg(currentFirstYear + 9));
-    yearRangeLabel->setAlignment(Qt::AlignCenter);
-    hBox->addWidget(yearRangeLabel);
+    d->yearRangeLabel = new QLabel(title);
+    d->yearRangeLabel->setFont(d->m_calendarStyle.titleFont);
+    d->yearRangeLabel->setText(tr("%1 - %2").arg(d->currentFirstYear).arg(d->currentFirstYear + 9));
+    d->yearRangeLabel->setAlignment(Qt::AlignCenter);
+    hBox->addWidget(d->yearRangeLabel);
 
     // right buttons
     auto btnNextYear = new HoverIconButton(title);
     btnNextYear->setIcon(QIcon(QStringLiteral(":/animatedwidgets/calendars/yearright.svg")));
     hBox->addWidget(btnNextYear);
     connect(btnNextYear, &QPushButton::clicked, this, [this] {
-        currentFirstYear = qMin(9990, currentFirstYear + 10);
+        d->currentFirstYear = qMin(9990, d->currentFirstYear + 10);
         reloadYears();
     });
 
@@ -95,27 +108,27 @@ QWidget* CalendarYearSelector::createTitle() {
  */
 QWidget* CalendarYearSelector::createYearSelector() {
     auto yearSelectorBox = new QWidget(this);
-    selectorLayout = new QGridLayout(yearSelectorBox);
-    selectorLayout->setContentsMargins(26, 28, 26, 28);
-    selectorLayout->setVerticalSpacing(40);
-    selectorLayout->setHorizontalSpacing(24);
+    d->selectorLayout = new QGridLayout(yearSelectorBox);
+    d->selectorLayout->setContentsMargins(26, 28, 26, 28);
+    d->selectorLayout->setVerticalSpacing(40);
+    d->selectorLayout->setHorizontalSpacing(24);
 
-    yearButtonGroup = new QButtonGroup(yearSelectorBox);
+    d->yearButtonGroup = new QButtonGroup(yearSelectorBox);
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 3; c++) {
-            int year = currentFirstYear - 1 + r * 3 + c;
+            int year = d->currentFirstYear - 1 + r * 3 + c;
             auto btn = new QPushButton(yearSelectorBox);
-            btn->setStyleSheet(m_calendarStyle.buttonStyleSheet());
+            btn->setStyleSheet(d->m_calendarStyle.buttonStyleSheet());
             btn->setCheckable(true);
             btn->setText(QString::number(year));
-            btn->setEnabled(year >= currentFirstYear && year <= currentFirstYear + 9 && year <= 9999);
-            btn->setChecked(year == currentSelectedYear);
+            btn->setEnabled(year >= d->currentFirstYear && year <= d->currentFirstYear + 9 && year <= 9999);
+            btn->setChecked(year == d->currentSelectedYear);
             btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-            yearButtonGroup->addButton(btn);
-            selectorLayout->addWidget(btn, r, c);
+            d->yearButtonGroup->addButton(btn);
+            d->selectorLayout->addWidget(btn, r, c);
             connect(btn, &QPushButton::clicked, this, [this, btn] {
-                currentSelectedYear = btn->text().toInt();
-                emit selectedYearChanged(currentSelectedYear);
+                d->currentSelectedYear = btn->text().toInt();
+                emit selectedYearChanged(d->currentSelectedYear);
             });
         }
     }
@@ -127,32 +140,32 @@ QWidget* CalendarYearSelector::createYearSelector() {
  * @brief Refreshes the displayed decade.
  */
 void CalendarYearSelector::reloadYears() const {
-    if (selectorLayout == nullptr) {
+    if (d->selectorLayout == nullptr) {
         return;
     }
 
-    yearButtonGroup->setExclusive(false);
+    d->yearButtonGroup->setExclusive(false);
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 3; c++) {
-            int year = currentFirstYear - 1 + r * 3 + c;
-            auto btn = qobject_cast<QPushButton*>(selectorLayout->itemAtPosition(r, c)->widget());
+            int year = d->currentFirstYear - 1 + r * 3 + c;
+            auto btn = qobject_cast<QPushButton*>(d->selectorLayout->itemAtPosition(r, c)->widget());
             btn->setText(QString::number(year));
-            btn->setChecked(year == currentSelectedYear);
-            btn->setEnabled(year >= currentFirstYear && year <= currentFirstYear + 9 && year <= 9999);
+            btn->setChecked(year == d->currentSelectedYear);
+            btn->setEnabled(year >= d->currentFirstYear && year <= d->currentFirstYear + 9 && year <= 9999);
         }
     }
-    yearButtonGroup->setExclusive(true);
-    yearRangeLabel->setText(tr("%1 - %2").arg(currentFirstYear).arg(currentFirstYear + 9));
+    d->yearButtonGroup->setExclusive(true);
+    d->yearRangeLabel->setText(tr("%1 - %2").arg(d->currentFirstYear).arg(d->currentFirstYear + 9));
 }
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarYearSelector::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarYearSelector::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());

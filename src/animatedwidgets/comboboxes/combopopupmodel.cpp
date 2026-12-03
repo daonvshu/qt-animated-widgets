@@ -5,10 +5,17 @@
 
 namespace animatedwidgets {
 
+struct ComboPopupModel::Private {
+    QPersistentModelIndex m_currentIndex;
+};
+
 ComboPopupModel::ComboPopupModel(QObject* parent)
     : QIdentityProxyModel(parent)
+    , d(new Private)
 {
 }
+
+ComboPopupModel::~ComboPopupModel() = default;
 
 QVariant ComboPopupModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.model() != this)
@@ -27,7 +34,7 @@ QVariant ComboPopupModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::CheckStateRole) {
         if (data(index, PopupMenuItem::TypeRole).toInt() != static_cast<int>(PopupMenuRowType::Option))
             return QVariant();
-        return mapToSource(index) == m_currentIndex ? Qt::Checked : Qt::Unchecked;
+        return mapToSource(index) == d->m_currentIndex ? Qt::Checked : Qt::Unchecked;
     }
     return QIdentityProxyModel::data(index, role);
 }
@@ -53,19 +60,19 @@ void ComboPopupModel::setSourceModel(QAbstractItemModel* sourceModel) {
     if (sourceModel == this->sourceModel())
         return;
 
-    m_currentIndex = QModelIndex();
+    d->m_currentIndex = QModelIndex();
     QIdentityProxyModel::setSourceModel(sourceModel);
 }
 
 void ComboPopupModel::setCurrentIndex(const QModelIndex& sourceIndex) {
     if (sourceIndex.isValid() && sourceIndex.model() != sourceModel())
         return;
-    if (m_currentIndex == sourceIndex)
+    if (d->m_currentIndex == sourceIndex)
         return;
 
-    const QModelIndex previous = mapFromSource(m_currentIndex);
-    m_currentIndex = sourceIndex;
-    const QModelIndex current = mapFromSource(m_currentIndex);
+    const QModelIndex previous = mapFromSource(d->m_currentIndex);
+    d->m_currentIndex = sourceIndex;
+    const QModelIndex current = mapFromSource(d->m_currentIndex);
     if (previous.isValid())
         emit dataChanged(previous, previous, {Qt::CheckStateRole});
     if (current.isValid())

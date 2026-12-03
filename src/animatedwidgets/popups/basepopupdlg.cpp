@@ -1,4 +1,5 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
+#include <QPointer>
 
 #include "animatedwidgets/popups/fadeslidepopupanimation.h"
 #include "animatedwidgets/popups/popupanimation.h"
@@ -15,8 +16,23 @@
 
 namespace animatedwidgets {
 
+struct BasePopupDlg::Private {
+    QRect m_anchorRect;
+    QPoint m_initPos;
+    QPoint m_anchorOffset;
+    bool m_hasPlacementRequest = false;
+    bool m_hasAnchorRect = false;
+    bool m_closing = false;
+    bool m_reallyClose = false;
+    bool m_hideAnimationStarted = false;
+    int m_hideGeneration = 0;
+    int m_showGeneration = 0;
+    QPointer<PopupAnimation> m_animation;
+};
+
 BasePopupDlg::BasePopupDlg(QWidget* parent)
     : ShadowWidget(parent)
+    , d(new Private)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_TranslucentBackground);
@@ -24,10 +40,15 @@ BasePopupDlg::BasePopupDlg(QWidget* parent)
     setPopupAnimation(new FadeSlidePopupAnimation);
 }
 
+BasePopupDlg::~BasePopupDlg() {
+    if (d->m_animation)
+        d->m_animation->stop();
+}
+
 void BasePopupDlg::moveTo(const QPoint& pos, Qt::Edge edgeAlign, Qt::Alignment posAlign) {
-    m_initPos = pos;
-    m_hasPlacementRequest = true;
-    m_hasAnchorRect = false;
+    d->m_initPos = pos;
+    d->m_hasPlacementRequest = true;
+    d->m_hasAnchorRect = false;
     arrowEdgeAlign = edgeAlign;
     arrowPosAlign = posAlign;
 }
@@ -73,38 +94,38 @@ void BasePopupDlg::moveToTargetRight(const QRect& rect, Qt::Alignment posAlign, 
 void BasePopupDlg::moveToTargetRect(const QRect& rect, Qt::Edge edge, Qt::Alignment alignment, const QPoint& offset) {
     if (!rect.isValid())
         return;
-    m_anchorRect = rect;
-    m_anchorOffset = offset;
-    m_hasPlacementRequest = true;
-    m_hasAnchorRect = true;
+    d->m_anchorRect = rect;
+    d->m_anchorOffset = offset;
+    d->m_hasPlacementRequest = true;
+    d->m_hasAnchorRect = true;
     arrowEdgeAlign = edge;
     arrowPosAlign = alignment;
-    m_initPos = calcAnchorPoint(arrowEdgeAlign, arrowPosAlign);
+    d->m_initPos = calcAnchorPoint(arrowEdgeAlign, arrowPosAlign);
 }
 
 PopupAnimation* BasePopupDlg::popupAnimation() const {
-    return m_animation;
+    return d->m_animation;
 }
 
 void BasePopupDlg::setPopupAnimation(PopupAnimation* animation) {
-    if (m_animation == animation)
+    if (d->m_animation == animation)
         return;
-    if (m_animation) {
-        m_animation->stop();
-        delete m_animation;
+    if (d->m_animation) {
+        d->m_animation->stop();
+        delete d->m_animation;
     }
-    m_animation = animation;
-    if (m_animation)
-        m_animation->setParent(this);
-    if (m_closing && m_hideAnimationStarted)
+    d->m_animation = animation;
+    if (d->m_animation)
+        d->m_animation->setParent(this);
+    if (d->m_closing && d->m_hideAnimationStarted)
         startHideAnimation();
 }
 
 void BasePopupDlg::startHideAnimation() {
-    m_hideAnimationStarted = true;
-    const int generation = ++m_hideGeneration;
-    if (m_animation) {
-        m_animation->hide(this, arrowEdgeAlign, [this, generation] { finishClose(generation); });
+    d->m_hideAnimationStarted = true;
+    const int generation = ++d->m_hideGeneration;
+    if (d->m_animation) {
+        d->m_animation->hide(this, arrowEdgeAlign, [this, generation] { finishClose(generation); });
     } else {
         finishClose(generation);
     }
@@ -112,9 +133,9 @@ void BasePopupDlg::startHideAnimation() {
 
 void BasePopupDlg::finishClose(int generation) {
     QTimer::singleShot(0, this, [this, generation] {
-        if (!m_closing || m_reallyClose || generation != m_hideGeneration)
+        if (!d->m_closing || d->m_reallyClose || generation != d->m_hideGeneration)
             return;
-        m_reallyClose = true;
+        d->m_reallyClose = true;
         close();
     });
 }
@@ -124,21 +145,21 @@ void BasePopupDlg::resizeEvent(QResizeEvent* event) {
 }
 
 QPoint BasePopupDlg::calcAnchorPoint(Qt::Edge edge, Qt::Alignment alignment) const {
-    if (!m_hasAnchorRect)
-        return m_initPos;
+    if (!d->m_hasAnchorRect)
+        return d->m_initPos;
 
     if (edge == Qt::TopEdge || edge == Qt::BottomEdge) {
-        const int x = alignment & Qt::AlignHCenter ? m_anchorRect.center().x()
-                : alignment & Qt::AlignRight ? m_anchorRect.right() + 1 : m_anchorRect.left();
-        const int y = edge == Qt::TopEdge ? m_anchorRect.bottom() + 1 + m_anchorOffset.y()
-                                           : m_anchorRect.top() - m_anchorOffset.y();
+        const int x = alignment & Qt::AlignHCenter ? d->m_anchorRect.center().x()
+                : alignment & Qt::AlignRight ? d->m_anchorRect.right() + 1 : d->m_anchorRect.left();
+        const int y = edge == Qt::TopEdge ? d->m_anchorRect.bottom() + 1 + d->m_anchorOffset.y()
+                                           : d->m_anchorRect.top() - d->m_anchorOffset.y();
         return QPoint(x, y);
     }
 
-    const int y = alignment & Qt::AlignVCenter ? m_anchorRect.center().y()
-            : alignment & Qt::AlignBottom ? m_anchorRect.bottom() + 1 : m_anchorRect.top();
-    const int x = edge == Qt::LeftEdge ? m_anchorRect.right() + 1 + m_anchorOffset.x()
-                                        : m_anchorRect.left() - m_anchorOffset.x();
+    const int y = alignment & Qt::AlignVCenter ? d->m_anchorRect.center().y()
+            : alignment & Qt::AlignBottom ? d->m_anchorRect.bottom() + 1 : d->m_anchorRect.top();
+    const int x = edge == Qt::LeftEdge ? d->m_anchorRect.right() + 1 + d->m_anchorOffset.x()
+                                        : d->m_anchorRect.left() - d->m_anchorOffset.x();
     return QPoint(x, y);
 }
 
@@ -169,7 +190,7 @@ QRect BasePopupDlg::screenAvailableRectForPlacement() const {
 }
 
 void BasePopupDlg::placePopup() {
-    if (m_hasPlacementRequest) {
+    if (d->m_hasPlacementRequest) {
         auto edgeAlign = arrowEdgeAlign;
         auto posAlign = arrowPosAlign;
         const QRect screenRect = screenAvailableRectForPlacement();
@@ -253,32 +274,32 @@ void BasePopupDlg::placePopup() {
 }
 
 void BasePopupDlg::updatePopupPlacement() {
-    if (!isVisible() || m_closing || !m_hasPlacementRequest)
+    if (!isVisible() || d->m_closing || !d->m_hasPlacementRequest)
         return;
     stopShowAnimation();
     placePopup();
 }
 
 void BasePopupDlg::stopShowAnimation() {
-    if (m_closing)
+    if (d->m_closing)
         return;
-    ++m_showGeneration;
-    if (m_animation)
-        m_animation->stop();
+    ++d->m_showGeneration;
+    if (d->m_animation)
+        d->m_animation->stop();
     setWindowOpacity(1.0);
 }
 
 void BasePopupDlg::showEvent(QShowEvent* event) {
     placePopup();
-    const int generation = ++m_showGeneration;
+    const int generation = ++d->m_showGeneration;
     const QRect targetGeometry = geometry();
     const Qt::Edge targetEdge = arrowEdgeAlign;
-    if (m_animation)
-        m_animation->prepareShow(this, targetEdge, targetGeometry);
+    if (d->m_animation)
+        d->m_animation->prepareShow(this, targetEdge, targetGeometry);
     ShadowWidget::showEvent(event);
     QTimer::singleShot(0, this, [this, targetEdge, targetGeometry, generation] {
-        if (isVisible() && !m_closing && m_animation && generation == m_showGeneration)
-            m_animation->show(this, targetEdge, targetGeometry, [] {});
+        if (isVisible() && !d->m_closing && d->m_animation && generation == d->m_showGeneration)
+            d->m_animation->show(this, targetEdge, targetGeometry, [] {});
     });
     if (!(windowFlags() & Qt::WindowDoesNotAcceptFocus)) {
         activateWindow();
@@ -287,10 +308,10 @@ void BasePopupDlg::showEvent(QShowEvent* event) {
 }
 
 void BasePopupDlg::closeEvent(QCloseEvent* event) {
-    if (m_reallyClose) {
+    if (d->m_reallyClose) {
         emit popClosed();
         ShadowWidget::closeEvent(event);
-        m_reallyClose = false;
+        d->m_reallyClose = false;
         if (auto* parent = parentWidget()) {
             const QPoint localPos = parent->mapFromGlobal(QCursor::pos());
             if (!parent->rect().contains(localPos)) {
@@ -302,11 +323,11 @@ void BasePopupDlg::closeEvent(QCloseEvent* event) {
         return;
     }
     event->ignore();
-    if (m_closing)
+    if (d->m_closing)
         return;
-    m_closing = true;
+    d->m_closing = true;
     emit closeRequested();
-    if (!m_hideAnimationStarted)
+    if (!d->m_hideAnimationStarted)
         startHideAnimation();
 }
 

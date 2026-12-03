@@ -7,15 +7,23 @@
 
 #include <QBoxLayout>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarDateRangeSelectPopup::Private {
+    CalendarStyle m_calendarStyle;
+    QSharedPointer<struct CalendarSectionData> sectionData;
+    class CalendarDateSelector* dateLeftSelector = nullptr;
+    class CalendarDateSelector* dateRightSelector = nullptr;
+};
+
 CalendarDateRangeSelectPopup::CalendarDateRangeSelectPopup(QWidget* parent)
     : BasePopupDlg(parent)
+    , d(new Private)
 {
-    sectionData = QSharedPointer<CalendarSectionData>::create();
-    sectionData->rangeModeEnabled = true;
+    d->sectionData = QSharedPointer<CalendarSectionData>::create();
+    d->sectionData->rangeModeEnabled = true;
 
     setObjectName("CalendarDateRangeSelectPopup");
 
@@ -23,28 +31,30 @@ CalendarDateRangeSelectPopup::CalendarDateRangeSelectPopup(QWidget* parent)
     hLayout->setContentsMargins(0, 0, 0, 0);
     hLayout->setSpacing(0);
 
-    dateLeftSelector = new CalendarDateSelector(this);
-    dateLeftSelector->setSectionData(sectionData);
-    dateLeftSelector->setCurrentDisplayDate(QDate::currentDate());
-    connect(dateLeftSelector, &CalendarDateSelector::dateRangeSelected, this, &CalendarDateRangeSelectPopup::selectorRangeChanged);
-    connect(dateLeftSelector, &CalendarDateSelector::currentDisplayDateChanged, this, &CalendarDateRangeSelectPopup::selectorDisplayDateChanged);
-    connect(dateLeftSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateRangeSelectPopup::showYearSelector);
-    connect(dateLeftSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateRangeSelectPopup::showMonthSelector);
-    hLayout->addWidget(dateLeftSelector);
+    d->dateLeftSelector = new CalendarDateSelector(this);
+    d->dateLeftSelector->setSectionData(d->sectionData);
+    d->dateLeftSelector->setCurrentDisplayDate(QDate::currentDate());
+    connect(d->dateLeftSelector, &CalendarDateSelector::dateRangeSelected, this, &CalendarDateRangeSelectPopup::selectorRangeChanged);
+    connect(d->dateLeftSelector, &CalendarDateSelector::currentDisplayDateChanged, this, &CalendarDateRangeSelectPopup::selectorDisplayDateChanged);
+    connect(d->dateLeftSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateRangeSelectPopup::showYearSelector);
+    connect(d->dateLeftSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateRangeSelectPopup::showMonthSelector);
+    hLayout->addWidget(d->dateLeftSelector);
 
-    dateRightSelector = new CalendarDateSelector(this);
-    dateRightSelector->setSectionData(sectionData);
-    dateRightSelector->setCurrentDisplayDate(QDate::currentDate().addMonths(1));
-    connect(dateRightSelector, &CalendarDateSelector::dateRangeSelected, this, &CalendarDateRangeSelectPopup::selectorRangeChanged);
-    connect(dateRightSelector, &CalendarDateSelector::currentDisplayDateChanged, this, &CalendarDateRangeSelectPopup::selectorDisplayDateChanged);
-    connect(dateRightSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateRangeSelectPopup::showYearSelector);
-    connect(dateRightSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateRangeSelectPopup::showMonthSelector);
-    hLayout->addWidget(dateRightSelector);
+    d->dateRightSelector = new CalendarDateSelector(this);
+    d->dateRightSelector->setSectionData(d->sectionData);
+    d->dateRightSelector->setCurrentDisplayDate(QDate::currentDate().addMonths(1));
+    connect(d->dateRightSelector, &CalendarDateSelector::dateRangeSelected, this, &CalendarDateRangeSelectPopup::selectorRangeChanged);
+    connect(d->dateRightSelector, &CalendarDateSelector::currentDisplayDateChanged, this, &CalendarDateRangeSelectPopup::selectorDisplayDateChanged);
+    connect(d->dateRightSelector, &CalendarDateSelector::yearClicked, this, &CalendarDateRangeSelectPopup::showYearSelector);
+    connect(d->dateRightSelector, &CalendarDateSelector::monthClicked, this, &CalendarDateRangeSelectPopup::showMonthSelector);
+    hLayout->addWidget(d->dateRightSelector);
 
     resizeContent(280 * 2, 40 + 1 + 226);
     showArrow(true);
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarDateRangeSelectPopup::~CalendarDateRangeSelectPopup() = default;
 
 void CalendarDateRangeSelectPopup::setCurrentRange(const QDate& start, const QDate& end) const {
     if (!start.isValid() || !end.isValid()) {
@@ -53,32 +63,32 @@ void CalendarDateRangeSelectPopup::setCurrentRange(const QDate& start, const QDa
     if (start > end) {
         return;
     }
-    sectionData->selectFromDate = start;
-    sectionData->selectToDate = end;
-    dateLeftSelector->setCurrentDisplayDate(start);
+    d->sectionData->selectFromDate = start;
+    d->sectionData->selectToDate = end;
+    d->dateLeftSelector->setCurrentDisplayDate(start);
     if (start.year() == end.year() && start.month() == end.month()) {
-        dateRightSelector->setCurrentDisplayDate(end.addMonths(1)); //Show the next month.
+        d->dateRightSelector->setCurrentDisplayDate(end.addMonths(1)); //Show the next month.
     } else {
-        dateRightSelector->setCurrentDisplayDate(end);
+        d->dateRightSelector->setCurrentDisplayDate(end);
     }
 }
 
 void CalendarDateRangeSelectPopup::selectorRangeChanged(const QDate& start, const QDate& end) {
-    dateLeftSelector->refreshSelection();
-    dateRightSelector->refreshSelection();
+    d->dateLeftSelector->refreshSelection();
+    d->dateRightSelector->refreshSelection();
     if (start.isValid() && end.isValid()) {
         emit dateRangeSelected(start, end);
     }
 }
 
 void CalendarDateRangeSelectPopup::selectorDisplayDateChanged(const QDate& date) const {
-    if (sender() == dateLeftSelector) {
-        if (dateRightSelector->currentDisplayDate() <= date) {
-            dateRightSelector->setCurrentDisplayDate(date.addMonths(1));
+    if (sender() == d->dateLeftSelector) {
+        if (d->dateRightSelector->currentDisplayDate() <= date) {
+            d->dateRightSelector->setCurrentDisplayDate(date.addMonths(1));
         }
     } else {
-        if (dateLeftSelector->currentDisplayDate() >= date) {
-            dateLeftSelector->setCurrentDisplayDate(date.addMonths(-1));
+        if (d->dateLeftSelector->currentDisplayDate() >= date) {
+            d->dateLeftSelector->setCurrentDisplayDate(date.addMonths(-1));
         }
     }
 }
@@ -88,7 +98,7 @@ void CalendarDateRangeSelectPopup::showYearSelector() {
     if (!dateSelector)
         return;
     auto popup = new CalendarYearSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
+    popup->setCalendarStyle(d->m_calendarStyle);
     popup->setCurrentYear(dateSelector->currentDisplayDate().year());
     popup->moveToTargetBottom(dateSelector->yearTarget(), Qt::AlignLeft, 0);
     popup->show();
@@ -102,7 +112,7 @@ void CalendarDateRangeSelectPopup::showMonthSelector() {
     if (!dateSelector)
         return;
     auto popup = new CalendarMonthSelectPopup(this);
-    popup->setCalendarStyle(m_calendarStyle);
+    popup->setCalendarStyle(d->m_calendarStyle);
     popup->setCurrentDate(dateSelector->currentDisplayDate());
     popup->moveToTargetBottom(dateSelector->monthTarget(), Qt::AlignLeft, 0);
     popup->show();
@@ -113,12 +123,12 @@ void CalendarDateRangeSelectPopup::showMonthSelector() {
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarDateRangeSelectPopup::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarDateRangeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setStyleSheet(style.popupStyleSheet(objectName()));
     shadowCornerRadius = qMax(0, style.popupCornerRadius);
     shadowColor = style.shadowColor;
@@ -126,8 +136,8 @@ void CalendarDateRangeSelectPopup::setCalendarStyle(const CalendarStyle& style) 
     setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
     setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());
     showArrow(style.arrowVisible);
-    dateLeftSelector->setCalendarStyle(style);
-    dateRightSelector->setCalendarStyle(style);
+    d->dateLeftSelector->setCalendarStyle(style);
+    d->dateRightSelector->setCalendarStyle(style);
     CalendarStyleUtils::applyChildren(this, style);
     update();
 }

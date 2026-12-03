@@ -1,0 +1,72 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QScopedPointer>
+
+#include "animatedwidgets/labels/labelbase.h"
+
+namespace animatedwidgets {
+
+class IconLabel : public LabelBase {
+    Q_OBJECT
+    Q_PROPERTY(QString text READ text WRITE setText)
+    Q_PROPERTY(QIcon icon READ icon WRITE setIcon)
+    Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
+    Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)
+    Q_PROPERTY(IconPlacement iconPlacement READ iconPlacement WRITE setIconPlacement)
+    Q_PROPERTY(Qt::Alignment contentAlignment READ contentAlignment WRITE setContentAlignment)
+    Q_PROPERTY(int contentHorizontalPadding READ contentHorizontalPadding WRITE setContentHorizontalPadding)
+    Q_PROPERTY(int contentVerticalPadding READ contentVerticalPadding WRITE setContentVerticalPadding)
+    Q_PROPERTY(QColor contentNormal READ contentNormal WRITE setContentNormal)
+    Q_PROPERTY(QColor contentDisabled READ contentDisabled WRITE setContentDisabled)
+
+public:
+    enum IconPlacement { BeforeText, AfterText, AboveText, BelowText };
+    Q_ENUM(IconPlacement)
+
+    explicit IconLabel(QWidget* parent = nullptr);
+    ~IconLabel() override;
+
+    QString text() const;
+    void setText(const QString& text);
+    QIcon icon() const;
+    void setIcon(const QIcon& icon);
+    QSize iconSize() const;
+    void setIconSize(const QSize& size);
+
+    bool iconHint() const;
+    void setIconHint(bool iconHint);
+    int iconSpacing() const;
+    void setIconSpacing(int iconSpacing);
+    IconPlacement iconPlacement() const;
+    void setIconPlacement(IconPlacement iconPlacement);
+    Qt::Alignment contentAlignment() const;
+    void setContentAlignment(Qt::Alignment contentAlignment);
+    int contentHorizontalPadding() const;
+    void setContentHorizontalPadding(int contentHorizontalPadding);
+    int contentVerticalPadding() const;
+    void setContentVerticalPadding(int contentVerticalPadding);
+
+    QColor contentNormal() const;
+    void setContentNormal(const QColor& color);
+    QColor contentDisabled() const;
+    void setContentDisabled(const QColor& color);
+
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
+private:
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using IconLabel = animatedwidgets::IconLabel;
+#endif

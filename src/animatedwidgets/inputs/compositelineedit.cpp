@@ -4,53 +4,60 @@
 
 namespace animatedwidgets {
 
+struct CompositeLineEdit::Private {
+    IconLineEdit* m_editor = nullptr;
+};
+
 CompositeLineEdit::CompositeLineEdit(QWidget* parent)
     : CompositeInputBase(parent)
+    , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setHorizontalFrameInset(1);
-    m_editor = new IconLineEdit(this);
-    m_editor->setBorderVisible(false);
-    m_editor->setBackgroundNormal(Qt::transparent);
-    m_editor->setBackgroundHover(Qt::transparent);
-    m_editor->setBackgroundFocus(Qt::transparent);
-    m_editor->setBackgroundError(Qt::transparent);
-    m_editor->setBackgroundDisabled(Qt::transparent);
-    m_editor->setAnimationDuration(0);
-    setEditorWidget(m_editor);
-    setContentPadding(m_editor->contentPadding());
+    d->m_editor = new IconLineEdit(this);
+    d->m_editor->setBorderVisible(false);
+    d->m_editor->setBackgroundNormal(Qt::transparent);
+    d->m_editor->setBackgroundHover(Qt::transparent);
+    d->m_editor->setBackgroundFocus(Qt::transparent);
+    d->m_editor->setBackgroundError(Qt::transparent);
+    d->m_editor->setBackgroundDisabled(Qt::transparent);
+    d->m_editor->setAnimationDuration(0);
+    setEditorWidget(d->m_editor);
+    setContentPadding(d->m_editor->contentPadding());
 
-    connect(m_editor, &QLineEdit::textChanged, this, &CompositeLineEdit::textChanged);
-    connect(m_editor, &LineEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
-    connect(this, &CompositeInputBase::hasErrorChanged, m_editor, &LineEdit::setHasError);
+    connect(d->m_editor, &QLineEdit::textChanged, this, &CompositeLineEdit::textChanged);
+    connect(d->m_editor, &LineEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
+    connect(this, &CompositeInputBase::hasErrorChanged, d->m_editor, &LineEdit::setHasError);
 }
 
+CompositeLineEdit::~CompositeLineEdit() = default;
+
 IconLineEdit* CompositeLineEdit::editor() const {
-    return m_editor;
+    return d->m_editor;
 }
 
 QString CompositeLineEdit::text() const {
-    return m_editor->text();
+    return d->m_editor->text();
 }
 
 void CompositeLineEdit::setText(const QString& text) {
-    m_editor->setText(text);
+    d->m_editor->setText(text);
 }
 
 QString CompositeLineEdit::placeholderText() const {
-    return m_editor->placeholderText();
+    return d->m_editor->placeholderText();
 }
 
 void CompositeLineEdit::setPlaceholderText(const QString& text) {
-    m_editor->setPlaceholderText(text);
+    d->m_editor->setPlaceholderText(text);
 }
 
 bool CompositeLineEdit::isReadOnly() const {
-    return m_editor->isReadOnly();
+    return d->m_editor->isReadOnly();
 }
 
 void CompositeLineEdit::setReadOnly(bool readOnly) {
-    m_editor->setReadOnly(readOnly);
+    d->m_editor->setReadOnly(readOnly);
 }
 
 QColor CompositeLineEdit::background() const {
@@ -62,38 +69,38 @@ void CompositeLineEdit::setBackground(const QColor& color) {
 }
 
 int CompositeLineEdit::contentPadding() const {
-    return m_editor->contentPadding();
+    return d->m_editor->contentPadding();
 }
 
 void CompositeLineEdit::setContentPadding(int padding) {
-    m_editor->setContentPadding(padding);
-    const int inset = m_editor->contentPadding();
+    d->m_editor->setContentPadding(padding);
+    const int inset = d->m_editor->contentPadding();
     setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
     updateGeometry();
 }
 
 bool CompositeLineEdit::iconHint() const {
-    return m_editor->iconHint();
+    return d->m_editor->iconHint();
 }
 
 void CompositeLineEdit::setIconHint(bool enabled) {
-    m_editor->setIconHint(enabled);
+    d->m_editor->setIconHint(enabled);
 }
 
 bool CompositeLineEdit::leadingIconHint() const {
-    return m_editor->leadingIconHint();
+    return d->m_editor->leadingIconHint();
 }
 
 void CompositeLineEdit::setLeadingIconHint(bool enabled) {
-    m_editor->setLeadingIconHint(enabled);
+    d->m_editor->setLeadingIconHint(enabled);
 }
 
 bool CompositeLineEdit::trailingIconHint() const {
-    return m_editor->trailingIconHint();
+    return d->m_editor->trailingIconHint();
 }
 
 void CompositeLineEdit::setTrailingIconHint(bool enabled) {
-    m_editor->setTrailingIconHint(enabled);
+    d->m_editor->setTrailingIconHint(enabled);
 }
 
 } // namespace animatedwidgets

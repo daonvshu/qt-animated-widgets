@@ -1,6 +1,8 @@
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include "animatedwidgets/popups/popupmenurowtype.h"
-#include "animatedwidgets/utils/popupmenuresources.h"
+#include "animatedwidgets/popups/internal/popupmenuresources.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
 #include <QPainter>
@@ -15,20 +17,37 @@
 
 namespace animatedwidgets {
 
+struct PopupMenuItemDelegate::Private {
+    QPersistentModelIndex m_hoveredIndex;
+    bool m_hoverManaged = false;
+    mutable QPointer<const QAbstractItemModel> m_iconModel;
+    mutable QList<QMetaObject::Connection> m_iconConnections;
+    mutable QPersistentModelIndex m_iconRoot;
+    mutable int m_iconColumn = 0;
+    mutable bool m_iconCacheValid = false;
+    mutable bool m_hasItemIcons = false;
+};
+
 PopupMenuItemDelegate::PopupMenuItemDelegate(QObject* parent)
     : QStyledItemDelegate(parent)
+    , d(new Private)
 {
     PopupMenuResources::initialize();
     submenuIcon = QIcon(QStringLiteral(":/animatedwidgets/popups/submenu.svg"));
 }
 
+PopupMenuItemDelegate::~PopupMenuItemDelegate() {
+    for (const auto& connection : d->m_iconConnections)
+        disconnect(connection);
+}
+
 QModelIndex PopupMenuItemDelegate::hoveredIndex() const {
-    return m_hoveredIndex;
+    return d->m_hoveredIndex;
 }
 
 void PopupMenuItemDelegate::setHoveredIndex(const QModelIndex& index) {
-    m_hoverManaged = true;
-    m_hoveredIndex = index;
+    d->m_hoverManaged = true;
+    d->m_hoveredIndex = index;
 }
 
 bool PopupMenuItemDelegate::hasChildItems(const QModelIndex& index) const {
@@ -87,7 +106,7 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
     QColor background = itemBackground;
     if (selected)
         background = itemSelectedBackground;
-    else if (m_hoverManaged ? m_hoveredIndex == index : option.state.testFlag(QStyle::State_MouseOver))
+    else if (d->m_hoverManaged ? d->m_hoveredIndex == index : option.state.testFlag(QStyle::State_MouseOver))
         background = itemHoverBackground;
     if (itemCornerRadius > 0) {
         painter->save();
@@ -222,52 +241,52 @@ bool PopupMenuItemDelegate::hasItemIcons(const QModelIndex& index) const {
     if (!index.isValid())
         return false;
 
-    if (m_iconModel != index.model()) {
-        for (const auto& connection : m_iconConnections)
+    if (d->m_iconModel != index.model()) {
+        for (const auto& connection : d->m_iconConnections)
             disconnect(connection);
-        m_iconConnections.clear();
-        m_iconModel = index.model();
-        m_iconCacheValid = false;
+        d->m_iconConnections.clear();
+        d->m_iconModel = index.model();
+        d->m_iconCacheValid = false;
 
         auto* self = const_cast<PopupMenuItemDelegate*>(this);
         const auto invalidate = [self] {
-            self->m_iconCacheValid = false;
-            if (self->m_iconModel && self->m_iconModel->rowCount(self->m_iconRoot) > 0)
-                emit self->sizeHintChanged(self->m_iconModel->index(0, self->m_iconColumn, self->m_iconRoot));
+            self->d->m_iconCacheValid = false;
+            if (self->d->m_iconModel && self->d->m_iconModel->rowCount(self->d->m_iconRoot) > 0)
+                emit self->sizeHintChanged(self->d->m_iconModel->index(0, self->d->m_iconColumn, self->d->m_iconRoot));
         };
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::dataChanged, self,
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::dataChanged, self,
             [invalidate](const QModelIndex&, const QModelIndex&, const QVector<int>& roles) {
                 if (roles.isEmpty() || roles.contains(Qt::DecorationRole) || roles.contains(PopupMenuItem::TypeRole)
                     || roles.contains(PopupMenuItem::SeparatorRole) || roles.contains(Qt::AccessibleDescriptionRole))
                     invalidate();
             }));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::rowsInserted, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::rowsRemoved, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::rowsMoved, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::columnsInserted, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::columnsRemoved, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::columnsMoved, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::modelReset, self, invalidate));
-        m_iconConnections.append(connect(m_iconModel.data(), &QAbstractItemModel::layoutChanged, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::rowsInserted, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::rowsRemoved, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::rowsMoved, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::columnsInserted, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::columnsRemoved, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::columnsMoved, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::modelReset, self, invalidate));
+        d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::layoutChanged, self, invalidate));
     }
 
-    if (m_iconCacheValid && m_iconRoot == index.parent() && m_iconColumn == index.column())
-        return m_hasItemIcons;
+    if (d->m_iconCacheValid && d->m_iconRoot == index.parent() && d->m_iconColumn == index.column())
+        return d->m_hasItemIcons;
 
     // Cache per sibling list/column so painting each row does not rescan the whole model.
-    m_iconRoot = index.parent();
-    m_iconColumn = index.column();
-    m_hasItemIcons = false;
-    for (int row = 0; row < index.model()->rowCount(m_iconRoot); ++row) {
-        const QModelIndex sibling = index.model()->index(row, m_iconColumn, m_iconRoot);
+    d->m_iconRoot = index.parent();
+    d->m_iconColumn = index.column();
+    d->m_hasItemIcons = false;
+    for (int row = 0; row < index.model()->rowCount(d->m_iconRoot); ++row) {
+        const QModelIndex sibling = index.model()->index(row, d->m_iconColumn, d->m_iconRoot);
         if (sibling.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::Option) && !sibling.data(SeparatorRole).toBool()
             && !qvariant_cast<QIcon>(sibling.data(Qt::DecorationRole)).isNull()) {
-            m_hasItemIcons = true;
+            d->m_hasItemIcons = true;
             break;
         }
     }
-    m_iconCacheValid = true;
-    return m_hasItemIcons;
+    d->m_iconCacheValid = true;
+    return d->m_hasItemIcons;
 }
 
 } // namespace animatedwidgets

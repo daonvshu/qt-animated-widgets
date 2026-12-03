@@ -5,15 +5,25 @@
 #include <QButtonGroup>
 #include <QVariant>
 
-#include "animatedwidgets/utils/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 
 namespace animatedwidgets {
 
+struct CalendarMonthSelector::Private {
+    CalendarStyle m_calendarStyle;
+
+    int currentYear = -1;
+    int currentSelectedMonth = -1;
+    QLabel* titleYearLabel = nullptr;
+    QGridLayout* selectorLayout = nullptr;
+};
+
 CalendarMonthSelector::CalendarMonthSelector(QWidget* parent)
     : QWidget(parent)
+    , d(new Private)
 {
-    currentYear = QDate::currentDate().year();
-    currentSelectedMonth = QDate::currentDate().month();
+    d->currentYear = QDate::currentDate().year();
+    d->currentSelectedMonth = QDate::currentDate().month();
 
     auto vLayout = new QVBoxLayout(this);
     vLayout->setContentsMargins(0, 0, 0, 0);
@@ -29,20 +39,22 @@ CalendarMonthSelector::CalendarMonthSelector(QWidget* parent)
     vLayout->addWidget(createMonthSelector());
     vLayout->setStretch(2, 1);
 
-    setCalendarStyle(m_calendarStyle);
+    setCalendarStyle(d->m_calendarStyle);
 }
+
+CalendarMonthSelector::~CalendarMonthSelector() = default;
 
 void CalendarMonthSelector::setCurrentSelectedMonth(int year, int month) {
     if (!QDate(year, month, 1).isValid())
         return;
-    currentSelectedMonth = month;
-    currentYear = year;
+    d->currentSelectedMonth = month;
+    d->currentYear = year;
     //update UI
-    titleYearLabel->setText(tr("%1").arg(currentYear));
+    d->titleYearLabel->setText(tr("%1").arg(d->currentYear));
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 3; c++) {
             if (month == 1 + r * 3 + c) {
-                auto btn = qobject_cast<QPushButton*>(selectorLayout->itemAtPosition(r, c)->widget());
+                auto btn = qobject_cast<QPushButton*>(d->selectorLayout->itemAtPosition(r, c)->widget());
                 btn->setChecked(true);
                 return;
             }
@@ -52,12 +64,12 @@ void CalendarMonthSelector::setCurrentSelectedMonth(int year, int month) {
 
 /** @brief Returns the displayed year. */
 int CalendarMonthSelector::displayedYear() const {
-    return currentYear;
+    return d->currentYear;
 }
 
 /** @brief Returns the selected month. */
 int CalendarMonthSelector::selectedMonth() const {
-    return currentSelectedMonth;
+    return d->currentSelectedMonth;
 }
 
 /**
@@ -65,12 +77,12 @@ int CalendarMonthSelector::selectedMonth() const {
  * @return
  */
 QWidget* CalendarMonthSelector::createTitle() {
-    titleYearLabel = new QLabel(this);
-    titleYearLabel->setFont(m_calendarStyle.titleFont);
-    titleYearLabel->setText(tr("%1").arg(currentYear));
-    titleYearLabel->setAlignment(Qt::AlignCenter);
-    titleYearLabel->setMinimumHeight(40);
-    return titleYearLabel;
+    d->titleYearLabel = new QLabel(this);
+    d->titleYearLabel->setFont(d->m_calendarStyle.titleFont);
+    d->titleYearLabel->setText(tr("%1").arg(d->currentYear));
+    d->titleYearLabel->setAlignment(Qt::AlignCenter);
+    d->titleYearLabel->setMinimumHeight(40);
+    return d->titleYearLabel;
 }
 
 /**
@@ -79,26 +91,26 @@ QWidget* CalendarMonthSelector::createTitle() {
  */
 QWidget* CalendarMonthSelector::createMonthSelector() {
     auto monthSelectorBox = new QWidget(this);
-    selectorLayout = new QGridLayout(monthSelectorBox);
-    selectorLayout->setContentsMargins(26, 28, 26, 28);
-    selectorLayout->setVerticalSpacing(40);
-    selectorLayout->setHorizontalSpacing(24);
+    d->selectorLayout = new QGridLayout(monthSelectorBox);
+    d->selectorLayout->setContentsMargins(26, 28, 26, 28);
+    d->selectorLayout->setVerticalSpacing(40);
+    d->selectorLayout->setHorizontalSpacing(24);
 
     auto buttonGroup = new QButtonGroup(monthSelectorBox);
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 3; c++) {
             int month = 1 + r * 3 + c;
             auto btn = new QPushButton(monthSelectorBox);
-            btn->setStyleSheet(m_calendarStyle.buttonStyleSheet());
+            btn->setStyleSheet(d->m_calendarStyle.buttonStyleSheet());
             btn->setCheckable(true);
             btn->setText(QString::number(month));
-            btn->setChecked(month == currentSelectedMonth);
+            btn->setChecked(month == d->currentSelectedMonth);
             btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
             buttonGroup->addButton(btn);
-            selectorLayout->addWidget(btn, r, c);
+            d->selectorLayout->addWidget(btn, r, c);
             connect(btn, &QPushButton::clicked, this, [this, month] {
-                currentSelectedMonth = month;
-                emit selectedMonthChanged(currentSelectedMonth);
+                d->currentSelectedMonth = month;
+                emit selectedMonthChanged(d->currentSelectedMonth);
             });
         }
     }
@@ -108,12 +120,12 @@ QWidget* CalendarMonthSelector::createMonthSelector() {
 
 /** @brief Returns the current calendar appearance configuration. */
 CalendarStyle CalendarMonthSelector::calendarStyle() const {
-    return m_calendarStyle;
+    return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
 void CalendarMonthSelector::setCalendarStyle(const CalendarStyle& style) {
-    m_calendarStyle = style;
+    d->m_calendarStyle = style;
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());

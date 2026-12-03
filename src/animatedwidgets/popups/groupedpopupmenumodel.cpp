@@ -1,43 +1,52 @@
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
-#include "animatedwidgets/utils/popupmenuitemdata.h"
+#include "animatedwidgets/popups/internal/popupmenuitemdata.h"
 
 #include <algorithm>
 
 namespace animatedwidgets {
 
+struct GroupedPopupMenuModel::Private {
+    QList<PopupMenuGroup> m_groups;
+    QList<Entry> m_entries;
+    QList<QPair<int, int>> m_selectedIndexes;
+};
+
 GroupedPopupMenuModel::GroupedPopupMenuModel(QObject* parent)
     : QAbstractListModel(parent)
+    , d(new Private)
 {
     qRegisterMetaType<QList<QPair<int, int>>>("QList<QPair<int,int>>");
 }
 
+GroupedPopupMenuModel::~GroupedPopupMenuModel() = default;
+
 int GroupedPopupMenuModel::rowCount(const QModelIndex& parent) const {
-    return parent.isValid() ? 0 : static_cast<int>(m_entries.size());
+    return parent.isValid() ? 0 : static_cast<int>(d->m_entries.size());
 }
 
 QVariant GroupedPopupMenuModel::data(const QModelIndex& index, int role) const {
     if (!ownsIndex(index))
         return QVariant();
 
-    const Entry& entry = m_entries.at(index.row());
+    const Entry& entry = d->m_entries.at(index.row());
     if (role == PopupMenuItem::GroupIndexRole)
         return entry.groupIndex;
     if (entry.sourceItemIndex < 0)
         return groupData(entry.groupIndex, role);
 
     if (role == Qt::CheckStateRole) {
-        return entry.itemIndex < 0 || !m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).children.isEmpty() ? QVariant()
-            : QVariant(m_selectedIndexes.contains({entry.groupIndex, entry.itemIndex}) ? Qt::Checked : Qt::Unchecked);
+        return entry.itemIndex < 0 || !d->m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).children.isEmpty() ? QVariant()
+            : QVariant(d->m_selectedIndexes.contains({entry.groupIndex, entry.itemIndex}) ? Qt::Checked : Qt::Unchecked);
     }
-    return PopupMenuItemData::data(m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex), role);
+    return PopupMenuItemData::data(d->m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex), role);
 }
 
 Qt::ItemFlags GroupedPopupMenuModel::flags(const QModelIndex& index) const {
-    if (!ownsIndex(index) || m_entries.at(index.row()).itemIndex < 0)
+    if (!ownsIndex(index) || d->m_entries.at(index.row()).itemIndex < 0)
         return Qt::NoItemFlags;
-    const Entry& entry = m_entries.at(index.row());
-    return m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).enabled
+    const Entry& entry = d->m_entries.at(index.row());
+    return d->m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).enabled
         ? Qt::ItemIsEnabled | Qt::ItemIsSelectable : Qt::ItemIsSelectable;
 }
 
@@ -45,11 +54,11 @@ bool GroupedPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
     if (!ownsIndex(index))
         return false;
 
-    const Entry& entry = m_entries.at(index.row());
+    const Entry& entry = d->m_entries.at(index.row());
     if (entry.sourceItemIndex < 0)
         return setGroupData(entry.groupIndex, value, role);
     if (role != Qt::CheckStateRole) {
-        auto& item = m_groups[entry.groupIndex].items[entry.sourceItemIndex];
+        auto& item = d->m_groups[entry.groupIndex].items[entry.sourceItemIndex];
         if (!PopupMenuItemData::setData(item, value, role))
             return false;
         const QVector<int> roles = role == Qt::DisplayRole || role == Qt::EditRole
@@ -60,12 +69,12 @@ bool GroupedPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
 
     bool valid = false;
     const int state = value.toInt(&valid);
-    if (entry.itemIndex < 0 || !m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).children.isEmpty()
+    if (entry.itemIndex < 0 || !d->m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).children.isEmpty()
         || !valid || (state != Qt::Checked && state != Qt::Unchecked))
         return false;
 
     const QPair<int, int> itemIndex(entry.groupIndex, entry.itemIndex);
-    QList<QPair<int, int>> selected = m_selectedIndexes;
+    QList<QPair<int, int>> selected = d->m_selectedIndexes;
     if (state == Qt::Unchecked)
         selected.removeAll(itemIndex);
     else if (!selected.contains(itemIndex))
@@ -75,14 +84,14 @@ bool GroupedPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
 }
 
 QList<PopupMenuGroup> GroupedPopupMenuModel::groups() const {
-    return m_groups;
+    return d->m_groups;
 }
 
 QVariant GroupedPopupMenuModel::groupData(int groupIndex, int role) const {
-    if (groupIndex < 0 || groupIndex >= m_groups.size())
+    if (groupIndex < 0 || groupIndex >= d->m_groups.size())
         return QVariant();
 
-    const PopupMenuGroup& group = m_groups.at(groupIndex);
+    const PopupMenuGroup& group = d->m_groups.at(groupIndex);
     if (role == Qt::DisplayRole || role == Qt::EditRole)
         return group.title;
     if (role == PopupMenuItem::TypeRole)
@@ -98,14 +107,14 @@ QVariant GroupedPopupMenuModel::groupData(int groupIndex, int role) const {
 }
 
 bool GroupedPopupMenuModel::setGroupData(int groupIndex, const QVariant& value, int role) {
-    if (groupIndex < 0 || groupIndex >= m_groups.size()
+    if (groupIndex < 0 || groupIndex >= d->m_groups.size()
         || role == Qt::DisplayRole || role == Qt::EditRole || role == Qt::CheckStateRole
         || role == PopupMenuItem::TypeRole || role == PopupMenuItem::GroupIndexRole
         || role == PopupMenuItem::SeparatorRole || role == PopupMenuItem::ChildrenRole
         || role == PopupMenuItem::SubmenuMultiSelectionRole)
         return false;
 
-    auto& values = m_groups[groupIndex].values;
+    auto& values = d->m_groups[groupIndex].values;
     if (value.isValid() ? values.value(role) == value : !values.contains(role))
         return true;
     if (value.isValid())
@@ -113,8 +122,8 @@ bool GroupedPopupMenuModel::setGroupData(int groupIndex, const QVariant& value, 
     else
         values.remove(role);
 
-    for (int row = 0; row < m_entries.size(); ++row) {
-        const Entry& entry = m_entries.at(row);
+    for (int row = 0; row < d->m_entries.size(); ++row) {
+        const Entry& entry = d->m_entries.at(row);
         if (entry.groupIndex == groupIndex && entry.sourceItemIndex < 0) {
             emit dataChanged(index(row), index(row), {role});
             break;
@@ -126,54 +135,54 @@ bool GroupedPopupMenuModel::setGroupData(int groupIndex, const QVariant& value, 
 
 void GroupedPopupMenuModel::setGroups(const QList<PopupMenuGroup>& groups) {
     QList<int> clearedSingleGroups;
-    for (const auto& itemIndex : m_selectedIndexes)
-        if (!m_groups.at(itemIndex.first).multiSelection)
+    for (const auto& itemIndex : d->m_selectedIndexes)
+        if (!d->m_groups.at(itemIndex.first).multiSelection)
             clearedSingleGroups.append(itemIndex.first);
 
-    const bool hadSelection = !m_selectedIndexes.isEmpty();
+    const bool hadSelection = !d->m_selectedIndexes.isEmpty();
     beginResetModel();
-    m_groups = groups;
-    for (auto& group : m_groups) {
+    d->m_groups = groups;
+    for (auto& group : d->m_groups) {
         for (const auto& child : group.children)
             if (child.item() || child.group())
                 group.items.append(child.toItem());
         group.children.clear();
     }
-    m_entries.clear();
-    for (int groupIndex = 0; groupIndex < m_groups.size(); ++groupIndex) {
-        const PopupMenuGroup& group = m_groups.at(groupIndex);
+    d->m_entries.clear();
+    for (int groupIndex = 0; groupIndex < d->m_groups.size(); ++groupIndex) {
+        const PopupMenuGroup& group = d->m_groups.at(groupIndex);
         if (!group.title.isEmpty())
-            m_entries.append({groupIndex, -1, -1});
+            d->m_entries.append({groupIndex, -1, -1});
 
         int itemIndex = 0;
         for (int sourceItem = 0; sourceItem < group.items.size(); ++sourceItem) {
             const bool separator = group.items.at(sourceItem).separator;
-            m_entries.append({groupIndex, sourceItem, separator ? -1 : itemIndex++});
+            d->m_entries.append({groupIndex, sourceItem, separator ? -1 : itemIndex++});
         }
     }
-    m_selectedIndexes.clear();
+    d->m_selectedIndexes.clear();
     endResetModel();
 
     for (int groupIndex : clearedSingleGroups)
         emit currentIndexChanged(groupIndex, -1);
     if (hadSelection)
-        emit selectedIndexesChanged(m_selectedIndexes);
+        emit selectedIndexesChanged(d->m_selectedIndexes);
 }
 
 int GroupedPopupMenuModel::currentIndex(int groupIndex) const {
-    for (const auto& itemIndex : m_selectedIndexes)
+    for (const auto& itemIndex : d->m_selectedIndexes)
         if (itemIndex.first == groupIndex)
             return itemIndex.second;
     return -1;
 }
 
 void GroupedPopupMenuModel::setCurrentIndex(int groupIndex, int itemIndex) {
-    if (groupIndex < 0 || groupIndex >= m_groups.size()
+    if (groupIndex < 0 || groupIndex >= d->m_groups.size()
         || (itemIndex != -1 && (!indexForItem(groupIndex, itemIndex).isValid()
             || !indexForItem(groupIndex, itemIndex).data(PopupMenuItem::ChildrenRole).value<QList<PopupMenuNode>>().isEmpty())))
         return;
 
-    QList<QPair<int, int>> selected = m_selectedIndexes;
+    QList<QPair<int, int>> selected = d->m_selectedIndexes;
     for (int i = static_cast<int>(selected.size()) - 1; i >= 0; --i)
         if (selected.at(i).first == groupIndex)
             selected.removeAt(i);
@@ -183,7 +192,7 @@ void GroupedPopupMenuModel::setCurrentIndex(int groupIndex, int itemIndex) {
 }
 
 QList<QPair<int, int>> GroupedPopupMenuModel::selectedIndexes() const {
-    return m_selectedIndexes;
+    return d->m_selectedIndexes;
 }
 
 void GroupedPopupMenuModel::setSelectedIndexes(const QList<QPair<int, int>>& indexes) {
@@ -195,8 +204,8 @@ void GroupedPopupMenuModel::setItemEnabled(int groupIndex, int itemIndex, bool e
     if (!item.isValid())
         return;
 
-    const Entry& entry = m_entries.at(item.row());
-    auto& data = m_groups[groupIndex].items[entry.sourceItemIndex];
+    const Entry& entry = d->m_entries.at(item.row());
+    auto& data = d->m_groups[groupIndex].items[entry.sourceItemIndex];
     if (data.enabled == enabled)
         return;
     data.enabled = enabled;
@@ -204,17 +213,17 @@ void GroupedPopupMenuModel::setItemEnabled(int groupIndex, int itemIndex, bool e
 }
 
 QPair<int, int> GroupedPopupMenuModel::logicalIndex(const QModelIndex& index) const {
-    if (!ownsIndex(index) || m_entries.at(index.row()).itemIndex < 0)
+    if (!ownsIndex(index) || d->m_entries.at(index.row()).itemIndex < 0)
         return {-1, -1};
-    const Entry& entry = m_entries.at(index.row());
+    const Entry& entry = d->m_entries.at(index.row());
     return {entry.groupIndex, entry.itemIndex};
 }
 
 QModelIndex GroupedPopupMenuModel::indexForItem(int groupIndex, int itemIndex) const {
-    if (groupIndex < 0 || groupIndex >= m_groups.size() || itemIndex < 0)
+    if (groupIndex < 0 || groupIndex >= d->m_groups.size() || itemIndex < 0)
         return QModelIndex();
-    for (int row = 0; row < m_entries.size(); ++row) {
-        const Entry& entry = m_entries.at(row);
+    for (int row = 0; row < d->m_entries.size(); ++row) {
+        const Entry& entry = d->m_entries.at(row);
         if (entry.groupIndex == groupIndex && entry.itemIndex == itemIndex)
             return index(row);
     }
@@ -226,7 +235,7 @@ void GroupedPopupMenuModel::triggerItem(const QModelIndex& index) {
         return;
 
     const auto itemIndex = logicalIndex(index);
-    const bool toggleOff = m_groups.at(itemIndex.first).multiSelection && m_selectedIndexes.contains(itemIndex);
+    const bool toggleOff = d->m_groups.at(itemIndex.first).multiSelection && d->m_selectedIndexes.contains(itemIndex);
     setData(index, toggleOff ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
 }
 
@@ -241,7 +250,7 @@ void GroupedPopupMenuModel::applySelection(const QList<QPair<int, int>>& indexes
         const QModelIndex item = indexForItem(itemIndex.first, itemIndex.second);
         if (!item.isValid() || !item.data(PopupMenuItem::ChildrenRole).value<QList<PopupMenuNode>>().isEmpty())
             continue;
-        if (!m_groups.at(itemIndex.first).multiSelection) {
+        if (!d->m_groups.at(itemIndex.first).multiSelection) {
             for (int i = static_cast<int>(selected.size()) - 1; i >= 0; --i)
                 if (selected.at(i).first == itemIndex.first)
                     selected.removeAt(i);
@@ -250,17 +259,17 @@ void GroupedPopupMenuModel::applySelection(const QList<QPair<int, int>>& indexes
             selected.append(itemIndex);
     }
     std::sort(selected.begin(), selected.end());
-    if (selected.size() == m_selectedIndexes.size()
-        && std::equal(selected.cbegin(), selected.cend(), m_selectedIndexes.cbegin()))
+    if (selected.size() == d->m_selectedIndexes.size()
+        && std::equal(selected.cbegin(), selected.cend(), d->m_selectedIndexes.cbegin()))
         return;
 
-    const QList<QPair<int, int>> previous = m_selectedIndexes;
-    m_selectedIndexes = selected;
-    if (!m_entries.isEmpty())
+    const QList<QPair<int, int>> previous = d->m_selectedIndexes;
+    d->m_selectedIndexes = selected;
+    if (!d->m_entries.isEmpty())
         emit dataChanged(index(0), index(rowCount() - 1), {Qt::CheckStateRole});
 
-    for (int groupIndex = 0; groupIndex < m_groups.size(); ++groupIndex) {
-        if (m_groups.at(groupIndex).multiSelection)
+    for (int groupIndex = 0; groupIndex < d->m_groups.size(); ++groupIndex) {
+        if (d->m_groups.at(groupIndex).multiSelection)
             continue;
         int previousItem = -1;
         for (const auto& itemIndex : previous)
@@ -270,7 +279,7 @@ void GroupedPopupMenuModel::applySelection(const QList<QPair<int, int>>& indexes
         if (previousItem != currentItem)
             emit currentIndexChanged(groupIndex, currentItem);
     }
-    emit selectedIndexesChanged(m_selectedIndexes);
+    emit selectedIndexesChanged(d->m_selectedIndexes);
 }
 
 } // namespace animatedwidgets

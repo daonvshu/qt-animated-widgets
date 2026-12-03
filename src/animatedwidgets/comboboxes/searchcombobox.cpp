@@ -9,8 +9,20 @@
 
 namespace animatedwidgets {
 
+struct SearchComboBox::Private {
+    QPointer<QLineEdit> m_searchEditor;
+    QPointer<ComboListPopup> m_searchPopup;
+    QPointer<QWidget> m_emptyWidget;
+    QString m_query;
+    QColor m_highlightColor = QColor(QStringLiteral("#1778ff"));
+    bool m_highlightEnabled = true;
+    bool m_highlightBold = true;
+    bool m_editing = false;
+};
+
 SearchComboBox::SearchComboBox(QWidget* parent)
     : ComboBox(parent)
+    , d(new Private)
 {
     setEditable(true);
     setInsertPolicy(QComboBox::NoInsert);
@@ -18,56 +30,58 @@ SearchComboBox::SearchComboBox(QWidget* parent)
     syncSearchEditor();
 
     connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
-        m_editing = false;
-        m_query.clear();
+        d->m_editing = false;
+        d->m_query.clear();
         restoreSelectionText();
-        if (m_searchPopup)
-            m_searchPopup->setSearchText(QString());
+        if (d->m_searchPopup)
+            d->m_searchPopup->setSearchText(QString());
     });
 }
 
+SearchComboBox::~SearchComboBox() = default;
+
 bool SearchComboBox::highlightEnabled() const {
-    return m_highlightEnabled;
+    return d->m_highlightEnabled;
 }
 
 void SearchComboBox::setHighlightEnabled(bool enabled) {
-    m_highlightEnabled = enabled;
+    d->m_highlightEnabled = enabled;
     applyHighlight();
 }
 
 QColor SearchComboBox::highlightColor() const {
-    return m_highlightColor;
+    return d->m_highlightColor;
 }
 
 void SearchComboBox::setHighlightColor(const QColor& color) {
     if (!color.isValid())
         return;
-    m_highlightColor = color;
+    d->m_highlightColor = color;
     applyHighlight();
 }
 
 bool SearchComboBox::highlightBold() const {
-    return m_highlightBold;
+    return d->m_highlightBold;
 }
 
 void SearchComboBox::setHighlightBold(bool bold) {
-    m_highlightBold = bold;
+    d->m_highlightBold = bold;
     applyHighlight();
 }
 
 QWidget* SearchComboBox::emptyWidget() const {
-    return m_emptyWidget;
+    return d->m_emptyWidget;
 }
 
 void SearchComboBox::setEmptyWidget(QWidget* widget) {
-    if (widget == m_emptyWidget || widget == this || widget == lineEdit()
-        || (widget && (widget->isAncestorOf(this) || (m_searchPopup
-            && (widget == m_searchPopup || widget->isAncestorOf(m_searchPopup) || m_searchPopup->isAncestorOf(widget))))))
+    if (widget == d->m_emptyWidget || widget == this || widget == lineEdit()
+        || (widget && (widget->isAncestorOf(this) || (d->m_searchPopup
+            && (widget == d->m_searchPopup || widget->isAncestorOf(d->m_searchPopup) || d->m_searchPopup->isAncestorOf(widget))))))
         return;
     hidePopup();
-    if (m_emptyWidget)
-        m_emptyWidget->deleteLater();
-    m_emptyWidget = widget;
+    if (d->m_emptyWidget)
+        d->m_emptyWidget->deleteLater();
+    d->m_emptyWidget = widget;
     if (widget) {
         widget->setParent(this);
         widget->hide();
@@ -75,48 +89,48 @@ void SearchComboBox::setEmptyWidget(QWidget* widget) {
 }
 
 void SearchComboBox::applyHighlight() {
-    if (!m_searchPopup)
+    if (!d->m_searchPopup)
         return;
-    auto* filter = m_searchPopup->enableFiltering();
-    filter->setHighlightEnabled(m_highlightEnabled);
-    filter->setHighlightColor(m_highlightColor);
-    filter->setHighlightBold(m_highlightBold);
+    auto* filter = d->m_searchPopup->enableFiltering();
+    filter->setHighlightEnabled(d->m_highlightEnabled);
+    filter->setHighlightColor(d->m_highlightColor);
+    filter->setHighlightBold(d->m_highlightBold);
 }
 
 void SearchComboBox::syncSearchEditor() {
-    if (lineEdit() == m_searchEditor)
+    if (lineEdit() == d->m_searchEditor)
         return;
-    if (m_searchEditor) {
-        m_searchEditor->removeEventFilter(this);
-        disconnect(m_searchEditor, nullptr, this, nullptr);
+    if (d->m_searchEditor) {
+        d->m_searchEditor->removeEventFilter(this);
+        disconnect(d->m_searchEditor, nullptr, this, nullptr);
     }
-    m_searchEditor = lineEdit();
-    if (!m_searchEditor)
+    d->m_searchEditor = lineEdit();
+    if (!d->m_searchEditor)
         return;
 
     setCompleter(nullptr);
-    m_searchEditor->installEventFilter(this);
-    connect(m_searchEditor.data(), &QLineEdit::textEdited, this, [this](const QString& text) {
-        m_editing = true;
-        m_query = text;
+    d->m_searchEditor->installEventFilter(this);
+    connect(d->m_searchEditor.data(), &QLineEdit::textEdited, this, [this](const QString& text) {
+        d->m_editing = true;
+        d->m_query = text;
         QPointer<SearchComboBox> guard(this);
         if (popupOnEdit() && !currentPopup())
             showPopup();
-        if (guard && m_searchPopup) {
-            m_searchPopup->setSearchText(m_query);
-            m_searchPopup->view()->setCurrentIndex(QModelIndex());
+        if (guard && d->m_searchPopup) {
+            d->m_searchPopup->setSearchText(d->m_query);
+            d->m_searchPopup->view()->setCurrentIndex(QModelIndex());
         }
     });
 }
 
 void SearchComboBox::configurePopup(ComboListPopup* popup) {
     ComboBox::configurePopup(popup);
-    m_searchPopup = popup;
+    d->m_searchPopup = popup;
     popup->enableFiltering();
-    if (m_emptyWidget)
-        popup->setEmptyWidget(m_emptyWidget);
+    if (d->m_emptyWidget)
+        popup->setEmptyWidget(d->m_emptyWidget);
     applyHighlight();
-    popup->setSearchText(m_editing ? m_query : QString());
+    popup->setSearchText(d->m_editing ? d->m_query : QString());
     popup->setCurrentRow(currentIndex());
 }
 
@@ -126,14 +140,14 @@ void SearchComboBox::restoreSelectionText() {
 }
 
 void SearchComboBox::popupClosed() {
-    if (m_searchPopup && m_emptyWidget && m_searchPopup->emptyWidget() == m_emptyWidget) {
-        m_searchPopup->releaseEmptyWidget();
-        m_emptyWidget->setParent(this);
-        m_emptyWidget->hide();
+    if (d->m_searchPopup && d->m_emptyWidget && d->m_searchPopup->emptyWidget() == d->m_emptyWidget) {
+        d->m_searchPopup->releaseEmptyWidget();
+        d->m_emptyWidget->setParent(this);
+        d->m_emptyWidget->hide();
     }
-    m_searchPopup = nullptr;
-    m_editing = false;
-    m_query.clear();
+    d->m_searchPopup = nullptr;
+    d->m_editing = false;
+    d->m_query.clear();
     restoreSelectionText();
 }
 
@@ -146,29 +160,29 @@ bool SearchComboBox::event(QEvent* event) {
 }
 
 bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
-    const bool editorEvent = isEditable() && (watched == m_searchEditor || watched == this);
+    const bool editorEvent = isEditable() && (watched == d->m_searchEditor || watched == this);
     if (!editorEvent)
         return ComboBox::eventFilter(watched, event);
 
-    if (watched == m_searchEditor && event->type() == QEvent::MouseButtonRelease
+    if (watched == d->m_searchEditor && event->type() == QEvent::MouseButtonRelease
         && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
         // Finish the editor's mouse handling before showing the result window.
         QTimer::singleShot(0, this, [this] {
-            if (isEnabled() && m_searchEditor && m_searchEditor->hasFocus()
-                && !m_searchEditor->isReadOnly() && !currentPopup())
+            if (isEnabled() && d->m_searchEditor && d->m_searchEditor->hasFocus()
+                && !d->m_searchEditor->isReadOnly() && !currentPopup())
                 showPopup();
         });
     }
 
     if (editorEvent && event->type() == QEvent::FocusOut) {
         QTimer::singleShot(0, this, [this] {
-            if (m_searchEditor && !m_searchEditor->hasFocus() && currentPopup()) {
+            if (d->m_searchEditor && !d->m_searchEditor->hasFocus() && currentPopup()) {
                 hidePopup();
                 return;
             }
-            if (!currentPopup() && m_editing) {
-                m_editing = false;
-                m_query.clear();
+            if (!currentPopup() && d->m_editing) {
+                d->m_editing = false;
+                d->m_query.clear();
                 restoreSelectionText();
             }
         });
@@ -186,18 +200,18 @@ bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
             QPointer<SearchComboBox> guard(this);
             if (!currentPopup())
                 showPopup();
-            if (guard && m_searchPopup)
-                m_searchPopup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
+            if (guard && d->m_searchPopup)
+                d->m_searchPopup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
             return true;
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-            if (m_searchPopup) {
-                if (!m_searchPopup->view()->currentIndex().isValid())
-                    m_searchPopup->moveSelection(1);
+            if (d->m_searchPopup) {
+                if (!d->m_searchPopup->view()->currentIndex().isValid())
+                    d->m_searchPopup->moveSelection(1);
                 commitCurrentPopupItem();
             } else {
-                m_editing = false;
-                m_query.clear();
+                d->m_editing = false;
+                d->m_query.clear();
                 const QPointer<SearchComboBox> guard(this);
                 restoreSelectionText();
                 if (guard)

@@ -1,4 +1,4 @@
-#include "animatedwidgets/utils/combocreationutils.h"
+#include "animatedwidgets/comboboxes/internal/combocreationutils.h"
 
 #include <QStandardItemModel>
 #include <QtTest>

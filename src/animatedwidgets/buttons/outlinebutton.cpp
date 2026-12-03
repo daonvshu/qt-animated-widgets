@@ -7,225 +7,248 @@
 
 namespace animatedwidgets {
 
+struct OutlineButton::Private {
+    QColor m_normalBorder = QColor("#3478f6");
+    QColor m_hoverBorder;
+    QColor m_pressedBorder;
+    QColor m_disabledBorder = QColor("#c8ccd4");
+    QColor m_checkedBorder;
+    QColor m_normalContent = QColor("#3478f6");
+    QColor m_hoverContent;
+    QColor m_pressedContent;
+    QColor m_disabledContent = QColor("#9298a2");
+    QColor m_checkedContent;
+    int m_cornerRadius = 6;
+    qreal m_borderWidth = 1.0;
+    int m_iconSpacing = 6;
+    IconPlacement m_iconPlacement = IconPlacement::BeforeText;
+    Qt::Alignment m_contentAlignment = Qt::AlignCenter;
+    int m_contentHorizontalPadding = 0;
+    int m_contentVerticalPadding = 0;
+};
+
 OutlineButton::OutlineButton(QWidget* parent)
     : AnimatedButtonBase(parent)
+    , d(new Private)
 {
     refreshButtonState(true);
 }
 
+OutlineButton::~OutlineButton() = default;
+
 ButtonStateStyle OutlineButton::normalStyle() const {
-    return {{}, m_normalBorder, m_normalContent};
+    return {{}, d->m_normalBorder, d->m_normalContent};
 }
 
 void OutlineButton::setNormalStyle(const ButtonStateStyle& style) {
-    m_normalBorder = style.border();
-    m_normalContent = style.content();
+    d->m_normalBorder = style.border();
+    d->m_normalContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle OutlineButton::hoverStyle() const {
-    return {{}, m_hoverBorder, m_hoverContent};
+    return {{}, d->m_hoverBorder, d->m_hoverContent};
 }
 
 void OutlineButton::setHoverStyle(const ButtonStateStyle& style) {
-    m_hoverBorder = style.border();
-    m_hoverContent = style.content();
+    d->m_hoverBorder = style.border();
+    d->m_hoverContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle OutlineButton::pressedStyle() const {
-    return {{}, m_pressedBorder, m_pressedContent};
+    return {{}, d->m_pressedBorder, d->m_pressedContent};
 }
 
 void OutlineButton::setPressedStyle(const ButtonStateStyle& style) {
-    m_pressedBorder = style.border();
-    m_pressedContent = style.content();
+    d->m_pressedBorder = style.border();
+    d->m_pressedContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle OutlineButton::disabledStyle() const {
-    return {{}, m_disabledBorder, m_disabledContent};
+    return {{}, d->m_disabledBorder, d->m_disabledContent};
 }
 
 void OutlineButton::setDisabledStyle(const ButtonStateStyle& style) {
-    m_disabledBorder = style.border();
-    m_disabledContent = style.content();
+    d->m_disabledBorder = style.border();
+    d->m_disabledContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle OutlineButton::checkedStyle() const {
-    return {{}, m_checkedBorder, m_checkedContent};
+    return {{}, d->m_checkedBorder, d->m_checkedContent};
 }
 
 void OutlineButton::setCheckedStyle(const ButtonStateStyle& style) {
-    m_checkedBorder = style.border();
-    m_checkedContent = style.content();
+    d->m_checkedBorder = style.border();
+    d->m_checkedContent = style.content();
     refreshButtonState();
 }
 
 QColor OutlineButton::borderNormal() const {
-    return m_normalBorder;
+    return d->m_normalBorder;
 }
 
 void OutlineButton::setBorderNormal(const QColor& color) {
-    m_normalBorder = color;
+    d->m_normalBorder = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::borderHover() const {
-    return m_hoverBorder;
+    return d->m_hoverBorder;
 }
 
 void OutlineButton::setBorderHover(const QColor& color) {
-    m_hoverBorder = color;
+    d->m_hoverBorder = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::borderPressed() const {
-    return m_pressedBorder;
+    return d->m_pressedBorder;
 }
 
 void OutlineButton::setBorderPressed(const QColor& color) {
-    m_pressedBorder = color;
+    d->m_pressedBorder = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::borderDisabled() const {
-    return m_disabledBorder;
+    return d->m_disabledBorder;
 }
 
 void OutlineButton::setBorderDisabled(const QColor& color) {
-    m_disabledBorder = color;
+    d->m_disabledBorder = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::borderChecked() const {
-    return m_checkedBorder;
+    return d->m_checkedBorder;
 }
 
 void OutlineButton::setBorderChecked(const QColor& color) {
-    m_checkedBorder = color;
+    d->m_checkedBorder = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::contentNormal() const {
-    return m_normalContent;
+    return d->m_normalContent;
 }
 
 void OutlineButton::setContentNormal(const QColor& color) {
-    m_normalContent = color;
+    d->m_normalContent = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::contentHover() const {
-    return m_hoverContent;
+    return d->m_hoverContent;
 }
 
 void OutlineButton::setContentHover(const QColor& color) {
-    m_hoverContent = color;
+    d->m_hoverContent = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::contentPressed() const {
-    return m_pressedContent;
+    return d->m_pressedContent;
 }
 
 void OutlineButton::setContentPressed(const QColor& color) {
-    m_pressedContent = color;
+    d->m_pressedContent = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::contentDisabled() const {
-    return m_disabledContent;
+    return d->m_disabledContent;
 }
 
 void OutlineButton::setContentDisabled(const QColor& color) {
-    m_disabledContent = color;
+    d->m_disabledContent = color;
     refreshButtonState();
 }
 
 QColor OutlineButton::contentChecked() const {
-    return m_checkedContent;
+    return d->m_checkedContent;
 }
 
 void OutlineButton::setContentChecked(const QColor& color) {
-    m_checkedContent = color;
+    d->m_checkedContent = color;
     refreshButtonState();
 }
 
 int OutlineButton::cornerRadius() const {
-    return m_cornerRadius;
+    return d->m_cornerRadius;
 }
 
 void OutlineButton::setCornerRadius(int radius) {
-    m_cornerRadius = qMax(0, radius);
+    d->m_cornerRadius = qMax(0, radius);
     update();
 }
 
 qreal OutlineButton::borderWidth() const {
-    return m_borderWidth;
+    return d->m_borderWidth;
 }
 
 void OutlineButton::setBorderWidth(qreal width) {
-    m_borderWidth = qMax(qreal(0), width);
+    d->m_borderWidth = qMax(qreal(0), width);
     update();
 }
 
 int OutlineButton::iconSpacing() const {
-    return m_iconSpacing;
+    return d->m_iconSpacing;
 }
 
 void OutlineButton::setIconSpacing(int spacing) {
-    m_iconSpacing = qMax(0, spacing);
+    d->m_iconSpacing = qMax(0, spacing);
     updateGeometry();
     update();
 }
 
 OutlineButton::IconPlacement OutlineButton::iconPlacement() const {
-    return m_iconPlacement;
+    return d->m_iconPlacement;
 }
 
 void OutlineButton::setIconPlacement(IconPlacement placement) {
-    m_iconPlacement = placement;
+    d->m_iconPlacement = placement;
     updateGeometry();
     update();
 }
 
 Qt::Alignment OutlineButton::contentAlignment() const {
-    return m_contentAlignment;
+    return d->m_contentAlignment;
 }
 
 void OutlineButton::setContentAlignment(Qt::Alignment alignment) {
-    m_contentAlignment = alignment;
+    d->m_contentAlignment = alignment;
     update();
 }
 
 int OutlineButton::contentHorizontalPadding() const {
-    return m_contentHorizontalPadding;
+    return d->m_contentHorizontalPadding;
 }
 
 void OutlineButton::setContentHorizontalPadding(int padding) {
-    m_contentHorizontalPadding = qMax(0, padding);
+    d->m_contentHorizontalPadding = qMax(0, padding);
     updateGeometry();
     update();
 }
 
 int OutlineButton::contentVerticalPadding() const {
-    return m_contentVerticalPadding;
+    return d->m_contentVerticalPadding;
 }
 
 void OutlineButton::setContentVerticalPadding(int padding) {
-    m_contentVerticalPadding = qMax(0, padding);
+    d->m_contentVerticalPadding = qMax(0, padding);
     updateGeometry();
     update();
 }
 
 QColor OutlineButton::borderForState(ButtonState state) const {
-    return ButtonStateColorUtils::resolve({m_normalBorder, m_hoverBorder, m_pressedBorder, m_checkedBorder, m_disabledBorder}, state, darkerStep());
+    return ButtonStateColorUtils::resolve({d->m_normalBorder, d->m_hoverBorder, d->m_pressedBorder, d->m_checkedBorder, d->m_disabledBorder}, state, darkerStep());
 }
 
 QColor OutlineButton::contentForState(ButtonState state) const {
-    return ButtonStateColorUtils::resolve({m_normalContent, m_hoverContent, m_pressedContent, m_checkedContent, m_disabledContent}, state, darkerStep());
+    return ButtonStateColorUtils::resolve({d->m_normalContent, d->m_hoverContent, d->m_pressedContent, d->m_checkedContent, d->m_disabledContent}, state, darkerStep());
 }
 
 void OutlineButton::updateAnimationTargets(bool immediate) {
@@ -237,18 +260,18 @@ void OutlineButton::updateAnimationTargets(bool immediate) {
 
 QSize OutlineButton::sizeHint() const {
     const QSize content =
-            ButtonPainter::contentSize(ButtonContentOptions{icon(), iconSize(), text(), font(), {}, m_iconSpacing, false, contentPlacement(m_iconPlacement)});
-    return ButtonPainter::textSizeHint(*this, content, m_contentHorizontalPadding, m_contentVerticalPadding);
+            ButtonPainter::contentSize(ButtonContentOptions{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, contentPlacement(d->m_iconPlacement)});
+    return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
 }
 
 void OutlineButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     ButtonPainter::drawSurface(painter, QRectF(rect()),
-                               ButtonSurfaceOptions{{}, animatedBorderColor(), m_borderWidth, m_cornerRadius, false, true, false});
+                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false});
     ButtonPainter::drawContent(
             painter, rect(),
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), m_iconSpacing, false, contentPlacement(m_iconPlacement),
-                                 m_contentAlignment, m_contentHorizontalPadding, m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled()});
+            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false, contentPlacement(d->m_iconPlacement),
+                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled()});
 }
 
 } // namespace animatedwidgets

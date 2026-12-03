@@ -1,6 +1,6 @@
 #include "animatedwidgets/labels/multilinelabel.h"
 
-#include "animatedwidgets/utils/labellayoututils.h"
+#include "animatedwidgets/labels/internal/labellayoututils.h"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -11,24 +11,36 @@
 
 namespace animatedwidgets {
 
+struct MultilineLabel::Private {
+    QString m_text;
+    int m_maximumLineCount = 2;
+    Qt::Alignment m_alignment = Qt::AlignLeading | Qt::AlignVCenter;
+    Qt::TextElideMode m_elideMode = Qt::ElideRight;
+    int m_horizontalPadding = 0;
+    int m_verticalPadding = 0;
+};
+
 MultilineLabel::MultilineLabel(QWidget* parent)
     : LabelBase(parent)
+    , d(new Private)
 {
     QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred, QSizePolicy::Label);
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
 }
 
+MultilineLabel::~MultilineLabel() = default;
+
 QString MultilineLabel::text() const {
-    return m_text;
+    return d->m_text;
 }
 
 void MultilineLabel::setText(const QString& text) {
-    if (m_text == text)
+    if (d->m_text == text)
         return;
 
-    const bool usesTextForAccessibleName = accessibleName().isEmpty() || accessibleName() == m_text;
-    m_text = text;
+    const bool usesTextForAccessibleName = accessibleName().isEmpty() || accessibleName() == d->m_text;
+    d->m_text = text;
     if (usesTextForAccessibleName)
         setAccessibleName(text);
     updateGeometry();
@@ -36,67 +48,67 @@ void MultilineLabel::setText(const QString& text) {
 }
 
 int MultilineLabel::maximumLineCount() const {
-    return m_maximumLineCount;
+    return d->m_maximumLineCount;
 }
 
 void MultilineLabel::setMaximumLineCount(int count) {
     count = qMax(0, count);
-    if (m_maximumLineCount == count)
+    if (d->m_maximumLineCount == count)
         return;
 
-    m_maximumLineCount = count;
+    d->m_maximumLineCount = count;
     updateGeometry();
     update();
 }
 
 Qt::Alignment MultilineLabel::alignment() const {
-    return m_alignment;
+    return d->m_alignment;
 }
 
 void MultilineLabel::setAlignment(Qt::Alignment alignment) {
-    if (m_alignment == alignment)
+    if (d->m_alignment == alignment)
         return;
 
-    m_alignment = alignment;
+    d->m_alignment = alignment;
     update();
 }
 
 Qt::TextElideMode MultilineLabel::elideMode() const {
-    return m_elideMode;
+    return d->m_elideMode;
 }
 
 void MultilineLabel::setElideMode(Qt::TextElideMode mode) {
-    if (m_elideMode == mode)
+    if (d->m_elideMode == mode)
         return;
 
-    m_elideMode = mode;
+    d->m_elideMode = mode;
     update();
 }
 
 int MultilineLabel::contentHorizontalPadding() const {
-    return m_horizontalPadding;
+    return d->m_horizontalPadding;
 }
 
 void MultilineLabel::setContentHorizontalPadding(int padding) {
     padding = qMax(0, padding);
-    if (m_horizontalPadding == padding)
+    if (d->m_horizontalPadding == padding)
         return;
 
-    m_horizontalPadding = padding;
+    d->m_horizontalPadding = padding;
     updateGeometry();
     update();
 }
 
 int MultilineLabel::contentVerticalPadding() const {
-    return m_verticalPadding;
+    return d->m_verticalPadding;
 }
 
 void MultilineLabel::setContentVerticalPadding(int padding) {
     padding = qMax(0, padding);
-    if (m_verticalPadding == padding)
+    if (d->m_verticalPadding == padding)
         return;
 
-    m_verticalPadding = padding;
+    d->m_verticalPadding = padding;
     updateGeometry();
     update();
 }
@@ -135,15 +147,15 @@ void MultilineLabel::paintEvent(QPaintEvent*) {
     style()->drawPrimitive(QStyle::PE_Widget, &background, &painter, this);
 
     const QRect area = rect().marginsRemoved(textMargins());
-    if (area.isEmpty() || m_text.isEmpty())
+    if (area.isEmpty() || d->m_text.isEmpty())
         return;
 
     QTextLayout layout(layoutText(), font(), this);
     const qreal height = layoutLines(layout, area.width());
     qreal top = area.top();
-    if (m_alignment.testFlag(Qt::AlignBottom))
+    if (d->m_alignment.testFlag(Qt::AlignBottom))
         top += area.height() - height;
-    else if (m_alignment.testFlag(Qt::AlignVCenter))
+    else if (d->m_alignment.testFlag(Qt::AlignVCenter))
         top += (area.height() - height) / 2;
     top = qMax<qreal>(area.top(), top);
 
@@ -153,8 +165,8 @@ void MultilineLabel::paintEvent(QPaintEvent*) {
     for (int index = 0; index < layout.lineCount(); ++index) {
         const auto line = layout.lineAt(index);
         const bool lastLine = index == layout.lineCount() - 1;
-        if (lastLine && line.textStart() + line.textLength() < layout.text().size() && m_elideMode != Qt::ElideNone) {
-            const auto horizontal = QStyle::visualAlignment(layoutDirection(), m_alignment) & Qt::AlignHorizontal_Mask;
+        if (lastLine && line.textStart() + line.textLength() < layout.text().size() && d->m_elideMode != Qt::ElideNone) {
+            const auto horizontal = QStyle::visualAlignment(layoutDirection(), d->m_alignment) & Qt::AlignHorizontal_Mask;
             const int direction = layoutDirection() == Qt::RightToLeft ? Qt::TextForceRightToLeft : Qt::TextForceLeftToRight;
             painter.drawText(QRectF(area.left(), top + line.y(), area.width(), line.height()),
                              int(horizontal) | Qt::AlignTop | Qt::TextSingleLine | direction,
@@ -166,11 +178,11 @@ void MultilineLabel::paintEvent(QPaintEvent*) {
 }
 
 QMargins MultilineLabel::textMargins() const {
-    return LabelLayoutUtils::textMargins(*this, m_horizontalPadding, m_verticalPadding);
+    return LabelLayoutUtils::textMargins(*this, d->m_horizontalPadding, d->m_verticalPadding);
 }
 
 QString MultilineLabel::layoutText() const {
-    QString text = m_text;
+    QString text = d->m_text;
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     text.replace(QLatin1Char('\r'), QChar::LineSeparator);
     text.replace(QLatin1Char('\n'), QChar::LineSeparator);
@@ -181,12 +193,12 @@ qreal MultilineLabel::layoutLines(QTextLayout& layout, int width) const {
     QTextOption option;
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     option.setTextDirection(layoutDirection());
-    option.setAlignment(QStyle::visualAlignment(layoutDirection(), m_alignment) & Qt::AlignHorizontal_Mask);
+    option.setAlignment(QStyle::visualAlignment(layoutDirection(), d->m_alignment) & Qt::AlignHorizontal_Mask);
     layout.setTextOption(option);
 
     qreal height = 0;
     layout.beginLayout();
-    while (m_maximumLineCount == 0 || layout.lineCount() < m_maximumLineCount) {
+    while (d->m_maximumLineCount == 0 || layout.lineCount() < d->m_maximumLineCount) {
         QTextLine line = layout.createLine();
         if (!line.isValid())
             break;
@@ -205,7 +217,7 @@ QString MultilineLabel::elidedLine(const QString& tail, int width) const {
     const auto metrics = fontMetrics();
     const int textWidth = metrics.horizontalAdvance(text);
     if (textWidth > width)
-        return metrics.elidedText(text, m_elideMode, width);
+        return metrics.elidedText(text, d->m_elideMode, width);
 
     // A hard line break can overflow the line limit even if the remaining characters fit.
     const QString ellipsis(QChar(0x2026));
@@ -213,7 +225,7 @@ QString MultilineLabel::elidedLine(const QString& tail, int width) const {
         return {};
     if (textWidth <= metrics.horizontalAdvance(ellipsis))
         return ellipsis;
-    return metrics.elidedText(text, m_elideMode, textWidth - 1);
+    return metrics.elidedText(text, d->m_elideMode, textWidth - 1);
 }
 
 } // namespace animatedwidgets

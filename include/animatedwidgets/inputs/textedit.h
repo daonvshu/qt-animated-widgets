@@ -1,0 +1,144 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+
+#include <QScopedPointer>
+#include <QColor>
+#include <QTextEdit>
+
+namespace animatedwidgets {
+
+class TextEdit : public QTextEdit {
+    Q_OBJECT
+    Q_PROPERTY(bool hasError READ hasError WRITE setHasError NOTIFY hasErrorChanged)
+    Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
+    Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
+    Q_PROPERTY(QColor borderFocus READ borderFocus WRITE setBorderFocus)
+    Q_PROPERTY(QColor borderError READ borderError WRITE setBorderError)
+    Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
+    Q_PROPERTY(QColor backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
+    Q_PROPERTY(QColor backgroundHover READ backgroundHover WRITE setBackgroundHover)
+    Q_PROPERTY(QColor backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
+    Q_PROPERTY(QColor backgroundError READ backgroundError WRITE setBackgroundError)
+    Q_PROPERTY(QColor backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
+    Q_PROPERTY(QColor defaultTextColor READ defaultTextColor WRITE setDefaultTextColor)
+    Q_PROPERTY(QColor disabledTextColor READ disabledTextColor WRITE setDisabledTextColor)
+    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
+    Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
+    Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+
+    Q_PROPERTY(QColor scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
+    Q_PROPERTY(QColor scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
+    Q_PROPERTY(QColor scrollBarHandlePressed READ scrollBarHandlePressed WRITE setScrollBarHandlePressed)
+    Q_PROPERTY(QColor scrollBarHandleDisabled READ scrollBarHandleDisabled WRITE setScrollBarHandleDisabled)
+    Q_PROPERTY(int scrollBarExtent READ scrollBarExtent WRITE setScrollBarExtent)
+    Q_PROPERTY(int scrollBarHandleThickness READ scrollBarHandleThickness WRITE setScrollBarHandleThickness)
+    Q_PROPERTY(int scrollBarMinimumHandleLength READ scrollBarMinimumHandleLength WRITE setScrollBarMinimumHandleLength)
+    Q_PROPERTY(int scrollBarCornerRadius READ scrollBarCornerRadius WRITE setScrollBarCornerRadius)
+    Q_PROPERTY(int scrollBarEndInset READ scrollBarEndInset WRITE setScrollBarEndInset)
+    Q_PROPERTY(int scrollBarAnimationDuration READ scrollBarAnimationDuration WRITE setScrollBarAnimationDuration)
+    Q_PROPERTY(bool scrollBarAutoHideEnabled READ scrollBarAutoHideEnabled WRITE setScrollBarAutoHideEnabled)
+    Q_PROPERTY(int scrollBarAutoHideDelay READ scrollBarAutoHideDelay WRITE setScrollBarAutoHideDelay)
+    Q_PROPERTY(int scrollBarAutoHideAnimationDuration READ scrollBarAutoHideAnimationDuration WRITE setScrollBarAutoHideAnimationDuration)
+    Q_PROPERTY(double scrollBarIdleOpacity READ scrollBarIdleOpacity WRITE setScrollBarIdleOpacity)
+
+public:
+    explicit TextEdit(QWidget* parent = nullptr);
+    ~TextEdit() override;
+
+    bool hasError() const;
+    void setHasError(bool error);
+
+    QColor borderNormal() const;
+    void setBorderNormal(const QColor& color);
+    QColor borderHover() const;
+    void setBorderHover(const QColor& color);
+    QColor borderFocus() const;
+    void setBorderFocus(const QColor& color);
+    QColor borderError() const;
+    void setBorderError(const QColor& color);
+    QColor borderDisabled() const;
+    void setBorderDisabled(const QColor& color);
+
+    QColor backgroundNormal() const;
+    void setBackgroundNormal(const QColor& color);
+    QColor backgroundHover() const;
+    void setBackgroundHover(const QColor& color);
+    QColor backgroundFocus() const;
+    void setBackgroundFocus(const QColor& color);
+    QColor backgroundError() const;
+    void setBackgroundError(const QColor& color);
+    QColor backgroundDisabled() const;
+    void setBackgroundDisabled(const QColor& color);
+
+    QColor defaultTextColor() const;
+    void setDefaultTextColor(const QColor& color);
+    QColor disabledTextColor() const;
+    void setDisabledTextColor(const QColor& color);
+
+    int borderWidth() const;
+    void setBorderWidth(int width);
+    bool isBorderVisible() const;
+    void setBorderVisible(bool visible);
+    int cornerRadius() const;
+    void setCornerRadius(int radius);
+    int contentPadding() const;
+    void setContentPadding(int padding);
+    int animationDuration() const;
+    void setAnimationDuration(int duration);
+
+    const ScrollBarStyle& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarStyle& style);
+
+    QColor scrollBarHandleNormal() const;
+    void setScrollBarHandleNormal(const QColor& value);
+    QColor scrollBarHandleHover() const;
+    void setScrollBarHandleHover(const QColor& value);
+    QColor scrollBarHandlePressed() const;
+    void setScrollBarHandlePressed(const QColor& value);
+    QColor scrollBarHandleDisabled() const;
+    void setScrollBarHandleDisabled(const QColor& value);
+
+    int scrollBarExtent() const;
+    void setScrollBarExtent(int value);
+    int scrollBarHandleThickness() const;
+    void setScrollBarHandleThickness(int value);
+    int scrollBarMinimumHandleLength() const;
+    void setScrollBarMinimumHandleLength(int value);
+    int scrollBarCornerRadius() const;
+    void setScrollBarCornerRadius(int value);
+    int scrollBarEndInset() const;
+    void setScrollBarEndInset(int value);
+
+    int scrollBarAnimationDuration() const;
+    void setScrollBarAnimationDuration(int value);
+
+    bool scrollBarAutoHideEnabled() const;
+    void setScrollBarAutoHideEnabled(bool value);
+    int scrollBarAutoHideDelay() const;
+    void setScrollBarAutoHideDelay(int value);
+    int scrollBarAutoHideAnimationDuration() const;
+    void setScrollBarAutoHideAnimationDuration(int value);
+    double scrollBarIdleOpacity() const;
+    void setScrollBarIdleOpacity(double value);
+
+signals:
+    void hasErrorChanged(bool error);
+
+protected:
+    bool event(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using TextEdit = animatedwidgets::TextEdit;
+#endif

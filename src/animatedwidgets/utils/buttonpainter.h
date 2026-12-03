@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include "animatedwidgets/buttons/buttoncontentoptions.h"
 #include <QFont>
 #include <QFontMetrics>
 #include <QIcon>
@@ -13,23 +14,6 @@ class QPainter;
 class QWidget;
 
 namespace animatedwidgets {
-
-struct ButtonContentOptions {
-    QIcon icon;
-    QSize iconSize;
-    QString text;
-    QFont font;
-    QColor color;
-    int spacing = 6;
-    bool iconOnly = false;
-    enum class Placement { BeforeText, AfterText, AboveText, BelowText } placement = Placement::BeforeText;
-    Qt::Alignment alignment = Qt::AlignCenter;
-    int horizontalPadding = 0;
-    int verticalPadding = 0;
-    Qt::LayoutDirection direction = Qt::LeftToRight;
-    bool iconHint = false;
-    bool enabled = true;
-};
 
 struct ButtonSurfaceOptions {
     QColor background;

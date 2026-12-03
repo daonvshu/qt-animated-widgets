@@ -1,4 +1,5 @@
 #include "animatedwidgets/comboboxes/combolistpopup.h"
+#include <QPersistentModelIndex>
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/comboboxes/combopopupmodel.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
@@ -13,6 +14,18 @@
 
 namespace animatedwidgets {
 
+struct ComboListPopup::Private {
+    ComboPopupModel* m_popupModel = nullptr;
+    PopupMenuFilterModel* m_filterModel = nullptr;
+    QPointer<QWidget> m_emptyWidget;
+    QPersistentModelIndex m_root;
+    int m_column = 0;
+    int m_visibleRows = 0;
+    int m_width = 0;
+    bool m_heightUpdatePending = false;
+    bool m_closing = false;
+};
+
 ComboListPopup::ComboListPopup(QWidget* parent)
     : ComboListPopup(new ComboPopupModel, parent)
 {
@@ -20,10 +33,11 @@ ComboListPopup::ComboListPopup(QWidget* parent)
 
 ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
     : PopupMenu(parent)
+    , d(new Private)
 {
     Q_INIT_RESOURCE(comboboxes);
-    m_popupModel = model;
-    m_popupModel->setParent(this);
+    d->m_popupModel = model;
+    d->m_popupModel->setParent(this);
     auto* style = new DefaultPopupMenuListStyle;
     style->checkedIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/checked.svg"));
     style->checkedIconAlignment = Qt::AlignRight;
@@ -31,7 +45,7 @@ ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
 
     connect(this, &BasePopupDlg::closeRequested, this, [this] {
         // Preserve the last frame while the hide animation is running.
-        m_closing = true;
+        d->m_closing = true;
         setUpdatesEnabled(false);
         layout()->setEnabled(false);
     });
@@ -50,14 +64,16 @@ ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
     });
 }
 
+ComboListPopup::~ComboListPopup() = default;
+
 void ComboListPopup::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {
-    m_root = root;
-    m_column = column;
-    m_visibleRows = qMax(1, visibleRows);
-    m_width = qMax(80, width);
-    m_popupModel->setSourceModel(model);
-    setModel(m_popupModel);
-    view()->setRootIndex(m_popupModel->mapFromSource(root));
+    d->m_root = root;
+    d->m_column = column;
+    d->m_visibleRows = qMax(1, visibleRows);
+    d->m_width = qMax(80, width);
+    d->m_popupModel->setSourceModel(model);
+    setModel(d->m_popupModel);
+    view()->setRootIndex(d->m_popupModel->mapFromSource(root));
     view()->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     if (auto* list = qobject_cast<QListView*>(view()))
         list->setModelColumn(column);
@@ -67,16 +83,16 @@ void ComboListPopup::setItems(QAbstractItemModel* model, const QModelIndex& root
 }
 
 void ComboListPopup::setCurrentRow(int row) {
-    auto* sourceModel = m_popupModel->sourceModel();
-    const QModelIndex source = sourceModel ? sourceModel->index(row, m_column, m_root) : QModelIndex();
+    auto* sourceModel = d->m_popupModel->sourceModel();
+    const QModelIndex source = sourceModel ? sourceModel->index(row, d->m_column, d->m_root) : QModelIndex();
     setCurrentModelIndex(source);
 }
 
 void ComboListPopup::setCurrentModelIndex(const QModelIndex& source) {
-    if (m_closing)
+    if (d->m_closing)
         return;
 
-    m_popupModel->setCurrentIndex(source);
+    d->m_popupModel->setCurrentIndex(source);
     const QModelIndex current = mapFromSource(source);
     view()->setCurrentIndex(current);
     if (isVisible() && current.isValid())
@@ -84,47 +100,47 @@ void ComboListPopup::setCurrentModelIndex(const QModelIndex& source) {
 }
 
 ComboPopupModel* ComboListPopup::selectionModel() const {
-    return m_popupModel;
+    return d->m_popupModel;
 }
 
 PopupMenuFilterModel* ComboListPopup::enableFiltering() {
-    if (m_filterModel)
-        return m_filterModel;
+    if (d->m_filterModel)
+        return d->m_filterModel;
 
-    m_filterModel = new PopupMenuFilterModel(this);
-    m_filterModel->setRecursiveFilteringEnabled(true);
-    m_filterModel->setFilterKeyColumn(m_column);
-    m_filterModel->setSourceModel(m_popupModel);
-    setModel(m_filterModel);
-    view()->setRootIndex(mapFromSource(m_root));
+    d->m_filterModel = new PopupMenuFilterModel(this);
+    d->m_filterModel->setRecursiveFilteringEnabled(true);
+    d->m_filterModel->setFilterKeyColumn(d->m_column);
+    d->m_filterModel->setSourceModel(d->m_popupModel);
+    setModel(d->m_filterModel);
+    view()->setRootIndex(mapFromSource(d->m_root));
     auto* label = new QLabel(tr("No results"), this);
     label->setAlignment(Qt::AlignCenter);
     label->setMinimumHeight(64);
     setEmptyWidget(label);
 
-    connect(m_filterModel, &QAbstractItemModel::rowsInserted, this, &ComboListPopup::scheduleFilteredLayout);
-    connect(m_filterModel, &QAbstractItemModel::rowsRemoved, this, &ComboListPopup::scheduleFilteredLayout);
-    connect(m_filterModel, &QAbstractItemModel::modelReset, this, &ComboListPopup::scheduleFilteredLayout);
-    connect(m_filterModel, &QAbstractItemModel::layoutChanged, this, &ComboListPopup::scheduleFilteredLayout);
-    connect(m_filterModel, &QAbstractItemModel::dataChanged, this, &ComboListPopup::scheduleFilteredLayout);
+    connect(d->m_filterModel, &QAbstractItemModel::rowsInserted, this, &ComboListPopup::scheduleFilteredLayout);
+    connect(d->m_filterModel, &QAbstractItemModel::rowsRemoved, this, &ComboListPopup::scheduleFilteredLayout);
+    connect(d->m_filterModel, &QAbstractItemModel::modelReset, this, &ComboListPopup::scheduleFilteredLayout);
+    connect(d->m_filterModel, &QAbstractItemModel::layoutChanged, this, &ComboListPopup::scheduleFilteredLayout);
+    connect(d->m_filterModel, &QAbstractItemModel::dataChanged, this, &ComboListPopup::scheduleFilteredLayout);
     updateFilteredLayout();
-    return m_filterModel;
+    return d->m_filterModel;
 }
 
 void ComboListPopup::setSearchText(const QString& text) {
-    if (m_closing || !m_filterModel)
+    if (d->m_closing || !d->m_filterModel)
         return;
-    m_filterModel->setSearchText(text);
+    d->m_filterModel->setSearchText(text);
     updateFilteredLayout();
 }
 
 QModelIndex ComboListPopup::mapToSource(const QModelIndex& index) const {
-    return m_popupModel->mapToSource(m_filterModel ? m_filterModel->mapToSource(index) : index);
+    return d->m_popupModel->mapToSource(d->m_filterModel ? d->m_filterModel->mapToSource(index) : index);
 }
 
 QModelIndex ComboListPopup::mapFromSource(const QModelIndex& index) const {
-    const QModelIndex comboIndex = m_popupModel->mapFromSource(index);
-    return m_filterModel ? m_filterModel->mapFromSource(comboIndex) : comboIndex;
+    const QModelIndex comboIndex = d->m_popupModel->mapFromSource(index);
+    return d->m_filterModel ? d->m_filterModel->mapFromSource(comboIndex) : comboIndex;
 }
 
 void ComboListPopup::moveSelection(int direction) {
@@ -136,7 +152,7 @@ void ComboListPopup::moveSelection(int direction) {
     const QModelIndex current = view()->currentIndex();
     int row = current.isValid() ? current.row() + direction : direction > 0 ? 0 : count - 1;
     for (; row >= 0 && row < count; row += direction) {
-        const QModelIndex index = model()->index(row, m_column, view()->rootIndex());
+        const QModelIndex index = model()->index(row, d->m_column, view()->rootIndex());
         if (index.flags().testFlag(Qt::ItemIsEnabled) && index.flags().testFlag(Qt::ItemIsSelectable)) {
             view()->setCurrentIndex(index);
             view()->scrollTo(index, QAbstractItemView::EnsureVisible);
@@ -153,19 +169,19 @@ void ComboListPopup::triggerCurrentItem() {
 }
 
 QWidget* ComboListPopup::emptyWidget() const {
-    return m_emptyWidget;
+    return d->m_emptyWidget;
 }
 
 void ComboListPopup::setEmptyWidget(QWidget* widget) {
-    if (!widget || widget == m_emptyWidget || widget == this || widget == view()
+    if (!widget || widget == d->m_emptyWidget || widget == this || widget == view()
         || widget == topWidget() || widget == bottomWidget() || widget->isAncestorOf(this))
         return;
-    if (m_emptyWidget) {
-        layout()->removeWidget(m_emptyWidget);
-        m_emptyWidget->hide();
-        m_emptyWidget->deleteLater();
+    if (d->m_emptyWidget) {
+        layout()->removeWidget(d->m_emptyWidget);
+        d->m_emptyWidget->hide();
+        d->m_emptyWidget->deleteLater();
     }
-    m_emptyWidget = widget;
+    d->m_emptyWidget = widget;
     widget->setParent(this);
     auto* box = qobject_cast<QVBoxLayout*>(layout());
     box->insertWidget(box->indexOf(view()), widget, 1);
@@ -173,45 +189,45 @@ void ComboListPopup::setEmptyWidget(QWidget* widget) {
 }
 
 void ComboListPopup::releaseEmptyWidget() {
-    if (!m_emptyWidget)
+    if (!d->m_emptyWidget)
         return;
-    layout()->removeWidget(m_emptyWidget);
-    m_emptyWidget->hide();
-    m_emptyWidget = nullptr;
+    layout()->removeWidget(d->m_emptyWidget);
+    d->m_emptyWidget->hide();
+    d->m_emptyWidget = nullptr;
 }
 
 bool ComboListPopup::includeListInAdaptiveHeight() const {
-    return !m_filterModel || !view()->isHidden();
+    return !d->m_filterModel || !view()->isHidden();
 }
 
 void ComboListPopup::scheduleFilteredLayout() {
-    if (m_closing || m_heightUpdatePending)
+    if (d->m_closing || d->m_heightUpdatePending)
         return;
-    m_heightUpdatePending = true;
+    d->m_heightUpdatePending = true;
     QTimer::singleShot(0, this, [this] {
-        m_heightUpdatePending = false;
+        d->m_heightUpdatePending = false;
         updateFilteredLayout();
     });
 }
 
 void ComboListPopup::updateFilteredLayout() {
-    if (m_closing || !m_filterModel)
+    if (d->m_closing || !d->m_filterModel)
         return;
 
-    const QModelIndex root = mapFromSource(m_root);
+    const QModelIndex root = mapFromSource(d->m_root);
     view()->setRootIndex(root);
     bool hasOptions = false;
-    const int rows = m_root.isValid() && !root.isValid() ? 0 : model()->rowCount(root);
+    const int rows = d->m_root.isValid() && !root.isValid() ? 0 : model()->rowCount(root);
     for (int row = 0; row < rows; ++row) {
-        if (model()->index(row, m_column, view()->rootIndex()).data(PopupMenuItem::TypeRole).toInt() == static_cast<int>(PopupMenuRowType::Option)) {
+        if (model()->index(row, d->m_column, view()->rootIndex()).data(PopupMenuItem::TypeRole).toInt() == static_cast<int>(PopupMenuRowType::Option)) {
             hasOptions = true;
             break;
         }
     }
     view()->setVisible(hasOptions);
-    if (m_emptyWidget)
-        m_emptyWidget->setVisible(!hasOptions);
-    setAdaptiveHeight(m_width, m_visibleRows);
+    if (d->m_emptyWidget)
+        d->m_emptyWidget->setVisible(!hasOptions);
+    setAdaptiveHeight(d->m_width, d->m_visibleRows);
 }
 
 void ComboListPopup::showEvent(QShowEvent* event) {

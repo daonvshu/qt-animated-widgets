@@ -1,0 +1,86 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QScopedPointer>
+
+#include "animatedwidgets/buttons/animatedbuttonbase.h"
+#include "animatedwidgets/buttons/buttonstatestyle.h"
+
+namespace animatedwidgets {
+
+class OutlineIconButton : public AnimatedButtonBase {
+    Q_OBJECT
+    Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
+    Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
+    Q_PROPERTY(QColor borderPressed READ borderPressed WRITE setBorderPressed)
+    Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
+    Q_PROPERTY(QColor borderChecked READ borderChecked WRITE setBorderChecked)
+    Q_PROPERTY(QColor contentNormal READ contentNormal WRITE setContentNormal)
+    Q_PROPERTY(QColor contentHover READ contentHover WRITE setContentHover)
+    Q_PROPERTY(QColor contentPressed READ contentPressed WRITE setContentPressed)
+    Q_PROPERTY(QColor contentDisabled READ contentDisabled WRITE setContentDisabled)
+    Q_PROPERTY(QColor contentChecked READ contentChecked WRITE setContentChecked)
+    Q_PROPERTY(bool animateContentColor READ animateContentColor WRITE setAnimateContentColor)
+    Q_PROPERTY(int darkerStep READ darkerStep WRITE setDarkerStep)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(Shape shape READ shape WRITE setShape)
+    Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
+    Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
+public:
+    explicit OutlineIconButton(QWidget* parent = nullptr);
+    ~OutlineIconButton() override;
+    ButtonStateStyle normalStyle() const;
+    void setNormalStyle(const ButtonStateStyle& style);
+    ButtonStateStyle hoverStyle() const;
+    void setHoverStyle(const ButtonStateStyle& style);
+    ButtonStateStyle pressedStyle() const;
+    void setPressedStyle(const ButtonStateStyle& style);
+    ButtonStateStyle disabledStyle() const;
+    void setDisabledStyle(const ButtonStateStyle& style);
+    ButtonStateStyle checkedStyle() const;
+    void setCheckedStyle(const ButtonStateStyle& style);
+    QColor borderNormal() const;
+    void setBorderNormal(const QColor& color);
+    QColor borderHover() const;
+    void setBorderHover(const QColor& color);
+    QColor borderPressed() const;
+    void setBorderPressed(const QColor& color);
+    QColor borderDisabled() const;
+    void setBorderDisabled(const QColor& color);
+    QColor borderChecked() const;
+    void setBorderChecked(const QColor& color);
+    QColor contentNormal() const;
+    void setContentNormal(const QColor& color);
+    QColor contentHover() const;
+    void setContentHover(const QColor& color);
+    QColor contentPressed() const;
+    void setContentPressed(const QColor& color);
+    QColor contentDisabled() const;
+    void setContentDisabled(const QColor& color);
+    QColor contentChecked() const;
+    void setContentChecked(const QColor& color);
+    Shape shape() const;
+    void setShape(Shape shape);
+    int cornerRadius() const;
+    void setCornerRadius(int radius);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
+    QSize sizeHint() const override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void updateAnimationTargets(bool immediate) override;
+
+private:
+    QColor borderForState(ButtonState state) const;
+    QColor contentForState(ButtonState state) const;
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using OutlineIconButton = animatedwidgets::OutlineIconButton;
+#endif

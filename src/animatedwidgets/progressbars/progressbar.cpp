@@ -1,4 +1,5 @@
 #include "animatedwidgets/progressbars/progressbar.h"
+#include "animatedwidgets/core/valuetransition.h"
 
 #include <QPainter>
 #include <QStyle>
@@ -8,201 +9,225 @@
 
 namespace animatedwidgets {
 
+struct ProgressBar::Private {
+    explicit Private(ProgressBar* owner)
+        : m_valueTransition(owner)
+    {
+    }
+
+    ValueTransition m_valueTransition;
+    bool m_animationEnabled = true;
+    bool m_settingRealValue = false;
+    double m_realValue = -1.0;
+    int m_valueDecimals = 1;
+    int m_lastMinimum = 0;
+    int m_lastMaximum = 100;
+    QColor m_trackColor;
+    QColor m_progressColor;
+    QColor m_borderColor;
+    QColor m_textColor;
+    int m_borderWidth = 1;
+    int m_cornerRadius = -1;
+    QString m_generatedStyleSheet;
+};
+
 ProgressBar::ProgressBar(QWidget* parent)
     : QProgressBar(parent)
-    , m_valueTransition(this)
+    , d(new Private(this))
 {
-    m_lastMinimum = minimum();
-    m_lastMaximum = maximum();
-    m_realValue = value();
-    m_valueTransition.setDuration(450);
-    m_valueTransition.setEasingCurve(QEasingCurve::OutCubic);
-    m_valueTransition.setTarget(m_realValue, true);
-    connect(&m_valueTransition, &ValueTransition::valueChanged, this, [this] { update(); });
+    d->m_lastMinimum = minimum();
+    d->m_lastMaximum = maximum();
+    d->m_realValue = value();
+    d->m_valueTransition.setDuration(450);
+    d->m_valueTransition.setEasingCurve(QEasingCurve::OutCubic);
+    d->m_valueTransition.setTarget(d->m_realValue, true);
+    connect(&d->m_valueTransition, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(this, &QProgressBar::valueChanged, this, [this](int newValue) {
-        if (m_settingRealValue)
+        if (d->m_settingRealValue)
             return;
-        if (m_realValue != newValue) {
-            m_realValue = newValue;
-            emit realValueChanged(m_realValue);
+        if (d->m_realValue != newValue) {
+            d->m_realValue = newValue;
+            emit realValueChanged(d->m_realValue);
         }
-        if (m_lastMinimum != minimum() || m_lastMaximum != maximum()) {
+        if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum()) {
             synchronizeRange();
         } else {
-            m_valueTransition.setTarget(m_realValue, !m_animationEnabled || minimum() == maximum());
+            d->m_valueTransition.setTarget(d->m_realValue, !d->m_animationEnabled || minimum() == maximum());
         }
     });
 }
 
+ProgressBar::~ProgressBar() = default;
+
 bool ProgressBar::animationEnabled() const {
-    return m_animationEnabled;
+    return d->m_animationEnabled;
 }
 
 void ProgressBar::setAnimationEnabled(bool enabled) {
-    if (m_animationEnabled == enabled)
+    if (d->m_animationEnabled == enabled)
         return;
-    m_animationEnabled = enabled;
+    d->m_animationEnabled = enabled;
     if (!enabled)
-        m_valueTransition.setTarget(m_realValue, true);
+        d->m_valueTransition.setTarget(d->m_realValue, true);
 }
 
 int ProgressBar::animationDuration() const {
-    return m_valueTransition.duration();
+    return d->m_valueTransition.duration();
 }
 
 void ProgressBar::setAnimationDuration(int duration) {
-    m_valueTransition.setDuration(duration);
+    d->m_valueTransition.setDuration(duration);
     if (duration <= 0)
-        m_valueTransition.setTarget(m_realValue, true);
+        d->m_valueTransition.setTarget(d->m_realValue, true);
 }
 
 QEasingCurve::Type ProgressBar::animationEasingCurve() const {
-    return m_valueTransition.easingCurve().type();
+    return d->m_valueTransition.easingCurve().type();
 }
 
 void ProgressBar::setAnimationEasingCurve(QEasingCurve::Type type) {
-    m_valueTransition.setEasingCurve(QEasingCurve(type));
+    d->m_valueTransition.setEasingCurve(QEasingCurve(type));
 }
 
 double ProgressBar::realValue() const {
-    return m_realValue;
+    return d->m_realValue;
 }
 
 void ProgressBar::setRealValue(double value) {
     if (!std::isfinite(value) || minimum() == maximum())
         return;
     const double bounded = qBound(double(minimum()), value, double(maximum()));
-    if (m_realValue == bounded)
+    if (d->m_realValue == bounded)
         return;
-    m_realValue = bounded;
-    m_settingRealValue = true;
+    d->m_realValue = bounded;
+    d->m_settingRealValue = true;
     QProgressBar::setValue(int(qRound64(bounded)));
-    m_settingRealValue = false;
-    m_valueTransition.setTarget(bounded, !m_animationEnabled || !isVisible());
+    d->m_settingRealValue = false;
+    d->m_valueTransition.setTarget(bounded, !d->m_animationEnabled || !isVisible());
     emit realValueChanged(bounded);
 }
 
 int ProgressBar::valueDecimals() const {
-    return m_valueDecimals;
+    return d->m_valueDecimals;
 }
 
 void ProgressBar::setValueDecimals(int decimals) {
-    m_valueDecimals = qBound(0, decimals, 6);
+    d->m_valueDecimals = qBound(0, decimals, 6);
     update();
 }
 
 QColor ProgressBar::trackColor() const {
-    return m_trackColor;
+    return d->m_trackColor;
 }
 
 void ProgressBar::setTrackColor(const QColor& color) {
-    m_trackColor = color;
+    d->m_trackColor = color;
     updateStyleSheet();
 }
 
 QColor ProgressBar::progressColor() const {
-    return m_progressColor;
+    return d->m_progressColor;
 }
 
 void ProgressBar::setProgressColor(const QColor& color) {
-    m_progressColor = color;
+    d->m_progressColor = color;
     updateStyleSheet();
 }
 
 QColor ProgressBar::border() const {
-    return m_borderColor;
+    return d->m_borderColor;
 }
 
 void ProgressBar::setBorder(const QColor& color) {
-    m_borderColor = color;
+    d->m_borderColor = color;
     updateStyleSheet();
 }
 
 QColor ProgressBar::textColor() const {
-    return m_textColor;
+    return d->m_textColor;
 }
 
 void ProgressBar::setTextColor(const QColor& color) {
-    m_textColor = color;
+    d->m_textColor = color;
     updateStyleSheet();
 }
 
 int ProgressBar::borderWidth() const {
-    return m_borderWidth;
+    return d->m_borderWidth;
 }
 
 void ProgressBar::setBorderWidth(int width) {
-    m_borderWidth = qMax(0, width);
+    d->m_borderWidth = qMax(0, width);
     updateStyleSheet();
 }
 
 int ProgressBar::cornerRadius() const {
-    return m_cornerRadius;
+    return d->m_cornerRadius;
 }
 
 void ProgressBar::setCornerRadius(int radius) {
-    m_cornerRadius = qMax(-1, radius);
+    d->m_cornerRadius = qMax(-1, radius);
     updateStyleSheet();
 }
 
 void ProgressBar::updateStyleSheet() {
     QString base = styleSheet();
-    if (!m_generatedStyleSheet.isEmpty() && base.endsWith(m_generatedStyleSheet)) {
-        base.chop(m_generatedStyleSheet.size());
+    if (!d->m_generatedStyleSheet.isEmpty() && base.endsWith(d->m_generatedStyleSheet)) {
+        base.chop(d->m_generatedStyleSheet.size());
     }
 
     QString track;
-    if (m_trackColor.isValid())
-        track += QStringLiteral("background-color: %1;").arg(m_trackColor.name(QColor::HexArgb));
-    if (m_textColor.isValid())
-        track += QStringLiteral("color: %1;").arg(m_textColor.name(QColor::HexArgb));
-    if (m_borderColor.isValid()) {
-        track += QStringLiteral("border: %1px solid %2;").arg(m_borderWidth).arg(m_borderColor.name(QColor::HexArgb));
+    if (d->m_trackColor.isValid())
+        track += QStringLiteral("background-color: %1;").arg(d->m_trackColor.name(QColor::HexArgb));
+    if (d->m_textColor.isValid())
+        track += QStringLiteral("color: %1;").arg(d->m_textColor.name(QColor::HexArgb));
+    if (d->m_borderColor.isValid()) {
+        track += QStringLiteral("border: %1px solid %2;").arg(d->m_borderWidth).arg(d->m_borderColor.name(QColor::HexArgb));
     }
-    if (m_cornerRadius >= 0)
-        track += QStringLiteral("border-radius: %1px;").arg(m_cornerRadius);
+    if (d->m_cornerRadius >= 0)
+        track += QStringLiteral("border-radius: %1px;").arg(d->m_cornerRadius);
 
     QString chunk;
-    if (m_progressColor.isValid())
-        chunk += QStringLiteral("background-color: %1;").arg(m_progressColor.name(QColor::HexArgb));
-    if (m_cornerRadius >= 0)
-        chunk += QStringLiteral("border-radius: %1px;").arg(m_cornerRadius);
+    if (d->m_progressColor.isValid())
+        chunk += QStringLiteral("background-color: %1;").arg(d->m_progressColor.name(QColor::HexArgb));
+    if (d->m_cornerRadius >= 0)
+        chunk += QStringLiteral("border-radius: %1px;").arg(d->m_cornerRadius);
 
-    m_generatedStyleSheet.clear();
+    d->m_generatedStyleSheet.clear();
     if (!track.isEmpty())
-        m_generatedStyleSheet += QStringLiteral("\nProgressBar {%1}").arg(track);
+        d->m_generatedStyleSheet += QStringLiteral("\nProgressBar {%1}").arg(track);
     if (!chunk.isEmpty())
-        m_generatedStyleSheet += QStringLiteral("\nProgressBar::chunk {%1}").arg(chunk);
-    const QString combined = base + m_generatedStyleSheet;
+        d->m_generatedStyleSheet += QStringLiteral("\nProgressBar::chunk {%1}").arg(chunk);
+    const QString combined = base + d->m_generatedStyleSheet;
     if (styleSheet() != combined)
         setStyleSheet(combined);
 }
 
 void ProgressBar::synchronizeRange() {
-    m_lastMinimum = minimum();
-    m_lastMaximum = maximum();
-    m_realValue = value();
-    m_valueTransition.setTarget(m_realValue, true);
+    d->m_lastMinimum = minimum();
+    d->m_lastMaximum = maximum();
+    d->m_realValue = value();
+    d->m_valueTransition.setTarget(d->m_realValue, true);
 }
 
 QString ProgressBar::displayText(double displayedValue) const {
     const qint64 span = qint64(maximum()) - minimum();
     const double percent = span > 0 ? (displayedValue - minimum()) * 100.0 / double(span) : 0.0;
     QString result = format();
-    result.replace(QStringLiteral("%p"), locale().toString(percent, 'f', m_valueDecimals));
-    result.replace(QStringLiteral("%v"), locale().toString(displayedValue, 'f', m_valueDecimals));
+    result.replace(QStringLiteral("%p"), locale().toString(percent, 'f', d->m_valueDecimals));
+    result.replace(QStringLiteral("%v"), locale().toString(displayedValue, 'f', d->m_valueDecimals));
     result.replace(QStringLiteral("%m"), locale().toString(span));
     return result;
 }
 
 void ProgressBar::paintEvent(QPaintEvent*) {
-    if (m_lastMinimum != minimum() || m_lastMaximum != maximum())
+    if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum())
         synchronizeRange();
 
     QStyleOptionProgressBar option;
     initStyleOption(&option);
     if (minimum() != maximum() && value() >= minimum()) {
-        const double displayed = qBound(double(minimum()), m_valueTransition.current().toDouble(), double(maximum()));
+        const double displayed = qBound(double(minimum()), d->m_valueTransition.current().toDouble(), double(maximum()));
         const double ratio = (displayed - minimum()) / (double(maximum()) - minimum());
         option.minimum = 0;
         option.maximum = 10000;

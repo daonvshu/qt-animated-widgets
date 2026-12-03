@@ -1,4 +1,8 @@
 #include "animatedwidgets/popups/popupmenu.h"
+#include <optional>
+#include <QPersistentModelIndex>
+#include <QPointer>
+#include <QHash>
 
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
@@ -28,20 +32,48 @@
 
 namespace animatedwidgets {
 
+struct PopupMenu::Private {
+    QPointer<QAbstractItemView> m_view;
+    QPointer<QWidget> m_topWidget;
+    QPointer<QWidget> m_bottomWidget;
+    DefaultPopupMenuModel* m_defaultModel = nullptr;
+    GroupedPopupMenuModel* m_groupedModel = nullptr;
+    QMetaObject::Connection m_modelTriggerConnection;
+    QList<QMetaObject::Connection> m_submenuModelConnections;
+    QList<QMetaObject::Connection> m_viewConnections;
+    QMetaObject::Connection m_currentIndexConnection;
+    QPointer<QAbstractItemDelegate> m_delegate;
+    PopupMenuStyle* m_style = nullptr;
+    PopupMenuListStyle* m_listStyle = nullptr;
+    ViewFactory m_viewFactory;
+    std::optional<ScrollBarStyle> m_scrollBarStyle;
+    QString m_scrollBarStyleSheet;
+    bool m_autoClose = true;
+    QPointer<PopupMenu> m_parentMenu;
+    QPointer<PopupMenu> m_activeSubmenu;
+    QPersistentModelIndex m_submenuIndex;
+    QPersistentModelIndex m_hoveredIndex;
+    QHash<QPersistentModelIndex, QPointer<PopupMenu>> m_submenus;
+    QPointer<PopupMenu> m_pressedMenu;
+    QPersistentModelIndex m_pressedIndex;
+    bool m_submenuMousePress = false;
+};
+
 PopupMenu::PopupMenu(QWidget* parent)
     : BasePopupDlg(parent)
+    , d(new Private)
 {
     setObjectName(QStringLiteral("animatedPopupMenu"));
     auto* outerLayout = new QVBoxLayout(this);
     outerLayout->setContentsMargins(0, 0, 0, 0);
     outerLayout->setSpacing(0);
 
-    m_style = new DefaultPopupMenuStyle;
-    m_listStyle = new DefaultPopupMenuListStyle;
+    d->m_style = new DefaultPopupMenuStyle;
+    d->m_listStyle = new DefaultPopupMenuListStyle;
     createDefaultView();
-    m_defaultModel = new DefaultPopupMenuModel(this);
-    m_groupedModel = new GroupedPopupMenuModel(this);
-    PopupMenu::setModel(m_defaultModel);
+    d->m_defaultModel = new DefaultPopupMenuModel(this);
+    d->m_groupedModel = new GroupedPopupMenuModel(this);
+    PopupMenu::setModel(d->m_defaultModel);
     connect(this, &BasePopupDlg::closeRequested, this, &PopupMenu::hideSubmenus);
     qApp->installEventFilter(this);
 }
@@ -49,70 +81,70 @@ PopupMenu::PopupMenu(QWidget* parent)
 PopupMenu::~PopupMenu()
 {
     // QWidget destroys child models/views after this class's members have been destroyed.
-    for (const auto& connection : m_submenuModelConnections)
+    for (const auto& connection : d->m_submenuModelConnections)
         disconnect(connection);
-    for (const auto& connection : m_viewConnections)
+    for (const auto& connection : d->m_viewConnections)
         disconnect(connection);
-    disconnect(m_modelTriggerConnection);
-    disconnect(m_currentIndexConnection);
+    disconnect(d->m_modelTriggerConnection);
+    disconnect(d->m_currentIndexConnection);
     disconnect(this, &BasePopupDlg::closeRequested, this, &PopupMenu::hideSubmenus);
 
     if (qApp)
         qApp->removeEventFilter(this);
-    if (m_view) {
-        m_view->removeEventFilter(this);
-        m_view->viewport()->removeEventFilter(this);
+    if (d->m_view) {
+        d->m_view->removeEventFilter(this);
+        d->m_view->viewport()->removeEventFilter(this);
     }
 
     hideSubmenus();
-    delete m_style;
-    delete m_listStyle;
+    delete d->m_style;
+    delete d->m_listStyle;
 }
 
 QAbstractItemView* PopupMenu::view() const {
-    return m_view;
+    return d->m_view;
 }
 
 void PopupMenu::setViewFactory(ViewFactory factory) {
-    m_viewFactory = std::move(factory);
+    d->m_viewFactory = std::move(factory);
     if (!isVisible())
         createDefaultView();
 }
 
 void PopupMenu::setView(QAbstractItemView* view) {
-    if (!view || view == m_view)
+    if (!view || view == d->m_view)
         return;
 
     QAbstractItemModel* previousModel = model();
     clearSubmenus();
     setHoveredIndex(QModelIndex());
-    disconnect(m_currentIndexConnection);
-    for (const auto& connection : m_viewConnections)
+    disconnect(d->m_currentIndexConnection);
+    for (const auto& connection : d->m_viewConnections)
         disconnect(connection);
-    m_viewConnections.clear();
-    if (m_view) {
-        m_view->viewport()->removeEventFilter(this);
-        m_view->removeEventFilter(this);
-        disconnect(m_view, nullptr, this, nullptr);
-        layout()->removeWidget(m_view);
-        m_view->hide();
-        m_view->deleteLater();
+    d->m_viewConnections.clear();
+    if (d->m_view) {
+        d->m_view->viewport()->removeEventFilter(this);
+        d->m_view->removeEventFilter(this);
+        disconnect(d->m_view, nullptr, this, nullptr);
+        layout()->removeWidget(d->m_view);
+        d->m_view->hide();
+        d->m_view->deleteLater();
     }
-    m_view = view;
-    m_view->setParent(this);
-    m_view->installEventFilter(this);
-    m_view->viewport()->installEventFilter(this);
-    m_view->setMouseTracking(true);
-    m_view->viewport()->setMouseTracking(true);
-    ScrollBar::installOn(*m_view);
-    SmoothScrolling::install(m_view);
-    setFocusProxy(m_view);
+    d->m_view = view;
+    d->m_view->setParent(this);
+    d->m_view->installEventFilter(this);
+    d->m_view->viewport()->installEventFilter(this);
+    d->m_view->setMouseTracking(true);
+    d->m_view->viewport()->setMouseTracking(true);
+    ScrollBar::installOn(*d->m_view);
+    SmoothScrolling::install(d->m_view);
+    setFocusProxy(d->m_view);
     if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
-        boxLayout->insertWidget(m_topWidget ? 1 : 0, m_view, 1);
+        boxLayout->insertWidget(d->m_topWidget ? 1 : 0, d->m_view, 1);
     if (previousModel)
-        m_view->setModel(previousModel);
-    if (m_delegate)
-        m_view->setItemDelegate(m_delegate);
+        d->m_view->setModel(previousModel);
+    if (d->m_delegate)
+        d->m_view->setItemDelegate(d->m_delegate);
     connectViewSignals();
     connectCurrentIndexSignal();
     applyStyle();
@@ -120,25 +152,25 @@ void PopupMenu::setView(QAbstractItemView* view) {
 }
 
 QWidget* PopupMenu::topWidget() const {
-    return m_topWidget;
+    return d->m_topWidget;
 }
 
 void PopupMenu::setTopWidget(QWidget* widget) {
-    setSlotWidget(m_topWidget, widget, true);
+    setSlotWidget(d->m_topWidget, widget, true);
 }
 
 QWidget* PopupMenu::bottomWidget() const {
-    return m_bottomWidget;
+    return d->m_bottomWidget;
 }
 
 void PopupMenu::setBottomWidget(QWidget* widget) {
-    setSlotWidget(m_bottomWidget, widget, false);
+    setSlotWidget(d->m_bottomWidget, widget, false);
 }
 
 void PopupMenu::setSlotWidget(QPointer<QWidget>& slot, QWidget* widget, bool top) {
-    if (widget == slot || widget == this || widget == m_view || (widget && widget->isAncestorOf(this)))
+    if (widget == slot || widget == this || widget == d->m_view || (widget && widget->isAncestorOf(this)))
         return;
-    if (widget && (widget == m_topWidget || widget == m_bottomWidget))
+    if (widget && (widget == d->m_topWidget || widget == d->m_bottomWidget))
         return;
 
     if (slot) {
@@ -156,40 +188,40 @@ void PopupMenu::setSlotWidget(QPointer<QWidget>& slot, QWidget* widget, bool top
 }
 
 QAbstractItemDelegate* PopupMenu::itemDelegate() const {
-    return m_delegate;
+    return d->m_delegate;
 }
 
 void PopupMenu::setItemDelegate(QAbstractItemDelegate* delegate) {
-    if (!m_view || !delegate || delegate == m_delegate)
+    if (!d->m_view || !delegate || delegate == d->m_delegate)
         return;
-    auto* previousDelegate = m_delegate.data();
-    m_delegate = delegate;
-    m_delegate->setParent(this);
-    m_view->setItemDelegate(m_delegate);
+    auto* previousDelegate = d->m_delegate.data();
+    d->m_delegate = delegate;
+    d->m_delegate->setParent(this);
+    d->m_view->setItemDelegate(d->m_delegate);
     if (auto* menuDelegate = qobject_cast<PopupMenuItemDelegate*>(delegate))
-        menuDelegate->setHoveredIndex(m_hoveredIndex);
+        menuDelegate->setHoveredIndex(d->m_hoveredIndex);
     if (previousDelegate && previousDelegate->parent() == this)
         previousDelegate->deleteLater();
     applyStyle();
 }
 
 PopupMenuStyle* PopupMenu::popupStyle() const {
-    return m_parentMenu ? m_parentMenu->popupStyle() : m_style;
+    return d->m_parentMenu ? d->m_parentMenu->popupStyle() : d->m_style;
 }
 
 void PopupMenu::setPopupStyle(PopupMenuStyle* style) {
-    if (!style || style == m_style)
+    if (!style || style == d->m_style)
         return;
-    if (m_style)
-        delete m_style;
-    m_style = style;
+    if (d->m_style)
+        delete d->m_style;
+    d->m_style = style;
     applyStyle();
 }
 
 void PopupMenu::refreshStyle() {
     applyStyle();
-    if (m_view)
-        m_view->viewport()->update();
+    if (d->m_view)
+        d->m_view->viewport()->update();
 }
 
 void PopupMenu::setSurfaceMetrics(int radius, int cornerRadius) {
@@ -200,14 +232,14 @@ void PopupMenu::setSurfaceMetrics(int radius, int cornerRadius) {
 }
 
 PopupMenuListStyle* PopupMenu::listStyle() const {
-    return m_parentMenu ? m_parentMenu->listStyle() : m_listStyle;
+    return d->m_parentMenu ? d->m_parentMenu->listStyle() : d->m_listStyle;
 }
 
 void PopupMenu::setListStyle(PopupMenuListStyle* style) {
-    if (!style || style == m_listStyle)
+    if (!style || style == d->m_listStyle)
         return;
-    delete m_listStyle;
-    m_listStyle = style;
+    delete d->m_listStyle;
+    d->m_listStyle = style;
     applyStyle();
 }
 
@@ -228,7 +260,7 @@ ScrollBarStyle PopupMenu::scrollBarStyle() const {
 }
 
 void PopupMenu::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_scrollBarStyle = style;
+    d->m_scrollBarStyle = style;
     refreshScrollBarStyles();
 }
 
@@ -373,94 +405,94 @@ void PopupMenu::setScrollBarIdleOpacity(double value) {
 }
 
 QString PopupMenu::scrollBarStyleSheet() const {
-    if (m_scrollBarStyleSheet.isNull() && m_parentMenu)
-        return m_parentMenu->scrollBarStyleSheet();
+    if (d->m_scrollBarStyleSheet.isNull() && d->m_parentMenu)
+        return d->m_parentMenu->scrollBarStyleSheet();
 
-    return m_scrollBarStyleSheet;
+    return d->m_scrollBarStyleSheet;
 }
 
 void PopupMenu::setScrollBarStyleSheet(const QString& styleSheet) {
-    if (!m_scrollBarStyleSheet.isNull() && m_scrollBarStyleSheet == styleSheet)
+    if (!d->m_scrollBarStyleSheet.isNull() && d->m_scrollBarStyleSheet == styleSheet)
         return;
 
-    m_scrollBarStyleSheet = styleSheet.isNull() ? QStringLiteral("") : styleSheet;
+    d->m_scrollBarStyleSheet = styleSheet.isNull() ? QStringLiteral("") : styleSheet;
     refreshScrollBarStyles();
 }
 
 QAbstractItemModel* PopupMenu::model() const {
-    return m_view ? m_view->model() : nullptr;
+    return d->m_view ? d->m_view->model() : nullptr;
 }
 
 void PopupMenu::setModel(QAbstractItemModel* model) {
     clearSubmenus();
     setHoveredIndex(QModelIndex());
-    disconnect(m_currentIndexConnection);
-    for (const auto& connection : m_submenuModelConnections)
+    disconnect(d->m_currentIndexConnection);
+    for (const auto& connection : d->m_submenuModelConnections)
         disconnect(connection);
-    m_submenuModelConnections.clear();
-    disconnect(m_modelTriggerConnection);
-    if (m_view)
-        m_view->setModel(model);
+    d->m_submenuModelConnections.clear();
+    disconnect(d->m_modelTriggerConnection);
+    if (d->m_view)
+        d->m_view->setModel(model);
     connectCurrentIndexSignal();
     if (auto* menuModel = qobject_cast<DefaultPopupMenuModel*>(model))
-        m_modelTriggerConnection = connect(this, &PopupMenu::itemTriggered,
+        d->m_modelTriggerConnection = connect(this, &PopupMenu::itemTriggered,
                                            menuModel, &DefaultPopupMenuModel::triggerItem);
     else if (auto* groupedModel = qobject_cast<GroupedPopupMenuModel*>(model))
-        m_modelTriggerConnection = connect(this, &PopupMenu::itemTriggered,
+        d->m_modelTriggerConnection = connect(this, &PopupMenu::itemTriggered,
                                            groupedModel, &GroupedPopupMenuModel::triggerItem);
     if (model) {
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::modelAboutToBeReset,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::modelAboutToBeReset,
                                                   this, &PopupMenu::clearSubmenus));
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeRemoved,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeRemoved,
                                                   this, &PopupMenu::clearSubmenus));
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeInserted,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeInserted,
                                                   this, &PopupMenu::clearSubmenus));
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeMoved,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::rowsAboutToBeMoved,
                                                   this, &PopupMenu::clearSubmenus));
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::layoutAboutToBeChanged,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::layoutAboutToBeChanged,
                                                   this, &PopupMenu::clearSubmenus));
-        m_submenuModelConnections.append(connect(model, &QAbstractItemModel::dataChanged, this,
+        d->m_submenuModelConnections.append(connect(model, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex&, const QModelIndex&, const QVector<int>& roles) {
                 if (roles.isEmpty() || roles.contains(PopupMenuItem::ChildrenRole)
                     || roles.contains(PopupMenuItem::SubmenuMultiSelectionRole))
                     clearSubmenus();
             }));
-        m_submenuModelConnections.append(connect(model, &QObject::destroyed, this, &PopupMenu::clearSubmenus));
+        d->m_submenuModelConnections.append(connect(model, &QObject::destroyed, this, &PopupMenu::clearSubmenus));
     }
 }
 
 DefaultPopupMenuModel* PopupMenu::defaultModel() const {
-    return m_defaultModel;
+    return d->m_defaultModel;
 }
 
 GroupedPopupMenuModel* PopupMenu::groupedModel() const {
-    return m_groupedModel;
+    return d->m_groupedModel;
 }
 
 void PopupMenu::setStrings(const QStringList& strings) {
-    m_defaultModel->setStrings(strings);
-    if (model() != m_defaultModel)
-        setModel(m_defaultModel);
+    d->m_defaultModel->setStrings(strings);
+    if (model() != d->m_defaultModel)
+        setModel(d->m_defaultModel);
 }
 
 bool PopupMenu::autoClose() const {
-    return m_autoClose;
+    return d->m_autoClose;
 }
 
 void PopupMenu::setItems(const QList<PopupMenuItem>& items) {
-    m_defaultModel->setItems(items);
-    if (model() != m_defaultModel)
-        setModel(m_defaultModel);
+    d->m_defaultModel->setItems(items);
+    if (model() != d->m_defaultModel)
+        setModel(d->m_defaultModel);
 }
 
 void PopupMenu::setGroups(const QList<PopupMenuGroup>& groups) {
-    m_groupedModel->setGroups(groups);
-    if (model() != m_groupedModel)
-        setModel(m_groupedModel);
+    d->m_groupedModel->setGroups(groups);
+    if (model() != d->m_groupedModel)
+        setModel(d->m_groupedModel);
 }
 
 void PopupMenu::setAutoClose(bool enabled) {
-    m_autoClose = enabled;
+    d->m_autoClose = enabled;
 }
 
 void PopupMenu::setChildren(const QList<PopupMenuNode>& children) {
@@ -472,7 +504,7 @@ void PopupMenu::setChildren(const QList<PopupMenuNode>& children) {
 }
 
 PopupMenu* PopupMenu::activeSubmenu() const {
-    return m_activeSubmenu;
+    return d->m_activeSubmenu;
 }
 
 void PopupMenu::setPopupSize(const QSize& size) {
@@ -480,29 +512,29 @@ void PopupMenu::setPopupSize(const QSize& size) {
 }
 
 void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
-    if (!m_view)
+    if (!d->m_view)
         return;
 
     ensureShadowSizeExpanded();
     ensurePolished();
-    m_view->ensurePolished();
+    d->m_view->ensurePolished();
     setContentFixedWidth(qMax(1, width));
     if (layout())
         layout()->activate();
-    m_view->doItemsLayout();
+    d->m_view->doItemsLayout();
 
     int height = 0;
     if (auto* itemModel = includeListInAdaptiveHeight() ? model() : nullptr) {
-        const QModelIndex root = m_view->rootIndex();
-        const auto* listView = qobject_cast<QListView*>(m_view.data());
-        const auto* treeView = qobject_cast<QTreeView*>(m_view.data());
+        const QModelIndex root = d->m_view->rootIndex();
+        const auto* listView = qobject_cast<QListView*>(d->m_view.data());
+        const auto* treeView = qobject_cast<QTreeView*>(d->m_view.data());
         int visibleItems = 0;
         if (treeView) {
             QModelIndex index = itemModel->index(0, 0, root);
             while (index.isValid() && (maximumVisibleItems <= 0 || visibleItems < maximumVisibleItems)) {
                 if (!treeView->isRowHidden(index.row(), index.parent())) {
                     const int column = qMax(0, treeView->treePosition());
-                    height += qMax(0, m_view->sizeHintForIndex(index.sibling(index.row(), column)).height());
+                    height += qMax(0, d->m_view->sizeHintForIndex(index.sibling(index.row(), column)).height());
                     ++visibleItems;
                 }
                 index = treeView->indexBelow(index);
@@ -513,7 +545,7 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
                 continue;
             if (maximumVisibleItems > 0 && visibleItems >= maximumVisibleItems)
                 break;
-            height += qMax(0, m_view->sizeHintForRow(row));
+            height += qMax(0, d->m_view->sizeHintForRow(row));
             if (listView)
                 height += 2 * qMax(0, listView->spacing());
             ++visibleItems;
@@ -522,12 +554,12 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
 
     const QMargins listMargins = layout() ? layout()->contentsMargins() : QMargins();
     const QMargins bodyMargins = popupStyle() ? popupStyle()->margins() : QMargins();
-    const QMargins viewMargins = m_view->contentsMargins();
+    const QMargins viewMargins = d->m_view->contentsMargins();
     height += listMargins.top() + listMargins.bottom() + bodyMargins.top() + bodyMargins.bottom()
         + viewMargins.top() + viewMargins.bottom();
     for (int item = 0; layout() && item < layout()->count(); ++item) {
         auto* widget = layout()->itemAt(item)->widget();
-        if (!widget || widget == m_view || widget->isHidden())
+        if (!widget || widget == d->m_view || widget->isHidden())
             continue;
         const int availableWidth = qMax(1, width - listMargins.left() - listMargins.right()
                                           - bodyMargins.left() - bodyMargins.right());
@@ -548,31 +580,31 @@ bool PopupMenu::includeListInAdaptiveHeight() const {
 }
 
 bool PopupMenu::eventFilter(QObject* watched, QEvent* event) {
-    if (!m_parentMenu && isVisible() && filterMenuChainEvent(watched, event))
+    if (!d->m_parentMenu && isVisible() && filterMenuChainEvent(watched, event))
         return true;
 
-    if (watched == m_view && event->type() == QEvent::KeyPress) {
+    if (watched == d->m_view && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) {
-            if (m_parentMenu) {
-                m_parentMenu->hideSubmenus();
-                m_parentMenu->view()->setFocus();
+            if (d->m_parentMenu) {
+                d->m_parentMenu->hideSubmenus();
+                d->m_parentMenu->view()->setFocus();
             } else {
                 close();
             }
             return true;
         }
-        if (key->key() == Qt::Key_Right && !qobject_cast<QTreeView*>(m_view.data())) {
-            openSubmenu(m_view->currentIndex(), true);
+        if (key->key() == Qt::Key_Right && !qobject_cast<QTreeView*>(d->m_view.data())) {
+            openSubmenu(d->m_view->currentIndex(), true);
             return true;
         }
-        if (key->key() == Qt::Key_Left && m_parentMenu) {
-            m_parentMenu->hideSubmenus();
-            m_parentMenu->view()->setFocus();
+        if (key->key() == Qt::Key_Left && d->m_parentMenu) {
+            d->m_parentMenu->hideSubmenus();
+            d->m_parentMenu->view()->setFocus();
             return true;
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Space) {
-            activateItem(m_view->currentIndex());
+            activateItem(d->m_view->currentIndex());
             return true;
         }
     }
@@ -580,16 +612,16 @@ bool PopupMenu::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void PopupMenu::hideEvent(QHideEvent* event) {
-    m_pressedMenu.clear();
-    m_pressedIndex = QPersistentModelIndex();
-    m_submenuMousePress = false;
+    d->m_pressedMenu.clear();
+    d->m_pressedIndex = QPersistentModelIndex();
+    d->m_submenuMousePress = false;
     hideSubmenus();
     setHoveredIndex(QModelIndex());
     BasePopupDlg::hideEvent(event);
 }
 
 void PopupMenu::createDefaultView() {
-    QAbstractItemView* view = m_viewFactory ? m_viewFactory(this) : new QListView(this);
+    QAbstractItemView* view = d->m_viewFactory ? d->m_viewFactory(this) : new QListView(this);
     if (!view)
         view = new QListView(this);
     view->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -597,7 +629,7 @@ void PopupMenu::createDefaultView() {
     view->setSelectionMode(QAbstractItemView::SingleSelection);
     setView(view);
 
-    if (!m_delegate) {
+    if (!d->m_delegate) {
         auto* delegate = new PopupMenuItemDelegate(this);
         setItemDelegate(delegate);
     }
@@ -610,30 +642,30 @@ void PopupMenu::applyStyle() {
         return;
     style->applyPopup(this);
     if (list) {
-        list->apply(m_view);
+        list->apply(d->m_view);
         if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
             boxLayout->setContentsMargins(list->margins());
     }
-    for (const auto& submenu : m_submenus)
+    for (const auto& submenu : d->m_submenus)
         if (submenu)
             submenu->applyStyle();
 }
 
 void PopupMenu::applyScrollBarStyle() {
-    if (m_view)
-        applyScrollBarStyleTo(*m_view);
+    if (d->m_view)
+        applyScrollBarStyleTo(*d->m_view);
 }
 
 const ScrollBarStyle* PopupMenu::configuredScrollBarStyle() const {
-    if (m_scrollBarStyle)
-        return &*m_scrollBarStyle;
+    if (d->m_scrollBarStyle)
+        return &*d->m_scrollBarStyle;
 
-    return m_parentMenu ? m_parentMenu->configuredScrollBarStyle() : nullptr;
+    return d->m_parentMenu ? d->m_parentMenu->configuredScrollBarStyle() : nullptr;
 }
 
 void PopupMenu::refreshScrollBarStyles() {
     applyScrollBarStyle();
-    for (const auto& submenu : m_submenus) {
+    for (const auto& submenu : d->m_submenus) {
         if (submenu)
             submenu->refreshScrollBarStyles();
     }
@@ -658,25 +690,25 @@ void PopupMenu::applyScrollBarStyleTo(QAbstractItemView& view) const {
 }
 
 void PopupMenu::connectViewSignals() {
-    if (!m_view)
+    if (!d->m_view)
         return;
-    m_viewConnections.append(connect(m_view, &QAbstractItemView::clicked, this, &PopupMenu::activateItem));
-    m_viewConnections.append(connect(m_view->verticalScrollBar(), &QScrollBar::valueChanged,
+    d->m_viewConnections.append(connect(d->m_view, &QAbstractItemView::clicked, this, &PopupMenu::activateItem));
+    d->m_viewConnections.append(connect(d->m_view->verticalScrollBar(), &QScrollBar::valueChanged,
                                      this, &PopupMenu::hideSubmenus));
-    m_viewConnections.append(connect(m_view->horizontalScrollBar(), &QScrollBar::valueChanged,
+    d->m_viewConnections.append(connect(d->m_view->horizontalScrollBar(), &QScrollBar::valueChanged,
                                      this, &PopupMenu::hideSubmenus));
 }
 
 void PopupMenu::connectCurrentIndexSignal() {
-    disconnect(m_currentIndexConnection);
-    if (!m_view || !m_view->selectionModel())
+    disconnect(d->m_currentIndexConnection);
+    if (!d->m_view || !d->m_view->selectionModel())
         return;
 
-    m_currentIndexConnection = connect(m_view->selectionModel(), &QItemSelectionModel::currentChanged,
+    d->m_currentIndexConnection = connect(d->m_view->selectionModel(), &QItemSelectionModel::currentChanged,
                                        this, [this](const QModelIndex& current) {
-        if (!current.isValid() && m_activeSubmenu)
+        if (!current.isValid() && d->m_activeSubmenu)
             return;
-        if (current.isValid() && m_activeSubmenu && m_submenuIndex != current)
+        if (current.isValid() && d->m_activeSubmenu && d->m_submenuIndex != current)
             hideSubmenus();
         setHoveredIndex(current);
     });
@@ -705,8 +737,8 @@ void PopupMenu::activateItem(const QModelIndex& index) {
 
 QList<int> PopupMenu::itemPath(const QModelIndex& index) const {
     QList<int> path;
-    if (m_parentMenu)
-        path = m_parentMenu->itemPath(m_parentMenu->m_submenuIndex);
+    if (d->m_parentMenu)
+        path = d->m_parentMenu->itemPath(d->m_parentMenu->d->m_submenuIndex);
     QModelIndex source = index;
     while (const auto* proxy = qobject_cast<const QAbstractProxyModel*>(source.model()))
         source = proxy->mapToSource(source);
@@ -731,19 +763,19 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
         hideSubmenus();
         return;
     }
-    if (m_activeSubmenu && m_submenuIndex == index && m_activeSubmenu->isVisible()) {
+    if (d->m_activeSubmenu && d->m_submenuIndex == index && d->m_activeSubmenu->isVisible()) {
         if (keyboard) {
-            m_activeSubmenu->setHoveredIndex(m_activeSubmenu->view()->currentIndex());
-            m_activeSubmenu->view()->setFocus();
+            d->m_activeSubmenu->setHoveredIndex(d->m_activeSubmenu->view()->currentIndex());
+            d->m_activeSubmenu->view()->setFocus();
         }
         return;
     }
 
     hideSubmenus();
-    auto* submenu = m_submenus.value(index).data();
+    auto* submenu = d->m_submenus.value(index).data();
     if (!submenu) {
         submenu = new PopupMenu(this);
-        submenu->m_parentMenu = this;
+        submenu->d->m_parentMenu = this;
         submenu->applyScrollBarStyle();
         submenu->setPopupAnimation(nullptr);
         if (rootMenu()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
@@ -753,30 +785,30 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
         submenu->setChildren(children);
         submenu->defaultModel()->setSelectionMode(index.data(PopupMenuItem::SubmenuMultiSelectionRole).toBool()
             ? DefaultPopupMenuModel::MultiSelection : DefaultPopupMenuModel::SingleSelection);
-        m_submenus.insert(index, submenu);
+        d->m_submenus.insert(index, submenu);
     }
-    m_activeSubmenu = submenu;
-    m_submenuIndex = index;
+    d->m_activeSubmenu = submenu;
+    d->m_submenuIndex = index;
     setHoveredIndex(index);
     if (keyboard)
-        m_view->setCurrentIndex(index);
+        d->m_view->setCurrentIndex(index);
     submenu->applyStyle();
 
-    int width = qMax(160, m_view->width());
+    int width = qMax(160, d->m_view->width());
     for (int row = 0; row < submenu->model()->rowCount(); ++row)
         width = qMax(width, submenu->view()->sizeHintForIndex(submenu->model()->index(row, 0)).width()
                              + submenu->layout()->contentsMargins().left()
                              + submenu->layout()->contentsMargins().right());
-    const QScreen* screen = QGuiApplication::screenAt(m_view->viewport()->mapToGlobal(m_view->visualRect(index).topRight()));
+    const QScreen* screen = QGuiApplication::screenAt(d->m_view->viewport()->mapToGlobal(d->m_view->visualRect(index).topRight()));
     const QRect available = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
     submenu->setAdaptiveHeight(qMax(1, qMin(width, available.width() - 2 * submenu->shadowRadius)));
     submenu->setContentFixedHeight(qMin(submenu->height() - submenu->shadowMargins().top()
                                        - submenu->shadowMargins().bottom(),
                                        qMax(1, available.height() - 2 * submenu->shadowRadius)));
-    const QRect rowRect(m_view->viewport()->mapToGlobal(m_view->visualRect(index).topLeft()),
-                        m_view->visualRect(index).size());
+    const QRect rowRect(d->m_view->viewport()->mapToGlobal(d->m_view->visualRect(index).topLeft()),
+                        d->m_view->visualRect(index).size());
     // Inherit the parent's resolved placement; BasePopupDlg flips again only at a screen edge.
-    if (m_parentMenu && arrowEdgeAlign == Qt::RightEdge)
+    if (d->m_parentMenu && arrowEdgeAlign == Qt::RightEdge)
         submenu->moveToTargetLeft(rowRect, Qt::AlignTop, 4);
     else
         submenu->moveToTargetRight(rowRect, Qt::AlignTop, 4);
@@ -797,30 +829,30 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
 }
 
 void PopupMenu::hideSubmenus() {
-    if (m_activeSubmenu) {
-        m_activeSubmenu->hideSubmenus();
-        m_activeSubmenu->hide();
+    if (d->m_activeSubmenu) {
+        d->m_activeSubmenu->hideSubmenus();
+        d->m_activeSubmenu->hide();
     }
-    m_activeSubmenu.clear();
-    m_submenuIndex = QPersistentModelIndex();
+    d->m_activeSubmenu.clear();
+    d->m_submenuIndex = QPersistentModelIndex();
 }
 
 void PopupMenu::clearSubmenus() {
     hideSubmenus();
-    const auto submenus = m_submenus;
-    m_submenus.clear();
+    const auto submenus = d->m_submenus;
+    d->m_submenus.clear();
     for (const auto& submenu : submenus)
         if (submenu)
             submenu->deleteLater();
 }
 
 PopupMenu* PopupMenu::rootMenu() {
-    return m_parentMenu ? m_parentMenu->rootMenu() : this;
+    return d->m_parentMenu ? d->m_parentMenu->rootMenu() : this;
 }
 
 PopupMenu* PopupMenu::menuAt(const QPoint& globalPos) {
-    if (m_activeSubmenu && m_activeSubmenu->isVisible())
-        if (auto* menu = m_activeSubmenu->menuAt(globalPos))
+    if (d->m_activeSubmenu && d->m_activeSubmenu->isVisible())
+        if (auto* menu = d->m_activeSubmenu->menuAt(globalPos))
             return menu;
     const QMargins margins = shadowMargins();
     const QRect body = rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
@@ -829,13 +861,13 @@ PopupMenu* PopupMenu::menuAt(const QPoint& globalPos) {
 }
 
 QRect PopupMenu::submenuTransitionRect() const {
-    if (!m_view || !m_activeSubmenu || !m_activeSubmenu->isVisible() || !m_submenuIndex.isValid())
+    if (!d->m_view || !d->m_activeSubmenu || !d->m_activeSubmenu->isVisible() || !d->m_submenuIndex.isValid())
         return QRect();
 
-    const QRect rowRect(m_view->viewport()->mapToGlobal(m_view->visualRect(m_submenuIndex).topLeft()),
-                        m_view->visualRect(m_submenuIndex).size());
-    const QMargins margins = m_activeSubmenu->shadowMargins();
-    const QRect childBody = m_activeSubmenu->geometry().adjusted(margins.left(), margins.top(),
+    const QRect rowRect(d->m_view->viewport()->mapToGlobal(d->m_view->visualRect(d->m_submenuIndex).topLeft()),
+                        d->m_view->visualRect(d->m_submenuIndex).size());
+    const QMargins margins = d->m_activeSubmenu->shadowMargins();
+    const QRect childBody = d->m_activeSubmenu->geometry().adjusted(margins.left(), margins.top(),
                                                                 -margins.right(), -margins.bottom());
     if (childBody.left() > rowRect.right())
         return QRect(rowRect.right() + 1, rowRect.top(), childBody.left() - rowRect.right() - 1, rowRect.height());
@@ -845,21 +877,21 @@ QRect PopupMenu::submenuTransitionRect() const {
 }
 
 void PopupMenu::setHoveredIndex(const QModelIndex& index) {
-    const QModelIndex hovered = m_view && index.model() == m_view->model()
+    const QModelIndex hovered = d->m_view && index.model() == d->m_view->model()
         && index.flags().testFlag(Qt::ItemIsEnabled) && index.flags().testFlag(Qt::ItemIsSelectable)
         ? index : QModelIndex();
-    if (m_hoveredIndex == hovered)
+    if (d->m_hoveredIndex == hovered)
         return;
 
-    const QPersistentModelIndex previous = m_hoveredIndex;
-    m_hoveredIndex = hovered;
-    if (auto* delegate = qobject_cast<PopupMenuItemDelegate*>(m_delegate.data()))
+    const QPersistentModelIndex previous = d->m_hoveredIndex;
+    d->m_hoveredIndex = hovered;
+    if (auto* delegate = qobject_cast<PopupMenuItemDelegate*>(d->m_delegate.data()))
         delegate->setHoveredIndex(hovered);
-    if (m_view) {
+    if (d->m_view) {
         if (previous.isValid())
-            m_view->viewport()->update(m_view->visualRect(previous));
+            d->m_view->viewport()->update(d->m_view->visualRect(previous));
         if (hovered.isValid())
-            m_view->viewport()->update(m_view->visualRect(hovered));
+            d->m_view->viewport()->update(d->m_view->visualRect(hovered));
     }
 }
 
@@ -868,18 +900,18 @@ void PopupMenu::updateHoveredItem(const QPoint& globalPos) {
     if (submenuTransitionRect().contains(globalPos))
         return;
 
-    const QPoint localPos = m_view->viewport()->mapFromGlobal(globalPos);
-    if (m_view->viewport()->rect().contains(localPos)) {
-        const QModelIndex index = m_view->indexAt(localPos);
+    const QPoint localPos = d->m_view->viewport()->mapFromGlobal(globalPos);
+    if (d->m_view->viewport()->rect().contains(localPos)) {
+        const QModelIndex index = d->m_view->indexAt(localPos);
         if (!index.isValid() || index.data(PopupMenuItem::SeparatorRole).toBool()
             || index.data(PopupMenuItem::TypeRole).toInt() != static_cast<int>(PopupMenuRowType::Option)) {
-            if (!m_activeSubmenu)
+            if (!d->m_activeSubmenu)
                 setHoveredIndex(QModelIndex());
             return;
         }
         setHoveredIndex(index);
         openSubmenu(index);
-    } else if (!m_activeSubmenu) {
+    } else if (!d->m_activeSubmenu) {
         setHoveredIndex(QModelIndex());
     }
 }
@@ -900,8 +932,8 @@ bool PopupMenu::filterMenuChainEvent(QObject* watched, QEvent* event) {
     if (type == QEvent::MouseMove) {
         if (target)
             target->updateHoveredItem(pos);
-        for (auto* menu = this; menu; menu = menu->m_activeSubmenu.data())
-            if (menu != target && !menu->m_activeSubmenu)
+        for (auto* menu = this; menu; menu = menu->d->m_activeSubmenu.data())
+            if (menu != target && !menu->d->m_activeSubmenu)
                 menu->setHoveredIndex(QModelIndex());
         const auto* widget = qobject_cast<QWidget*>(watched);
         if (target && widget && widget->window() != target->window())
@@ -911,32 +943,32 @@ bool PopupMenu::filterMenuChainEvent(QObject* watched, QEvent* event) {
             return true;
         return false;
     }
-    if (type == QEvent::MouseButtonRelease && mouse->button() == Qt::LeftButton && m_submenuMousePress) {
-        const QPointer<PopupMenu> pressedMenu = m_pressedMenu;
-        const QPersistentModelIndex pressedIndex = m_pressedIndex;
-        m_pressedMenu.clear();
-        m_pressedIndex = QPersistentModelIndex();
-        m_submenuMousePress = false;
+    if (type == QEvent::MouseButtonRelease && mouse->button() == Qt::LeftButton && d->m_submenuMousePress) {
+        const QPointer<PopupMenu> pressedMenu = d->m_pressedMenu;
+        const QPersistentModelIndex pressedIndex = d->m_pressedIndex;
+        d->m_pressedMenu.clear();
+        d->m_pressedIndex = QPersistentModelIndex();
+        d->m_submenuMousePress = false;
         if (target && target == pressedMenu && pressedIndex.isValid()
             && target->view()->indexAt(target->view()->viewport()->mapFromGlobal(pos)) == pressedIndex)
             target->activateItem(pressedIndex);
         return true;
     }
     if (!target) {
-        if (m_activeSubmenu && type == QEvent::MouseButtonPress) {
+        if (d->m_activeSubmenu && type == QEvent::MouseButtonPress) {
             close();
             return true;
         }
         return false;
     }
 
-    if (type == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton && m_activeSubmenu) {
+    if (type == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton && d->m_activeSubmenu) {
         const QPoint localPos = target->view()->viewport()->mapFromGlobal(pos);
         if (target->view()->viewport()->rect().contains(localPos)) {
             // Native popup grabs can deliver a parent-row click to the child window.
-            m_pressedMenu = target;
-            m_pressedIndex = target->view()->indexAt(localPos);
-            m_submenuMousePress = true;
+            d->m_pressedMenu = target;
+            d->m_pressedIndex = target->view()->indexAt(localPos);
+            d->m_submenuMousePress = true;
             return true;
         }
     }

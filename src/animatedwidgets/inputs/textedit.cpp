@@ -1,4 +1,6 @@
 #include "animatedwidgets/inputs/textedit.h"
+#include <utility>
+#include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
@@ -7,170 +9,181 @@
 
 namespace animatedwidgets {
 
+struct TextEdit::Private {
+    explicit Private(TextEdit* owner, std::function<void(int)> applyMargin)
+        : m_appearance(owner, std::move(applyMargin))
+    {
+    }
+
+    MultilineInputAppearance m_appearance;
+};
+
 TextEdit::TextEdit(QWidget* parent)
     : QTextEdit(parent)
-    , m_appearance(this, [this](int margin) {
+    , d(new Private(this, [this](int margin) {
         setViewportMargins(margin, margin, margin, margin);
-    })
+    }))
 {
     setFocusPolicy(Qt::ClickFocus);
     document()->setDocumentMargin(0);
-    m_appearance.initialize();
+    d->m_appearance.initialize();
     InputContextMenu::install(this);
     SmoothScrolling::install(this);
 }
 
+TextEdit::~TextEdit() = default;
+
 bool TextEdit::hasError() const {
-    return m_appearance.hasError();
+    return d->m_appearance.hasError();
 }
 
 void TextEdit::setHasError(bool error) {
-    if (m_appearance.setHasError(error))
+    if (d->m_appearance.setHasError(error))
         emit hasErrorChanged(error);
 }
 
 QColor TextEdit::borderNormal() const {
-    return m_appearance.borderNormal();
+    return d->m_appearance.borderNormal();
 }
 
 void TextEdit::setBorderNormal(const QColor& color) {
-    m_appearance.setBorderNormal(color);
+    d->m_appearance.setBorderNormal(color);
 }
 
 QColor TextEdit::borderHover() const {
-    return m_appearance.borderHover();
+    return d->m_appearance.borderHover();
 }
 
 void TextEdit::setBorderHover(const QColor& color) {
-    m_appearance.setBorderHover(color);
+    d->m_appearance.setBorderHover(color);
 }
 
 QColor TextEdit::borderFocus() const {
-    return m_appearance.borderFocus();
+    return d->m_appearance.borderFocus();
 }
 
 void TextEdit::setBorderFocus(const QColor& color) {
-    m_appearance.setBorderFocus(color);
+    d->m_appearance.setBorderFocus(color);
 }
 
 QColor TextEdit::borderError() const {
-    return m_appearance.borderError();
+    return d->m_appearance.borderError();
 }
 
 void TextEdit::setBorderError(const QColor& color) {
-    m_appearance.setBorderError(color);
+    d->m_appearance.setBorderError(color);
 }
 
 QColor TextEdit::borderDisabled() const {
-    return m_appearance.borderDisabled();
+    return d->m_appearance.borderDisabled();
 }
 
 void TextEdit::setBorderDisabled(const QColor& color) {
-    m_appearance.setBorderDisabled(color);
+    d->m_appearance.setBorderDisabled(color);
 }
 
 QColor TextEdit::backgroundNormal() const {
-    return m_appearance.backgroundNormal();
+    return d->m_appearance.backgroundNormal();
 }
 
 void TextEdit::setBackgroundNormal(const QColor& color) {
-    m_appearance.setBackgroundNormal(color);
+    d->m_appearance.setBackgroundNormal(color);
 }
 
 QColor TextEdit::backgroundHover() const {
-    return m_appearance.backgroundHover();
+    return d->m_appearance.backgroundHover();
 }
 
 void TextEdit::setBackgroundHover(const QColor& color) {
-    m_appearance.setBackgroundHover(color);
+    d->m_appearance.setBackgroundHover(color);
 }
 
 QColor TextEdit::backgroundFocus() const {
-    return m_appearance.backgroundFocus();
+    return d->m_appearance.backgroundFocus();
 }
 
 void TextEdit::setBackgroundFocus(const QColor& color) {
-    m_appearance.setBackgroundFocus(color);
+    d->m_appearance.setBackgroundFocus(color);
 }
 
 QColor TextEdit::backgroundError() const {
-    return m_appearance.backgroundError();
+    return d->m_appearance.backgroundError();
 }
 
 void TextEdit::setBackgroundError(const QColor& color) {
-    m_appearance.setBackgroundError(color);
+    d->m_appearance.setBackgroundError(color);
 }
 
 QColor TextEdit::backgroundDisabled() const {
-    return m_appearance.backgroundDisabled();
+    return d->m_appearance.backgroundDisabled();
 }
 
 void TextEdit::setBackgroundDisabled(const QColor& color) {
-    m_appearance.setBackgroundDisabled(color);
+    d->m_appearance.setBackgroundDisabled(color);
 }
 
 QColor TextEdit::defaultTextColor() const {
-    return m_appearance.textColor();
+    return d->m_appearance.textColor();
 }
 
 void TextEdit::setDefaultTextColor(const QColor& color) {
-    m_appearance.setTextColor(color);
+    d->m_appearance.setTextColor(color);
 }
 
 QColor TextEdit::disabledTextColor() const {
-    return m_appearance.disabledTextColor();
+    return d->m_appearance.disabledTextColor();
 }
 
 void TextEdit::setDisabledTextColor(const QColor& color) {
-    m_appearance.setDisabledTextColor(color);
+    d->m_appearance.setDisabledTextColor(color);
 }
 
 int TextEdit::borderWidth() const {
-    return m_appearance.borderWidth();
+    return d->m_appearance.borderWidth();
 }
 
 void TextEdit::setBorderWidth(int width) {
-    m_appearance.setBorderWidth(width);
+    d->m_appearance.setBorderWidth(width);
 }
 
 bool TextEdit::isBorderVisible() const {
-    return m_appearance.isBorderVisible();
+    return d->m_appearance.isBorderVisible();
 }
 
 void TextEdit::setBorderVisible(bool visible) {
-    m_appearance.setBorderVisible(visible);
+    d->m_appearance.setBorderVisible(visible);
 }
 
 int TextEdit::cornerRadius() const {
-    return m_appearance.cornerRadius();
+    return d->m_appearance.cornerRadius();
 }
 
 void TextEdit::setCornerRadius(int radius) {
-    m_appearance.setCornerRadius(radius);
+    d->m_appearance.setCornerRadius(radius);
 }
 
 int TextEdit::contentPadding() const {
-    return m_appearance.contentPadding();
+    return d->m_appearance.contentPadding();
 }
 
 void TextEdit::setContentPadding(int padding) {
-    m_appearance.setContentPadding(padding);
+    d->m_appearance.setContentPadding(padding);
 }
 
 int TextEdit::animationDuration() const {
-    return m_appearance.animationDuration();
+    return d->m_appearance.animationDuration();
 }
 
 void TextEdit::setAnimationDuration(int duration) {
-    m_appearance.setAnimationDuration(duration);
+    d->m_appearance.setAnimationDuration(duration);
 }
 
 const ScrollBarStyle& TextEdit::scrollBarStyle() const {
-    return m_appearance.scrollBarStyle();
+    return d->m_appearance.scrollBarStyle();
 }
 
 void TextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_appearance.setScrollBarStyle(style);
+    d->m_appearance.setScrollBarStyle(style);
 }
 
 QColor TextEdit::scrollBarHandleNormal() const {
@@ -314,16 +327,16 @@ void TextEdit::setScrollBarIdleOpacity(double value) {
 }
 
 bool TextEdit::event(QEvent* event) {
-    if (m_appearance.handleFramePaint(event))
+    if (d->m_appearance.handleFramePaint(event))
         return true;
 
     const bool handled = QTextEdit::event(event);
-    m_appearance.handleEvent(event);
+    d->m_appearance.handleEvent(event);
     return handled;
 }
 
 void TextEdit::paintEvent(QPaintEvent* event) {
-    m_appearance.paintViewportBackground(event);
+    d->m_appearance.paintViewportBackground(event);
     QTextEdit::paintEvent(event);
 }
 

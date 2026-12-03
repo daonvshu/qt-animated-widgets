@@ -1,17 +1,28 @@
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
-#include "animatedwidgets/utils/popupmenuitemdata.h"
+#include "animatedwidgets/popups/internal/popupmenuitemdata.h"
 
 #include <algorithm>
 
 namespace animatedwidgets {
 
+struct DefaultPopupMenuModel::Private {
+    QList<PopupMenuItem> m_items;
+    QList<int> m_rowItems;
+    QList<int> m_itemRows;
+    QList<int> m_selectedIndexes;
+    SelectionMode m_selectionMode = SingleSelection;
+};
+
 DefaultPopupMenuModel::DefaultPopupMenuModel(QObject* parent)
     : QAbstractListModel(parent)
+    , d(new Private)
 {
 }
 
+DefaultPopupMenuModel::~DefaultPopupMenuModel() = default;
+
 int DefaultPopupMenuModel::rowCount(const QModelIndex& parent) const {
-    return parent.isValid() ? 0 : static_cast<int>(m_items.size());
+    return parent.isValid() ? 0 : static_cast<int>(d->m_items.size());
 }
 
 QVariant DefaultPopupMenuModel::data(const QModelIndex& index, int role) const {
@@ -20,16 +31,16 @@ QVariant DefaultPopupMenuModel::data(const QModelIndex& index, int role) const {
 
     if (role == Qt::CheckStateRole) {
         const int itemIndex = logicalIndex(index);
-        return itemIndex < 0 || !m_items.at(index.row()).children.isEmpty() ? QVariant()
-            : QVariant(m_selectedIndexes.contains(itemIndex) ? Qt::Checked : Qt::Unchecked);
+        return itemIndex < 0 || !d->m_items.at(index.row()).children.isEmpty() ? QVariant()
+            : QVariant(d->m_selectedIndexes.contains(itemIndex) ? Qt::Checked : Qt::Unchecked);
     }
-    return PopupMenuItemData::data(m_items.at(index.row()), role);
+    return PopupMenuItemData::data(d->m_items.at(index.row()), role);
 }
 
 Qt::ItemFlags DefaultPopupMenuModel::flags(const QModelIndex& index) const {
-    if (!ownsIndex(index) || m_items.at(index.row()).separator)
+    if (!ownsIndex(index) || d->m_items.at(index.row()).separator)
         return Qt::NoItemFlags;
-    return m_items.at(index.row()).enabled ? Qt::ItemIsEnabled | Qt::ItemIsSelectable : Qt::ItemIsSelectable;
+    return d->m_items.at(index.row()).enabled ? Qt::ItemIsEnabled | Qt::ItemIsSelectable : Qt::ItemIsSelectable;
 }
 
 bool DefaultPopupMenuModel::setData(const QModelIndex& index, const QVariant& value, int role) {
@@ -37,7 +48,7 @@ bool DefaultPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
         return false;
 
     if (role != Qt::CheckStateRole) {
-        if (!PopupMenuItemData::setData(m_items[index.row()], value, role))
+        if (!PopupMenuItemData::setData(d->m_items[index.row()], value, role))
             return false;
         const QVector<int> roles = role == Qt::DisplayRole || role == Qt::EditRole
             ? QVector<int>{Qt::DisplayRole, Qt::EditRole} : QVector<int>{role};
@@ -48,14 +59,14 @@ bool DefaultPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
     const int itemIndex = logicalIndex(index);
     bool valid = false;
     const int state = value.toInt(&valid);
-    if (itemIndex < 0 || !m_items.at(index.row()).children.isEmpty()
+    if (itemIndex < 0 || !d->m_items.at(index.row()).children.isEmpty()
         || !valid || (state != Qt::Checked && state != Qt::Unchecked))
         return false;
 
-    QList<int> selected = m_selectedIndexes;
+    QList<int> selected = d->m_selectedIndexes;
     if (state == Qt::Unchecked)
         selected.removeAll(itemIndex);
-    else if (m_selectionMode == SingleSelection)
+    else if (d->m_selectionMode == SingleSelection)
         selected = {itemIndex};
     else if (!selected.contains(itemIndex))
         selected.append(itemIndex);
@@ -65,16 +76,16 @@ bool DefaultPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
 
 QStringList DefaultPopupMenuModel::strings() const {
     QStringList result;
-    for (int row : m_itemRows)
-        result.append(m_items.at(row).text);
+    for (int row : d->m_itemRows)
+        result.append(d->m_items.at(row).text);
     return result;
 }
 
 void DefaultPopupMenuModel::setStrings(const QStringList& strings) {
-    bool unchanged = m_items.size() == strings.size();
+    bool unchanged = d->m_items.size() == strings.size();
     if (unchanged) {
         for (int row = 0; row < rowCount(); ++row) {
-            const auto& item = m_items.at(row);
+            const auto& item = d->m_items.at(row);
             if (item.separator || !item.icon.isNull() || !item.shortcut.isEmpty()
                 || !item.values.isEmpty() || !item.children.isEmpty() || item.text != strings.at(row)) {
                 unchanged = false;
@@ -95,55 +106,55 @@ void DefaultPopupMenuModel::setStrings(const QStringList& strings) {
 }
 
 QList<PopupMenuItem> DefaultPopupMenuModel::items() const {
-    return m_items;
+    return d->m_items;
 }
 
 void DefaultPopupMenuModel::setItems(const QList<PopupMenuItem>& items) {
-    const bool hadSelection = !m_selectedIndexes.isEmpty();
+    const bool hadSelection = !d->m_selectedIndexes.isEmpty();
     beginResetModel();
-    m_items = items;
-    m_rowItems.clear();
-    m_itemRows.clear();
+    d->m_items = items;
+    d->m_rowItems.clear();
+    d->m_itemRows.clear();
     for (int row = 0; row < rowCount(); ++row) {
-        m_rowItems.append(m_items.at(row).separator ? -1 : static_cast<int>(m_itemRows.size()));
-        if (!m_items.at(row).separator)
-            m_itemRows.append(row);
+        d->m_rowItems.append(d->m_items.at(row).separator ? -1 : static_cast<int>(d->m_itemRows.size()));
+        if (!d->m_items.at(row).separator)
+            d->m_itemRows.append(row);
     }
-    m_selectedIndexes.clear();
+    d->m_selectedIndexes.clear();
     endResetModel();
     if (hadSelection)
         notifySelection();
 }
 
 DefaultPopupMenuModel::SelectionMode DefaultPopupMenuModel::selectionMode() const {
-    return m_selectionMode;
+    return d->m_selectionMode;
 }
 
 void DefaultPopupMenuModel::setSelectionMode(SelectionMode mode) {
-    if (mode == m_selectionMode || (mode != SingleSelection && mode != MultiSelection))
+    if (mode == d->m_selectionMode || (mode != SingleSelection && mode != MultiSelection))
         return;
 
-    m_selectionMode = mode;
-    if (mode == SingleSelection && m_selectedIndexes.size() > 1)
-        applySelection({m_selectedIndexes.first()});
+    d->m_selectionMode = mode;
+    if (mode == SingleSelection && d->m_selectedIndexes.size() > 1)
+        applySelection({d->m_selectedIndexes.first()});
     else
         notifySelection();
 }
 
 int DefaultPopupMenuModel::currentIndex() const {
-    return m_selectedIndexes.isEmpty() ? -1 : m_selectedIndexes.first();
+    return d->m_selectedIndexes.isEmpty() ? -1 : d->m_selectedIndexes.first();
 }
 
 void DefaultPopupMenuModel::setCurrentIndex(int itemIndex) {
     if (itemIndex == -1)
         applySelection({});
     else if (rowForLogicalIndex(itemIndex) >= 0
-             && m_items.at(rowForLogicalIndex(itemIndex)).children.isEmpty())
+             && d->m_items.at(rowForLogicalIndex(itemIndex)).children.isEmpty())
         applySelection({itemIndex});
 }
 
 QList<int> DefaultPopupMenuModel::selectedIndexes() const {
-    return m_selectedIndexes;
+    return d->m_selectedIndexes;
 }
 
 void DefaultPopupMenuModel::setSelectedIndexes(const QList<int>& indexes) {
@@ -152,10 +163,10 @@ void DefaultPopupMenuModel::setSelectedIndexes(const QList<int>& indexes) {
 
 void DefaultPopupMenuModel::setItemEnabled(int itemIndex, bool enabled) {
     const int row = rowForLogicalIndex(itemIndex);
-    if (row < 0 || enabled == m_items.at(row).enabled)
+    if (row < 0 || enabled == d->m_items.at(row).enabled)
         return;
 
-    m_items[row].enabled = enabled;
+    d->m_items[row].enabled = enabled;
     emit dataChanged(index(row), index(row), {});
 }
 
@@ -163,8 +174,8 @@ void DefaultPopupMenuModel::triggerItem(const QModelIndex& index) {
     if (!ownsIndex(index) || !flags(index).testFlag(Qt::ItemIsEnabled))
         return;
 
-    const bool checked = m_selectedIndexes.contains(logicalIndex(index));
-    setData(index, m_selectionMode == MultiSelection && checked ? Qt::Unchecked : Qt::Checked,
+    const bool checked = d->m_selectedIndexes.contains(logicalIndex(index));
+    setData(index, d->m_selectionMode == MultiSelection && checked ? Qt::Unchecked : Qt::Checked,
             Qt::CheckStateRole);
 }
 
@@ -178,11 +189,11 @@ QModelIndex DefaultPopupMenuModel::indexForItem(int itemIndex) const {
 }
 
 int DefaultPopupMenuModel::logicalIndexForRow(int row) const {
-    return row >= 0 && row < m_rowItems.size() ? m_rowItems.at(row) : -1;
+    return row >= 0 && row < d->m_rowItems.size() ? d->m_rowItems.at(row) : -1;
 }
 
 int DefaultPopupMenuModel::rowForLogicalIndex(int itemIndex) const {
-    return itemIndex >= 0 && itemIndex < m_itemRows.size() ? m_itemRows.at(itemIndex) : -1;
+    return itemIndex >= 0 && itemIndex < d->m_itemRows.size() ? d->m_itemRows.at(itemIndex) : -1;
 }
 
 bool DefaultPopupMenuModel::ownsIndex(const QModelIndex& index) const {
@@ -194,28 +205,28 @@ void DefaultPopupMenuModel::applySelection(const QList<int>& indexes) {
     QList<int> selected;
     for (int itemIndex : indexes) {
         const int row = rowForLogicalIndex(itemIndex);
-        if (row >= 0 && m_items.at(row).children.isEmpty() && !selected.contains(itemIndex)) {
+        if (row >= 0 && d->m_items.at(row).children.isEmpty() && !selected.contains(itemIndex)) {
             selected.append(itemIndex);
-            if (m_selectionMode == SingleSelection)
+            if (d->m_selectionMode == SingleSelection)
                 break;
         }
     }
     std::sort(selected.begin(), selected.end());
-    if (selected.size() == m_selectedIndexes.size()
-        && std::equal(selected.cbegin(), selected.cend(), m_selectedIndexes.cbegin()))
+    if (selected.size() == d->m_selectedIndexes.size()
+        && std::equal(selected.cbegin(), selected.cend(), d->m_selectedIndexes.cbegin()))
         return;
 
-    m_selectedIndexes = selected;
+    d->m_selectedIndexes = selected;
     if (rowCount() > 0)
         emit dataChanged(index(0), index(rowCount() - 1), {Qt::CheckStateRole});
     notifySelection();
 }
 
 void DefaultPopupMenuModel::notifySelection() {
-    if (m_selectionMode == SingleSelection)
+    if (d->m_selectionMode == SingleSelection)
         emit currentIndexChanged(currentIndex());
     else
-        emit selectedIndexesChanged(m_selectedIndexes);
+        emit selectedIndexesChanged(d->m_selectedIndexes);
 }
 
 } // namespace animatedwidgets

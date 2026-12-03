@@ -11,11 +11,37 @@ extern void qt_blurImage(QPainter* painter, QImage& image, qreal radius, bool qu
 
 namespace animatedwidgets {
 
+struct ShadowWidget::Private {
+    explicit Private(ShadowWidget* owner)
+        : m_appliedShadowEdges(owner->shadowEdges)
+    {
+    }
+
+    bool m_showArrow = false;
+    bool m_autoExpandShadowSize = true;
+    bool m_autoAdjustShadowPosition = true;
+    bool m_shadowSizeExpanded = false;
+    QMargins m_expandedShadowMargins;
+    Qt::Edges m_appliedShadowEdges;
+    QSize m_cachedSize;
+    qreal m_cachedDpr = 0;
+    QColor m_cachedColor;
+    int m_cachedRadius = -1;
+    int m_cachedCornerRadius = -1;
+    Qt::Edges m_cachedEdges;
+    Qt::Edge m_cachedArrowEdge = Qt::TopEdge;
+    Qt::Alignment m_cachedArrowAlignment;
+    bool m_cachedArrowVisible = false;
+};
+
 ShadowWidget::ShadowWidget(QWidget* parent)
     : QWidget(parent)
+    , d(new Private(this))
 {
     setContentsMargins(shadowMargins());
 }
+
+ShadowWidget::~ShadowWidget() = default;
 
 void ShadowWidget::setShadowColor(const QColor& color) {
     if (shadowColor == color)
@@ -27,7 +53,7 @@ void ShadowWidget::setShadowColor(const QColor& color) {
 }
 
 void ShadowWidget::showArrow(bool show) {
-    m_showArrow = show;
+    d->m_showArrow = show;
     shadowImage = QImage();
     update();
 }
@@ -49,29 +75,29 @@ void ShadowWidget::setContentFixedHeight(int height) {
 }
 
 void ShadowWidget::setShadowRadius(int radius) {
-    const QMargins oldMargins = m_expandedShadowMargins;
+    const QMargins oldMargins = d->m_expandedShadowMargins;
     shadowRadius = qMax(0, radius);
     shadowImage = QImage();
     const QMargins newMargins = shadowMargins();
     setContentsMargins(newMargins);
-    if (m_shadowSizeExpanded) {
-        m_expandedShadowMargins = newMargins;
+    if (d->m_shadowSizeExpanded) {
+        d->m_expandedShadowMargins = newMargins;
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
     update();
 }
 
 void ShadowWidget::setShadowEdges(Qt::Edges edges) {
-    if (shadowEdges == edges && m_appliedShadowEdges == edges)
+    if (shadowEdges == edges && d->m_appliedShadowEdges == edges)
         return;
 
-    const QMargins oldMargins = m_expandedShadowMargins;
+    const QMargins oldMargins = d->m_expandedShadowMargins;
     shadowEdges = edges;
-    m_appliedShadowEdges = edges;
+    d->m_appliedShadowEdges = edges;
     const QMargins newMargins = shadowMargins();
     setContentsMargins(newMargins);
-    if (m_shadowSizeExpanded) {
-        m_expandedShadowMargins = newMargins;
+    if (d->m_shadowSizeExpanded) {
+        d->m_expandedShadowMargins = newMargins;
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
     shadowImage = QImage();
@@ -79,16 +105,16 @@ void ShadowWidget::setShadowEdges(Qt::Edges edges) {
 }
 
 void ShadowWidget::setAutoExpandShadowSize(bool enabled) {
-    m_autoExpandShadowSize = enabled;
+    d->m_autoExpandShadowSize = enabled;
 }
 
 void ShadowWidget::setAutoAdjustShadowPosition(bool enabled) {
-    m_autoAdjustShadowPosition = enabled;
+    d->m_autoAdjustShadowPosition = enabled;
 }
 
 bool ShadowWidget::event(QEvent* event) {
     if (event->type() == QEvent::Show) {
-        if (shadowEdges != m_appliedShadowEdges)
+        if (shadowEdges != d->m_appliedShadowEdges)
             setShadowEdges(shadowEdges);
         ensureShadowSizeExpanded();
     }
@@ -99,21 +125,21 @@ void ShadowWidget::paintEvent(QPaintEvent*) {
     const QMargins margins = shadowMargins();
     const QRect content = rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
     const qreal dpr = devicePixelRatioF();
-    if (shadowImage.isNull() || m_cachedSize != size() || !qFuzzyCompare(m_cachedDpr, dpr)
-        || m_cachedColor != shadowColor || m_cachedRadius != shadowRadius
-        || m_cachedCornerRadius != shadowCornerRadius || m_cachedEdges != shadowEdges
-        || m_cachedArrowEdge != arrowEdgeAlign || m_cachedArrowAlignment != arrowPosAlign
-        || m_cachedArrowVisible != m_showArrow) {
+    if (shadowImage.isNull() || d->m_cachedSize != size() || !qFuzzyCompare(d->m_cachedDpr, dpr)
+        || d->m_cachedColor != shadowColor || d->m_cachedRadius != shadowRadius
+        || d->m_cachedCornerRadius != shadowCornerRadius || d->m_cachedEdges != shadowEdges
+        || d->m_cachedArrowEdge != arrowEdgeAlign || d->m_cachedArrowAlignment != arrowPosAlign
+        || d->m_cachedArrowVisible != d->m_showArrow) {
         shadowImage = createShadow(shadowRadius, shadowColor, content.size(), shadowCornerRadius);
-        m_cachedSize = size();
-        m_cachedDpr = dpr;
-        m_cachedColor = shadowColor;
-        m_cachedRadius = shadowRadius;
-        m_cachedCornerRadius = shadowCornerRadius;
-        m_cachedEdges = shadowEdges;
-        m_cachedArrowEdge = arrowEdgeAlign;
-        m_cachedArrowAlignment = arrowPosAlign;
-        m_cachedArrowVisible = m_showArrow;
+        d->m_cachedSize = size();
+        d->m_cachedDpr = dpr;
+        d->m_cachedColor = shadowColor;
+        d->m_cachedRadius = shadowRadius;
+        d->m_cachedCornerRadius = shadowCornerRadius;
+        d->m_cachedEdges = shadowEdges;
+        d->m_cachedArrowEdge = arrowEdgeAlign;
+        d->m_cachedArrowAlignment = arrowPosAlign;
+        d->m_cachedArrowVisible = d->m_showArrow;
     }
 
     QPainter painter(this);
@@ -174,7 +200,7 @@ QImage ShadowWidget::createShadow(qreal blurRadius, const QColor& color, const Q
 
 QPainterPath ShadowWidget::createArrowPath() const {
     QPainterPath path;
-    if (!m_showArrow)
+    if (!d->m_showArrow)
         return path;
 
     const QMargins margins = shadowMargins();
@@ -237,10 +263,10 @@ QMargins ShadowWidget::shadowMargins() const {
 }
 
 QSize ShadowWidget::outerSizeForContent(const QSize& contentSize) const {
-    if (!m_shadowSizeExpanded)
+    if (!d->m_shadowSizeExpanded)
         return contentSize;
-    return contentSize + QSize(m_expandedShadowMargins.left() + m_expandedShadowMargins.right(),
-                               m_expandedShadowMargins.top() + m_expandedShadowMargins.bottom());
+    return contentSize + QSize(d->m_expandedShadowMargins.left() + d->m_expandedShadowMargins.right(),
+                               d->m_expandedShadowMargins.top() + d->m_expandedShadowMargins.bottom());
 }
 
 void ShadowWidget::adjustSizeForShadowMargins(const QMargins& oldMargins, const QMargins& newMargins) {
@@ -264,16 +290,16 @@ void ShadowWidget::adjustSizeForShadowMargins(const QMargins& oldMargins, const 
     setMaximumSize(newMaximum);
     resize(qMax(newMinimum.width(), oldSize.width() + delta.width()),
            qMax(newMinimum.height(), oldSize.height() + delta.height()));
-    if (m_autoAdjustShadowPosition)
+    if (d->m_autoAdjustShadowPosition)
         move(oldPosition - positionDelta);
 }
 
 void ShadowWidget::ensureShadowSizeExpanded() {
-    if (m_shadowSizeExpanded || !m_autoExpandShadowSize)
+    if (d->m_shadowSizeExpanded || !d->m_autoExpandShadowSize)
         return;
-    m_expandedShadowMargins = shadowMargins();
-    m_shadowSizeExpanded = true;
-    adjustSizeForShadowMargins(QMargins(), m_expandedShadowMargins);
+    d->m_expandedShadowMargins = shadowMargins();
+    d->m_shadowSizeExpanded = true;
+    adjustSizeForShadowMargins(QMargins(), d->m_expandedShadowMargins);
 }
 
 } // namespace animatedwidgets

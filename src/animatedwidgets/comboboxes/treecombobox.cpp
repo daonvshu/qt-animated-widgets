@@ -4,17 +4,24 @@
 
 namespace animatedwidgets {
 
+struct TreeComboBox::Private {
+    bool m_searchable = true;
+};
+
 TreeComboBox::TreeComboBox(QWidget* parent)
     : HierarchicalComboBox(parent)
+    , d(new Private)
 {
 }
 
+TreeComboBox::~TreeComboBox() = default;
+
 bool TreeComboBox::searchable() const {
-    return m_searchable;
+    return d->m_searchable;
 }
 
 void TreeComboBox::setSearchable(bool enabled) {
-    m_searchable = enabled;
+    d->m_searchable = enabled;
     if (auto* popup = qobject_cast<TreePopupMenu*>(currentPopup()))
         popup->setSearchable(enabled);
 }
@@ -29,7 +36,7 @@ void TreeComboBox::configurePopup(ComboListPopup* popup) {
     if (!tree)
         return;
     tree->setLeafOnly(leafOnly());
-    tree->setSearchable(m_searchable);
+    tree->setSearchable(d->m_searchable);
     tree->setCurrentModelIndex(currentModelIndex());
 }
 

@@ -4,28 +4,35 @@
 
 namespace animatedwidgets {
 
+struct CompositePlainTextEdit::Private {
+    PlainTextEdit* m_editor = nullptr;
+};
+
 CompositePlainTextEdit::CompositePlainTextEdit(QWidget* parent)
     : CompositeInputBase(parent)
+    , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    m_editor = new PlainTextEdit(this);
-    m_editor->setBorderVisible(false);
-    m_editor->setBackgroundNormal(Qt::transparent);
-    m_editor->setBackgroundHover(Qt::transparent);
-    m_editor->setBackgroundFocus(Qt::transparent);
-    m_editor->setBackgroundError(Qt::transparent);
-    m_editor->setBackgroundDisabled(Qt::transparent);
-    m_editor->setAnimationDuration(0);
-    setEditorWidget(m_editor);
-    setContentPadding(m_editor->contentPadding());
+    d->m_editor = new PlainTextEdit(this);
+    d->m_editor->setBorderVisible(false);
+    d->m_editor->setBackgroundNormal(Qt::transparent);
+    d->m_editor->setBackgroundHover(Qt::transparent);
+    d->m_editor->setBackgroundFocus(Qt::transparent);
+    d->m_editor->setBackgroundError(Qt::transparent);
+    d->m_editor->setBackgroundDisabled(Qt::transparent);
+    d->m_editor->setAnimationDuration(0);
+    setEditorWidget(d->m_editor);
+    setContentPadding(d->m_editor->contentPadding());
 
-    connect(m_editor, &QPlainTextEdit::textChanged, this, &CompositePlainTextEdit::textChanged);
-    connect(m_editor, &PlainTextEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
-    connect(this, &CompositeInputBase::hasErrorChanged, m_editor, &PlainTextEdit::setHasError);
+    connect(d->m_editor, &QPlainTextEdit::textChanged, this, &CompositePlainTextEdit::textChanged);
+    connect(d->m_editor, &PlainTextEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
+    connect(this, &CompositeInputBase::hasErrorChanged, d->m_editor, &PlainTextEdit::setHasError);
 }
 
+CompositePlainTextEdit::~CompositePlainTextEdit() = default;
+
 PlainTextEdit* CompositePlainTextEdit::editor() const {
-    return m_editor;
+    return d->m_editor;
 }
 
 QWidget* CompositePlainTextEdit::footerWidget() const {
@@ -37,62 +44,62 @@ void CompositePlainTextEdit::setFooterWidget(QWidget* widget) {
 }
 
 QString CompositePlainTextEdit::plainText() const {
-    return m_editor->toPlainText();
+    return d->m_editor->toPlainText();
 }
 
 void CompositePlainTextEdit::setPlainText(const QString& text) {
-    m_editor->setPlainText(text);
+    d->m_editor->setPlainText(text);
 }
 
 QString CompositePlainTextEdit::placeholderText() const {
-    return m_editor->placeholderText();
+    return d->m_editor->placeholderText();
 }
 
 void CompositePlainTextEdit::setPlaceholderText(const QString& text) {
-    m_editor->setPlaceholderText(text);
+    d->m_editor->setPlaceholderText(text);
 }
 
 bool CompositePlainTextEdit::isReadOnly() const {
-    return m_editor->isReadOnly();
+    return d->m_editor->isReadOnly();
 }
 
 void CompositePlainTextEdit::setReadOnly(bool readOnly) {
-    m_editor->setReadOnly(readOnly);
+    d->m_editor->setReadOnly(readOnly);
 }
 
 QColor CompositePlainTextEdit::textColor() const {
-    return m_editor->textColor();
+    return d->m_editor->textColor();
 }
 
 void CompositePlainTextEdit::setTextColor(const QColor& color) {
-    m_editor->setTextColor(color);
+    d->m_editor->setTextColor(color);
 }
 
 QColor CompositePlainTextEdit::disabledTextColor() const {
-    return m_editor->disabledTextColor();
+    return d->m_editor->disabledTextColor();
 }
 
 void CompositePlainTextEdit::setDisabledTextColor(const QColor& color) {
-    m_editor->setDisabledTextColor(color);
+    d->m_editor->setDisabledTextColor(color);
 }
 
 int CompositePlainTextEdit::contentPadding() const {
-    return m_editor->contentPadding();
+    return d->m_editor->contentPadding();
 }
 
 void CompositePlainTextEdit::setContentPadding(int padding) {
-    m_editor->setContentPadding(padding);
-    const int inset = m_editor->contentPadding();
+    d->m_editor->setContentPadding(padding);
+    const int inset = d->m_editor->contentPadding();
     setSlotMargins(QMargins(inset, qMax(4, inset / 2), inset, 0), QMargins(inset, 0, inset, qMax(4, inset / 2)));
     updateGeometry();
 }
 
 const ScrollBarStyle& CompositePlainTextEdit::scrollBarStyle() const {
-    return m_editor->scrollBarStyle();
+    return d->m_editor->scrollBarStyle();
 }
 
 void CompositePlainTextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_editor->setScrollBarStyle(style);
+    d->m_editor->setScrollBarStyle(style);
 }
 
 QColor CompositePlainTextEdit::scrollBarHandleNormal() const {

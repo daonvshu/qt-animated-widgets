@@ -1,4 +1,6 @@
 #include "animatedwidgets/inputs/textbrowser.h"
+#include <utility>
+#include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
 #include "animatedwidgets/utils/smoothscrolling.h"
 
@@ -6,168 +8,179 @@
 
 namespace animatedwidgets {
 
+struct TextBrowser::Private {
+    explicit Private(TextBrowser* owner, std::function<void(int)> applyMargin)
+        : m_appearance(owner, std::move(applyMargin))
+    {
+    }
+
+    MultilineInputAppearance m_appearance;
+};
+
 TextBrowser::TextBrowser(QWidget* parent)
     : QTextBrowser(parent)
-    , m_appearance(this, [this](int margin) {
+    , d(new Private(this, [this](int margin) {
         setViewportMargins(margin, margin, margin, margin);
-    })
+    }))
 {
     document()->setDocumentMargin(0);
-    m_appearance.initialize();
+    d->m_appearance.initialize();
     SmoothScrolling::install(this);
 }
 
+TextBrowser::~TextBrowser() = default;
+
 bool TextBrowser::hasError() const {
-    return m_appearance.hasError();
+    return d->m_appearance.hasError();
 }
 
 void TextBrowser::setHasError(bool error) {
-    if (m_appearance.setHasError(error))
+    if (d->m_appearance.setHasError(error))
         emit hasErrorChanged(error);
 }
 
 QColor TextBrowser::borderNormal() const {
-    return m_appearance.borderNormal();
+    return d->m_appearance.borderNormal();
 }
 
 void TextBrowser::setBorderNormal(const QColor& color) {
-    m_appearance.setBorderNormal(color);
+    d->m_appearance.setBorderNormal(color);
 }
 
 QColor TextBrowser::borderHover() const {
-    return m_appearance.borderHover();
+    return d->m_appearance.borderHover();
 }
 
 void TextBrowser::setBorderHover(const QColor& color) {
-    m_appearance.setBorderHover(color);
+    d->m_appearance.setBorderHover(color);
 }
 
 QColor TextBrowser::borderFocus() const {
-    return m_appearance.borderFocus();
+    return d->m_appearance.borderFocus();
 }
 
 void TextBrowser::setBorderFocus(const QColor& color) {
-    m_appearance.setBorderFocus(color);
+    d->m_appearance.setBorderFocus(color);
 }
 
 QColor TextBrowser::borderError() const {
-    return m_appearance.borderError();
+    return d->m_appearance.borderError();
 }
 
 void TextBrowser::setBorderError(const QColor& color) {
-    m_appearance.setBorderError(color);
+    d->m_appearance.setBorderError(color);
 }
 
 QColor TextBrowser::borderDisabled() const {
-    return m_appearance.borderDisabled();
+    return d->m_appearance.borderDisabled();
 }
 
 void TextBrowser::setBorderDisabled(const QColor& color) {
-    m_appearance.setBorderDisabled(color);
+    d->m_appearance.setBorderDisabled(color);
 }
 
 QColor TextBrowser::backgroundNormal() const {
-    return m_appearance.backgroundNormal();
+    return d->m_appearance.backgroundNormal();
 }
 
 void TextBrowser::setBackgroundNormal(const QColor& color) {
-    m_appearance.setBackgroundNormal(color);
+    d->m_appearance.setBackgroundNormal(color);
 }
 
 QColor TextBrowser::backgroundHover() const {
-    return m_appearance.backgroundHover();
+    return d->m_appearance.backgroundHover();
 }
 
 void TextBrowser::setBackgroundHover(const QColor& color) {
-    m_appearance.setBackgroundHover(color);
+    d->m_appearance.setBackgroundHover(color);
 }
 
 QColor TextBrowser::backgroundFocus() const {
-    return m_appearance.backgroundFocus();
+    return d->m_appearance.backgroundFocus();
 }
 
 void TextBrowser::setBackgroundFocus(const QColor& color) {
-    m_appearance.setBackgroundFocus(color);
+    d->m_appearance.setBackgroundFocus(color);
 }
 
 QColor TextBrowser::backgroundError() const {
-    return m_appearance.backgroundError();
+    return d->m_appearance.backgroundError();
 }
 
 void TextBrowser::setBackgroundError(const QColor& color) {
-    m_appearance.setBackgroundError(color);
+    d->m_appearance.setBackgroundError(color);
 }
 
 QColor TextBrowser::backgroundDisabled() const {
-    return m_appearance.backgroundDisabled();
+    return d->m_appearance.backgroundDisabled();
 }
 
 void TextBrowser::setBackgroundDisabled(const QColor& color) {
-    m_appearance.setBackgroundDisabled(color);
+    d->m_appearance.setBackgroundDisabled(color);
 }
 
 QColor TextBrowser::defaultTextColor() const {
-    return m_appearance.textColor();
+    return d->m_appearance.textColor();
 }
 
 void TextBrowser::setDefaultTextColor(const QColor& color) {
-    m_appearance.setTextColor(color);
+    d->m_appearance.setTextColor(color);
 }
 
 QColor TextBrowser::disabledTextColor() const {
-    return m_appearance.disabledTextColor();
+    return d->m_appearance.disabledTextColor();
 }
 
 void TextBrowser::setDisabledTextColor(const QColor& color) {
-    m_appearance.setDisabledTextColor(color);
+    d->m_appearance.setDisabledTextColor(color);
 }
 
 int TextBrowser::borderWidth() const {
-    return m_appearance.borderWidth();
+    return d->m_appearance.borderWidth();
 }
 
 void TextBrowser::setBorderWidth(int width) {
-    m_appearance.setBorderWidth(width);
+    d->m_appearance.setBorderWidth(width);
 }
 
 bool TextBrowser::isBorderVisible() const {
-    return m_appearance.isBorderVisible();
+    return d->m_appearance.isBorderVisible();
 }
 
 void TextBrowser::setBorderVisible(bool visible) {
-    m_appearance.setBorderVisible(visible);
+    d->m_appearance.setBorderVisible(visible);
 }
 
 int TextBrowser::cornerRadius() const {
-    return m_appearance.cornerRadius();
+    return d->m_appearance.cornerRadius();
 }
 
 void TextBrowser::setCornerRadius(int radius) {
-    m_appearance.setCornerRadius(radius);
+    d->m_appearance.setCornerRadius(radius);
 }
 
 int TextBrowser::contentPadding() const {
-    return m_appearance.contentPadding();
+    return d->m_appearance.contentPadding();
 }
 
 void TextBrowser::setContentPadding(int padding) {
-    m_appearance.setContentPadding(padding);
+    d->m_appearance.setContentPadding(padding);
 }
 
 int TextBrowser::animationDuration() const {
-    return m_appearance.animationDuration();
+    return d->m_appearance.animationDuration();
 }
 
 void TextBrowser::setAnimationDuration(int duration) {
-    m_appearance.setAnimationDuration(duration);
+    d->m_appearance.setAnimationDuration(duration);
 }
 
 const ScrollBarStyle& TextBrowser::scrollBarStyle() const {
-    return m_appearance.scrollBarStyle();
+    return d->m_appearance.scrollBarStyle();
 }
 
 void TextBrowser::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_appearance.setScrollBarStyle(style);
+    d->m_appearance.setScrollBarStyle(style);
 }
 
 QColor TextBrowser::scrollBarHandleNormal() const {
@@ -311,16 +324,16 @@ void TextBrowser::setScrollBarIdleOpacity(double value) {
 }
 
 bool TextBrowser::event(QEvent* event) {
-    if (m_appearance.handleFramePaint(event))
+    if (d->m_appearance.handleFramePaint(event))
         return true;
 
     const bool handled = QTextBrowser::event(event);
-    m_appearance.handleEvent(event);
+    d->m_appearance.handleEvent(event);
     return handled;
 }
 
 void TextBrowser::paintEvent(QPaintEvent* event) {
-    m_appearance.paintViewportBackground(event);
+    d->m_appearance.paintViewportBackground(event);
     QTextBrowser::paintEvent(event);
 }
 

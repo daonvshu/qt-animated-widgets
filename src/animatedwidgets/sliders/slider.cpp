@@ -1,4 +1,5 @@
 #include "animatedwidgets/sliders/slider.h"
+#include "animatedwidgets/core/valuetransition.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -7,76 +8,91 @@
 
 namespace animatedwidgets {
 
+struct Slider::Private {
+    explicit Private(Slider* owner)
+        : m_position(owner)
+    {
+    }
+
+    ValueTransition m_position;
+    bool m_animationEnabled = true;
+    bool m_pointerInput = false;
+    int m_lastMinimum = 0;
+    int m_lastMaximum = 99;
+};
+
 Slider::Slider(QWidget* parent)
     : QSlider(parent)
-    , m_position(this)
+    , d(new Private(this))
 {
     initializeAnimation();
 }
 
 Slider::Slider(Qt::Orientation orientation, QWidget* parent)
     : QSlider(orientation, parent)
-    , m_position(this)
+    , d(new Private(this))
 {
     initializeAnimation();
 }
 
+Slider::~Slider() = default;
+
 void Slider::initializeAnimation() {
-    m_lastMinimum = minimum();
-    m_lastMaximum = maximum();
-    m_position.setDuration(220);
-    m_position.setEasingCurve(QEasingCurve::OutCubic);
-    m_position.setTarget(double(value()), true);
-    connect(&m_position, &ValueTransition::valueChanged, this, [this] { update(); });
+    d->m_lastMinimum = minimum();
+    d->m_lastMaximum = maximum();
+    d->m_position.setDuration(220);
+    d->m_position.setEasingCurve(QEasingCurve::OutCubic);
+    d->m_position.setTarget(double(value()), true);
+    connect(&d->m_position, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(this, &QSlider::valueChanged, this, [this](int currentValue) {
-        const bool rangeChanged = m_lastMinimum != minimum() || m_lastMaximum != maximum();
-        m_lastMinimum = minimum();
-        m_lastMaximum = maximum();
-        m_position.setTarget(double(currentValue), rangeChanged || !m_animationEnabled || m_pointerInput || isSliderDown());
+        const bool rangeChanged = d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum();
+        d->m_lastMinimum = minimum();
+        d->m_lastMaximum = maximum();
+        d->m_position.setTarget(double(currentValue), rangeChanged || !d->m_animationEnabled || d->m_pointerInput || isSliderDown());
     });
     connect(this, &QSlider::sliderMoved, this, [this](int position) {
         if (isSliderDown())
-            m_position.setTarget(double(position), true);
+            d->m_position.setTarget(double(position), true);
     });
 }
 
 bool Slider::animationEnabled() const {
-    return m_animationEnabled;
+    return d->m_animationEnabled;
 }
 
 void Slider::setAnimationEnabled(bool enabled) {
-    if (m_animationEnabled == enabled)
+    if (d->m_animationEnabled == enabled)
         return;
-    m_animationEnabled = enabled;
+    d->m_animationEnabled = enabled;
     if (!enabled)
-        m_position.setTarget(double(sliderPosition()), true);
+        d->m_position.setTarget(double(sliderPosition()), true);
 }
 
 int Slider::animationDuration() const {
-    return m_position.duration();
+    return d->m_position.duration();
 }
 
 void Slider::setAnimationDuration(int duration) {
-    m_position.setDuration(duration);
+    d->m_position.setDuration(duration);
     if (duration <= 0)
-        m_position.setTarget(double(sliderPosition()), true);
+        d->m_position.setTarget(double(sliderPosition()), true);
 }
 
 QEasingCurve::Type Slider::animationEasingCurve() const {
-    return m_position.easingCurve().type();
+    return d->m_position.easingCurve().type();
 }
 
 void Slider::setAnimationEasingCurve(QEasingCurve::Type type) {
-    m_position.setEasingCurve(QEasingCurve(type));
+    d->m_position.setEasingCurve(QEasingCurve(type));
 }
 
 void Slider::paintEvent(QPaintEvent* event) {
-    if (m_lastMinimum != minimum() || m_lastMaximum != maximum()) {
-        m_lastMinimum = minimum();
-        m_lastMaximum = maximum();
-        m_position.setTarget(double(sliderPosition()), true);
+    if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum()) {
+        d->m_lastMinimum = minimum();
+        d->m_lastMaximum = maximum();
+        d->m_position.setTarget(double(sliderPosition()), true);
     }
-    if (!m_animationEnabled || m_pointerInput || isSliderDown() || !m_position.isRunning() || maximum() == minimum()) {
+    if (!d->m_animationEnabled || d->m_pointerInput || isSliderDown() || !d->m_position.isRunning() || maximum() == minimum()) {
         QSlider::paintEvent(event);
         return;
     }
@@ -84,7 +100,7 @@ void Slider::paintEvent(QPaintEvent* event) {
     QStyleOptionSlider option;
     initStyleOption(&option);
     const QStyleOptionSlider original = option;
-    const double ratio = (m_position.current().toDouble() - minimum()) / (double(maximum()) - minimum());
+    const double ratio = (d->m_position.current().toDouble() - minimum()) / (double(maximum()) - minimum());
     option.minimum = 0;
     option.maximum = 10000;
     option.sliderPosition = qRound(qBound(0.0, ratio, 1.0) * option.maximum);
@@ -104,15 +120,15 @@ void Slider::paintEvent(QPaintEvent* event) {
 }
 
 void Slider::mousePressEvent(QMouseEvent* event) {
-    m_pointerInput = true;
-    m_position.setTarget(double(sliderPosition()), true);
+    d->m_pointerInput = true;
+    d->m_position.setTarget(double(sliderPosition()), true);
     QSlider::mousePressEvent(event);
 }
 
 void Slider::mouseReleaseEvent(QMouseEvent* event) {
     QSlider::mouseReleaseEvent(event);
-    m_pointerInput = false;
-    m_position.setTarget(double(sliderPosition()), true);
+    d->m_pointerInput = false;
+    d->m_position.setTarget(double(sliderPosition()), true);
 }
 
 } // namespace animatedwidgets

@@ -1,4 +1,6 @@
 #include "animatedwidgets/inputs/plaintextedit.h"
+#include <utility>
+#include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
@@ -6,169 +8,180 @@
 
 namespace animatedwidgets {
 
+struct PlainTextEdit::Private {
+    explicit Private(PlainTextEdit* owner, std::function<void(int)> applyMargin)
+        : m_appearance(owner, std::move(applyMargin))
+    {
+    }
+
+    MultilineInputAppearance m_appearance;
+};
+
 PlainTextEdit::PlainTextEdit(QWidget* parent)
     : QPlainTextEdit(parent)
-    , m_appearance(this, [this](int margin) {
+    , d(new Private(this, [this](int margin) {
         setViewportMargins(margin, margin, margin, margin);
         document()->setDocumentMargin(0);
-    })
+    }))
 {
     setFocusPolicy(Qt::ClickFocus);
-    m_appearance.initialize();
+    d->m_appearance.initialize();
     InputContextMenu::install(this);
 }
 
+PlainTextEdit::~PlainTextEdit() = default;
+
 bool PlainTextEdit::hasError() const {
-    return m_appearance.hasError();
+    return d->m_appearance.hasError();
 }
 
 void PlainTextEdit::setHasError(bool error) {
-    if (m_appearance.setHasError(error))
+    if (d->m_appearance.setHasError(error))
         emit hasErrorChanged(error);
 }
 
 QColor PlainTextEdit::borderNormal() const {
-    return m_appearance.borderNormal();
+    return d->m_appearance.borderNormal();
 }
 
 void PlainTextEdit::setBorderNormal(const QColor& color) {
-    m_appearance.setBorderNormal(color);
+    d->m_appearance.setBorderNormal(color);
 }
 
 QColor PlainTextEdit::borderHover() const {
-    return m_appearance.borderHover();
+    return d->m_appearance.borderHover();
 }
 
 void PlainTextEdit::setBorderHover(const QColor& color) {
-    m_appearance.setBorderHover(color);
+    d->m_appearance.setBorderHover(color);
 }
 
 QColor PlainTextEdit::borderFocus() const {
-    return m_appearance.borderFocus();
+    return d->m_appearance.borderFocus();
 }
 
 void PlainTextEdit::setBorderFocus(const QColor& color) {
-    m_appearance.setBorderFocus(color);
+    d->m_appearance.setBorderFocus(color);
 }
 
 QColor PlainTextEdit::borderError() const {
-    return m_appearance.borderError();
+    return d->m_appearance.borderError();
 }
 
 void PlainTextEdit::setBorderError(const QColor& color) {
-    m_appearance.setBorderError(color);
+    d->m_appearance.setBorderError(color);
 }
 
 QColor PlainTextEdit::borderDisabled() const {
-    return m_appearance.borderDisabled();
+    return d->m_appearance.borderDisabled();
 }
 
 void PlainTextEdit::setBorderDisabled(const QColor& color) {
-    m_appearance.setBorderDisabled(color);
+    d->m_appearance.setBorderDisabled(color);
 }
 
 QColor PlainTextEdit::backgroundNormal() const {
-    return m_appearance.backgroundNormal();
+    return d->m_appearance.backgroundNormal();
 }
 
 void PlainTextEdit::setBackgroundNormal(const QColor& color) {
-    m_appearance.setBackgroundNormal(color);
+    d->m_appearance.setBackgroundNormal(color);
 }
 
 QColor PlainTextEdit::backgroundHover() const {
-    return m_appearance.backgroundHover();
+    return d->m_appearance.backgroundHover();
 }
 
 void PlainTextEdit::setBackgroundHover(const QColor& color) {
-    m_appearance.setBackgroundHover(color);
+    d->m_appearance.setBackgroundHover(color);
 }
 
 QColor PlainTextEdit::backgroundFocus() const {
-    return m_appearance.backgroundFocus();
+    return d->m_appearance.backgroundFocus();
 }
 
 void PlainTextEdit::setBackgroundFocus(const QColor& color) {
-    m_appearance.setBackgroundFocus(color);
+    d->m_appearance.setBackgroundFocus(color);
 }
 
 QColor PlainTextEdit::backgroundError() const {
-    return m_appearance.backgroundError();
+    return d->m_appearance.backgroundError();
 }
 
 void PlainTextEdit::setBackgroundError(const QColor& color) {
-    m_appearance.setBackgroundError(color);
+    d->m_appearance.setBackgroundError(color);
 }
 
 QColor PlainTextEdit::backgroundDisabled() const {
-    return m_appearance.backgroundDisabled();
+    return d->m_appearance.backgroundDisabled();
 }
 
 void PlainTextEdit::setBackgroundDisabled(const QColor& color) {
-    m_appearance.setBackgroundDisabled(color);
+    d->m_appearance.setBackgroundDisabled(color);
 }
 
 QColor PlainTextEdit::textColor() const {
-    return m_appearance.textColor();
+    return d->m_appearance.textColor();
 }
 
 void PlainTextEdit::setTextColor(const QColor& color) {
-    m_appearance.setTextColor(color);
+    d->m_appearance.setTextColor(color);
 }
 
 QColor PlainTextEdit::disabledTextColor() const {
-    return m_appearance.disabledTextColor();
+    return d->m_appearance.disabledTextColor();
 }
 
 void PlainTextEdit::setDisabledTextColor(const QColor& color) {
-    m_appearance.setDisabledTextColor(color);
+    d->m_appearance.setDisabledTextColor(color);
 }
 
 int PlainTextEdit::borderWidth() const {
-    return m_appearance.borderWidth();
+    return d->m_appearance.borderWidth();
 }
 
 void PlainTextEdit::setBorderWidth(int width) {
-    m_appearance.setBorderWidth(width);
+    d->m_appearance.setBorderWidth(width);
 }
 
 bool PlainTextEdit::isBorderVisible() const {
-    return m_appearance.isBorderVisible();
+    return d->m_appearance.isBorderVisible();
 }
 
 void PlainTextEdit::setBorderVisible(bool visible) {
-    m_appearance.setBorderVisible(visible);
+    d->m_appearance.setBorderVisible(visible);
 }
 
 int PlainTextEdit::cornerRadius() const {
-    return m_appearance.cornerRadius();
+    return d->m_appearance.cornerRadius();
 }
 
 void PlainTextEdit::setCornerRadius(int radius) {
-    m_appearance.setCornerRadius(radius);
+    d->m_appearance.setCornerRadius(radius);
 }
 
 int PlainTextEdit::contentPadding() const {
-    return m_appearance.contentPadding();
+    return d->m_appearance.contentPadding();
 }
 
 void PlainTextEdit::setContentPadding(int padding) {
-    m_appearance.setContentPadding(padding);
+    d->m_appearance.setContentPadding(padding);
 }
 
 int PlainTextEdit::animationDuration() const {
-    return m_appearance.animationDuration();
+    return d->m_appearance.animationDuration();
 }
 
 void PlainTextEdit::setAnimationDuration(int duration) {
-    m_appearance.setAnimationDuration(duration);
+    d->m_appearance.setAnimationDuration(duration);
 }
 
 const ScrollBarStyle& PlainTextEdit::scrollBarStyle() const {
-    return m_appearance.scrollBarStyle();
+    return d->m_appearance.scrollBarStyle();
 }
 
 void PlainTextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_appearance.setScrollBarStyle(style);
+    d->m_appearance.setScrollBarStyle(style);
 }
 
 QColor PlainTextEdit::scrollBarHandleNormal() const {
@@ -312,16 +325,16 @@ void PlainTextEdit::setScrollBarIdleOpacity(double value) {
 }
 
 bool PlainTextEdit::event(QEvent* event) {
-    if (m_appearance.handleFramePaint(event))
+    if (d->m_appearance.handleFramePaint(event))
         return true;
 
     const bool handled = QPlainTextEdit::event(event);
-    m_appearance.handleEvent(event);
+    d->m_appearance.handleEvent(event);
     return handled;
 }
 
 void PlainTextEdit::paintEvent(QPaintEvent* event) {
-    m_appearance.paintViewportBackground(event);
+    d->m_appearance.paintViewportBackground(event);
     QPlainTextEdit::paintEvent(event);
 }
 

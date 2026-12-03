@@ -1,0 +1,133 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+
+#include <QScopedPointer>
+#include <QColor>
+#include <QMargins>
+#include <QPointer>
+#include <QWidget>
+
+class QBoxLayout;
+class QHBoxLayout;
+class QVBoxLayout;
+
+namespace animatedwidgets {
+
+class CompositeInputBase : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(bool hasError READ hasError WRITE setHasError NOTIFY hasErrorChanged)
+    Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
+    Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
+    Q_PROPERTY(QColor borderFocus READ borderFocus WRITE setBorderFocus)
+    Q_PROPERTY(QColor borderError READ borderError WRITE setBorderError)
+    Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
+    Q_PROPERTY(QColor backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
+    Q_PROPERTY(QColor backgroundHover READ backgroundHover WRITE setBackgroundHover)
+    Q_PROPERTY(QColor backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
+    Q_PROPERTY(QColor backgroundError READ backgroundError WRITE setBackgroundError)
+    Q_PROPERTY(QColor backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
+    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
+    Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
+    Q_PROPERTY(bool drawInputLeftBorder READ drawInputLeftBorder WRITE setDrawInputLeftBorder)
+    Q_PROPERTY(bool drawInputRightBorder READ drawInputRightBorder WRITE setDrawInputRightBorder)
+    Q_PROPERTY(bool drawInputTopBorder READ drawInputTopBorder WRITE setDrawInputTopBorder)
+    Q_PROPERTY(bool drawInputBottomBorder READ drawInputBottomBorder WRITE setDrawInputBottomBorder)
+    Q_PROPERTY(int spacing READ spacing WRITE setSpacing)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+
+public:
+    explicit CompositeInputBase(QWidget* parent = nullptr);
+    ~CompositeInputBase() override;
+
+    QWidget* topWidget() const;
+    QWidget* bottomWidget() const;
+    QWidget* leadingWidget() const;
+    QWidget* trailingWidget() const;
+
+    void setTopWidget(QWidget* widget);
+    void setBottomWidget(QWidget* widget);
+    void setLeadingWidget(QWidget* widget);
+    void setTrailingWidget(QWidget* widget);
+
+    bool hasError() const;
+    void setHasError(bool error);
+
+    QColor borderNormal() const;
+    void setBorderNormal(const QColor& color);
+    QColor borderHover() const;
+    void setBorderHover(const QColor& color);
+    QColor borderFocus() const;
+    void setBorderFocus(const QColor& color);
+    QColor borderError() const;
+    void setBorderError(const QColor& color);
+    QColor borderDisabled() const;
+    void setBorderDisabled(const QColor& color);
+    QColor currentBorderColor() const;
+
+    QColor backgroundNormal() const;
+    void setBackgroundNormal(const QColor& color);
+    QColor backgroundHover() const;
+    void setBackgroundHover(const QColor& color);
+    QColor backgroundFocus() const;
+    void setBackgroundFocus(const QColor& color);
+    QColor backgroundError() const;
+    void setBackgroundError(const QColor& color);
+    QColor backgroundDisabled() const;
+    void setBackgroundDisabled(const QColor& color);
+
+    int borderWidth() const;
+    void setBorderWidth(int width);
+    bool isBorderVisible() const;
+    void setBorderVisible(bool visible);
+    int cornerRadius() const;
+    void setCornerRadius(int radius);
+
+    bool drawInputLeftBorder() const;
+    void setDrawInputLeftBorder(bool draw);
+    bool drawInputRightBorder() const;
+    void setDrawInputRightBorder(bool draw);
+    bool drawInputTopBorder() const;
+    void setDrawInputTopBorder(bool draw);
+    bool drawInputBottomBorder() const;
+    void setDrawInputBottomBorder(bool draw);
+
+    int spacing() const;
+    void setSpacing(int spacing);
+    int animationDuration() const;
+    void setAnimationDuration(int duration);
+
+signals:
+    void hasErrorChanged(bool error);
+    void currentBorderColorChanged(const QColor& color);
+
+protected:
+    void setEditorWidget(QWidget* editor);
+    void setSlotMargins(const QMargins& top, const QMargins& bottom);
+    void setHorizontalFrameInset(int extra);
+    bool event(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    enum class Slot { Top, Bottom, Leading, Trailing };
+
+    QWidget* slotWidget(Slot slot) const;
+    QWidget* slotHost(Slot slot) const;
+    QBoxLayout* slotLayout(Slot slot) const;
+    void setSlotWidget(Slot slot, QWidget* widget);
+
+    QColor targetBorderColor() const;
+    QColor targetBackgroundColor() const;
+    void refreshState(bool immediate = false);
+    void updateFrameMargins();
+    void updateDividers();
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using CompositeInputBase = animatedwidgets::CompositeInputBase;
+#endif

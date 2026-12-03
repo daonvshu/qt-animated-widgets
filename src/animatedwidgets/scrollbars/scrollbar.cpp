@@ -1,6 +1,6 @@
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
-#include "animatedwidgets/scrollbars/scrollbarhandleanimation.h"
+#include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
 
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
@@ -14,6 +14,14 @@
 
 namespace animatedwidgets {
 
+struct ScrollBar::Private {
+    ScrollBarStyle m_scrollBarStyle;
+    QString m_customStyleSheet;
+    QString m_generatedStyleSheet;
+    bool m_managedByMultilineInput = false;
+    bool m_styleUpdatePending = false;
+};
+
 ScrollBar::ScrollBar(QWidget* parent)
     : ScrollBar(Qt::Vertical, parent)
 {
@@ -21,174 +29,181 @@ ScrollBar::ScrollBar(QWidget* parent)
 
 ScrollBar::ScrollBar(Qt::Orientation orientation, QWidget* parent)
     : QScrollBar(orientation, parent)
+    , d(new Private)
 {
-    applyStyleSheet(*this, m_scrollBarStyle);
+    applyStyleSheet(*this, d->m_scrollBarStyle);
+}
+
+ScrollBar::~ScrollBar() = default;
+
+void ScrollBar::setManagedByMultilineInput() {
+    d->m_managedByMultilineInput = true;
 }
 
 const ScrollBarStyle& ScrollBar::scrollBarStyle() const {
-    return m_scrollBarStyle;
+    return d->m_scrollBarStyle;
 }
 
 void ScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
-    m_scrollBarStyle = style;
-    m_scrollBarStyle.idleOpacity = qBound(0.0, style.idleOpacity, 1.0);
-    if (m_managedByMultilineInput) {
+    d->m_scrollBarStyle = style;
+    d->m_scrollBarStyle.idleOpacity = qBound(0.0, style.idleOpacity, 1.0);
+    if (d->m_managedByMultilineInput) {
         scheduleStyleUpdate();
         return;
     }
 
-    applyStyleSheet(*this, m_scrollBarStyle);
+    applyStyleSheet(*this, d->m_scrollBarStyle);
     emit scrollBarStyleChanged();
 }
 
 QColor ScrollBar::handleNormal() const {
-    return m_scrollBarStyle.handleNormal;
+    return d->m_scrollBarStyle.handleNormal;
 }
 
 void ScrollBar::setHandleNormal(const QColor& color) {
-    setStyleValue(m_scrollBarStyle.handleNormal, color);
+    setStyleValue(d->m_scrollBarStyle.handleNormal, color);
 }
 
 QColor ScrollBar::handleHover() const {
-    return m_scrollBarStyle.handleHover;
+    return d->m_scrollBarStyle.handleHover;
 }
 
 void ScrollBar::setHandleHover(const QColor& color) {
-    setStyleValue(m_scrollBarStyle.handleHover, color);
+    setStyleValue(d->m_scrollBarStyle.handleHover, color);
 }
 
 QColor ScrollBar::handlePressed() const {
-    return m_scrollBarStyle.handlePressed;
+    return d->m_scrollBarStyle.handlePressed;
 }
 
 void ScrollBar::setHandlePressed(const QColor& color) {
-    setStyleValue(m_scrollBarStyle.handlePressed, color);
+    setStyleValue(d->m_scrollBarStyle.handlePressed, color);
 }
 
 QColor ScrollBar::handleDisabled() const {
-    return m_scrollBarStyle.handleDisabled;
+    return d->m_scrollBarStyle.handleDisabled;
 }
 
 void ScrollBar::setHandleDisabled(const QColor& color) {
-    setStyleValue(m_scrollBarStyle.handleDisabled, color);
+    setStyleValue(d->m_scrollBarStyle.handleDisabled, color);
 }
 
 int ScrollBar::extent() const {
-    return m_scrollBarStyle.extent;
+    return d->m_scrollBarStyle.extent;
 }
 
 void ScrollBar::setExtent(int value) {
-    setStyleValue(m_scrollBarStyle.extent, value);
+    setStyleValue(d->m_scrollBarStyle.extent, value);
 }
 
 int ScrollBar::handleThickness() const {
-    return m_scrollBarStyle.handleThickness;
+    return d->m_scrollBarStyle.handleThickness;
 }
 
 void ScrollBar::setHandleThickness(int value) {
-    setStyleValue(m_scrollBarStyle.handleThickness, value);
+    setStyleValue(d->m_scrollBarStyle.handleThickness, value);
 }
 
 int ScrollBar::minimumHandleLength() const {
-    return m_scrollBarStyle.minimumHandleLength;
+    return d->m_scrollBarStyle.minimumHandleLength;
 }
 
 void ScrollBar::setMinimumHandleLength(int value) {
-    setStyleValue(m_scrollBarStyle.minimumHandleLength, value);
+    setStyleValue(d->m_scrollBarStyle.minimumHandleLength, value);
 }
 
 int ScrollBar::cornerRadius() const {
-    return m_scrollBarStyle.cornerRadius;
+    return d->m_scrollBarStyle.cornerRadius;
 }
 
 void ScrollBar::setCornerRadius(int value) {
-    setStyleValue(m_scrollBarStyle.cornerRadius, value);
+    setStyleValue(d->m_scrollBarStyle.cornerRadius, value);
 }
 
 int ScrollBar::endInset() const {
-    return m_scrollBarStyle.endInset;
+    return d->m_scrollBarStyle.endInset;
 }
 
 void ScrollBar::setEndInset(int value) {
-    setStyleValue(m_scrollBarStyle.endInset, value);
+    setStyleValue(d->m_scrollBarStyle.endInset, value);
 }
 
 int ScrollBar::animationDuration() const {
-    return m_scrollBarStyle.animationDuration;
+    return d->m_scrollBarStyle.animationDuration;
 }
 
 void ScrollBar::setAnimationDuration(int duration) {
-    setStyleValue(m_scrollBarStyle.animationDuration, qMax(0, duration));
+    setStyleValue(d->m_scrollBarStyle.animationDuration, qMax(0, duration));
 }
 
 bool ScrollBar::isAutoHideEnabled() const {
-    return m_scrollBarStyle.autoHideEnabled;
+    return d->m_scrollBarStyle.autoHideEnabled;
 }
 
 void ScrollBar::setAutoHideEnabled(bool enabled) {
-    setStyleValue(m_scrollBarStyle.autoHideEnabled, enabled);
+    setStyleValue(d->m_scrollBarStyle.autoHideEnabled, enabled);
 }
 
 int ScrollBar::autoHideDelay() const {
-    return m_scrollBarStyle.autoHideDelay;
+    return d->m_scrollBarStyle.autoHideDelay;
 }
 
 void ScrollBar::setAutoHideDelay(int delay) {
-    setStyleValue(m_scrollBarStyle.autoHideDelay, qMax(0, delay));
+    setStyleValue(d->m_scrollBarStyle.autoHideDelay, qMax(0, delay));
 }
 
 int ScrollBar::autoHideAnimationDuration() const {
-    return m_scrollBarStyle.autoHideAnimationDuration;
+    return d->m_scrollBarStyle.autoHideAnimationDuration;
 }
 
 void ScrollBar::setAutoHideAnimationDuration(int duration) {
-    setStyleValue(m_scrollBarStyle.autoHideAnimationDuration, qMax(0, duration));
+    setStyleValue(d->m_scrollBarStyle.autoHideAnimationDuration, qMax(0, duration));
 }
 
 double ScrollBar::idleOpacity() const {
-    return m_scrollBarStyle.idleOpacity;
+    return d->m_scrollBarStyle.idleOpacity;
 }
 
 void ScrollBar::setIdleOpacity(double opacity) {
-    setStyleValue(m_scrollBarStyle.idleOpacity, qBound(0.0, opacity, 1.0));
+    setStyleValue(d->m_scrollBarStyle.idleOpacity, qBound(0.0, opacity, 1.0));
 }
 
 void ScrollBar::setCustomStyleSheet(const QString& styleSheet) {
-    if (m_customStyleSheet == styleSheet && this->styleSheet() == m_generatedStyleSheet + m_customStyleSheet)
+    if (d->m_customStyleSheet == styleSheet && this->styleSheet() == d->m_generatedStyleSheet + d->m_customStyleSheet)
         return;
 
-    m_customStyleSheet = styleSheet;
-    if (m_managedByMultilineInput) {
+    d->m_customStyleSheet = styleSheet;
+    if (d->m_managedByMultilineInput) {
         scheduleStyleUpdate();
         return;
     }
 
-    applyStyleSheet(*this, m_scrollBarStyle);
+    applyStyleSheet(*this, d->m_scrollBarStyle);
     emit scrollBarStyleChanged();
 }
 
 bool ScrollBar::event(QEvent* event) {
     const bool handled = QScrollBar::event(event);
     if ((event->type() == QEvent::StyleChange || event->type() == QEvent::Polish)
-        && styleSheet() != m_generatedStyleSheet + m_customStyleSheet) {
+        && styleSheet() != d->m_generatedStyleSheet + d->m_customStyleSheet) {
         // The Style Editor appends user rules to the current stylesheet before the first polish.
         const QString incoming = styleSheet();
-        m_customStyleSheet = incoming.startsWith(m_generatedStyleSheet) ? incoming.mid(m_generatedStyleSheet.size()) : incoming;
+        d->m_customStyleSheet = incoming.startsWith(d->m_generatedStyleSheet) ? incoming.mid(d->m_generatedStyleSheet.size()) : incoming;
         scheduleStyleUpdate();
     }
     return handled;
 }
 
 void ScrollBar::scheduleStyleUpdate() {
-    if (m_styleUpdatePending)
+    if (d->m_styleUpdatePending)
         return;
 
     // Qt writes qproperties during polish. Defer replacing the generated stylesheet until polish is finished.
-    m_styleUpdatePending = true;
+    d->m_styleUpdatePending = true;
     QTimer::singleShot(0, this, [this] {
-        m_styleUpdatePending = false;
-        if (!m_managedByMultilineInput)
-            applyStyleSheet(*this, m_scrollBarStyle);
+        d->m_styleUpdatePending = false;
+        if (!d->m_managedByMultilineInput)
+            applyStyleSheet(*this, d->m_scrollBarStyle);
         emit scrollBarStyleChanged();
     });
 }
@@ -303,9 +318,9 @@ QScrollBar::sub-line {
     bool useNativeHandle = false;
     if (auto* scrollBar = qobject_cast<ScrollBar*>(&bar)) {
         static const QRegularExpression handleSelector(QStringLiteral(R"(::\s*handle\b)"), QRegularExpression::CaseInsensitiveOption);
-        useNativeHandle = handleSelector.match(scrollBar->m_customStyleSheet).hasMatch();
-        scrollBar->m_generatedStyleSheet = sheet;
-        sheet += scrollBar->m_customStyleSheet;
+        useNativeHandle = handleSelector.match(scrollBar->d->m_customStyleSheet).hasMatch();
+        scrollBar->d->m_generatedStyleSheet = sheet;
+        sheet += scrollBar->d->m_customStyleSheet;
     }
 
     if (bar.styleSheet() != sheet) {
