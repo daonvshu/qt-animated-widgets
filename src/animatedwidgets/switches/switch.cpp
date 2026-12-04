@@ -2,6 +2,7 @@
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
 #include <QFontMetricsF>
@@ -224,7 +225,8 @@ QSize Switch::sizeHint() const {
     const bool hasText = !text().isEmpty();
     const QFontMetricsF metrics(font());
     const int width = d->m_trackSize.width() + (hasText ? d->m_textSpacing + qCeil(metrics.horizontalAdvance(text())) : 0);
-    return QSize(width + 4, qMax(d->m_trackSize.height(), hasText ? qCeil(metrics.height()) : 0) + 4);
+    const QSize baseSize(width + 4, qMax(d->m_trackSize.height(), hasText ? qCeil(metrics.height()) : 0) + 4);
+    return WidgetMarginUtils::expandByMargins(baseSize, WidgetMarginUtils::contentMargins(*this));
 }
 
 void Switch::updateTargets(bool immediate) {
@@ -234,14 +236,17 @@ void Switch::updateTargets(bool immediate) {
 }
 
 bool Switch::hitButton(const QPoint& pos) const {
-    return rect().contains(pos);
+    return WidgetMarginUtils::contentRect(*this).contains(pos);
 }
 
 void Switch::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_handleIconVisible && !d->m_handleIcon.isNull());
+    const QRect bounds = WidgetMarginUtils::contentRect(*this);
+    if (bounds.isEmpty())
+        return;
+
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QRect bounds = rect();
     const qreal centerY = bounds.top() + bounds.height() / 2.0;
     const int trackX = layoutDirection() == Qt::RightToLeft ? bounds.right() - d->m_trackSize.width() - 1 : bounds.left() + 2;
     const QRectF track(trackX, centerY - d->m_trackSize.height() / 2.0, d->m_trackSize.width(), d->m_trackSize.height());

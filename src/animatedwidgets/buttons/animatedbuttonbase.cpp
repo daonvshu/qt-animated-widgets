@@ -135,8 +135,15 @@ bool AnimatedButtonBase::event(QEvent* event) {
         case QEvent::FocusIn:
         case QEvent::FocusOut:
         case QEvent::EnabledChange:
-        case QEvent::StyleChange:
         case QEvent::PaletteChange:
+            refreshButtonState();
+            break;
+        case QEvent::ContentsRectChange:
+            updateGeometry();
+            update();
+            break;
+        case QEvent::StyleChange:
+            updateGeometry();
             refreshButtonState();
             break;
         default:

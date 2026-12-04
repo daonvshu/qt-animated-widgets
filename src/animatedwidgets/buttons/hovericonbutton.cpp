@@ -236,7 +236,7 @@ void HoverIconButton::paintEvent(QPaintEvent*) {
     ButtonPainter::drawSurface(painter, QRectF(rect()),
                                ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle});
     ButtonPainter::drawContent(
-            painter, rect(),
+            painter, ButtonPainter::contentRect(*this),
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
                                  Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled(), true, d->m_iconSpin.angle(d->m_embeddedIconRotation)});
 }

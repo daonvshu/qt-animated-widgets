@@ -279,7 +279,7 @@ void ClickableIconLabel::refreshContentColor(bool immediate) {
 }
 
 QSize ClickableIconLabel::sizeHint() const {
-    return d->m_content.sizeHint(d->m_content.options(*this, icon(), iconSize(), text(), {}));
+    return d->m_content.sizeHint(*this, d->m_content.options(*this, icon(), iconSize(), text(), {}));
 }
 
 void ClickableIconLabel::paintEvent(QPaintEvent*) {
@@ -289,7 +289,7 @@ void ClickableIconLabel::paintEvent(QPaintEvent*) {
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
     if (d->m_underlineOnFocus && hasFocus())
         options.font.setUnderline(true);
-    ButtonPainter::drawContent(painter, QRectF(rect()), options);
+    ButtonPainter::drawContent(painter, WidgetMarginUtils::contentRectF(*this), options);
 }
 
 bool ClickableIconLabel::event(QEvent* event) {
@@ -304,11 +304,21 @@ bool ClickableIconLabel::event(QEvent* event) {
         case QEvent::Leave:
         case QEvent::EnabledChange:
         case QEvent::PaletteChange:
-        case QEvent::StyleChange:
         case QEvent::MouseButtonDblClick:
         case QEvent::FocusIn:
         case QEvent::FocusOut:
             refreshContentColor();
+            break;
+        case QEvent::StyleChange:
+            updateGeometry();
+            refreshContentColor();
+            update();
+            break;
+        case QEvent::ContentsRectChange:
+        case QEvent::FontChange:
+        case QEvent::LayoutDirectionChange:
+            updateGeometry();
+            update();
             break;
         case QEvent::Show:
             refreshContentColor(true);

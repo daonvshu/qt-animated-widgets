@@ -198,7 +198,7 @@ void IconLabel::setContentDisabled(const QColor& color) {
 }
 
 QSize IconLabel::sizeHint() const {
-    return d->m_content.sizeHint(d->m_content.options(*this, icon(), iconSize(), text(), {}));
+    return d->m_content.sizeHint(*this, d->m_content.options(*this, icon(), iconSize(), text(), {}));
 }
 
 void IconLabel::paintEvent(QPaintEvent*) {
@@ -209,13 +209,15 @@ void IconLabel::paintEvent(QPaintEvent*) {
             : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
     auto options = d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color);
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
-    ButtonPainter::drawContent(painter, QRectF(rect()), options);
+    ButtonPainter::drawContent(painter, WidgetMarginUtils::contentRectF(*this), options);
 }
 
 void IconLabel::changeEvent(QEvent* event) {
     LabelBase::changeEvent(event);
-    if (event->type() == QEvent::FontChange)
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange || event->type() == QEvent::LayoutDirectionChange) {
         updateGeometry();
+        update();
+    }
 }
 
 } // namespace animatedwidgets

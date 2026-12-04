@@ -376,7 +376,7 @@ void BorderedButton::paintEvent(QPaintEvent*) {
     ButtonPainter::drawSurface(painter, QRectF(rect()),
                                ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, false});
     ButtonPainter::drawContent(
-            painter, rect(),
+            painter, ButtonPainter::contentRect(*this),
             ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
                                  ButtonPainter::contentPlacement(d->m_iconPlacement),
                                  d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),

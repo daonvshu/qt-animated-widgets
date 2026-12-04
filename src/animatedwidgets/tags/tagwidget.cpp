@@ -3,6 +3,7 @@
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 #include "animatedwidgets/utils/widgetresources.h"
 
 #include <QEvent>
@@ -251,7 +252,8 @@ QSize TagWidget::sizeHint() const {
         size.rwidth() += d->m_style.iconSpacing + d->m_style.closeButtonSize;
         size.setHeight(qMax(size.height(), d->m_style.closeButtonSize));
     }
-    return size + QSize(2 * (d->m_style.contentPadding + d->m_style.borderWidth), 2 * (3 + d->m_style.borderWidth));
+    const QSize baseSize = size + QSize(2 * (d->m_style.contentPadding + d->m_style.borderWidth), 2 * (3 + d->m_style.borderWidth));
+    return WidgetMarginUtils::expandByMargins(baseSize, WidgetMarginUtils::contentMargins(*this));
 }
 
 QSize TagWidget::minimumSizeHint() const {
@@ -273,14 +275,17 @@ void TagWidget::applyStyle() {
 }
 
 void TagWidget::updateCloseGeometry() {
+    const QRect inner = WidgetMarginUtils::contentRect(*this);
     const int inset = d->m_style.contentPadding + d->m_style.borderWidth;
-    const int x = layoutDirection() == Qt::LeftToRight ? width() - inset - d->m_style.closeButtonSize : inset;
-    d->m_closeButton->setGeometry(x, (height() - d->m_style.closeButtonSize) / 2, d->m_style.closeButtonSize, d->m_style.closeButtonSize);
+    const int x = layoutDirection() == Qt::LeftToRight ? inner.right() + 1 - inset - d->m_style.closeButtonSize : inner.left() + inset;
+    const int y = inner.top() + (inner.height() - d->m_style.closeButtonSize) / 2;
+    d->m_closeButton->setGeometry(x, y, d->m_style.closeButtonSize, d->m_style.closeButtonSize);
 }
 
 bool TagWidget::event(QEvent* event) {
     const bool handled = QWidget::event(event);
-    if (event->type() == QEvent::FontChange || event->type() == QEvent::LayoutDirectionChange) {
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::LayoutDirectionChange
+        || event->type() == QEvent::StyleChange || event->type() == QEvent::ContentsRectChange) {
         updateCloseGeometry();
         updateGeometry();
         update();
@@ -296,7 +301,7 @@ void TagWidget::paintEvent(QPaintEvent*) {
                                {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false});
 
     const int padding = d->m_style.contentPadding + d->m_style.borderWidth;
-    QRect bounds = rect().adjusted(padding, 3, -padding, -3);
+    QRect bounds = WidgetMarginUtils::contentRect(*this).adjusted(padding, 3, -padding, -3);
     if (d->m_style.closeButtonVisible) {
         const int reserved = d->m_style.closeButtonSize + d->m_style.iconSpacing;
         if (layoutDirection() == Qt::LeftToRight)

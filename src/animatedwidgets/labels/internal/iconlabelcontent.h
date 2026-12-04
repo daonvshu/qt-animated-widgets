@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QWidget>
 
@@ -13,9 +14,9 @@ public:
                 widget.layoutDirection(), iconHint, widget.isEnabled(), iconVisible, iconRotation};
     }
 
-    QSize sizeHint(const ButtonContentOptions& options) const {
-        const QSize content = ButtonPainter::contentSize(options);
-        return content + QSize(2 * horizontalPadding, 2 * verticalPadding);
+    QSize sizeHint(const QWidget& widget, const ButtonContentOptions& options) const {
+        const QSize content = ButtonPainter::contentSize(options) + QSize(2 * horizontalPadding, 2 * verticalPadding);
+        return WidgetMarginUtils::expandByMargins(content, WidgetMarginUtils::contentMargins(widget));
     }
 
     bool iconHint = false;

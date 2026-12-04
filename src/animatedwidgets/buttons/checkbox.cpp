@@ -181,13 +181,15 @@ void CheckBox::setAnimationDuration(int duration) {
 
 QSize CheckBox::sizeHint() const {
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
-    return ButtonPainter::checkableSizeHint(iconSize, d->m_iconVisible ? d->m_iconSpacing : 0, QFontMetrics(font()), text());
+    const QMargins margins = ButtonPainter::contentMargins(*this);
+    return ButtonPainter::checkableSizeHint(iconSize, d->m_iconVisible ? d->m_iconSpacing : 0, QFontMetrics(font()), text())
+        + QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
 }
 
 bool CheckBox::hitButton(const QPoint& pos) const {
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
     const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
-    const QRectF hitArea = ButtonPainter::checkableHitRect(QRectF(rect()), iconSize, spacing, QFontMetrics(font()), text(), layoutDirection());
+    const QRectF hitArea = ButtonPainter::checkableHitRect(ButtonPainter::contentRect(*this), iconSize, spacing, QFontMetrics(font()), text(), layoutDirection());
     return hitArea.contains(QPointF(pos) + QPointF(0.5, 0.5));
 }
 
@@ -196,7 +198,7 @@ void CheckBox::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    const QRectF bounds(rect());
+    const QRectF bounds = ButtonPainter::contentRect(*this);
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
     if (d->m_iconVisible) {
         const QRectF indicator = ButtonPainter::checkableIndicatorRect(bounds, iconSize, layoutDirection());

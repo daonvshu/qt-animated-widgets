@@ -295,7 +295,7 @@ void HoverButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     ButtonPainter::drawSurface(painter, QRectF(rect()), ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
     ButtonPainter::drawContent(
-            painter, rect(),
+            painter, ButtonPainter::contentRect(*this),
             ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
                                  ButtonPainter::contentPlacement(d->m_iconPlacement),
                                  d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),

@@ -1,5 +1,6 @@
 #include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/iconpainter.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QFontMetricsF>
 #include <QPainter>
@@ -38,15 +39,26 @@ QSize ButtonPainter::contentSize(const ButtonContentOptions& options) {
     return vertical ? QSize(qMax(textWidth, iconWidth), textHeight + iconHeight + gap) : QSize(textWidth + iconWidth + gap, qMax(textHeight, iconHeight));
 }
 
+QMargins ButtonPainter::contentMargins(const QWidget& button) {
+    return WidgetMarginUtils::contentMargins(button);
+}
+
+QRectF ButtonPainter::contentRect(const QWidget& button) {
+    return WidgetMarginUtils::contentRectF(button);
+}
+
 QSize ButtonPainter::textSizeHint(const QWidget& button, const QSize& contentSize, int horizontalPadding, int verticalPadding) {
+    const QMargins margins = contentMargins(button);
     const int margin = qMax(0, button.style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, &button));
-    return contentSize + QSize(qMax(margin, 2 * horizontalPadding), qMax(margin, 2 * verticalPadding));
+    return contentSize + QSize(qMax(margin, 2 * qMax(0, horizontalPadding)) + margins.left() + margins.right(),
+                               qMax(margin, 2 * qMax(0, verticalPadding)) + margins.top() + margins.bottom());
 }
 
 QSize ButtonPainter::iconSizeHint(const QWidget& button, const QSize& iconSize) {
+    const QMargins margins = contentMargins(button);
     const int margin = qMax(0, button.style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, &button));
     const int side = qMax(iconSize.width(), iconSize.height()) + 2 * margin;
-    return QSize(side, side);
+    return QSize(side + margins.left() + margins.right(), side + margins.top() + margins.bottom());
 }
 
 QSize ButtonPainter::checkableSizeHint(const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text) {

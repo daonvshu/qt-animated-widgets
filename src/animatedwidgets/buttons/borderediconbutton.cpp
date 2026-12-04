@@ -285,7 +285,7 @@ void BorderedIconButton::paintEvent(QPaintEvent*) {
             painter, QRectF(rect()),
             ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle});
     ButtonPainter::drawContent(
-            painter, rect(),
+            painter, ButtonPainter::contentRect(*this),
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
                                  Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
 }

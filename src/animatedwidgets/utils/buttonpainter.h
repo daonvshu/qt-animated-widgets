@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QFontMetrics>
 #include <QIcon>
+#include <QMargins>
 #include <QRect>
 #include <QRectF>
 #include <QSize>
@@ -33,6 +34,8 @@ public:
     static void drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
     static void drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options);
 
+    static QMargins contentMargins(const QWidget& button);
+    static QRectF contentRect(const QWidget& button);
     static QSize textSizeHint(const QWidget& button, const QSize& contentSize, int horizontalPadding, int verticalPadding);
     static QSize iconSizeHint(const QWidget& button, const QSize& iconSize);
 

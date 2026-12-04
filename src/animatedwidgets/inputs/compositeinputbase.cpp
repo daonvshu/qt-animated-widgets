@@ -8,6 +8,7 @@
 #include <QPainter>
 
 #include "animatedwidgets/utils/paintutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QVBoxLayout>
 
 namespace animatedwidgets {
@@ -486,7 +487,11 @@ void CompositeInputBase::refreshState(bool immediate) {
 
 void CompositeInputBase::updateFrameMargins() {
     const int frame = d->m_borderVisible ? d->m_borderWidth : 0;
-    d->m_layout->setContentsMargins(frame + d->m_horizontalFrameInset, frame, frame + d->m_horizontalFrameInset, frame);
+    const QMargins styled = WidgetMarginUtils::styleMargins(*this);
+    d->m_layout->setContentsMargins(frame + d->m_horizontalFrameInset + styled.left(),
+                                    frame + styled.top(),
+                                    frame + d->m_horizontalFrameInset + styled.right(),
+                                    frame + styled.bottom());
     updateGeometry();
 }
 
@@ -519,6 +524,10 @@ bool CompositeInputBase::event(QEvent* event) {
             break;
         case QEvent::LayoutDirectionChange:
             updateDividers();
+            break;
+        case QEvent::StyleChange:
+            updateFrameMargins();
+            update();
             break;
         default:
             break;

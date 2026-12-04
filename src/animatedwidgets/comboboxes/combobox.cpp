@@ -19,6 +19,7 @@
 #include <QPainter>
 
 #include "animatedwidgets/utils/paintutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QStyle>
@@ -586,10 +587,11 @@ QSize ComboBox::sizeHint() const {
     initStyleOption(&option);
     option.rect.setSize(hint);
     const int nativeTextWidth = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this).width();
-    const int requiredWidth = nativeTextWidth + 2 * d->m_contentPadding + arrowButtonWidth();
+    const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    const int requiredWidth = nativeTextWidth + 2 * d->m_contentPadding + arrowButtonWidth() + margins.left() + margins.right();
     hint.setWidth(qMax(hint.width(), requiredWidth));
-    if (d->m_arrowVisible)
-        hint.setHeight(qMax(hint.height(), d->m_arrowIconSize.height()));
+    const int requiredHeight = qMax(QFontMetrics(font()).height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
+    hint.setHeight(qMax(hint.height(), requiredHeight));
     return hint;
 }
 
@@ -689,7 +691,9 @@ void ComboBox::updateEditorMargins() {
         return;
 
     const int inset = d->m_borderVisible ? d->m_borderWidth : 0;
-    QRect editorRect = rect().adjusted(inset, inset, -inset, -inset);
+    const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    QRect editorRect = rect().adjusted(qMax(inset, margins.left()), qMax(inset, margins.top()),
+                                       -qMax(inset, margins.right()), -qMax(inset, margins.bottom()));
     const QRect buttonRect = arrowButtonRect();
     if (!buttonRect.isEmpty()) {
         if (layoutDirection() == Qt::RightToLeft)
@@ -710,10 +714,13 @@ QRect ComboBox::arrowButtonRect() const {
     if (!d->m_arrowVisible)
         return QRect();
 
-    const int buttonWidth = qMin(width(), arrowButtonWidth());
+    const QRect inner = WidgetMarginUtils::contentRect(*this);
+    const int buttonWidth = qMin(inner.width(), arrowButtonWidth());
+    if (buttonWidth <= 0 || inner.height() <= 0)
+        return QRect();
     if (layoutDirection() == Qt::RightToLeft)
-        return QRect(0, 0, buttonWidth, height());
-    return QRect(width() - buttonWidth, 0, buttonWidth, height());
+        return QRect(inner.left(), inner.top(), buttonWidth, inner.height());
+    return QRect(inner.right() + 1 - buttonWidth, inner.top(), buttonWidth, inner.height());
 }
 
 void ComboBox::mousePressEvent(QMouseEvent* event) {
@@ -791,11 +798,15 @@ bool ComboBox::event(QEvent* event) {
         case QEvent::EnabledChange:
             refreshState();
             break;
+        case QEvent::StyleChange:
+        case QEvent::ContentsRectChange:
+            syncEditor();
+            updateEditorMargins();
+            updateGeometry();
+            break;
         case QEvent::LayoutDirectionChange:
         case QEvent::Resize:
-        case QEvent::StyleChange:
         case QEvent::FontChange:
-        case QEvent::ContentsRectChange:
         case QEvent::LayoutRequest:
         case QEvent::Show:
             syncEditor();
@@ -820,10 +831,14 @@ void ComboBox::paintEvent(QPaintEvent*) {
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
 
+    const QRectF inner = WidgetMarginUtils::contentRectF(*this);
+    if (inner.isEmpty())
+        return;
+
     const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
     if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
-        const qreal arrowX = rightToLeft ? bounds.left() + d->m_arrowRightMargin : bounds.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
-        const QRectF arrowRect(arrowX, bounds.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
+        const qreal arrowX = rightToLeft ? inner.left() + d->m_arrowRightMargin : inner.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
+        const QRectF arrowRect(arrowX, inner.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
         IconPainter::draw(painter, arrowRect, d->m_arrowIcon, d->m_arrowIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
     }
@@ -832,7 +847,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
         return;
 
     const qreal arrowSpace = arrowButtonWidth();
-    QRectF textRect = bounds.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
+    QRectF textRect = inner.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
     if (rightToLeft)
         textRect.setLeft(textRect.left() + arrowSpace);
     else
