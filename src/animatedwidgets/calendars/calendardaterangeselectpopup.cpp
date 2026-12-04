@@ -6,6 +6,7 @@
 #include "animatedwidgets/calendars/calendardateselector.h"
 
 #include <QBoxLayout>
+#include <QSharedPointer>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 

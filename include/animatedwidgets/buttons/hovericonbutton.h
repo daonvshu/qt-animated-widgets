@@ -67,6 +67,14 @@ protected:
     void updateAnimationTargets(bool immediate) override;
 
 private:
+    friend class IconLineEdit;
+    double embeddedIconRotation() const;
+    void setEmbeddedIconRotation(double degrees);
+    bool embeddedIconRotating() const;
+    void setEmbeddedIconRotating(bool rotating);
+    double embeddedIconRotationSpeed() const;
+    void setEmbeddedIconRotationSpeed(double revolutionsPerSecond);
+
     QColor backgroundForState(ButtonState state) const;
     QColor contentForState(ButtonState state) const;
     struct Private;

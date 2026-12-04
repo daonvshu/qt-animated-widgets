@@ -6,10 +6,7 @@
 
 #include <QScopedPointer>
 #include <QWidget>
-#include <QDateTime>
-#include <QListView>
-#include <QLabel>
-#include <QStyledItemDelegate>
+#include <QTime>
 
 #include <functional>
 

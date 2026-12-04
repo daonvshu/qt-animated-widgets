@@ -103,4 +103,68 @@ void CompositeLineEdit::setTrailingIconHint(bool enabled) {
     d->m_editor->setTrailingIconHint(enabled);
 }
 
+bool CompositeLineEdit::leadingIconVisible() const {
+    return d->m_editor->leadingIconVisible();
+}
+
+void CompositeLineEdit::setLeadingIconVisible(bool visible) {
+    d->m_editor->setLeadingIconVisible(visible);
+}
+
+double CompositeLineEdit::leadingIconRotation() const {
+    return d->m_editor->leadingIconRotation();
+}
+
+void CompositeLineEdit::setLeadingIconRotation(double degrees) {
+    d->m_editor->setLeadingIconRotation(degrees);
+}
+
+double CompositeLineEdit::leadingIconRotationSpeed() const {
+    return d->m_editor->leadingIconRotationSpeed();
+}
+
+void CompositeLineEdit::setLeadingIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_editor->setLeadingIconRotationSpeed(revolutionsPerSecond);
+}
+
+bool CompositeLineEdit::leadingIconRotating() const {
+    return d->m_editor->leadingIconRotating();
+}
+
+void CompositeLineEdit::setLeadingIconRotating(bool rotating) {
+    d->m_editor->setLeadingIconRotating(rotating);
+}
+
+bool CompositeLineEdit::trailingIconVisible() const {
+    return d->m_editor->trailingIconVisible();
+}
+
+void CompositeLineEdit::setTrailingIconVisible(bool visible) {
+    d->m_editor->setTrailingIconVisible(visible);
+}
+
+double CompositeLineEdit::trailingIconRotation() const {
+    return d->m_editor->trailingIconRotation();
+}
+
+void CompositeLineEdit::setTrailingIconRotation(double degrees) {
+    d->m_editor->setTrailingIconRotation(degrees);
+}
+
+double CompositeLineEdit::trailingIconRotationSpeed() const {
+    return d->m_editor->trailingIconRotationSpeed();
+}
+
+void CompositeLineEdit::setTrailingIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_editor->setTrailingIconRotationSpeed(revolutionsPerSecond);
+}
+
+bool CompositeLineEdit::trailingIconRotating() const {
+    return d->m_editor->trailingIconRotating();
+}
+
+void CompositeLineEdit::setTrailingIconRotating(bool rotating) {
+    d->m_editor->setTrailingIconRotating(rotating);
+}
+
 } // namespace animatedwidgets

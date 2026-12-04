@@ -1,6 +1,8 @@
 #include "animatedwidgets/calendars/calendarmonthselector.h"
 
 #include <QDateTime>
+#include <QBoxLayout>
+#include <QLabel>
 #include <QPushButton>
 #include <QButtonGroup>
 #include <QVariant>

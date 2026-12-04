@@ -122,20 +122,6 @@ QColor AnimatedButtonBase::animatedContentColor() const {
     return d->m_contentTransition.current().value<QColor>();
 }
 
-ButtonContentOptions::Placement AnimatedButtonBase::contentPlacement(IconPlacement placement) {
-    switch (placement) {
-        case IconPlacement::AfterText:
-            return ButtonContentOptions::Placement::AfterText;
-        case IconPlacement::AboveText:
-            return ButtonContentOptions::Placement::AboveText;
-        case IconPlacement::BelowText:
-            return ButtonContentOptions::Placement::BelowText;
-        case IconPlacement::BeforeText:
-            break;
-    }
-    return ButtonContentOptions::Placement::BeforeText;
-}
-
 bool AnimatedButtonBase::event(QEvent* event) {
     const bool handled = QPushButton::event(event);
     switch (event->type()) {

@@ -5,16 +5,13 @@
 
 #include <QScopedPointer>
 #include <QColor>
-#include <QPointer>
 #include <QStringList>
 
 #include <optional>
 
-class QStandardItemModel;
 
 namespace animatedwidgets {
 
-class PopupMenu;
 
 // 带输入建议的搜索输入框：业务侧只需调用 setSuggestions 填充候选项
 class SearchLineEdit : public IconLineEdit {

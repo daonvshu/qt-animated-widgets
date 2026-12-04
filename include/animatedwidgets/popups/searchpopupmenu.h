@@ -4,7 +4,6 @@
 #include <QScopedPointer>
 #include <QColor>
 
-class QVBoxLayout;
 
 namespace animatedwidgets {
 

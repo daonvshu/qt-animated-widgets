@@ -1,8 +1,9 @@
 #pragma once
 
+#include "animatedwidgets/buttons/animatedbuttonbase.h"
+#include "animatedwidgets/buttons/internal/buttoncontentoptions.h"
+
 #include <QColor>
-#include "animatedwidgets/buttons/buttoncontentoptions.h"
-#include <QFont>
 #include <QFontMetrics>
 #include <QIcon>
 #include <QRect>
@@ -27,6 +28,7 @@ struct ButtonSurfaceOptions {
 
 class ButtonPainter final {
 public:
+    static ButtonContentOptions::Placement contentPlacement(AnimatedButtonBase::IconPlacement placement);
     static QSize contentSize(const ButtonContentOptions& options);
     static void drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
     static void drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options);

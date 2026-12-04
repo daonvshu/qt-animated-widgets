@@ -8,6 +8,8 @@
 #include "animatedwidgets/buttons/hoverbutton.h"
 
 #include <QBoxLayout>
+#include <QFrame>
+#include <QSharedPointer>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 

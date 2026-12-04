@@ -2,6 +2,7 @@
 #include "animatedwidgets/core/valuetransition.h"
 
 #include <QApplication>
+#include <QPointer>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPainter>

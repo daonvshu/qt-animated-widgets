@@ -5,8 +5,6 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
 #include <QScopedPointer>
 #include <QDateTime>
-#include <QSharedPointer>
-#include <QLabel>
 
 #include <functional>
 

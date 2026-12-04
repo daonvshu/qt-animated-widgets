@@ -3,6 +3,8 @@
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
 
 #include <QAbstractItemView>
+#include <QLineEdit>
+#include <QPointer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QTimer>
@@ -38,7 +40,13 @@ SearchComboBox::SearchComboBox(QWidget* parent)
     });
 }
 
-SearchComboBox::~SearchComboBox() = default;
+SearchComboBox::~SearchComboBox() {
+    disconnect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), this, nullptr);
+    if (d->m_searchEditor) {
+        d->m_searchEditor->removeEventFilter(this);
+        disconnect(d->m_searchEditor, &QLineEdit::textEdited, this, nullptr);
+    }
+}
 
 bool SearchComboBox::highlightEnabled() const {
     return d->m_highlightEnabled;

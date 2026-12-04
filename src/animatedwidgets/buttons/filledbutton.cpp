@@ -1,4 +1,5 @@
 #include "animatedwidgets/buttons/filledbutton.h"
+#include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
@@ -8,6 +9,8 @@
 namespace animatedwidgets {
 
 struct FilledButton::Private {
+    IconSpin m_iconSpin;
+
     QColor m_normalBackground = QColor("#3478f6");
     QColor m_hoverBackground;
     QColor m_pressedBackground;
@@ -20,6 +23,8 @@ struct FilledButton::Private {
     QColor m_checkedContent;
     int m_cornerRadius = 6;
     int m_iconSpacing = 6;
+    bool m_iconVisible = true;
+    double m_iconRotation = 0.0;
     IconPlacement m_iconPlacement = IconPlacement::BeforeText;
     Qt::Alignment m_contentAlignment = Qt::AlignCenter;
     int m_contentHorizontalPadding = 0;
@@ -34,6 +39,45 @@ FilledButton::FilledButton(QWidget* parent)
 }
 
 FilledButton::~FilledButton() = default;
+
+double FilledButton::iconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void FilledButton::setIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool FilledButton::iconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void FilledButton::setIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_iconVisible && !icon().isNull());
+}
+
+bool FilledButton::iconVisible() const {
+    return d->m_iconVisible;
+}
+
+void FilledButton::setIconVisible(bool visible) {
+    if (d->m_iconVisible == visible)
+        return;
+    d->m_iconVisible = visible;
+    updateGeometry();
+    update();
+}
+
+double FilledButton::iconRotation() const {
+    return d->m_iconRotation;
+}
+
+void FilledButton::setIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_iconRotation == degrees)
+        return;
+    d->m_iconRotation = degrees;
+    update();
+}
 
 ButtonStateStyle FilledButton::normalStyle() const {
     return {d->m_normalBackground, {}, d->m_normalContent};
@@ -250,18 +294,22 @@ void FilledButton::updateAnimationTargets(bool immediate) {
 }
 
 QSize FilledButton::sizeHint() const {
-    const QSize content =
-            ButtonPainter::contentSize(ButtonContentOptions{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, contentPlacement(d->m_iconPlacement)});
+    ButtonContentOptions options{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, ButtonPainter::contentPlacement(d->m_iconPlacement)};
+    options.iconVisible = d->m_iconVisible;
+    const QSize content = ButtonPainter::contentSize(options);
     return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
 }
 
 void FilledButton::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
     QPainter painter(this);
     ButtonPainter::drawSurface(painter, QRectF(rect()), ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
     ButtonPainter::drawContent(
             painter, rect(),
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false, contentPlacement(d->m_iconPlacement),
-                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled()});
+            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
+                                 ButtonPainter::contentPlacement(d->m_iconPlacement),
+                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),
+                                 d->m_iconVisible, d->m_iconSpin.angle(d->m_iconRotation)});
 }
 
 } // namespace animatedwidgets

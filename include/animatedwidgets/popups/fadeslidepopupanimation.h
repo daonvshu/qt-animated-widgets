@@ -4,7 +4,6 @@
 
 #include <QScopedPointer>
 #include <QPoint>
-#include <QPropertyAnimation>
 
 namespace animatedwidgets {
 

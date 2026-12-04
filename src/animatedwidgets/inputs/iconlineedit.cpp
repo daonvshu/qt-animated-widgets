@@ -144,6 +144,54 @@ void IconLineEdit::setTrailingIconVisible(bool visible) {
     updateGeometry();
 }
 
+double IconLineEdit::leadingIconRotation() const {
+    return d->m_leadingButton->embeddedIconRotation();
+}
+
+void IconLineEdit::setLeadingIconRotation(double degrees) {
+    d->m_leadingButton->setEmbeddedIconRotation(degrees);
+}
+
+double IconLineEdit::leadingIconRotationSpeed() const {
+    return d->m_leadingButton->embeddedIconRotationSpeed();
+}
+
+void IconLineEdit::setLeadingIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_leadingButton->setEmbeddedIconRotationSpeed(revolutionsPerSecond);
+}
+
+bool IconLineEdit::leadingIconRotating() const {
+    return d->m_leadingButton->embeddedIconRotating();
+}
+
+void IconLineEdit::setLeadingIconRotating(bool rotating) {
+    d->m_leadingButton->setEmbeddedIconRotating(rotating);
+}
+
+double IconLineEdit::trailingIconRotation() const {
+    return d->m_trailingButton->embeddedIconRotation();
+}
+
+void IconLineEdit::setTrailingIconRotation(double degrees) {
+    d->m_trailingButton->setEmbeddedIconRotation(degrees);
+}
+
+double IconLineEdit::trailingIconRotationSpeed() const {
+    return d->m_trailingButton->embeddedIconRotationSpeed();
+}
+
+void IconLineEdit::setTrailingIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_trailingButton->setEmbeddedIconRotationSpeed(revolutionsPerSecond);
+}
+
+bool IconLineEdit::trailingIconRotating() const {
+    return d->m_trailingButton->embeddedIconRotating();
+}
+
+void IconLineEdit::setTrailingIconRotating(bool rotating) {
+    d->m_trailingButton->setEmbeddedIconRotating(rotating);
+}
+
 int IconLineEdit::iconSpacing() const {
     return d->m_iconSpacing;
 }

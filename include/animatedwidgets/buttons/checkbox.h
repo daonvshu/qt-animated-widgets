@@ -16,6 +16,10 @@ class CheckBox : public QCheckBox {
     Q_PROPERTY(QPixmap uncheckedIcon READ uncheckedIcon WRITE setUncheckedIcon)
     Q_PROPERTY(QPixmap partiallyCheckedIcon READ partiallyCheckedIcon WRITE setPartiallyCheckedIcon)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconVisible READ iconVisible WRITE setIconVisible)
+    Q_PROPERTY(double iconRotation READ iconRotation WRITE setIconRotation)
+    Q_PROPERTY(bool iconRotating READ iconRotating WRITE setIconRotating)
+    Q_PROPERTY(double iconRotationSpeed READ iconRotationSpeed WRITE setIconRotationSpeed)
     Q_PROPERTY(QColor checkedIconColor READ checkedIconColor WRITE setCheckedIconColor)
     Q_PROPERTY(QColor uncheckedIconColor READ uncheckedIconColor WRITE setUncheckedIconColor)
     Q_PROPERTY(QColor partiallyCheckedIconColor READ partiallyCheckedIconColor WRITE setPartiallyCheckedIconColor)
@@ -38,6 +42,14 @@ public:
     void setPartiallyCheckedIcon(const QIcon& icon);
     bool iconHint() const;
     void setIconHint(bool enabled);
+    bool iconVisible() const;
+    void setIconVisible(bool visible);
+    double iconRotation() const;
+    void setIconRotation(double degrees);
+    bool iconRotating() const;
+    void setIconRotating(bool rotating);
+    double iconRotationSpeed() const;
+    void setIconRotationSpeed(double revolutionsPerSecond);
     QColor checkedIconColor() const;
     void setCheckedIconColor(const QColor& color);
     QColor uncheckedIconColor() const;

@@ -11,7 +11,8 @@ namespace animatedwidgets {
 class IconPainter final {
 public:
     static void draw(QPainter& painter, const QRectF& rect, const QIcon& icon, const QColor& color = {},
-                     QIcon::Mode mode = QIcon::Normal, QIcon::State state = QIcon::Off);
+                     QIcon::Mode mode = QIcon::Normal, QIcon::State state = QIcon::Off, double rotation = 0.0);
+    static void rotateAroundCenter(QPainter& painter, const QRectF& rect, double rotation);
 };
 
 } // namespace animatedwidgets

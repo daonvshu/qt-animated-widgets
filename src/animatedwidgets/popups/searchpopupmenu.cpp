@@ -73,7 +73,15 @@ SearchPopupMenu::SearchPopupMenu(QWidget* parent)
     });
 }
 
-SearchPopupMenu::~SearchPopupMenu() = default;
+SearchPopupMenu::~SearchPopupMenu() {
+    if (d->m_searchEditor) {
+        d->m_searchEditor->removeEventFilter(this);
+        disconnect(d->m_searchEditor, &QLineEdit::textChanged, this, nullptr);
+    }
+    if (auto* filter = findChild<PopupMenuFilterModel*>(QString(), Qt::FindDirectChildrenOnly))
+        disconnect(filter, nullptr, this, nullptr);
+    disconnect(this, &PopupMenu::itemTriggered, this, nullptr);
+}
 
 IconLineEdit* SearchPopupMenu::searchEditor() const {
     return d->m_searchEditor;

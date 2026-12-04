@@ -1,4 +1,5 @@
 #include "animatedwidgets/labels/clickableiconlabel.h"
+#include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/labels/internal/iconlabelcontent.h"
 #include "animatedwidgets/core/valuetransition.h"
 
@@ -11,6 +12,8 @@
 namespace animatedwidgets {
 
 struct ClickableIconLabel::Private {
+    IconSpin m_iconSpin;
+
     explicit Private(ClickableIconLabel* owner)
         : m_contentTransition(owner)
     {
@@ -46,6 +49,45 @@ ClickableIconLabel::ClickableIconLabel(QWidget* parent)
 }
 
 ClickableIconLabel::~ClickableIconLabel() = default;
+
+double ClickableIconLabel::iconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void ClickableIconLabel::setIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool ClickableIconLabel::iconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void ClickableIconLabel::setIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_content.iconVisible && !icon().isNull());
+}
+
+bool ClickableIconLabel::iconVisible() const {
+    return d->m_content.iconVisible;
+}
+
+void ClickableIconLabel::setIconVisible(bool visible) {
+    if (d->m_content.iconVisible == visible)
+        return;
+    d->m_content.iconVisible = visible;
+    updateGeometry();
+    update();
+}
+
+double ClickableIconLabel::iconRotation() const {
+    return d->m_content.iconRotation;
+}
+
+void ClickableIconLabel::setIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_content.iconRotation == degrees)
+        return;
+    d->m_content.iconRotation = degrees;
+    update();
+}
 
 bool ClickableIconLabel::iconHint() const {
     return d->m_content.iconHint;
@@ -241,8 +283,10 @@ QSize ClickableIconLabel::sizeHint() const {
 }
 
 void ClickableIconLabel::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_content.iconVisible && !icon().isNull());
     QPainter painter(this);
     auto options = d->m_content.options(*this, icon(), iconSize(), text(), d->m_contentTransition.current().value<QColor>());
+    options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
     if (d->m_underlineOnFocus && hasFocus())
         options.font.setUnderline(true);
     ButtonPainter::drawContent(painter, QRectF(rect()), options);

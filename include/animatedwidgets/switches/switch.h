@@ -21,6 +21,10 @@ class Switch : public QCheckBox {
     Q_PROPERTY(int thumbMargin READ thumbMargin WRITE setThumbMargin)
     Q_PROPERTY(int handleRadius READ handleRadius WRITE setHandleRadius)
     Q_PROPERTY(QIcon handleIcon READ handleIcon WRITE setHandleIcon)
+    Q_PROPERTY(bool handleIconVisible READ handleIconVisible WRITE setHandleIconVisible)
+    Q_PROPERTY(double handleIconRotation READ handleIconRotation WRITE setHandleIconRotation)
+    Q_PROPERTY(bool handleIconRotating READ handleIconRotating WRITE setHandleIconRotating)
+    Q_PROPERTY(double handleIconRotationSpeed READ handleIconRotationSpeed WRITE setHandleIconRotationSpeed)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
     Q_PROPERTY(int textSpacing READ textSpacing WRITE setTextSpacing)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
@@ -49,6 +53,14 @@ public:
     void setHandleRadius(int radius);
     QIcon handleIcon() const;
     void setHandleIcon(const QIcon& icon);
+    bool handleIconVisible() const;
+    void setHandleIconVisible(bool visible);
+    double handleIconRotation() const;
+    void setHandleIconRotation(double degrees);
+    bool handleIconRotating() const;
+    void setHandleIconRotating(bool rotating);
+    double handleIconRotationSpeed() const;
+    void setHandleIconRotationSpeed(double revolutionsPerSecond);
     bool iconHint() const;
     void setIconHint(bool enabled);
     int textSpacing() const;

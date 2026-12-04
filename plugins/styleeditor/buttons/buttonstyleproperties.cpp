@@ -181,6 +181,29 @@ StylePropertyGroup ButtonStyleProperties::textContent(bool iconOnly) {
         text.label = QStringLiteral("Text");
         text.description = QStringLiteral("Button label text.");
         group.properties.prepend(text);
+
+        StylePropertyOptions iconVisible;
+        iconVisible.name = QStringLiteral("iconVisible");
+        iconVisible.label = QStringLiteral("Show icon");
+        group.properties.append(iconVisible);
+
+        StylePropertyOptions iconRotation;
+        iconRotation.name = QStringLiteral("iconRotation");
+        iconRotation.label = QStringLiteral("Icon rotation (°)");
+        iconRotation.enabledWhen = {{iconVisible.name, true}};
+        group.properties.append(iconRotation);
+
+        StylePropertyOptions iconRotating;
+        iconRotating.name = QStringLiteral("iconRotating");
+        iconRotating.label = QStringLiteral("Rotate icon continuously");
+        iconRotating.enabledWhen = {{iconVisible.name, true}};
+        group.properties.append(iconRotating);
+
+        StylePropertyOptions iconRotationSpeed;
+        iconRotationSpeed.name = QStringLiteral("iconRotationSpeed");
+        iconRotationSpeed.label = QStringLiteral("Rotation speed (rev/s)");
+        iconRotationSpeed.enabledWhen = {{iconRotating.name, true}};
+        group.properties.append(iconRotationSpeed);
     }
     return group;
 }

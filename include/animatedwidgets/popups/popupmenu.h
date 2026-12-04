@@ -17,10 +17,8 @@ class QAbstractItemView;
 
 namespace animatedwidgets {
 
-class DefaultPopupMenuStyle;
 class DefaultPopupMenuModel;
 class GroupedPopupMenuModel;
-class PopupMenuItemDelegate;
 class PopupMenuStyle;
 class PopupMenuListStyle;
 

@@ -48,7 +48,7 @@ protected:
 
 } // namespace
 
-QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
     if (property.type == StylePropertyType::Alignment)
         return createAlignmentEditor(property, parent, changed);
     if (property.type == StylePropertyType::Size)
@@ -57,9 +57,10 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
     if (property.type == StylePropertyType::Integer) {
         auto* spin = new PropertySpinBox<SpinBox>(parent);
         spin->setRange(std::numeric_limits<int>::lowest(), std::numeric_limits<int>::max());
-        spin->setValue(property.value.toInt());
+        const auto setValue = [spin](const QVariant& value) { spin->setValue(value.toInt()); };
+        setValue(property.value);
         QObject::connect(spin, QOverload<int>::of(&SpinBox::valueChanged), spin, [changed](int value) { changed(value); });
-        return spin;
+        return {spin, setValue};
     }
 
     if (property.type == StylePropertyType::Real) {
@@ -73,11 +74,12 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
             spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
             spin->setSingleStep(1.0);
         }
-        spin->setValue(property.value.toDouble());
+        const auto setValue = [spin](const QVariant& value) { spin->setValue(value.toDouble()); };
+        setValue(property.value);
         QObject::connect(spin, QOverload<double>::of(&DoubleSpinBox::valueChanged), spin, [changed](double value) {
             changed(StyleCodeExpressions::real(value).toDouble());
         });
-        return spin;
+        return {spin, setValue};
     }
 
     if (property.type == StylePropertyType::Boolean) {
@@ -85,9 +87,10 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
         check->setProperty("compactPropertyEditor", true);
         check->setTrackSize(QSize(32, 18));
         check->setFixedSize(36, 24);
-        check->setChecked(property.value.toBool());
+        const auto setValue = [check](const QVariant& value) { check->setChecked(value.toBool()); };
+        setValue(property.value);
         QObject::connect(check, &Switch::toggled, check, [changed](bool value) { changed(value); });
-        return check;
+        return {check, setValue};
     }
 
     if (property.type == StylePropertyType::Enum) {
@@ -95,29 +98,31 @@ QWidget* StylePropertyEditorUtils::createEditor(const StyleProperty& property, Q
         combo->setProperty("compactPropertyEditor", true);
         combo->setArrowIconSize(QSize(10, 10));
         combo->addItems(property.enumNames);
-        combo->setCurrentIndex(qMax(0, property.enumNames.indexOf(property.value.toString())));
+        const auto setValue = [combo](const QVariant& value) {
+            combo->setCurrentIndex(qMax(0, combo->findText(value.toString())));
+        };
+        setValue(property.value);
         QObject::connect(combo, &ComboBox::currentTextChanged, combo, [changed](const QString& value) { changed(value); });
-        return combo;
+        return {combo, setValue};
     }
 
     auto* edit = new LineEdit(parent);
     edit->setProperty("compactPropertyEditor", true);
-    if (property.type == StylePropertyType::Color)
-        edit->setText(property.value.value<QColor>().name(QColor::HexArgb));
-    else
-        edit->setText(property.value.toString());
-
     const StylePropertyType type = property.type;
+    const auto setValue = [type, edit](const QVariant& value) {
+        edit->setText(type == StylePropertyType::Color ? value.value<QColor>().name(QColor::HexArgb) : value.toString());
+    };
+    setValue(property.value);
     QObject::connect(edit, &LineEdit::editingFinished, edit, [type, edit, changed] {
         QVariant value = edit->text();
         if (type == StylePropertyType::Color)
             value = QColor(edit->text());
         changed(value);
     });
-    return edit;
+    return {edit, setValue};
 }
 
-QWidget* StylePropertyEditorUtils::createSizeEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createSizeEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
     auto* editor = new QWidget(parent);
     auto* layout = new QHBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -133,19 +138,22 @@ QWidget* StylePropertyEditorUtils::createSizeEditor(const StyleProperty& propert
     height->setToolTip(QStringLiteral("Height"));
     width->setAccessibleName(QStringLiteral("Width"));
     height->setAccessibleName(QStringLiteral("Height"));
-    const QSize size = property.value.toSize();
-    width->setValue(size.width());
-    height->setValue(size.height());
+    const auto setValue = [width, height](const QVariant& value) {
+        const QSize size = value.toSize();
+        width->setValue(size.width());
+        height->setValue(size.height());
+    };
+    setValue(property.value);
 
     const auto update = [width, height, changed] {
         changed(QSize(width->value(), height->value()));
     };
     QObject::connect(width, QOverload<int>::of(&SpinBox::valueChanged), editor, update);
     QObject::connect(height, QOverload<int>::of(&SpinBox::valueChanged), editor, update);
-    return editor;
+    return {editor, setValue};
 }
 
-QWidget* StylePropertyEditorUtils::createAlignmentEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createAlignmentEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
     auto* editor = new QWidget(parent);
     auto* layout = new QVBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -170,13 +178,17 @@ QWidget* StylePropertyEditorUtils::createAlignmentEditor(const StyleProperty& pr
     vertical->addItem(QStringLiteral("Top"), QStringLiteral("AlignTop"));
     vertical->addItem(QStringLiteral("Center"), QStringLiteral("AlignVCenter"));
     vertical->addItem(QStringLiteral("Bottom"), QStringLiteral("AlignBottom"));
-    horizontal->setCurrentIndex(horizontal->findData(StyleAlignmentUtils::horizontal(property.value.toString())));
-    vertical->setCurrentIndex(vertical->findData(StyleAlignmentUtils::vertical(property.value.toString())));
+    const auto setValue = [horizontal, vertical](const QVariant& value) {
+        const QString alignment = value.toString();
+        horizontal->setCurrentIndex(horizontal->findData(StyleAlignmentUtils::horizontal(alignment)));
+        vertical->setCurrentIndex(vertical->findData(StyleAlignmentUtils::vertical(alignment)));
+    };
+    setValue(property.value);
 
     const auto update = [horizontal, vertical, changed] {
         changed(StyleAlignmentUtils::combine(horizontal->currentData().toString(), vertical->currentData().toString()));
     };
     QObject::connect(horizontal, QOverload<int>::of(&ComboBox::currentIndexChanged), editor, update);
     QObject::connect(vertical, QOverload<int>::of(&ComboBox::currentIndexChanged), editor, update);
-    return editor;
+    return {editor, setValue};
 }

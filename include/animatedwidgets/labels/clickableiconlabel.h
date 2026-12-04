@@ -12,6 +12,10 @@ namespace animatedwidgets {
 class ClickableIconLabel : public LabelBase {
     Q_OBJECT
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconVisible READ iconVisible WRITE setIconVisible)
+    Q_PROPERTY(double iconRotation READ iconRotation WRITE setIconRotation)
+    Q_PROPERTY(bool iconRotating READ iconRotating WRITE setIconRotating)
+    Q_PROPERTY(double iconRotationSpeed READ iconRotationSpeed WRITE setIconRotationSpeed)
     Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)
     Q_PROPERTY(IconPlacement iconPlacement READ iconPlacement WRITE setIconPlacement)
     Q_PROPERTY(Qt::Alignment contentAlignment READ contentAlignment WRITE setContentAlignment)
@@ -33,6 +37,15 @@ public:
 
     explicit ClickableIconLabel(QWidget* parent = nullptr);
     ~ClickableIconLabel() override;
+
+    bool iconVisible() const;
+    void setIconVisible(bool visible);
+    double iconRotation() const;
+    void setIconRotation(double degrees);
+    bool iconRotating() const;
+    void setIconRotating(bool rotating);
+    double iconRotationSpeed() const;
+    void setIconRotationSpeed(double revolutionsPerSecond);
 
     bool iconHint() const;
     void setIconHint(bool iconHint);

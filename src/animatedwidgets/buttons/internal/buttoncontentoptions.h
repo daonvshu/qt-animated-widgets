@@ -23,6 +23,8 @@ struct ButtonContentOptions {
     Qt::LayoutDirection direction = Qt::LeftToRight;
     bool iconHint = false;
     bool enabled = true;
+    bool iconVisible = true;
+    double iconRotation = 0.0; // Clockwise degrees around the icon center.
 };
 
 } // namespace animatedwidgets

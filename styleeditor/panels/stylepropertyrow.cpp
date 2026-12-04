@@ -5,6 +5,9 @@
 
 #include <QEvent>
 #include <QFileInfo>
+#include <QSignalBlocker>
+
+#include <utility>
 
 StylePropertyRow::StylePropertyRow(const animatedwidgets::styleeditor::StyleProperty& property, QWidget* parent)
     : QWidget(parent)
@@ -43,13 +46,14 @@ void StylePropertyRow::createLayout() {
             emit iconRequested(m_property.value.toString());
         });
     } else {
-        QWidget* editor = StylePropertyEditorUtils::createEditor(m_property, ui.editorHost, [this](const QVariant& value) {
+        auto editor = StylePropertyEditorUtils::createEditor(m_property, ui.editorHost, [this](const QVariant& value) {
             m_property.value = value;
             emit valueEdited(value);
         });
-        const int editorHeight = m_property.type == animatedwidgets::styleeditor::StylePropertyType::Alignment ? editor->sizeHint().height() : 24;
-        editor->setFixedHeight(editorHeight);
-        ui.editorLayout->addWidget(editor);
+        const int editorHeight = m_property.type == animatedwidgets::styleeditor::StylePropertyType::Alignment ? editor.widget->sizeHint().height() : 24;
+        editor.widget->setFixedHeight(editorHeight);
+        ui.editorLayout->addWidget(editor.widget);
+        m_setEditorValue = std::move(editor.setValue);
         if (m_property.type == animatedwidgets::styleeditor::StylePropertyType::Boolean)
             ui.editorLayout->addStretch();
     }
@@ -71,6 +75,20 @@ int StylePropertyRow::rowHeight() const {
     const int labelHeight = ui.nameLabel->heightForWidth(ui.nameLabel->width());
     const int controlHeight = qMax(ui.editorHost->sizeHint().height(), ui.resetButton->minimumHeight());
     return qMax(labelHeight, controlHeight) + margins.top() + margins.bottom();
+}
+
+void StylePropertyRow::setValue(const QVariant& value, const QString& iconPreviewPath) {
+    if (m_property.value == value)
+        return;
+
+    const QSignalBlocker blocker(this);
+    if (m_setEditorValue)
+        m_setEditorValue(value);
+    m_property.value = value;
+    if (m_colorButton)
+        refreshColor();
+    else if (m_iconButton)
+        setIconPreview(iconPreviewPath);
 }
 
 void StylePropertyRow::setIconReference(const QString& reference, const QString& previewPath) {

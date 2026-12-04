@@ -2,9 +2,12 @@
 
 #include <QPainter>
 
+#include <cmath>
+
 namespace animatedwidgets {
 
-void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon, const QColor& color, QIcon::Mode mode, QIcon::State state) {
+void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon, const QColor& color, QIcon::Mode mode, QIcon::State state,
+                       double rotation) {
     if (icon.isNull() || rect.isEmpty())
         return;
 
@@ -49,8 +52,22 @@ void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon,
 
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    rotateAroundCenter(painter, target, rotation);
     painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()));
     painter.restore();
+}
+
+void IconPainter::rotateAroundCenter(QPainter& painter, const QRectF& rect, double rotation) {
+    if (!std::isfinite(rotation))
+        return;
+    const double angle = std::fmod(rotation, 360.0);
+    if (angle == 0.0)
+        return;
+
+    const QPointF center = rect.center();
+    painter.translate(center);
+    painter.rotate(angle);
+    painter.translate(-center);
 }
 
 } // namespace animatedwidgets

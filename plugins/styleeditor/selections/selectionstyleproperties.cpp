@@ -36,6 +36,10 @@ StylePropertyGroup SelectionStyleProperties::selection() {
         P::field(QStringLiteral("enabled"), QStringLiteral("Enabled")),
         P::field(QStringLiteral("text"), QStringLiteral("Text")),
         P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icon")),
+        P::field(QStringLiteral("iconVisible"), QStringLiteral("Show indicator")),
+        P::when(P::field(QStringLiteral("iconRotation"), QStringLiteral("Indicator rotation (°)")), QStringLiteral("iconVisible")),
+        P::when(P::field(QStringLiteral("iconRotating"), QStringLiteral("Rotate icon continuously")), QStringLiteral("iconVisible")),
+        P::when(P::field(QStringLiteral("iconRotationSpeed"), QStringLiteral("Rotation speed (rev/s)")), QStringLiteral("iconRotating")),
         P::field(QStringLiteral("iconSize"), QStringLiteral("Icon size")),
         P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
     };

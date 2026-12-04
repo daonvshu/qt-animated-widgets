@@ -5,12 +5,9 @@
 #include <QScopedPointer>
 #include <QColor>
 #include <QMargins>
-#include <QPointer>
 #include <QWidget>
 
 class QBoxLayout;
-class QHBoxLayout;
-class QVBoxLayout;
 
 namespace animatedwidgets {
 

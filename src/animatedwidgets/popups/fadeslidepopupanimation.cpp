@@ -1,5 +1,6 @@
 #include "animatedwidgets/popups/fadeslidepopupanimation.h"
 #include <QParallelAnimationGroup>
+#include <QPropertyAnimation>
 
 #include <QPointer>
 #include <QWidget>

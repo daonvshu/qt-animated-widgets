@@ -4,6 +4,10 @@
 #include "animatedwidgets/utils/widgetresources.h"
 
 #include <QBoxLayout>
+#include <QFrame>
+#include <QPointer>
+#include <QStandardItemModel>
+#include <QVariant>
 #include <QHeaderView>
 #include <QTableView>
 

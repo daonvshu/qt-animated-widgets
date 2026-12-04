@@ -9,6 +9,10 @@
 #include "animatedwidgets/buttons/filledbutton.h"
 
 #include <QBoxLayout>
+#include <QLabel>
+#include <QPointer>
+#include <QSharedPointer>
+#include <QVariant>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 

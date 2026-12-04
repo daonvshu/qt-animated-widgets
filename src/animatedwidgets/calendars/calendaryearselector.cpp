@@ -2,7 +2,11 @@
 #include "animatedwidgets/utils/widgetresources.h"
 
 #include <QDateTime>
+#include <QBoxLayout>
+#include <QButtonGroup>
+#include <QLabel>
 #include <QPushButton>
+#include <QVariant>
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 

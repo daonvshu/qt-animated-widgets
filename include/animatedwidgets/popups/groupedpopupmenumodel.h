@@ -50,12 +50,6 @@ signals:
     void selectedIndexesChanged(const QList<QPair<int, int>>& indexes);
 
 private:
-    struct Entry {
-        int groupIndex = -1;
-        int sourceItemIndex = -1;
-        int itemIndex = -1;
-    };
-
     bool ownsIndex(const QModelIndex& index) const;
     void applySelection(const QList<QPair<int, int>>& indexes);
     struct Private;

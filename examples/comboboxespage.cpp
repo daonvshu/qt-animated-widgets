@@ -8,6 +8,7 @@
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QLabel>
+#include <QLineEdit>
 #include <QStringList>
 #include <QStandardItemModel>
 

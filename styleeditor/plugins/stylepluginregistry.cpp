@@ -3,6 +3,7 @@
 #include "../utils/stylewidgettypeutils.h"
 
 #include <QDir>
+#include <QLibrary>
 #include <QPluginLoader>
 
 using animatedwidgets::styleeditor::StyleEditorWidgetType;
@@ -15,8 +16,16 @@ StylePluginRegistry::StylePluginRegistry(QObject* parent)
 
 void StylePluginRegistry::load(const QString& directory) {
     const QDir pluginDir(directory);
-    for (const QString& file : pluginDir.entryList(QDir::Files)) {
+    const auto files = pluginDir.entryList(QDir::Files);
+    for (const QString& file : files) {
+        if (!QLibrary::isLibrary(file))
+            continue;
+
         auto* loader = new QPluginLoader(pluginDir.absoluteFilePath(file), this);
+        if (loader->metaData().value(QStringLiteral("IID")).toString() != QString::fromLatin1(ANIMATEDWIDGETS_STYLE_EDITOR_PLUGIN_IID)) {
+            delete loader;
+            continue;
+        }
         auto* plugin = qobject_cast<StyleEditorPlugin*>(loader->instance());
         if (!plugin) {
             delete loader;

@@ -6,8 +6,6 @@
 
 #include <QScopedPointer>
 #include <QWidget>
-#include <QLabel>
-#include <QBoxLayout>
 
 namespace animatedwidgets {
 

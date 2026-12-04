@@ -1,4 +1,5 @@
 #include "animatedwidgets/buttons/variantbuttons.h"
+#include "animatedwidgets/buttons/internal/buttoncontentoptions.h"
 #include "animatedwidgets/calendars/calendarstyle.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
@@ -12,17 +13,24 @@
 #include "animatedwidgets/inputs/passwordlineedit.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/labels/clickableiconlabel.h"
+#include "animatedwidgets/labels/iconlabel.h"
 #include "animatedwidgets/popups/cascaderpopupmenu.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/searchpopupmenu.h"
 #include "animatedwidgets/popups/treepopupmenu.h"
 #include "animatedwidgets/switches/switch.h"
 #include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/utils/iconpainter.h"
+#include "animatedwidgets/utils/iconspin.h"
 
+#include <QImage>
 #include <QMetaProperty>
+#include <QPainter>
 #include <QtTest>
 
 #include <initializer_list>
+#include <limits>
 
 class IconPropertiesTest : public QObject {
     Q_OBJECT
@@ -31,6 +39,9 @@ private slots:
     void discoverableProperties();
     void independentTintProperties();
     void originalColorsByDefault();
+    void visibilityAndRotationProperties();
+    void rotationPreservesFractionalCenter();
+    void rotationSpeedRejectsInvalidValues();
 };
 
 void IconPropertiesTest::discoverableProperties() {
@@ -94,6 +105,87 @@ void IconPropertiesTest::originalColorsByDefault() {
     QVERIFY(!tag.iconHint);
     QVERIFY(!list.iconHint);
     QVERIFY(!calendar.iconHint);
+}
+
+void IconPropertiesTest::visibilityAndRotationProperties() {
+    using namespace animatedwidgets;
+    const auto verify = [](const QMetaObject& meta, const char* visible, const char* rotation) {
+        const QMetaProperty visibility = meta.property(meta.indexOfProperty(visible));
+        const QMetaProperty angle = meta.property(meta.indexOfProperty(rotation));
+        const QByteArray speedName = QByteArray(rotation) + "Speed";
+        const QMetaProperty speed = meta.property(meta.indexOfProperty(speedName.constData()));
+        QByteArray rotatingName(rotation);
+        rotatingName.chop(8);
+        rotatingName += "Rotating";
+        const QMetaProperty rotating = meta.property(meta.indexOfProperty(rotatingName.constData()));
+        QVERIFY2(visibility.isReadable() && visibility.isWritable() && visibility.isDesignable(), visible);
+        QVERIFY2(angle.isReadable() && angle.isWritable() && angle.isDesignable(), rotation);
+        QVERIFY2(rotating.isReadable() && rotating.isWritable() && rotating.isDesignable(), rotatingName.constData());
+        QVERIFY2(speed.isReadable() && speed.isWritable() && speed.isDesignable(), speedName.constData());
+        QCOMPARE(visibility.userType(), int(QMetaType::Bool));
+        QCOMPARE(angle.userType(), int(QMetaType::Double));
+        QCOMPARE(rotating.userType(), int(QMetaType::Bool));
+        QCOMPARE(speed.userType(), int(QMetaType::Double));
+    };
+
+    for (const QMetaObject* meta : {&FilledButton::staticMetaObject, &OutlineButton::staticMetaObject, &BorderedButton::staticMetaObject,
+                                   &HoverButton::staticMetaObject, &IconLabel::staticMetaObject, &ClickableIconLabel::staticMetaObject,
+                                   &TagWidget::staticMetaObject, &CheckBox::staticMetaObject, &RadioButton::staticMetaObject})
+        verify(*meta, "iconVisible", "iconRotation");
+
+    for (const QMetaObject* meta : {&IconLineEdit::staticMetaObject, &SearchLineEdit::staticMetaObject,
+                                   &PasswordLineEdit::staticMetaObject, &CompositeLineEdit::staticMetaObject}) {
+        verify(*meta, "leadingIconVisible", "leadingIconRotation");
+        verify(*meta, "trailingIconVisible", "trailingIconRotation");
+    }
+
+    const auto verifyModelIcon = [](const QMetaObject& meta, const QByteArray& iconName) {
+        QCOMPARE(meta.indexOfProperty((iconName + "Visible").constData()), -1);
+        QCOMPARE(meta.indexOfProperty((iconName + "Rotation").constData()), -1);
+        QCOMPARE(meta.indexOfProperty((iconName + "Rotating").constData()), -1);
+        QCOMPARE(meta.indexOfProperty((iconName + "RotationSpeed").constData()), -1);
+    };
+    for (const QMetaObject* meta : {&ComboBox::staticMetaObject, &CompositeComboBox::staticMetaObject, &PopupMenu::staticMetaObject})
+        verifyModelIcon(*meta, "itemIcon");
+    verifyModelIcon(MultiSelectComboBox::staticMetaObject, "tagIcon");
+    verifyModelIcon(MultiSelectComboBox::staticMetaObject, "popupIcon");
+    verify(Switch::staticMetaObject, "handleIconVisible", "handleIconRotation");
+
+    for (const QMetaObject* meta : {&FilledIconButton::staticMetaObject, &OutlineIconButton::staticMetaObject,
+                                   &BorderedIconButton::staticMetaObject, &HoverIconButton::staticMetaObject}) {
+        QCOMPARE(meta->indexOfProperty("iconVisible"), -1);
+        QCOMPARE(meta->indexOfProperty("iconRotation"), -1);
+        QCOMPARE(meta->indexOfProperty("iconRotating"), -1);
+    }
+
+    const ButtonContentOptions content;
+    QVERIFY(content.iconVisible);
+    QCOMPARE(content.iconRotation, 0.0);
+}
+
+void IconPropertiesTest::rotationPreservesFractionalCenter() {
+    QImage image(16, 16, QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&image);
+    const QRectF iconRect(1.25, 2.0, 7.0, 5.0);
+    const QPointF center = iconRect.center();
+    animatedwidgets::IconPainter::rotateAroundCenter(painter, iconRect, 90.0);
+
+    const QTransform transform = painter.worldTransform();
+    QCOMPARE(transform.map(center), center);
+    QCOMPARE(transform.map(center + QPointF(2.0, 0.0)), center + QPointF(0.0, 2.0));
+}
+
+void IconPropertiesTest::rotationSpeedRejectsInvalidValues() {
+    animatedwidgets::IconSpin spin;
+    QCOMPARE(spin.speed(), 1.0);
+    spin.setSpeed(2.5);
+    QCOMPARE(spin.speed(), 2.5);
+    spin.setSpeed(0.0);
+    spin.setSpeed(-1.0);
+    spin.setSpeed(std::numeric_limits<double>::infinity());
+    spin.setSpeed(std::numeric_limits<double>::quiet_NaN());
+    QCOMPARE(spin.speed(), 2.5);
+    QCOMPARE(spin.angle(12.5), 12.5);
 }
 
 QTEST_APPLESS_MAIN(IconPropertiesTest)

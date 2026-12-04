@@ -8,6 +8,7 @@
 #include "animatedwidgets/utils/textsearchutils.h"
 
 #include <QAbstractItemModel>
+#include <QPointer>
 #include <QAbstractItemView>
 #include <QFocusEvent>
 #include <QHideEvent>

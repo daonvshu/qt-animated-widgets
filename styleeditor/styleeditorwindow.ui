@@ -13,12 +13,13 @@
   <property name="windowTitle">
    <string>Custom Widget Styles</string>
   </property>
-
   <widget class="StyleThemeScope" name="centralWidget">
-      <property name="styleSheet"><string notr="true">QWidget#centralWidget {
+   <property name="styleSheet">
+    <string notr="true">QWidget#centralWidget {
     font-family: &quot;Segoe UI&quot;;
     font-size: 13px;
-}</string></property>
+}</string>
+   </property>
    <layout class="QHBoxLayout" name="appLayout">
     <property name="spacing">
      <number>0</number>
@@ -37,7 +38,20 @@
     </property>
     <item>
      <widget class="QFrame" name="sidebar">
-      <property name="styleSheet"><string notr="true">QFrame#sidebar {
+      <property name="minimumSize">
+       <size>
+        <width>235</width>
+        <height>0</height>
+       </size>
+      </property>
+      <property name="maximumSize">
+       <size>
+        <width>235</width>
+        <height>16777215</height>
+       </size>
+      </property>
+      <property name="styleSheet">
+       <string notr="true">QFrame#sidebar {
     border-right-width: 1px;
     border-right-style: solid;
 }
@@ -75,18 +89,7 @@ animatedwidgets--HoverButton {
     qproperty-animateContentColor: true;
     qproperty-iconHint: true;
     qproperty-animationDuration: 300;
-}</string></property>
-      <property name="minimumSize">
-       <size>
-        <width>235</width>
-        <height>0</height>
-       </size>
-      </property>
-      <property name="maximumSize">
-       <size>
-        <width>235</width>
-        <height>16777215</height>
-       </size>
+}</string>
       </property>
       <property name="frameShape">
        <enum>QFrame::NoFrame</enum>
@@ -384,7 +387,8 @@ animatedwidgets--HoverButton {
        </item>
        <item>
         <widget class="QFrame" name="documentInfoPanel">
-      <property name="styleSheet"><string notr="true">QLabel#documentPathLabel {
+         <property name="styleSheet">
+          <string notr="true">QLabel#documentPathLabel {
     font-size: 11px;
 }
 
@@ -401,7 +405,8 @@ QFrame#documentInfoPanel {
     background: transparent;
     border-top-width: 1px;
     border-top-style: solid;
-}</string></property>
+}</string>
+         </property>
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
          </property>
@@ -479,7 +484,20 @@ QFrame#documentInfoPanel {
       </property>
       <item>
        <widget class="QFrame" name="topbar">
-      <property name="styleSheet"><string notr="true">QFrame#topbar {
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>76</height>
+         </size>
+        </property>
+        <property name="maximumSize">
+         <size>
+          <width>16777215</width>
+          <height>76</height>
+         </size>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">QFrame#topbar {
     border-bottom-width: 1px;
     border-bottom-style: solid;
 }
@@ -493,34 +511,16 @@ QLabel#pageTitle {
     font-weight: 750;
 }
 
-animatedwidgets--OutlineButton {
-    min-height: 28px;
-    min-width: 64px;
+#topbar #newDocumentButton,
+#topbar #openDocumentButton {
+    min-width: 80px;
+    min-height: 30px;
+    border: none;
     qproperty-cornerRadius: 9;
     qproperty-animateContentColor: true;
     qproperty-iconHint: true;
     qproperty-animationDuration: 300;
-}
-
-animatedwidgets--FilledButton {
-    min-height: 28px;
-    min-width: 48px;
-    qproperty-cornerRadius: 9;
-    qproperty-animateContentColor: true;
-    qproperty-iconHint: true;
-    qproperty-animationDuration: 300;
-}</string></property>
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>76</height>
-         </size>
-        </property>
-        <property name="maximumSize">
-         <size>
-          <width>16777215</width>
-          <height>76</height>
-         </size>
+}</string>
         </property>
         <property name="frameShape">
          <enum>QFrame::NoFrame</enum>
@@ -568,6 +568,12 @@ animatedwidgets--FilledButton {
          </item>
          <item>
           <widget class="aw::OutlineButton" name="newDocumentButton">
+           <property name="minimumSize">
+            <size>
+             <width>80</width>
+             <height>30</height>
+            </size>
+           </property>
            <property name="text">
             <string>New</string>
            </property>
@@ -575,6 +581,12 @@ animatedwidgets--FilledButton {
          </item>
          <item>
           <widget class="aw::FilledButton" name="openDocumentButton">
+           <property name="minimumSize">
+            <size>
+             <width>80</width>
+             <height>30</height>
+            </size>
+           </property>
            <property name="text">
             <string>Open</string>
            </property>
@@ -592,7 +604,6 @@ animatedwidgets--FilledButton {
   </widget>
  </widget>
  <customwidgets>
-  <customwidget><class>StyleThemeScope</class><extends>QWidget</extends><header>themes/stylethemescope.h</header><container>1</container></customwidget>
   <customwidget>
    <class>aw::FilledButton</class>
    <extends>QPushButton</extends>
@@ -607,6 +618,12 @@ animatedwidgets--FilledButton {
    <class>aw::HoverButton</class>
    <extends>QPushButton</extends>
    <header>animatedwidgets/buttons/hoverbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>StyleThemeScope</class>
+   <extends>QWidget</extends>
+   <header>themes/stylethemescope.h</header>
+   <container>1</container>
   </customwidget>
  </customwidgets>
  <resources>

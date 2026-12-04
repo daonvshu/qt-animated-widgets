@@ -26,6 +26,10 @@ class OutlineButton : public AnimatedButtonBase {
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(bool iconVisible READ iconVisible WRITE setIconVisible)
+    Q_PROPERTY(double iconRotation READ iconRotation WRITE setIconRotation)
+    Q_PROPERTY(bool iconRotating READ iconRotating WRITE setIconRotating)
+    Q_PROPERTY(double iconRotationSpeed READ iconRotationSpeed WRITE setIconRotationSpeed)
     Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)
     Q_PROPERTY(IconPlacement iconPlacement READ iconPlacement WRITE setIconPlacement)
 
@@ -70,6 +74,15 @@ public:
     void setCornerRadius(int radius);
     qreal borderWidth() const;
     void setBorderWidth(qreal width);
+    bool iconVisible() const;
+    void setIconVisible(bool visible);
+    double iconRotation() const;
+    void setIconRotation(double degrees);
+    bool iconRotating() const;
+    void setIconRotating(bool rotating);
+    double iconRotationSpeed() const;
+    void setIconRotationSpeed(double revolutionsPerSecond);
+
     int iconSpacing() const;
     void setIconSpacing(int spacing);
     IconPlacement iconPlacement() const;

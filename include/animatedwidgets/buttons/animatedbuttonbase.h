@@ -1,7 +1,6 @@
 #pragma once
 
 #include "animatedwidgets/buttons/buttonstate.h"
-#include "animatedwidgets/buttons/buttoncontentoptions.h"
 
 #include <QScopedPointer>
 #include <QPushButton>
@@ -40,7 +39,6 @@ protected:
     QColor animatedBackgroundColor() const;
     QColor animatedBorderColor() const;
     QColor animatedContentColor() const;
-    static ButtonContentOptions::Placement contentPlacement(IconPlacement placement);
 
     virtual void updateAnimationTargets(bool immediate) = 0;
     bool event(QEvent* event) override;

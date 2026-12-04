@@ -1,4 +1,5 @@
 #include "animatedwidgets/labels/iconlabel.h"
+#include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/labels/internal/iconlabelcontent.h"
 
 #include <QEvent>
@@ -7,6 +8,8 @@
 namespace animatedwidgets {
 
 struct IconLabel::Private {
+    IconSpin m_iconSpin;
+
     QString m_text;
     QIcon m_icon;
     QSize m_iconSize{16, 16};
@@ -23,6 +26,45 @@ IconLabel::IconLabel(QWidget* parent)
 }
 
 IconLabel::~IconLabel() = default;
+
+double IconLabel::iconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void IconLabel::setIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool IconLabel::iconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void IconLabel::setIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_content.iconVisible && !icon().isNull());
+}
+
+bool IconLabel::iconVisible() const {
+    return d->m_content.iconVisible;
+}
+
+void IconLabel::setIconVisible(bool visible) {
+    if (d->m_content.iconVisible == visible)
+        return;
+    d->m_content.iconVisible = visible;
+    updateGeometry();
+    update();
+}
+
+double IconLabel::iconRotation() const {
+    return d->m_content.iconRotation;
+}
+
+void IconLabel::setIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_content.iconRotation == degrees)
+        return;
+    d->m_content.iconRotation = degrees;
+    update();
+}
 
 QString IconLabel::text() const {
     return d->m_text;
@@ -160,11 +202,14 @@ QSize IconLabel::sizeHint() const {
 }
 
 void IconLabel::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_content.iconVisible && !icon().isNull());
     QPainter painter(this);
     const QColor color = isEnabled()
             ? (d->m_contentNormal.isValid() ? d->m_contentNormal : palette().color(QPalette::WindowText))
             : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
-    ButtonPainter::drawContent(painter, QRectF(rect()), d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color));
+    auto options = d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color);
+    options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
+    ButtonPainter::drawContent(painter, QRectF(rect()), options);
 }
 
 void IconLabel::changeEvent(QEvent* event) {

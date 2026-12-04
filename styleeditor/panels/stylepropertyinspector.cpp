@@ -12,8 +12,11 @@
 #include <QSignalBlocker>
 #include <QTreeWidget>
 
+#include <algorithm>
+
 using animatedwidgets::styleeditor::StyleProperty;
 using animatedwidgets::styleeditor::StylePropertyStateUtils;
+using animatedwidgets::styleeditor::StylePropertyType;
 
 StylePropertyInspector::StylePropertyInspector(QTreeWidget* tree, QObject* parent)
     : QObject(parent)
@@ -80,6 +83,22 @@ void StylePropertyInspector::setProperties(const QList<StyleProperty>& propertie
     m_tree->setUpdatesEnabled(updatesEnabled);
 }
 
+void StylePropertyInspector::updateValues(const QList<StyleProperty>& properties) {
+    bool changed = false;
+    for (StyleProperty& property : m_properties) {
+        const auto incoming = std::find_if(properties.cbegin(), properties.cend(), [&property](const StyleProperty& candidate) {
+            return candidate.name == property.name;
+        });
+        if (incoming == properties.cend() || property.value == incoming->value)
+            continue;
+        property.value = incoming->value;
+        updateRowValue(property);
+        changed = true;
+    }
+    if (changed)
+        refreshEnabledStates();
+}
+
 void StylePropertyInspector::clear() {
     setProperties({});
 }
@@ -116,12 +135,8 @@ StylePropertyRow* StylePropertyInspector::createRow(const StyleProperty& propert
             showIconPopup(row, reference, generation);
     });
     connect(row, &StylePropertyRow::resetRequested, this, [this, name, generation, defaultValue = property.defaultValue] {
-        if (generation != m_generation)
-            return;
-        const QPointer<StylePropertyInspector> inspector(this);
-        changeValue(name, defaultValue);
-        if (inspector && generation == m_generation)
-            setProperties(m_properties);
+        if (generation == m_generation)
+            changeValue(name, defaultValue);
     });
     return row;
 }
@@ -162,10 +177,21 @@ void StylePropertyInspector::changeValue(const QString& name, const QVariant& va
         if (property.value == value || !StylePropertyStateUtils::isEnabled(property, m_properties))
             return;
         property.value = value;
+        updateRowValue(property);
         refreshEnabledStates();
         emit valueEdited(name, value);
         return;
     }
+}
+
+void StylePropertyInspector::updateRowValue(const StyleProperty& property) {
+    auto* item = m_propertyItems.value(property.name);
+    auto* row = item ? qobject_cast<StylePropertyRow*>(m_tree->itemWidget(item, 0)) : nullptr;
+    if (!row)
+        return;
+    const QString previewPath = property.type == StylePropertyType::Icon
+        ? StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString()) : QString();
+    row->setValue(property.value, previewPath);
 }
 
 void StylePropertyInspector::refreshEnabledStates() {
@@ -175,7 +201,9 @@ void StylePropertyInspector::refreshEnabledStates() {
             continue;
 
         const bool enabled = StylePropertyStateUtils::isEnabled(property, m_properties);
-        item->setFlags(enabled ? Qt::ItemIsEnabled : Qt::NoItemFlags);
+        const Qt::ItemFlags flags = enabled ? Qt::ItemIsEnabled : Qt::NoItemFlags;
+        if (item->flags() != flags)
+            item->setFlags(flags);
         if (QWidget* row = m_tree->itemWidget(item, 0))
             row->setEnabled(enabled);
     }

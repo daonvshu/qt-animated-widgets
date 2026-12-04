@@ -6,12 +6,8 @@
 
 #include <QScopedPointer>
 #include <QWidget>
-#include <QDateTime>
-#include <QTableView>
-#include <QStyledItemDelegate>
-#include <QStandardItemModel>
+#include <QDate>
 #include <QSharedPointer>
-#include <QPointer>
 
 #include <functional>
 
@@ -19,7 +15,6 @@
 
 namespace animatedwidgets {
 
-class HoverButton;
 
 /**
  * @brief Date selection widget.

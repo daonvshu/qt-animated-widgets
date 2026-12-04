@@ -131,6 +131,7 @@ void StyleEditorPage::connectEditorSignals() {
     connect(editorSession, &StyleEditorSession::contentChanged, this, &WorkspacePage::contentChanged);
     connect(editorSession, &StyleEditorSession::propertyValuesChanged, this, [this](int index) {
         if (index == currentItemIndex()) {
+            propertyInspector->updateValues(editorSession->items().at(index).properties);
             rebuildCode();
             refreshDocumentPreview();
         }
@@ -381,7 +382,6 @@ void StyleEditorPage::rebuildCode() {
 
 void StyleEditorPage::on_resetAllButton_clicked() {
     editorSession->resetProperties(currentItemIndex());
-    rebuildProperties();
 }
 
 void StyleEditorPage::on_copyButton_clicked() {

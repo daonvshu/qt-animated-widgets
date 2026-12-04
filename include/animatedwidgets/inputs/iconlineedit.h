@@ -24,6 +24,12 @@ class IconLineEdit : public LineEdit {
     Q_PROPERTY(QSize trailingIconSize READ trailingIconSize WRITE setTrailingIconSize)
     Q_PROPERTY(bool leadingIconVisible READ leadingIconVisible WRITE setLeadingIconVisible)
     Q_PROPERTY(bool trailingIconVisible READ trailingIconVisible WRITE setTrailingIconVisible)
+    Q_PROPERTY(double leadingIconRotation READ leadingIconRotation WRITE setLeadingIconRotation)
+    Q_PROPERTY(bool leadingIconRotating READ leadingIconRotating WRITE setLeadingIconRotating)
+    Q_PROPERTY(double leadingIconRotationSpeed READ leadingIconRotationSpeed WRITE setLeadingIconRotationSpeed)
+    Q_PROPERTY(double trailingIconRotation READ trailingIconRotation WRITE setTrailingIconRotation)
+    Q_PROPERTY(bool trailingIconRotating READ trailingIconRotating WRITE setTrailingIconRotating)
+    Q_PROPERTY(double trailingIconRotationSpeed READ trailingIconRotationSpeed WRITE setTrailingIconRotationSpeed)
     Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)
     Q_PROPERTY(QColor leadingIconNormalColor READ leadingIconNormalColor WRITE setLeadingIconNormalColor)
     Q_PROPERTY(QColor leadingIconHoverColor READ leadingIconHoverColor WRITE setLeadingIconHoverColor)
@@ -62,6 +68,18 @@ public:
     void setLeadingIconVisible(bool visible);
     bool trailingIconVisible() const;
     void setTrailingIconVisible(bool visible);
+    double leadingIconRotation() const;
+    void setLeadingIconRotation(double degrees);
+    bool leadingIconRotating() const;
+    void setLeadingIconRotating(bool rotating);
+    double leadingIconRotationSpeed() const;
+    void setLeadingIconRotationSpeed(double revolutionsPerSecond);
+    double trailingIconRotation() const;
+    void setTrailingIconRotation(double degrees);
+    bool trailingIconRotating() const;
+    void setTrailingIconRotating(bool rotating);
+    double trailingIconRotationSpeed() const;
+    void setTrailingIconRotationSpeed(double revolutionsPerSecond);
     int iconSpacing() const;
     void setIconSpacing(int spacing);
     QColor leadingIconNormalColor() const;

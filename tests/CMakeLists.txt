@@ -20,6 +20,7 @@ add_test(NAME tstbuttonstatecolors COMMAND tstbuttonstatecolors)
 
 add_executable(tsticonproperties tsticonproperties.cpp)
 target_link_libraries(tsticonproperties PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tsticonproperties PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tsticonproperties COMMAND tsticonproperties)
 
 add_executable(tstdefaultpopupmenumodel tstdefaultpopupmenumodel.cpp)
@@ -56,7 +57,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/plugins/stylepluginregistry.cpp
         ../styleeditor/utils/stylewidgettypeutils.cpp
     )
-    target_link_libraries(tststylepluginregistry PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(tststylepluginregistry PRIVATE AnimatedWidgets::StyleEditorApi AnimatedWidgetsPreviewCatalog Qt${QT_VERSION_MAJOR}::Test)
     target_compile_definitions(tststylepluginregistry PRIVATE
         STYLE_PLUGIN_DIRECTORY="$<TARGET_FILE_DIR:animatedwidgets-styleeditor>/plugins/styleeditor"
     )

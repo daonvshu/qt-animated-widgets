@@ -12,9 +12,6 @@
 #include <QStringList>
 #include <functional>
 
-class QHBoxLayout;
-class QLabel;
-class QScrollArea;
 
 namespace animatedwidgets {
 
@@ -22,7 +19,6 @@ class DefaultPopupMenuModel;
 class HoverIconButton;
 class LineEdit;
 class PopupMenuFilterModel;
-class TagWidget;
 
 class MultiSelectComboBox : public CompositeInputBase {
     Q_OBJECT

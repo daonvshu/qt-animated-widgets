@@ -32,7 +32,7 @@ void MultilineInputAppearance::initialize() {
     for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
         transition->setDuration(m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
-        QObject::connect(transition, &ValueTransition::valueChanged, m_owner, [this] {
+        QObject::connect(transition, &ValueTransition::valueChanged, &m_connections, [this] {
             m_owner->update();
             m_owner->viewport()->update();
         });
@@ -53,7 +53,7 @@ void MultilineInputAppearance::initializeScrollBars() {
     for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {
         if (auto* scrollBar = qobject_cast<ScrollBar*>(bar)) {
             scrollBar->setManagedByMultilineInput();
-            QObject::connect(scrollBar, &ScrollBar::scrollBarStyleChanged, m_owner, [this] { updateScrollBarStyles(); });
+            QObject::connect(scrollBar, &ScrollBar::scrollBarStyleChanged, &m_connections, [this] { updateScrollBarStyles(); });
         }
 
         auto* container = bar->parentWidget();

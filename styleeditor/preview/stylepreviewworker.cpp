@@ -1,6 +1,7 @@
 #include "stylepreviewworker.h"
 
 #include "stylepreviewcanvas.h"
+#include "stylepreviewcatalog.h"
 #include "stylepreviewchannel.h"
 #include "stylepreviewprotocol.h"
 #include "../utils/stylecodegenerator.h"
@@ -20,7 +21,6 @@ using animatedwidgets::styleeditor::StylePropertyType;
 StylePreviewWorker::StylePreviewWorker(const QString& serverName, const QString& token)
     : m_canvas(std::make_unique<StylePreviewCanvas>())
 {
-    m_registry.load(QApplication::applicationDirPath() + QStringLiteral("/plugins/styleeditor"));
     auto* socket = new QLocalSocket;
     m_channel = new StylePreviewChannel(socket, this);
     connect(socket, &QLocalSocket::connected, this, [this, token] {
@@ -87,7 +87,7 @@ void StylePreviewWorker::resizeCanvas(const QJsonObject& message) {
 
 bool StylePreviewWorker::createPreview(const QJsonObject& data) {
     const QString typeId = data.value(QStringLiteral("typeId")).toString();
-    const auto* type = m_registry.findType(typeId);
+    const auto* type = StylePreviewCatalog::findType(typeId);
     if (!type || !type->create || !type->properties)
         return false;
 
@@ -137,7 +137,9 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     const bool created = !m_preview || m_item.id != data.value(QStringLiteral("id")).toString()
         || m_item.widgetTypeId != data.value(QStringLiteral("typeId")).toString() || m_item.styleSheet != styleSheet;
     if (created && !createPreview(data)) {
-        sendError(message, QStringLiteral("The selected plugin could not create its preview widget."));
+        delete m_preview.data();
+        m_item = {};
+        sendError(message, QStringLiteral("An isolated preview is unavailable for this widget type."));
         return;
     }
     m_item.displayName = data.value(QStringLiteral("name")).toString();

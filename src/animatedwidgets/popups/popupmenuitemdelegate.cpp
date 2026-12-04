@@ -13,6 +13,7 @@
 #include <QTextDocument>
 #include <QAbstractTextDocumentLayout>
 #include <QTextOption>
+#include <QWidget>
 #include <QtMath>
 
 namespace animatedwidgets {
@@ -145,8 +146,8 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
             contentRect.setLeft(iconX + checkedIconSize.width() + checkedIconSpacing);
     }
 
-    const QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
     if (hasItemIcons(index)) {
+        const QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
         const QSize iconSize = itemIconSize.expandedTo(QSize(1, 1));
         const qreal iconX = contentRect.left();
         const qreal iconY = contentRect.center().y() - iconSize.height() / 2.0;

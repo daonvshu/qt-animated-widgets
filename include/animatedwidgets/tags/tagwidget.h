@@ -9,13 +9,16 @@
 
 namespace animatedwidgets {
 
-class HoverIconButton;
 
 class TagWidget : public QWidget {
     Q_OBJECT
     Q_PROPERTY(QString text READ text WRITE setText)
     Q_PROPERTY(QIcon icon READ icon WRITE setIcon)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(bool iconVisible READ iconVisible WRITE setIconVisible)
+    Q_PROPERTY(double iconRotation READ iconRotation WRITE setIconRotation)
+    Q_PROPERTY(bool iconRotating READ iconRotating WRITE setIconRotating)
+    Q_PROPERTY(double iconRotationSpeed READ iconRotationSpeed WRITE setIconRotationSpeed)
     Q_PROPERTY(QColor background READ background WRITE setBackground)
     Q_PROPERTY(QColor border READ border WRITE setBorder)
     Q_PROPERTY(QColor content READ content WRITE setContent)
@@ -38,6 +41,15 @@ public:
     void setText(const QString& text);
     QIcon icon() const;
     void setIcon(const QIcon& icon);
+    bool iconVisible() const;
+    void setIconVisible(bool visible);
+    double iconRotation() const;
+    void setIconRotation(double degrees);
+    bool iconRotating() const;
+    void setIconRotating(bool rotating);
+    double iconRotationSpeed() const;
+    void setIconRotationSpeed(double revolutionsPerSecond);
+
     bool iconHint() const;
     void setIconHint(bool enabled);
 

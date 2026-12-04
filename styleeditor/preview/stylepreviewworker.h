@@ -2,7 +2,6 @@
 
 #include "../document/styleeditoritem.h"
 #include "../document/styleresourceentry.h"
-#include "../plugins/stylepluginregistry.h"
 
 #include <QObject>
 #include <QPointer>
@@ -28,7 +27,6 @@ private:
     bool updateResources(const QJsonObject& data);
     void sendError(const QJsonObject& request, const QString& error);
 
-    StylePluginRegistry m_registry;
     std::unique_ptr<QWindow> m_hostWindow;
     std::unique_ptr<StylePreviewCanvas> m_canvas;
     StylePreviewChannel* m_channel = nullptr;

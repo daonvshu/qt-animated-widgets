@@ -24,6 +24,8 @@ for custom-painted trees and popup style objects that cannot consume QSS directl
 their colors are defined in each theme's `palette.css`. Newly created rows,
 dialogs and editor dropdown menus receive the current theme automatically.
 The preview runs in a separate process with its own QApplication and widget tree.
+Its built-in widget factories and property definitions are linked into the
+executable. Isolated previews are available for built-in widget types.
 Editor stylesheets therefore need no per-widget isolation marker. Changing the
 editor theme preserves widget properties, generated code and explicit preview
 backgrounds; only a preview using the default canvas background follows the theme.
@@ -182,7 +184,9 @@ only their current values are persisted in JSON. If a document references a
 widget type that is not provided by a loaded plugin, its data is retained without
 an editable preview. Unknown property values are also preserved on save.
 
-The editor loads style editor plugins from:
+The editor looks for style editor plugins in the following directory. Qt filters
+library filenames for the current platform, including DLLs on Windows and shared
+objects on Linux.
 
 ```text
 <editor directory>/plugins/styleeditor/

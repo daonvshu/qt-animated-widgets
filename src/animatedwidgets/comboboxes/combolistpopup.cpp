@@ -64,7 +64,13 @@ ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
     });
 }
 
-ComboListPopup::~ComboListPopup() = default;
+ComboListPopup::~ComboListPopup() {
+    d->m_closing = true;
+    disconnect(this, &BasePopupDlg::closeRequested, this, nullptr);
+    disconnect(this, &PopupMenu::itemTriggered, this, nullptr);
+    if (auto* filter = findChild<PopupMenuFilterModel*>(QString(), Qt::FindDirectChildrenOnly))
+        disconnect(filter, nullptr, this, nullptr);
+}
 
 void ComboListPopup::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {
     d->m_root = root;

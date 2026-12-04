@@ -1,16 +1,33 @@
 add_custom_target(animatedwidgetsstyleeditorplugins)
 
+set(style_preview_catalog_dir "${PROJECT_SOURCE_DIR}/styleeditor/preview")
+set(style_plugin_shared_sources
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepluginproperties.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepluginproperties.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/styleplugintypeutils.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/styleobjectproperties.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/scrollbarstylebindings.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepreviewdata.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepreviewdata.cpp
+)
+
+add_library(AnimatedWidgetsPreviewCatalog STATIC
+    ${style_preview_catalog_dir}/stylepreviewcatalog.h
+    ${style_preview_catalog_dir}/stylepreviewcatalog.cpp
+    ${style_plugin_shared_sources}
+)
+target_link_libraries(AnimatedWidgetsPreviewCatalog PRIVATE
+    AnimatedWidgets::StyleEditorApi
+    AnimatedWidgets::AnimatedWidgets
+)
+
 function(animatedwidgets_add_style_plugin category)
     set(target "animatedwidgetsstyleeditor${category}")
-    add_library(${target} MODULE ${ARGN}
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepluginproperties.h
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepluginproperties.cpp
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/styleplugintypeutils.h
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/styleobjectproperties.h
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/scrollbarstylebindings.h
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepreviewdata.h
-        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/utils/stylepreviewdata.cpp
-    )
+    set(sources ${ARGN})
+    list(TRANSFORM sources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+    add_library(${target} MODULE ${sources} ${style_plugin_shared_sources})
+    target_compile_definitions(${target} PRIVATE ANIMATEDWIDGETS_STYLE_PLUGIN_MODULE)
+    target_sources(AnimatedWidgetsPreviewCatalog PRIVATE ${sources})
     target_link_libraries(${target} PRIVATE
         AnimatedWidgets::StyleEditorApi
         AnimatedWidgets::AnimatedWidgets

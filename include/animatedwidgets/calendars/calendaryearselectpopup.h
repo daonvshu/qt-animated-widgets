@@ -4,7 +4,6 @@
 
 #include "animatedwidgets/popups/basepopupdlg.h"
 #include <QScopedPointer>
-#include <QDateTime>
 
 namespace animatedwidgets {
 

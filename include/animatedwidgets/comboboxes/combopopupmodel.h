@@ -2,7 +2,6 @@
 
 #include <QScopedPointer>
 #include <QIdentityProxyModel>
-#include <QPersistentModelIndex>
 
 namespace animatedwidgets {
 

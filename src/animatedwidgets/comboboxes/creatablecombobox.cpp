@@ -7,6 +7,7 @@
 #include <QAbstractItemView>
 #include <QAbstractItemModel>
 #include <QKeyEvent>
+#include <QLineEdit>
 
 namespace animatedwidgets {
 

@@ -2,6 +2,7 @@
 #include "animatedwidgets/popups/popupmenurowtype.h"
 
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
+#include <QPersistentModelIndex>
 
 namespace animatedwidgets {
 

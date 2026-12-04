@@ -11,8 +11,22 @@
 
 namespace animatedwidgets {
 
+ButtonContentOptions::Placement ButtonPainter::contentPlacement(AnimatedButtonBase::IconPlacement placement) {
+    switch (placement) {
+        case AnimatedButtonBase::AfterText:
+            return ButtonContentOptions::Placement::AfterText;
+        case AnimatedButtonBase::AboveText:
+            return ButtonContentOptions::Placement::AboveText;
+        case AnimatedButtonBase::BelowText:
+            return ButtonContentOptions::Placement::BelowText;
+        case AnimatedButtonBase::BeforeText:
+            break;
+    }
+    return ButtonContentOptions::Placement::BeforeText;
+}
+
 QSize ButtonPainter::contentSize(const ButtonContentOptions& options) {
-    const bool hasIcon = !options.icon.isNull();
+    const bool hasIcon = options.iconVisible && !options.icon.isNull();
     const bool hasText = !options.iconOnly && !options.text.isEmpty();
     const QFontMetricsF metrics(options.font);
     const int textWidth = hasText ? qCeil(metrics.horizontalAdvance(options.text)) : 0;
@@ -75,7 +89,7 @@ void ButtonPainter::drawContent(QPainter& painter, const QRectF& bounds, const B
     if (available.isEmpty())
         return;
 
-    const bool hasIcon = !options.icon.isNull();
+    const bool hasIcon = options.iconVisible && !options.icon.isNull();
     const bool hasText = !options.iconOnly && !options.text.isEmpty();
     const QFontMetricsF metrics(options.font);
     const qreal textHeight = hasText ? metrics.height() : 0.0;
@@ -114,7 +128,7 @@ void ButtonPainter::drawContent(QPainter& painter, const QRectF& bounds, const B
 
     if (hasIcon) {
         IconPainter::draw(painter, iconRect, options.icon, options.iconHint ? options.color : QColor(),
-                          options.enabled ? QIcon::Normal : QIcon::Disabled);
+                          options.enabled ? QIcon::Normal : QIcon::Disabled, QIcon::Off, options.iconRotation);
     }
     if (hasText) {
         painter.setPen(options.color);

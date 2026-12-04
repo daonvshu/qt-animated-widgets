@@ -4,11 +4,14 @@
 #include "animatedwidgets/buttons/borderedbutton.h"
 #include "ui_stylepropertyrow.h"
 
+#include <functional>
+
 class StylePropertyRow : public QWidget {
     Q_OBJECT
 
 public:
     explicit StylePropertyRow(const animatedwidgets::styleeditor::StyleProperty& property, QWidget* parent = nullptr);
+    void setValue(const QVariant& value, const QString& iconPreviewPath);
     void setColor(const QColor& color);
     void setIconReference(const QString& reference, const QString& previewPath);
     void setIconPreview(const QString& previewPath);
@@ -35,6 +38,7 @@ private:
     Ui::StylePropertyRow ui;
 
     animatedwidgets::styleeditor::StyleProperty m_property;
+    std::function<void(const QVariant&)> m_setEditorValue;
     animatedwidgets::BorderedButton* m_colorButton = nullptr;
     animatedwidgets::BorderedButton* m_iconButton = nullptr;
     QColor m_automaticColorBackground;

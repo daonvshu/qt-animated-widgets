@@ -6,7 +6,9 @@
 
 class TagStylePlugin : public QObject, public animatedwidgets::styleeditor::StyleEditorPlugin {
     Q_OBJECT
+#ifdef ANIMATEDWIDGETS_STYLE_PLUGIN_MODULE
     Q_PLUGIN_METADATA(IID ANIMATEDWIDGETS_STYLE_EDITOR_PLUGIN_IID FILE "tagstyleplugin.json")
+#endif
     Q_INTERFACES(animatedwidgets::styleeditor::StyleEditorPlugin)
 
 public:

@@ -345,10 +345,16 @@ StylePropertyGroup InputStyleProperties::iconLayout() {
         P::field(QStringLiteral("leadingIconVisible"), QStringLiteral("Leading visible")),
         P::field(QStringLiteral("leadingIconSize"), QStringLiteral("Leading size")),
         P::field(QStringLiteral("leadingIconHint"), QStringLiteral("Tint leading icon")),
+        P::when(P::field(QStringLiteral("leadingIconRotation"), QStringLiteral("Leading rotation (°)")), QStringLiteral("leadingIconVisible")),
+        P::when(P::field(QStringLiteral("leadingIconRotating"), QStringLiteral("Rotate leading icon")), QStringLiteral("leadingIconVisible")),
+        P::when(P::field(QStringLiteral("leadingIconRotationSpeed"), QStringLiteral("Leading Rotation speed (rev/s)")), QStringLiteral("leadingIconRotating")),
         P::icon(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon")),
         P::field(QStringLiteral("trailingIconVisible"), QStringLiteral("Trailing visible")),
         P::field(QStringLiteral("trailingIconSize"), QStringLiteral("Trailing size")),
         P::field(QStringLiteral("trailingIconHint"), QStringLiteral("Tint trailing icon")),
+        P::when(P::field(QStringLiteral("trailingIconRotation"), QStringLiteral("Trailing rotation (°)")), QStringLiteral("trailingIconVisible")),
+        P::when(P::field(QStringLiteral("trailingIconRotating"), QStringLiteral("Rotate trailing icon")), QStringLiteral("trailingIconVisible")),
+        P::when(P::field(QStringLiteral("trailingIconRotationSpeed"), QStringLiteral("Trailing Rotation speed (rev/s)")), QStringLiteral("trailingIconRotating")),
         P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
     };
     return group;
@@ -362,9 +368,15 @@ StylePropertyGroup InputStyleProperties::passwordIconLayout() {
         P::field(QStringLiteral("leadingIconVisible"), QStringLiteral("Leading visible")),
         P::field(QStringLiteral("leadingIconSize"), QStringLiteral("Leading size")),
         P::field(QStringLiteral("leadingIconHint"), QStringLiteral("Tint leading icon")),
+        P::when(P::field(QStringLiteral("leadingIconRotation"), QStringLiteral("Leading rotation (°)")), QStringLiteral("leadingIconVisible")),
+        P::when(P::field(QStringLiteral("leadingIconRotating"), QStringLiteral("Rotate leading icon")), QStringLiteral("leadingIconVisible")),
+        P::when(P::field(QStringLiteral("leadingIconRotationSpeed"), QStringLiteral("Leading Rotation speed (rev/s)")), QStringLiteral("leadingIconRotating")),
         P::field(QStringLiteral("trailingIconVisible"), QStringLiteral("Password toggle visible")),
         P::field(QStringLiteral("trailingIconSize"), QStringLiteral("Password toggle size")),
         P::field(QStringLiteral("trailingIconHint"), QStringLiteral("Tint password toggle icon")),
+        P::when(P::field(QStringLiteral("trailingIconRotation"), QStringLiteral("Toggle rotation (°)")), QStringLiteral("trailingIconVisible")),
+        P::when(P::field(QStringLiteral("trailingIconRotating"), QStringLiteral("Rotate trailing icon")), QStringLiteral("trailingIconVisible")),
+        P::when(P::field(QStringLiteral("trailingIconRotationSpeed"), QStringLiteral("Trailing Rotation speed (rev/s)")), QStringLiteral("trailingIconRotating")),
         P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
     };
     return group;

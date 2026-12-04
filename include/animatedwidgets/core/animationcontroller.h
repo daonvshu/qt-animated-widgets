@@ -7,7 +7,6 @@
 #include <QObject>
 #include <QVariant>
 
-class QPropertyAnimation;
 
 namespace animatedwidgets {
 

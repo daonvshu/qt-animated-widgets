@@ -1,7 +1,9 @@
 #include "animatedwidgets/buttons/checkbox.h"
+#include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/buttons/internal/checkableiconanimator.h"
 
 #include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/iconpainter.h"
 
 #include <QEvent>
 #include <QPainter>
@@ -9,6 +11,8 @@
 namespace animatedwidgets {
 
 struct CheckBox::Private {
+    IconSpin m_iconSpin;
+
     explicit Private(CheckBox* owner)
         : m_animator(owner)
     {
@@ -16,6 +20,8 @@ struct CheckBox::Private {
 
     CheckableIconAnimator m_animator;
     int m_iconSpacing = 8;
+    bool m_iconVisible = true;
+    double m_iconRotation = 0.0;
 };
 
 CheckBox::CheckBox(QWidget* parent)
@@ -27,6 +33,45 @@ CheckBox::CheckBox(QWidget* parent)
 }
 
 CheckBox::~CheckBox() = default;
+
+double CheckBox::iconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void CheckBox::setIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool CheckBox::iconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void CheckBox::setIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_iconVisible);
+}
+
+bool CheckBox::iconVisible() const {
+    return d->m_iconVisible;
+}
+
+void CheckBox::setIconVisible(bool visible) {
+    if (d->m_iconVisible == visible)
+        return;
+    d->m_iconVisible = visible;
+    updateGeometry();
+    update();
+}
+
+double CheckBox::iconRotation() const {
+    return d->m_iconRotation;
+}
+
+void CheckBox::setIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_iconRotation == degrees)
+        return;
+    d->m_iconRotation = degrees;
+    update();
+}
 
 void CheckBox::checkStateSet() {
     QCheckBox::checkStateSet();
@@ -135,21 +180,30 @@ void CheckBox::setAnimationDuration(int duration) {
 }
 
 QSize CheckBox::sizeHint() const {
-    return ButtonPainter::checkableSizeHint(d->m_animator.iconSize(), d->m_iconSpacing, QFontMetrics(font()), text());
+    const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
+    return ButtonPainter::checkableSizeHint(iconSize, d->m_iconVisible ? d->m_iconSpacing : 0, QFontMetrics(font()), text());
 }
 
 void CheckBox::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_iconVisible);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     const QRectF bounds(rect());
-    const QSize iconSize = d->m_animator.iconSize();
-    d->m_animator.paint(painter, ButtonPainter::checkableIndicatorRect(bounds, iconSize, layoutDirection()), isEnabled() ? 1.0 : 0.45);
+    const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
+    if (d->m_iconVisible) {
+        const QRectF indicator = ButtonPainter::checkableIndicatorRect(bounds, iconSize, layoutDirection());
+        painter.save();
+        IconPainter::rotateAroundCenter(painter, indicator, d->m_iconSpin.angle(d->m_iconRotation));
+        d->m_animator.paint(painter, indicator, isEnabled() ? 1.0 : 0.45);
+        painter.restore();
+    }
 
     const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
     painter.setPen(palette().color(group, QPalette::ButtonText));
     painter.setFont(font());
-    painter.drawText(ButtonPainter::checkableTextRect(bounds, iconSize, d->m_iconSpacing, layoutDirection()), Qt::AlignLeft | Qt::AlignVCenter, text());
+    const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
+    painter.drawText(ButtonPainter::checkableTextRect(bounds, iconSize, spacing, layoutDirection()), Qt::AlignLeft | Qt::AlignVCenter, text());
 }
 
 void CheckBox::changeEvent(QEvent* event) {

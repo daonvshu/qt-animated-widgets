@@ -1,4 +1,5 @@
 #include "animatedwidgets/buttons/hovericonbutton.h"
+#include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
@@ -8,6 +9,8 @@
 namespace animatedwidgets {
 
 struct HoverIconButton::Private {
+    IconSpin m_iconSpin;
+
     QColor m_hoverBackground;
     QColor m_pressedBackground;
     QColor m_disabledBackground = Qt::transparent;
@@ -19,6 +22,7 @@ struct HoverIconButton::Private {
     QColor m_checkedContent;
     Shape m_shape = Shape::Circle;
     int m_cornerRadius = 6;
+    double m_embeddedIconRotation = 0.0;
 };
 
 HoverIconButton::HoverIconButton(QWidget* parent)
@@ -29,6 +33,33 @@ HoverIconButton::HoverIconButton(QWidget* parent)
 }
 
 HoverIconButton::~HoverIconButton() = default;
+
+double HoverIconButton::embeddedIconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void HoverIconButton::setEmbeddedIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool HoverIconButton::embeddedIconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void HoverIconButton::setEmbeddedIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, !icon().isNull());
+}
+
+double HoverIconButton::embeddedIconRotation() const {
+    return d->m_embeddedIconRotation;
+}
+
+void HoverIconButton::setEmbeddedIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_embeddedIconRotation == degrees)
+        return;
+    d->m_embeddedIconRotation = degrees;
+    update();
+}
 
 ButtonStateStyle HoverIconButton::normalStyle() const {
     return {{}, {}, d->m_normalContent};
@@ -200,13 +231,14 @@ QSize HoverIconButton::sizeHint() const {
 }
 
 void HoverIconButton::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(!icon().isNull());
     QPainter painter(this);
     ButtonPainter::drawSurface(painter, QRectF(rect()),
                                ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle});
     ButtonPainter::drawContent(
             painter, rect(),
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
-                                 Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
+                                 Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled(), true, d->m_iconSpin.angle(d->m_embeddedIconRotation)});
 }
 
 } // namespace animatedwidgets

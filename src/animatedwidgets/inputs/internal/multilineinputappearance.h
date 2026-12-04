@@ -4,6 +4,7 @@
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QColor>
+#include <QObject>
 
 #include <functional>
 
@@ -109,6 +110,8 @@ private:
     int m_animationDuration = 300;
     bool m_hasError = false;
     bool m_hovered = false;
+
+    QObject m_connections;
 };
 
 } // namespace animatedwidgets

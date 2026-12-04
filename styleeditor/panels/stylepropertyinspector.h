@@ -24,6 +24,7 @@ public:
     explicit StylePropertyInspector(QTreeWidget* tree, QObject* parent = nullptr);
 
     void setProperties(const QList<animatedwidgets::styleeditor::StyleProperty>& properties);
+    void updateValues(const QList<animatedwidgets::styleeditor::StyleProperty>& properties);
     void clear();
     void setResourceSettings(const StyleResourceSettings& settings);
 
@@ -35,6 +36,7 @@ signals:
 private:
     StylePropertyRow* createRow(const animatedwidgets::styleeditor::StyleProperty& property);
     void changeValue(const QString& name, const QVariant& value);
+    void updateRowValue(const animatedwidgets::styleeditor::StyleProperty& property);
     void refreshEnabledStates();
     void showColorPopup(StylePropertyRow* row, const QColor& color, quint64 generation);
     void showIconPopup(StylePropertyRow* row, const QString& reference, quint64 generation);

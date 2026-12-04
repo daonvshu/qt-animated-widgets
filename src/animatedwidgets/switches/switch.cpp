@@ -1,4 +1,5 @@
 #include "animatedwidgets/switches/switch.h"
+#include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
@@ -13,6 +14,8 @@
 namespace animatedwidgets {
 
 struct Switch::Private {
+    IconSpin m_iconSpin;
+
     explicit Private(Switch* owner)
         : m_position(owner)
         , m_trackColor(owner)
@@ -30,6 +33,8 @@ struct Switch::Private {
     int m_thumbMargin = 3;
     int m_handleRadius = 0;
     QIcon m_handleIcon;
+    bool m_handleIconVisible = true;
+    double m_handleIconRotation = 0.0;
     bool m_iconHint = false;
     int m_textSpacing = 8;
     ValueTransition m_position;
@@ -51,6 +56,22 @@ Switch::Switch(QWidget* parent)
 }
 
 Switch::~Switch() = default;
+
+double Switch::handleIconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void Switch::setHandleIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool Switch::handleIconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void Switch::setHandleIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_handleIconVisible && !d->m_handleIcon.isNull());
+}
 
 QColor Switch::uncheckedTrackColor() const {
     return d->m_uncheckedTrackColor;
@@ -144,6 +165,28 @@ void Switch::setHandleIcon(const QIcon& icon) {
     update();
 }
 
+bool Switch::handleIconVisible() const {
+    return d->m_handleIconVisible;
+}
+
+void Switch::setHandleIconVisible(bool visible) {
+    if (d->m_handleIconVisible == visible)
+        return;
+    d->m_handleIconVisible = visible;
+    update();
+}
+
+double Switch::handleIconRotation() const {
+    return d->m_handleIconRotation;
+}
+
+void Switch::setHandleIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_handleIconRotation == degrees)
+        return;
+    d->m_handleIconRotation = degrees;
+    update();
+}
+
 bool Switch::iconHint() const {
     return d->m_iconHint;
 }
@@ -195,6 +238,7 @@ bool Switch::hitButton(const QPoint& pos) const {
 }
 
 void Switch::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_handleIconVisible && !d->m_handleIcon.isNull());
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRect bounds = rect();
@@ -212,13 +256,14 @@ void Switch::paintEvent(QPaintEvent*) {
     const qreal progress = qBound(qreal(0), d->m_position.current().toReal(), qreal(1));
     const qreal offset = (layoutDirection() == Qt::RightToLeft ? 1.0 - progress : progress) * travel;
     const QRectF handle(track.left() + margin + offset, track.center().y() - radius, diameter, diameter);
-    if (d->m_handleIcon.isNull()) {
+    if (!d->m_handleIconVisible || d->m_handleIcon.isNull()) {
         painter.setBrush(d->m_thumbColor.current().value<QColor>());
         painter.drawEllipse(handle);
     } else {
         const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
         const QIcon::State state = isChecked() ? QIcon::On : QIcon::Off;
-        IconPainter::draw(painter, handle, d->m_handleIcon, d->m_iconHint ? d->m_thumbColor.current().value<QColor>() : QColor(), mode, state);
+        IconPainter::draw(painter, handle, d->m_handleIcon, d->m_iconHint ? d->m_thumbColor.current().value<QColor>() : QColor(), mode, state,
+                          d->m_iconSpin.angle(d->m_handleIconRotation));
     }
 
     if (!text().isEmpty()) {

@@ -1,5 +1,6 @@
 #include "animatedwidgets/styleeditor/api/styleeditorplugin.h"
 #include "../styleeditor/plugins/stylepluginregistry.h"
+#include "../styleeditor/preview/stylepreviewcatalog.h"
 
 #include <QDir>
 #include <QLibrary>
@@ -16,6 +17,9 @@ private slots:
 };
 
 void StylePluginRegistryTest::independentPluginCatalogs() {
+    QVERIFY(StylePreviewCatalog::findType(QStringLiteral("filledbutton")));
+    QVERIFY(!StylePreviewCatalog::findType(QStringLiteral("external.example")));
+
     const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 4},
                                          {QStringLiteral("animatedwidgets.selections"), 2},
                                          {QStringLiteral("animatedwidgets.switches"), 1},   {QStringLiteral("animatedwidgets.progressbars"), 1},
@@ -48,6 +52,11 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
             QVERIFY(type.suggestedSize.isValid());
             QVERIFY(type.create);
             QVERIFY(type.properties);
+            const auto* previewType = StylePreviewCatalog::findType(type.id);
+            QVERIFY2(previewType, qPrintable(type.id));
+            QCOMPARE(previewType->typeName, type.typeName);
+            QCOMPARE(previewType->suggestedSize, type.suggestedSize);
+            QVERIFY(previewType->create && previewType->properties);
             typeIds.insert(type.id);
         }
     }

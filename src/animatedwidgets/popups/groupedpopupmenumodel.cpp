@@ -7,6 +7,12 @@
 namespace animatedwidgets {
 
 struct GroupedPopupMenuModel::Private {
+    struct Entry {
+        int groupIndex = -1;
+        int sourceItemIndex = -1;
+        int itemIndex = -1;
+    };
+
     QList<PopupMenuGroup> m_groups;
     QList<Entry> m_entries;
     QList<QPair<int, int>> m_selectedIndexes;
@@ -29,7 +35,7 @@ QVariant GroupedPopupMenuModel::data(const QModelIndex& index, int role) const {
     if (!ownsIndex(index))
         return QVariant();
 
-    const Entry& entry = d->m_entries.at(index.row());
+    const auto& entry = d->m_entries.at(index.row());
     if (role == PopupMenuItem::GroupIndexRole)
         return entry.groupIndex;
     if (entry.sourceItemIndex < 0)
@@ -45,7 +51,7 @@ QVariant GroupedPopupMenuModel::data(const QModelIndex& index, int role) const {
 Qt::ItemFlags GroupedPopupMenuModel::flags(const QModelIndex& index) const {
     if (!ownsIndex(index) || d->m_entries.at(index.row()).itemIndex < 0)
         return Qt::NoItemFlags;
-    const Entry& entry = d->m_entries.at(index.row());
+    const auto& entry = d->m_entries.at(index.row());
     return d->m_groups.at(entry.groupIndex).items.at(entry.sourceItemIndex).enabled
         ? Qt::ItemIsEnabled | Qt::ItemIsSelectable : Qt::ItemIsSelectable;
 }
@@ -54,7 +60,7 @@ bool GroupedPopupMenuModel::setData(const QModelIndex& index, const QVariant& va
     if (!ownsIndex(index))
         return false;
 
-    const Entry& entry = d->m_entries.at(index.row());
+    const auto& entry = d->m_entries.at(index.row());
     if (entry.sourceItemIndex < 0)
         return setGroupData(entry.groupIndex, value, role);
     if (role != Qt::CheckStateRole) {
@@ -123,7 +129,7 @@ bool GroupedPopupMenuModel::setGroupData(int groupIndex, const QVariant& value, 
         values.remove(role);
 
     for (int row = 0; row < d->m_entries.size(); ++row) {
-        const Entry& entry = d->m_entries.at(row);
+        const auto& entry = d->m_entries.at(row);
         if (entry.groupIndex == groupIndex && entry.sourceItemIndex < 0) {
             emit dataChanged(index(row), index(row), {role});
             break;
@@ -204,7 +210,7 @@ void GroupedPopupMenuModel::setItemEnabled(int groupIndex, int itemIndex, bool e
     if (!item.isValid())
         return;
 
-    const Entry& entry = d->m_entries.at(item.row());
+    const auto& entry = d->m_entries.at(item.row());
     auto& data = d->m_groups[groupIndex].items[entry.sourceItemIndex];
     if (data.enabled == enabled)
         return;
@@ -215,7 +221,7 @@ void GroupedPopupMenuModel::setItemEnabled(int groupIndex, int itemIndex, bool e
 QPair<int, int> GroupedPopupMenuModel::logicalIndex(const QModelIndex& index) const {
     if (!ownsIndex(index) || d->m_entries.at(index.row()).itemIndex < 0)
         return {-1, -1};
-    const Entry& entry = d->m_entries.at(index.row());
+    const auto& entry = d->m_entries.at(index.row());
     return {entry.groupIndex, entry.itemIndex};
 }
 
@@ -223,7 +229,7 @@ QModelIndex GroupedPopupMenuModel::indexForItem(int groupIndex, int itemIndex) c
     if (groupIndex < 0 || groupIndex >= d->m_groups.size() || itemIndex < 0)
         return QModelIndex();
     for (int row = 0; row < d->m_entries.size(); ++row) {
-        const Entry& entry = d->m_entries.at(row);
+        const auto& entry = d->m_entries.at(row);
         if (entry.groupIndex == groupIndex && entry.itemIndex == itemIndex)
             return index(row);
     }

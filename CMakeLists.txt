@@ -147,7 +147,7 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/popups/popupmenu.cpp
     include/animatedwidgets/popups/treepopupmenu.h
     src/animatedwidgets/popups/treepopupmenu.cpp
-    include/animatedwidgets/buttons/buttoncontentoptions.h
+    src/animatedwidgets/buttons/internal/buttoncontentoptions.h
     include/animatedwidgets/buttons/animatedbuttonbase.h
     src/animatedwidgets/buttons/animatedbuttonbase.cpp
     include/animatedwidgets/buttons/buttonstate.h
@@ -171,6 +171,8 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/utils/buttonpainter.h
     src/animatedwidgets/utils/buttonpainter.cpp
     src/animatedwidgets/utils/iconpainter.h
+    src/animatedwidgets/utils/iconspin.h
+    src/animatedwidgets/utils/iconspin.cpp
     src/animatedwidgets/utils/iconpainter.cpp
     src/animatedwidgets/buttons/internal/checkableiconpainter.h
     src/animatedwidgets/buttons/internal/checkableiconpainter.cpp
@@ -307,6 +309,7 @@ endif()
 if(BUILD_STYLE_EDITOR)
     add_subdirectory(styleeditor)
     add_subdirectory(plugins/styleeditor)
+    target_link_libraries(animatedwidgets-styleeditor PRIVATE AnimatedWidgetsPreviewCatalog)
     add_dependencies(animatedwidgets-styleeditor animatedwidgetsstyleeditorplugins)
 endif()
 

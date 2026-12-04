@@ -8,7 +8,6 @@
 #include <QColor>
 #include <QComboBox>
 #include <QIcon>
-#include <QLineEdit>
 
 namespace animatedwidgets {
 

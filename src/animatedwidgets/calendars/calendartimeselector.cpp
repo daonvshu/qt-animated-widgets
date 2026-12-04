@@ -4,7 +4,10 @@
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QBoxLayout>
+#include <QLabel>
+#include <QListView>
 #include <QStandardItemModel>
+#include <QVariant>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
 

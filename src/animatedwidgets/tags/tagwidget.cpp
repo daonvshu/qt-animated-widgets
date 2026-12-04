@@ -1,4 +1,5 @@
 #include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/utils/buttonpainter.h"
@@ -11,6 +12,10 @@
 namespace animatedwidgets {
 
 struct TagWidget::Private {
+    IconSpin m_iconSpin;
+    double m_iconRotation = 0.0;
+    bool m_iconVisible = true;
+
     TagStyle m_style;
     QString m_text;
     QIcon m_icon;
@@ -32,6 +37,45 @@ TagWidget::TagWidget(QWidget* parent)
 }
 
 TagWidget::~TagWidget() = default;
+
+double TagWidget::iconRotationSpeed() const {
+    return d->m_iconSpin.speed();
+}
+
+void TagWidget::setIconRotationSpeed(double revolutionsPerSecond) {
+    d->m_iconSpin.setSpeed(revolutionsPerSecond);
+}
+
+bool TagWidget::iconRotating() const {
+    return d->m_iconSpin.isEnabled();
+}
+
+void TagWidget::setIconRotating(bool rotating) {
+    d->m_iconSpin.setEnabled(*this, rotating, d->m_iconVisible && !d->m_icon.isNull());
+}
+
+bool TagWidget::iconVisible() const {
+    return d->m_iconVisible;
+}
+
+void TagWidget::setIconVisible(bool visible) {
+    if (d->m_iconVisible == visible)
+        return;
+    d->m_iconVisible = visible;
+    updateGeometry();
+    update();
+}
+
+double TagWidget::iconRotation() const {
+    return d->m_iconRotation;
+}
+
+void TagWidget::setIconRotation(double degrees) {
+    if (!qIsFinite(degrees) || d->m_iconRotation == degrees)
+        return;
+    d->m_iconRotation = degrees;
+    update();
+}
 
 QString TagWidget::text() const {
     return d->m_text;
@@ -200,7 +244,8 @@ void TagWidget::setCloseButtonVisible(bool visible) {
 }
 
 QSize TagWidget::sizeHint() const {
-    const ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), d->m_style.content, d->m_style.iconSpacing};
+    ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), d->m_style.content, d->m_style.iconSpacing};
+    options.iconVisible = d->m_iconVisible;
     QSize size = ButtonPainter::contentSize(options);
     if (d->m_style.closeButtonVisible) {
         size.rwidth() += d->m_style.iconSpacing + d->m_style.closeButtonSize;
@@ -244,6 +289,7 @@ bool TagWidget::event(QEvent* event) {
 }
 
 void TagWidget::paintEvent(QPaintEvent*) {
+    d->m_iconSpin.setIconVisible(d->m_iconVisible && !d->m_icon.isNull());
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     ButtonPainter::drawSurface(painter, QRectF(rect()),
@@ -260,6 +306,8 @@ void TagWidget::paintEvent(QPaintEvent*) {
     }
     ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), isEnabled() ? d->m_style.content : d->m_style.disabledContent, d->m_style.iconSpacing};
     options.iconHint = d->m_style.iconHint;
+    options.iconVisible = d->m_iconVisible;
+    options.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
     options.enabled = isEnabled();
     if (layoutDirection() == Qt::RightToLeft)
         options.placement = ButtonContentOptions::Placement::AfterText;
