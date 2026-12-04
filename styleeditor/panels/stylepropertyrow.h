@@ -16,7 +16,10 @@ public:
     void setIconReference(const QString& reference, const QString& previewPath);
     void setIconPreview(const QString& previewPath);
     void setAutomaticColorBackground(const QColor& color);
+    int baseRowHeight() const;
     int rowHeight() const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void valueEdited(const QVariant& value);
@@ -27,12 +30,14 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private slots:
     void on_resetButton_clicked();
 
 private:
     void createLayout();
+    void scheduleRowHeightUpdate();
     void refreshColor();
 
     Ui::StylePropertyRow ui;

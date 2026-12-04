@@ -38,8 +38,10 @@
 
 #StyleIconResourcePopup animatedwidgets--OutlineButton {
     min-height: 28px;
+    min-width: 80px;
     qproperty-animateContentColor: true;
     qproperty-cornerRadius: 4;
+    qproperty-contentHorizontalPadding: 14;
 }
 
 #StyleIconResourcePopup animatedwidgets--ComboBox#qrcCombo {
@@ -53,8 +55,10 @@
 
 #StyleIconResourcePopup animatedwidgets--FilledButton {
     min-height: 28px;
+    min-width: 80px;
     qproperty-animateContentColor: true;
     qproperty-cornerRadius: 4;
+    qproperty-contentHorizontalPadding: 14;
 }</string>
   </property>
   <layout class="QVBoxLayout" name="dialogLayout">
@@ -83,6 +87,7 @@
    <item><widget class="QLabel" name="statusLabel">
     <property name="wordWrap"><bool>true</bool></property><property name="textFormat"><enum>Qt::PlainText</enum></property></widget></item>
    <item><layout class="QHBoxLayout" name="actionLayout">
+    <property name="spacing"><number>8</number></property>
     <item><widget class="aw::OutlineButton" name="clearButton">
      <property name="text"><string>Clear icon</string></property></widget></item>
     <item><spacer name="actionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property></spacer></item>

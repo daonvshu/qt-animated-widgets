@@ -63,11 +63,29 @@ void StylePropertyRow::createLayout() {
 }
 
 bool StylePropertyRow::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == ui.nameLabel && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
-        QMetaObject::invokeMethod(this, [this] { emit rowHeightChanged(rowHeight()); }, Qt::QueuedConnection);
-    }
+    if (watched == ui.nameLabel && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange))
+        scheduleRowHeightUpdate();
 
     return QWidget::eventFilter(watched, event);
+}
+
+void StylePropertyRow::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    scheduleRowHeightUpdate();
+}
+
+void StylePropertyRow::scheduleRowHeightUpdate() {
+    QMetaObject::invokeMethod(this, [this] {
+        if (!isVisible() || width() <= 0 || ui.nameLabel->width() <= 0)
+            return;
+        emit rowHeightChanged(rowHeight());
+    }, Qt::QueuedConnection);
+}
+
+int StylePropertyRow::baseRowHeight() const {
+    const auto margins = ui.rowLayout->contentsMargins();
+    const int controlHeight = qMax(ui.editorHost->sizeHint().height(), ui.resetButton->minimumHeight());
+    return qMax(ui.nameLabel->minimumSizeHint().height(), controlHeight) + margins.top() + margins.bottom();
 }
 
 int StylePropertyRow::rowHeight() const {
@@ -75,6 +93,14 @@ int StylePropertyRow::rowHeight() const {
     const int labelHeight = ui.nameLabel->heightForWidth(ui.nameLabel->width());
     const int controlHeight = qMax(ui.editorHost->sizeHint().height(), ui.resetButton->minimumHeight());
     return qMax(labelHeight, controlHeight) + margins.top() + margins.bottom();
+}
+
+QSize StylePropertyRow::sizeHint() const {
+    return QSize(QWidget::sizeHint().width(), baseRowHeight());
+}
+
+QSize StylePropertyRow::minimumSizeHint() const {
+    return QSize(QWidget::minimumSizeHint().width(), baseRowHeight());
 }
 
 void StylePropertyRow::setValue(const QVariant& value, const QString& iconPreviewPath) {
