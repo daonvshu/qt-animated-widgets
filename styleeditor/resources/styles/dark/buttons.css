@@ -24,8 +24,10 @@ animatedwidgets--Switch {
     qproperty-uncheckedTrackColor: #414d64;
 }
 
-StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
-StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton {
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton {
     qproperty-backgroundNormal: #202636;
     qproperty-backgroundHover: #171c28;
     qproperty-backgroundPressed: #3e4775;

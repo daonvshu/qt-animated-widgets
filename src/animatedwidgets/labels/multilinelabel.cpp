@@ -116,7 +116,7 @@ void MultilineLabel::setContentVerticalPadding(int padding) {
 QSize MultilineLabel::sizeHint() const {
     const auto margins = textMargins();
     const auto preferredTextSize = fontMetrics().size(0, layoutText().replace(QChar::LineSeparator, QLatin1Char('\n')));
-    const int width = preferredTextSize.width() + margins.left() + margins.right();
+    const int width = qMin(maximumWidth(), preferredTextSize.width() + margins.left() + margins.right());
     return QSize(width, heightForWidth(width));
 }
 

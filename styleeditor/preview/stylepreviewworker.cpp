@@ -186,36 +186,55 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         }
     }
     StylePreviewUtils::applyState(m_preview, message.value(QStringLiteral("state")).toInt(), m_item.properties);
+    m_preview->ensurePolished();
+    if (created) {
+        m_defaultMinimumSize = m_preview->minimumSize();
+        m_defaultMaximumSize = m_preview->maximumSize();
+    }
     m_defaultSizePolicy = m_preview->sizePolicy();
-    m_defaultMinimumSize = m_preview->minimumSize();
-    m_defaultMaximumSize = m_preview->maximumSize();
 
     const QJsonObject settings = message.value(QStringLiteral("settings")).toObject();
     const bool widthAuto = settings.value(QStringLiteral("widthAuto")).toBool();
     const bool heightAuto = settings.value(QStringLiteral("heightAuto")).toBool();
+    const bool maxWidthAuto = settings.value(QStringLiteral("maxWidthAuto")).toBool(true);
+    const bool maxHeightAuto = settings.value(QStringLiteral("maxHeightAuto")).toBool(true);
+    const int requestedMaxWidth = settings.value(QStringLiteral("maxWidth")).toInt();
+    const int requestedMaxHeight = settings.value(QStringLiteral("maxHeight")).toInt();
     const int rawMode = message.value(QStringLiteral("layoutMode")).toInt(static_cast<int>(StylePreviewLayoutMode::Fixed));
     const StylePreviewLayoutMode layoutMode = rawMode == static_cast<int>(StylePreviewLayoutMode::Layout)
         ? StylePreviewLayoutMode::Layout
         : StylePreviewLayoutMode::Fixed;
 
-    m_preview->ensurePolished();
     const QSize hint = m_preview->sizeHint();
     const QSize size = StylePreviewUtils::resolveSize(QSize(settings.value(QStringLiteral("width")).toInt(), settings.value(QStringLiteral("height")).toInt()),
                                                      m_item.suggestedSize, hint, widthAuto, heightAuto);
     if (layoutMode == StylePreviewLayoutMode::Fixed) {
-        m_preview->setMinimumSize(0, 0);
-        m_preview->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        const QSize targetMinSize(widthAuto ? m_defaultMinimumSize.width() : size.width(),
+                                  heightAuto ? m_defaultMinimumSize.height() : size.height());
+        const QSize targetMaxSize(widthAuto ? m_defaultMaximumSize.width() : size.width(),
+                                  heightAuto ? m_defaultMaximumSize.height() : size.height());
+        if (m_preview->minimumSize() != targetMinSize)
+            m_preview->setMinimumSize(targetMinSize);
+        if (m_preview->maximumSize() != targetMaxSize)
+            m_preview->setMaximumSize(targetMaxSize);
         m_preview->setSizePolicy(widthAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed,
                                  heightAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed);
         m_preview->resize(size);
-        if (!widthAuto)
-            m_preview->setFixedWidth(size.width());
-        if (!heightAuto)
-            m_preview->setFixedHeight(size.height());
     } else {
-        m_preview->setMinimumSize(widthAuto ? m_defaultMinimumSize.width() : size.width(),
-                                  heightAuto ? m_defaultMinimumSize.height() : size.height());
-        m_preview->setMaximumSize(m_defaultMaximumSize);
+        const int maxWidth = !maxWidthAuto && requestedMaxWidth > 0
+            ? qBound(1, requestedMaxWidth, 4096)
+            : m_defaultMaximumSize.width();
+        const int maxHeight = !maxHeightAuto && requestedMaxHeight > 0
+            ? qBound(1, requestedMaxHeight, 4096)
+            : m_defaultMaximumSize.height();
+        const int minWidth = qMin(widthAuto ? m_defaultMinimumSize.width() : size.width(), maxWidth);
+        const int minHeight = qMin(heightAuto ? m_defaultMinimumSize.height() : size.height(), maxHeight);
+        const QSize targetMinSize(minWidth, minHeight);
+        const QSize targetMaxSize(maxWidth, maxHeight);
+        if (m_preview->minimumSize() != targetMinSize)
+            m_preview->setMinimumSize(targetMinSize);
+        if (m_preview->maximumSize() != targetMaxSize)
+            m_preview->setMaximumSize(targetMaxSize);
         m_preview->setSizePolicy(m_defaultSizePolicy);
     }
     m_canvas->setLayoutMode(layoutMode);

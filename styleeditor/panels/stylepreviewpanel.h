@@ -40,10 +40,14 @@ protected:
 
 private slots:
     void on_previewLayoutCombo_currentIndexChanged(int index);
-    void on_previewWidthEdit_editingFinished();
-    void on_previewHeightEdit_editingFinished();
+    void on_previewWidthSpin_valueChanged(int value);
+    void on_previewHeightSpin_valueChanged(int value);
     void on_previewWidthAutoButton_toggled(bool checked);
     void on_previewHeightAutoButton_toggled(bool checked);
+    void on_previewMaxWidthSpin_valueChanged(int value);
+    void on_previewMaxHeightSpin_valueChanged(int value);
+    void on_previewMaxWidthAutoButton_toggled(bool checked);
+    void on_previewMaxHeightAutoButton_toggled(bool checked);
     void on_previewBackgroundButton_clicked();
     void on_previewBoundsSwitch_toggled(bool checked);
     void on_previewBoundsColorButton_clicked();
@@ -60,7 +64,9 @@ private:
     void updateBoundsControls();
     QColor resolvedBoundsColor() const;
     void applySizeInput();
+    void applyMaxSizeInput();
     void applyAdaptiveSetting(bool width, bool enabled);
+    void applyMaxAdaptiveSetting(bool width, bool enabled);
     void requestPreview();
     void attachWindow(quintptr windowId);
     void detachWindow();
@@ -88,4 +94,5 @@ private:
     bool m_layoutReady = false;
     bool m_updatingBackground = false;
     bool m_updatingLayoutMode = false;
+    bool m_updatingSize = false;
 };

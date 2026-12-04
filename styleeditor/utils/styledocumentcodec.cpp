@@ -65,12 +65,24 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
         const QJsonObject preview = itemObject.value(QStringLiteral("preview")).toObject();
         const int width = preview.value(QStringLiteral("width")).toInt();
         const int height = preview.value(QStringLiteral("height")).toInt();
+        const int maxWidth = preview.value(QStringLiteral("maxWidth")).toInt();
+        const int maxHeight = preview.value(QStringLiteral("maxHeight")).toInt();
         if (width >= 1 && width <= 4096)
             item.previewSettings.size.setWidth(width);
         if (height >= 1 && height <= 4096)
             item.previewSettings.size.setHeight(height);
+        if (maxWidth >= 1 && maxWidth <= 4096)
+            item.previewSettings.maxSize.setWidth(maxWidth);
+        if (maxHeight >= 1 && maxHeight <= 4096)
+            item.previewSettings.maxSize.setHeight(maxHeight);
         item.previewSettings.widthAuto = preview.value(QStringLiteral("widthAuto")).toBool();
         item.previewSettings.heightAuto = preview.value(QStringLiteral("heightAuto")).toBool();
+        item.previewSettings.maxWidthAuto = preview.contains(QStringLiteral("maxWidthAuto"))
+            ? preview.value(QStringLiteral("maxWidthAuto")).toBool(true)
+            : item.previewSettings.maxSize.width() <= 0;
+        item.previewSettings.maxHeightAuto = preview.contains(QStringLiteral("maxHeightAuto"))
+            ? preview.value(QStringLiteral("maxHeightAuto")).toBool(true)
+            : item.previewSettings.maxSize.height() <= 0;
         if (item.widgetTypeId.isEmpty())
             continue;
         migrateIconHints(item);
@@ -196,6 +208,10 @@ QJsonObject StyleDocumentCodec::toJson(const StyleDocument& document) {
             preview.insert(QStringLiteral("widthAuto"), true);
         if (item.previewSettings.heightAuto)
             preview.insert(QStringLiteral("heightAuto"), true);
+        if (!item.previewSettings.maxWidthAuto && item.previewSettings.maxSize.width() > 0)
+            preview.insert(QStringLiteral("maxWidth"), item.previewSettings.maxSize.width());
+        if (!item.previewSettings.maxHeightAuto && item.previewSettings.maxSize.height() > 0)
+            preview.insert(QStringLiteral("maxHeight"), item.previewSettings.maxSize.height());
         if (!preview.isEmpty())
             itemObject.insert(QStringLiteral("preview"), preview);
         items.append(itemObject);

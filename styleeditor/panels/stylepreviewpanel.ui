@@ -12,34 +12,45 @@
   </property>
   <property name="styleSheet">
    <string notr="true">StylePreviewPanel QScrollArea#previewScrollArea,
-StylePreviewPanel QWidget#previewHost {
+StylePreviewPanel QWidget#previewHost,
+StylePreviewPanel QWidget#maxSizeGroup {
     background: transparent;
     border: none;
 }
 
-StylePreviewPanel animatedwidgets--LineEdit#previewWidthEdit,
-StylePreviewPanel animatedwidgets--LineEdit#previewHeightEdit {
+StylePreviewPanel animatedwidgets--SpinBox#previewWidthSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewHeightSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewMaxWidthSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewMaxHeightSpin {
     background: transparent;
     border: none;
     qproperty-borderVisible: true;
     qproperty-borderWidth: 1;
+    qproperty-cornerRadius: 4;
+    qproperty-contentPadding: 6;
+    qproperty-iconHint: true;
 }
 
-StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
-StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton {
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton {
     border: none;
     padding: 0px;
-    min-width: 44px;
-    qproperty-contentHorizontalPadding: 6;
     qproperty-borderWidth: 1;
+    qproperty-iconHint: true;
     qproperty-animateContentColor: true;
     qproperty-animationDuration: 300;
 }
 
-StylePreviewPanel animatedwidgets--LineEdit#previewWidthEdit,
-StylePreviewPanel animatedwidgets--LineEdit#previewHeightEdit,
-StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
-StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--SpinBox#previewWidthSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewHeightSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewMaxWidthSpin,
+StylePreviewPanel animatedwidgets--SpinBox#previewMaxHeightSpin,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton,
 StylePreviewPanel animatedwidgets--ComboBox#previewLayoutCombo,
@@ -52,8 +63,10 @@ StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     max-height: 28px;
 }
 
-StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
-StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxWidthAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
@@ -65,11 +78,6 @@ StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     min-width: 112px;
     qproperty-contentHorizontalPadding: 8;
-}
-
-animatedwidgets--LineEdit#previewWidthEdit,
-animatedwidgets--LineEdit#previewHeightEdit {
-    qproperty-cornerRadius: 4;
 }</string>
   </property>
   <layout class="QVBoxLayout" name="panelLayout">
@@ -89,7 +97,7 @@ animatedwidgets--LineEdit#previewHeightEdit {
     <number>1</number>
    </property>
    <item>
-    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,0,0,1">
+    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,1">
      <property name="spacing">
       <number>12</number>
      </property>
@@ -146,207 +154,40 @@ animatedwidgets--LineEdit#previewHeightEdit {
       </layout>
      </item>
      <item>
-      <layout class="QHBoxLayout" name="widthControlsLayout">
+      <layout class="QHBoxLayout" name="backgroundControlsLayout">
        <property name="spacing">
-        <number>4</number>
-       </property>
-       <item>
-        <widget class="QLabel" name="previewWidthLabel">
-         <property name="text">
-          <string>W</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="aw::LineEdit" name="previewWidthEdit">
-         <property name="minimumSize">
-          <size>
-           <width>72</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>72</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Preview width in pixels (1-4096)</string>
-         </property>
-         <property name="maxLength">
-          <number>4</number>
-         </property>
-         <property name="alignment">
-          <set>Qt::AlignCenter</set>
-         </property>
-         <property name="cornerRadius">
-          <number>4</number>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="aw::BorderedButton" name="previewWidthAutoButton">
-         <property name="toolTip">
-          <string>Let the preview layout determine the width.</string>
-         </property>
-         <property name="text">
-          <string>Auto</string>
-         </property>
-         <property name="checkable">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </item>
-     <item>
-      <layout class="QHBoxLayout" name="heightControlsLayout">
-       <property name="spacing">
-        <number>4</number>
-       </property>
-       <item>
-        <widget class="QLabel" name="previewHeightLabel">
-         <property name="text">
-          <string>H</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="aw::LineEdit" name="previewHeightEdit">
-         <property name="minimumSize">
-          <size>
-           <width>72</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="maximumSize">
-          <size>
-           <width>72</width>
-           <height>28</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Preview height in pixels (1-4096)</string>
-         </property>
-         <property name="maxLength">
-          <number>4</number>
-         </property>
-         <property name="alignment">
-          <set>Qt::AlignCenter</set>
-         </property>
-         <property name="cornerRadius">
-          <number>4</number>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="aw::BorderedButton" name="previewHeightAutoButton">
-         <property name="toolTip">
-          <string>Let the preview layout determine the height.</string>
-         </property>
-         <property name="text">
-          <string>Auto</string>
-         </property>
-         <property name="checkable">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </item>
-     <item>
-      <widget class="QLabel" name="previewBackgroundLabel">
-       <property name="text">
-        <string>Background</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="aw::BorderedButton" name="previewBackgroundButton">
-       <property name="minimumSize">
-        <size>
-         <width>64</width>
-         <height>28</height>
-        </size>
-       </property>
-       <property name="maximumSize">
-        <size>
-         <width>64</width>
-         <height>28</height>
-        </size>
-       </property>
-       <property name="text">
-        <string>Theme</string>
-       </property>
-       <property name="cornerRadius">
-        <number>4</number>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="controlsSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>10</width>
-         <height>10</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="previewActionsLayout">
-     <property name="spacing">
-      <number>8</number>
-     </property>
-     <property name="leftMargin">
-      <number>17</number>
-     </property>
-     <property name="rightMargin">
-      <number>17</number>
-     </property>
-     <item>
-      <widget class="aw::ComboBox" name="stateCombo">
-       <property name="accessibleName">
-        <string>Preview state</string>
-       </property>
-       <property name="cornerRadius">
-        <number>4</number>
-       </property>
-       <property name="contentPadding">
         <number>6</number>
        </property>
        <item>
-        <property name="text">
-         <string>Normal</string>
-        </property>
+        <widget class="QLabel" name="previewBackgroundLabel">
+         <property name="text">
+          <string>Background</string>
+         </property>
+        </widget>
        </item>
        <item>
-        <property name="text">
-         <string>Hover</string>
-        </property>
+        <widget class="aw::BorderedButton" name="previewBackgroundButton">
+         <property name="minimumSize">
+          <size>
+           <width>64</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>64</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="text">
+          <string>Theme</string>
+         </property>
+         <property name="cornerRadius">
+          <number>4</number>
+         </property>
+        </widget>
        </item>
-       <item>
-        <property name="text">
-         <string>Pressed</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Disabled</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>Checked</string>
-        </property>
-       </item>
-      </widget>
+      </layout>
      </item>
      <item>
       <layout class="QHBoxLayout" name="boundsControlsLayout">
@@ -417,6 +258,521 @@ animatedwidgets--LineEdit#previewHeightEdit {
         </widget>
        </item>
       </layout>
+     </item>
+     <item>
+      <spacer name="controlsSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>10</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="sizeControlsLayout" stretch="0,0,0,1">
+     <property name="spacing">
+      <number>10</number>
+     </property>
+     <property name="leftMargin">
+      <number>17</number>
+     </property>
+     <property name="rightMargin">
+      <number>17</number>
+     </property>
+     <item>
+      <layout class="QHBoxLayout" name="widthControlsLayout">
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="previewWidthLabel">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="text">
+          <string>W</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::SpinBox" name="previewWidthSpin">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="minimumSize">
+          <size>
+           <width>72</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>72</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="toolTip">
+          <string>Preview width in pixels (1-4096)</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignCenter</set>
+         </property>
+         <property name="keyboardTracking">
+          <bool>false</bool>
+         </property>
+         <property name="minimum">
+          <number>1</number>
+         </property>
+         <property name="maximum">
+          <number>4096</number>
+         </property>
+         <property name="cornerRadius">
+          <number>4</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::BorderedIconButton" name="previewWidthAutoButton">
+         <property name="minimumSize">
+          <size>
+           <width>28</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>28</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="shape">
+          <enum>animatedwidgets::AnimatedButtonBase::Shape::RoundedRectangle</enum>
+         </property>
+         <property name="toolTip">
+          <string>Auto width</string>
+         </property>
+         <property name="accessibleName">
+          <string>Auto width</string>
+         </property>
+         <property name="icon">
+          <iconset resource="../resources/styleeditor.qrc">
+           <normaloff>:/styleeditor/icons/autosize.svg</normaloff>:/styleeditor/icons/autosize.svg</iconset>
+         </property>
+         <property name="iconSize">
+          <size>
+           <width>14</width>
+           <height>14</height>
+          </size>
+         </property>
+         <property name="checkable">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="heightControlsLayout">
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="previewHeightLabel">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="text">
+          <string>H</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::SpinBox" name="previewHeightSpin">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="minimumSize">
+          <size>
+           <width>72</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>72</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="toolTip">
+          <string>Preview height in pixels (1-4096)</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignCenter</set>
+         </property>
+         <property name="keyboardTracking">
+          <bool>false</bool>
+         </property>
+         <property name="minimum">
+          <number>1</number>
+         </property>
+         <property name="maximum">
+          <number>4096</number>
+         </property>
+         <property name="cornerRadius">
+          <number>4</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::BorderedIconButton" name="previewHeightAutoButton">
+         <property name="minimumSize">
+          <size>
+           <width>28</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>28</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="shape">
+          <enum>animatedwidgets::AnimatedButtonBase::Shape::RoundedRectangle</enum>
+         </property>
+         <property name="toolTip">
+          <string>Auto height</string>
+         </property>
+         <property name="accessibleName">
+          <string>Auto height</string>
+         </property>
+         <property name="icon">
+          <iconset resource="../resources/styleeditor.qrc">
+           <normaloff>:/styleeditor/icons/autosize.svg</normaloff>:/styleeditor/icons/autosize.svg</iconset>
+         </property>
+         <property name="iconSize">
+          <size>
+           <width>14</width>
+           <height>14</height>
+          </size>
+         </property>
+         <property name="checkable">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QWidget" name="maxSizeGroup" native="true">
+       <layout class="QHBoxLayout" name="maxSizeLayout">
+        <property name="spacing">
+         <number>10</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="maxWidthControlsLayout">
+          <property name="spacing">
+           <number>4</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="previewMaxWidthLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>Max W</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="previewMaxWidthSpin">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>72</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>72</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="toolTip">
+             <string>Preview maximum width in pixels (1-4096)</string>
+            </property>
+            <property name="alignment">
+             <set>Qt::AlignCenter</set>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>Auto</string>
+            </property>
+            <property name="minimum">
+             <number>0</number>
+            </property>
+            <property name="maximum">
+             <number>4096</number>
+            </property>
+            <property name="cornerRadius">
+             <number>4</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::BorderedIconButton" name="previewMaxWidthAutoButton">
+            <property name="minimumSize">
+             <size>
+              <width>28</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>28</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="shape">
+             <enum>animatedwidgets::AnimatedButtonBase::Shape::RoundedRectangle</enum>
+            </property>
+            <property name="toolTip">
+             <string>Auto maximum width</string>
+            </property>
+            <property name="accessibleName">
+             <string>Auto maximum width</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../resources/styleeditor.qrc">
+              <normaloff>:/styleeditor/icons/autosize.svg</normaloff>:/styleeditor/icons/autosize.svg</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>14</width>
+              <height>14</height>
+             </size>
+            </property>
+            <property name="checkable">
+             <bool>true</bool>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="maxHeightControlsLayout">
+          <property name="spacing">
+           <number>4</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="previewMaxHeightLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>Max H</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="previewMaxHeightSpin">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>72</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>72</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="toolTip">
+             <string>Preview maximum height in pixels (1-4096)</string>
+            </property>
+            <property name="alignment">
+             <set>Qt::AlignCenter</set>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>Auto</string>
+            </property>
+            <property name="minimum">
+             <number>0</number>
+            </property>
+            <property name="maximum">
+             <number>4096</number>
+            </property>
+            <property name="cornerRadius">
+             <number>4</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::BorderedIconButton" name="previewMaxHeightAutoButton">
+            <property name="minimumSize">
+             <size>
+              <width>28</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>28</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="shape">
+             <enum>animatedwidgets::AnimatedButtonBase::Shape::RoundedRectangle</enum>
+            </property>
+            <property name="toolTip">
+             <string>Auto maximum height</string>
+            </property>
+            <property name="accessibleName">
+             <string>Auto maximum height</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../resources/styleeditor.qrc">
+              <normaloff>:/styleeditor/icons/autosize.svg</normaloff>:/styleeditor/icons/autosize.svg</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>14</width>
+              <height>14</height>
+             </size>
+            </property>
+            <property name="checkable">
+             <bool>true</bool>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <spacer name="sizeControlsSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>10</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="previewActionsLayout">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <property name="leftMargin">
+      <number>17</number>
+     </property>
+     <property name="rightMargin">
+      <number>17</number>
+     </property>
+     <item>
+      <widget class="aw::ComboBox" name="stateCombo">
+       <property name="accessibleName">
+        <string>Preview state</string>
+       </property>
+       <property name="cornerRadius">
+        <number>4</number>
+       </property>
+       <property name="contentPadding">
+        <number>6</number>
+       </property>
+       <item>
+        <property name="text">
+         <string>Normal</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Hover</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Pressed</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Disabled</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Checked</string>
+        </property>
+       </item>
+      </widget>
      </item>
      <item>
       <spacer name="previewActionsSpacer">
@@ -558,9 +914,14 @@ animatedwidgets--LineEdit#previewHeightEdit {
    <header>animatedwidgets/buttons/borderedbutton.h</header>
   </customwidget>
   <customwidget>
-   <class>aw::LineEdit</class>
-   <extends>QLineEdit</extends>
-   <header>animatedwidgets/inputs/lineedit.h</header>
+   <class>aw::BorderedIconButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/borderediconbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::SpinBox</class>
+   <extends>QSpinBox</extends>
+   <header>animatedwidgets/inputs/spinbox.h</header>
   </customwidget>
   <customwidget>
    <class>aw::Switch</class>
@@ -568,6 +929,8 @@ animatedwidgets--LineEdit#previewHeightEdit {
    <header>animatedwidgets/switches/switch.h</header>
   </customwidget>
  </customwidgets>
- <resources/>
+ <resources>
+  <include location="../resources/styleeditor.qrc"/>
+ </resources>
  <connections/>
 </ui>

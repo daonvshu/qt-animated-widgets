@@ -143,7 +143,9 @@ void StyleEditorSession::setPreviewSettings(int itemIndex, const StylePreviewSet
         return;
 
     StylePreviewSettings& current = m_items[itemIndex].previewSettings;
-    if (current.size == settings.size && current.widthAuto == settings.widthAuto && current.heightAuto == settings.heightAuto)
+    if (current.size == settings.size && current.widthAuto == settings.widthAuto && current.heightAuto == settings.heightAuto
+        && current.maxSize == settings.maxSize && current.maxWidthAuto == settings.maxWidthAuto
+        && current.maxHeightAuto == settings.maxHeightAuto)
         return;
     current = settings;
     emit contentChanged();

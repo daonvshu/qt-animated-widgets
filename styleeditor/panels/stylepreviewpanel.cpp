@@ -12,7 +12,6 @@
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QEvent>
-#include <QIntValidator>
 #include <QJsonArray>
 #include <QScopedValueRollback>
 #include <QShowEvent>
@@ -34,8 +33,12 @@ StylePreviewPanel::~StylePreviewPanel() {
 void StylePreviewPanel::createLayout() {
     ui.setupUi(this);
     m_layoutReady = true;
-    ui.previewWidthEdit->setValidator(new QIntValidator(1, 4096, ui.previewWidthEdit));
-    ui.previewHeightEdit->setValidator(new QIntValidator(1, 4096, ui.previewHeightEdit));
+    for (aw::SpinBox* spin : {ui.previewWidthSpin, ui.previewHeightSpin, ui.previewMaxWidthSpin, ui.previewMaxHeightSpin}) {
+        spin->setStepButtonSize(QSize(14, 10));
+        spin->setStepButtonRightMargin(2);
+        spin->setStepIconSize(QSize(8, 8));
+        spin->setIconHint(true);
+    }
     animatedwidgets::ScrollBar::installOn(*ui.previewScrollArea);
     animatedwidgets::SmoothScrolling::install(ui.previewScrollArea);
     ui.previewScrollArea->viewport()->setAutoFillBackground(false);
@@ -93,8 +96,10 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
         m_sizeHint = {};
     }
 
-    QWidget* const controls[] = {ui.previewLayoutCombo, ui.previewWidthEdit, ui.previewHeightEdit,
+    QWidget* const controls[] = {ui.previewLayoutCombo, ui.previewWidthSpin, ui.previewHeightSpin,
                                 ui.previewWidthAutoButton, ui.previewHeightAutoButton,
+                                ui.previewMaxWidthSpin, ui.previewMaxHeightSpin,
+                                ui.previewMaxWidthAutoButton, ui.previewMaxHeightAutoButton,
                                 ui.previewBackgroundButton, ui.previewBoundsSwitch,
                                 ui.stateCombo, ui.styleSheetButton, ui.resetPreviewButton};
     for (QWidget* control : controls)
@@ -102,10 +107,17 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
     if (item) {
         updateSize();
     } else {
-        ui.previewWidthEdit->clear();
-        ui.previewHeightEdit->clear();
+        const QScopedValueRollback<bool> updating(m_updatingSize, true);
+        ui.previewWidthSpin->clear();
+        ui.previewHeightSpin->clear();
+        ui.previewMaxWidthSpin->setMinimum(0);
+        ui.previewMaxWidthSpin->setValue(0);
+        ui.previewMaxHeightSpin->setMinimum(0);
+        ui.previewMaxHeightSpin->setValue(0);
         ui.previewWidthAutoButton->setChecked(false);
         ui.previewHeightAutoButton->setChecked(false);
+        ui.previewMaxWidthAutoButton->setChecked(true);
+        ui.previewMaxHeightAutoButton->setChecked(true);
         showStatus(QStringLiteral("Select a widget style to preview."), false);
     }
     updateBackground();
@@ -116,14 +128,26 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
 void StylePreviewPanel::updateSize() {
     if (m_itemData.isEmpty())
         return;
+    const QScopedValueRollback<bool> updating(m_updatingSize, true);
     const QSize size = StylePreviewUtils::resolveSize(m_settings.size, m_suggestedSize, m_sizeHint,
                                                       m_settings.widthAuto, m_settings.heightAuto);
-    ui.previewWidthEdit->setText(QString::number(size.width()));
-    ui.previewHeightEdit->setText(QString::number(size.height()));
+    ui.previewWidthSpin->setValue(size.width());
+    ui.previewHeightSpin->setValue(size.height());
     ui.previewWidthAutoButton->setChecked(m_settings.widthAuto);
     ui.previewHeightAutoButton->setChecked(m_settings.heightAuto);
-    ui.previewWidthEdit->setEnabled(!m_settings.widthAuto);
-    ui.previewHeightEdit->setEnabled(!m_settings.heightAuto);
+    ui.previewWidthSpin->setEnabled(!m_settings.widthAuto);
+    ui.previewHeightSpin->setEnabled(!m_settings.heightAuto);
+
+    const bool hasMaxWidth = m_settings.maxSize.width() > 0;
+    const bool hasMaxHeight = m_settings.maxSize.height() > 0;
+    ui.previewMaxWidthSpin->setMinimum(hasMaxWidth ? 1 : 0);
+    ui.previewMaxWidthSpin->setValue(hasMaxWidth ? m_settings.maxSize.width() : 0);
+    ui.previewMaxHeightSpin->setMinimum(hasMaxHeight ? 1 : 0);
+    ui.previewMaxHeightSpin->setValue(hasMaxHeight ? m_settings.maxSize.height() : 0);
+    ui.previewMaxWidthAutoButton->setChecked(m_settings.maxWidthAuto);
+    ui.previewMaxHeightAutoButton->setChecked(m_settings.maxHeightAuto);
+    ui.previewMaxWidthSpin->setEnabled(!m_settings.maxWidthAuto);
+    ui.previewMaxHeightSpin->setEnabled(!m_settings.maxHeightAuto);
 }
 
 void StylePreviewPanel::requestPreview() {
@@ -143,6 +167,10 @@ void StylePreviewPanel::requestPreview() {
     settings.insert(QStringLiteral("height"), m_settings.size.height());
     settings.insert(QStringLiteral("widthAuto"), m_settings.widthAuto);
     settings.insert(QStringLiteral("heightAuto"), m_settings.heightAuto);
+    settings.insert(QStringLiteral("maxWidth"), m_settings.maxSize.width());
+    settings.insert(QStringLiteral("maxHeight"), m_settings.maxSize.height());
+    settings.insert(QStringLiteral("maxWidthAuto"), m_settings.maxWidthAuto);
+    settings.insert(QStringLiteral("maxHeightAuto"), m_settings.maxHeightAuto);
     snapshot.insert(QStringLiteral("settings"), settings);
     QJsonObject resources;
     resources.insert(QStringLiteral("directory"), m_resources.projectDirectory);
@@ -276,16 +304,17 @@ void StylePreviewPanel::updateLayoutModeControls() {
     if (!m_layoutReady)
         return;
     const bool layoutMode = m_layoutMode != StylePreviewLayoutMode::Fixed;
+    ui.maxSizeGroup->setVisible(layoutMode);
     ui.previewWidthLabel->setText(layoutMode ? QStringLiteral("Min W") : QStringLiteral("W"));
     ui.previewHeightLabel->setText(layoutMode ? QStringLiteral("Min H") : QStringLiteral("H"));
-    ui.previewWidthEdit->setToolTip(layoutMode ? QStringLiteral("Preview minimum width in pixels (1-4096)")
+    ui.previewWidthSpin->setToolTip(layoutMode ? QStringLiteral("Preview minimum width in pixels (1-4096)")
                                                : QStringLiteral("Preview width in pixels (1-4096)"));
-    ui.previewHeightEdit->setToolTip(layoutMode ? QStringLiteral("Preview minimum height in pixels (1-4096)")
+    ui.previewHeightSpin->setToolTip(layoutMode ? QStringLiteral("Preview minimum height in pixels (1-4096)")
                                                 : QStringLiteral("Preview height in pixels (1-4096)"));
-    ui.previewWidthAutoButton->setToolTip(layoutMode ? QStringLiteral("Use the widget's natural minimum width in layout mode.")
-                                                     : QStringLiteral("Let the preview layout determine the width."));
-    ui.previewHeightAutoButton->setToolTip(layoutMode ? QStringLiteral("Use the widget's natural minimum height in layout mode.")
-                                                      : QStringLiteral("Let the preview layout determine the height."));
+    ui.previewWidthAutoButton->setToolTip(layoutMode ? QStringLiteral("Auto minimum width")
+                                                     : QStringLiteral("Auto width"));
+    ui.previewHeightAutoButton->setToolTip(layoutMode ? QStringLiteral("Auto minimum height")
+                                                      : QStringLiteral("Auto height"));
 }
 
 QColor StylePreviewPanel::previewBackground() const {
@@ -309,24 +338,35 @@ void StylePreviewPanel::setThemeBackground(const QColor& color) {
 }
 
 void StylePreviewPanel::applySizeInput() {
-    if (m_itemData.isEmpty())
+    if (m_itemData.isEmpty() || m_updatingSize)
         return;
-    const bool widthValid = m_settings.widthAuto || ui.previewWidthEdit->hasAcceptableInput();
-    const bool heightValid = m_settings.heightAuto || ui.previewHeightEdit->hasAcceptableInput();
-    if (!widthValid || !heightValid) {
-        updateSize();
-        return;
-    }
     QSize requested = m_settings.size;
     if (!m_settings.widthAuto)
-        requested.setWidth(ui.previewWidthEdit->text().toInt());
+        requested.setWidth(ui.previewWidthSpin->value());
     if (!m_settings.heightAuto)
-        requested.setHeight(ui.previewHeightEdit->text().toInt());
+        requested.setHeight(ui.previewHeightSpin->value());
     if (requested == m_settings.size) {
         updateSize();
         return;
     }
     m_settings.size = requested;
+    requestPreview();
+    emit settingsEdited(m_settings);
+}
+
+void StylePreviewPanel::applyMaxSizeInput() {
+    if (m_itemData.isEmpty() || m_updatingSize)
+        return;
+    QSize requested = m_settings.maxSize;
+    if (!m_settings.maxWidthAuto && ui.previewMaxWidthSpin->value() > 0)
+        requested.setWidth(ui.previewMaxWidthSpin->value());
+    if (!m_settings.maxHeightAuto && ui.previewMaxHeightSpin->value() > 0)
+        requested.setHeight(ui.previewMaxHeightSpin->value());
+    if (requested == m_settings.maxSize) {
+        updateSize();
+        return;
+    }
+    m_settings.maxSize = requested;
     requestPreview();
     emit settingsEdited(m_settings);
 }
@@ -345,11 +385,11 @@ void StylePreviewPanel::on_previewLayoutCombo_currentIndexChanged(int index) {
     requestPreview();
 }
 
-void StylePreviewPanel::on_previewWidthEdit_editingFinished() {
+void StylePreviewPanel::on_previewWidthSpin_valueChanged(int) {
     applySizeInput();
 }
 
-void StylePreviewPanel::on_previewHeightEdit_editingFinished() {
+void StylePreviewPanel::on_previewHeightSpin_valueChanged(int) {
     applySizeInput();
 }
 
@@ -381,6 +421,43 @@ void StylePreviewPanel::on_previewWidthAutoButton_toggled(bool checked) {
 
 void StylePreviewPanel::on_previewHeightAutoButton_toggled(bool checked) {
     applyAdaptiveSetting(false, checked);
+}
+
+void StylePreviewPanel::applyMaxAdaptiveSetting(bool width, bool enabled) {
+    if (m_itemData.isEmpty())
+        return;
+    const bool changed = width ? m_settings.maxWidthAuto != enabled : m_settings.maxHeightAuto != enabled;
+    if (!changed)
+        return;
+    const QSize fallback = StylePreviewUtils::resolveSize(m_settings.size, m_suggestedSize, m_sizeHint, false, false);
+    if (width) {
+        m_settings.maxWidthAuto = enabled;
+        if (!enabled && m_settings.maxSize.width() <= 0)
+            m_settings.maxSize.setWidth(fallback.width());
+    } else {
+        m_settings.maxHeightAuto = enabled;
+        if (!enabled && m_settings.maxSize.height() <= 0)
+            m_settings.maxSize.setHeight(fallback.height());
+    }
+    updateSize();
+    requestPreview();
+    emit settingsEdited(m_settings);
+}
+
+void StylePreviewPanel::on_previewMaxWidthSpin_valueChanged(int) {
+    applyMaxSizeInput();
+}
+
+void StylePreviewPanel::on_previewMaxHeightSpin_valueChanged(int) {
+    applyMaxSizeInput();
+}
+
+void StylePreviewPanel::on_previewMaxWidthAutoButton_toggled(bool checked) {
+    applyMaxAdaptiveSetting(true, checked);
+}
+
+void StylePreviewPanel::on_previewMaxHeightAutoButton_toggled(bool checked) {
+    applyMaxAdaptiveSetting(false, checked);
 }
 
 void StylePreviewPanel::on_previewBackgroundButton_clicked() {
