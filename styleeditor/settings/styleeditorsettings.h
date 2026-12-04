@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
 
@@ -14,6 +15,11 @@ public:
 
     static bool useStyleSheetForCodePreview();
     static void setUseStyleSheetForCodePreview(bool enabled);
+
+    static bool showPreviewBounds();
+    static void setShowPreviewBounds(bool enabled);
+    static QColor previewBoundsColor();
+    static void setPreviewBoundsColor(const QColor& color);
 
 private:
     static QSettings& store();

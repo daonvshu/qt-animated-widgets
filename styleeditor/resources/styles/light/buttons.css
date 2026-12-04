@@ -38,9 +38,11 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton {
     qproperty-contentChecked: #5b67f1;
 }
 
-StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton {
+StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
+StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
     qproperty-borderNormal: #d7dde8;
     qproperty-borderHover: #5b67f1;
+    qproperty-contentNormal: #657084;
 }
 
 #StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton {

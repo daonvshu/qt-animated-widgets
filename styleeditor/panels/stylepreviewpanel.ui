@@ -41,9 +41,12 @@ StylePreviewPanel animatedwidgets--LineEdit#previewHeightEdit,
 StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
+StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton,
 StylePreviewPanel animatedwidgets--ComboBox#stateCombo,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
+    border: none;
+    padding: 0px;
     min-height: 28px;
     max-height: 28px;
 }
@@ -51,6 +54,7 @@ StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
 StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
+StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
     qproperty-cornerRadius: 4;
@@ -222,13 +226,13 @@ animatedwidgets--LineEdit#previewHeightEdit {
        <property name="minimumSize">
         <size>
          <width>64</width>
-         <height>30</height>
+         <height>28</height>
         </size>
        </property>
        <property name="maximumSize">
         <size>
          <width>64</width>
-         <height>30</height>
+         <height>28</height>
         </size>
        </property>
        <property name="text">
@@ -302,6 +306,76 @@ animatedwidgets--LineEdit#previewHeightEdit {
         </property>
        </item>
       </widget>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="boundsControlsLayout">
+       <property name="spacing">
+        <number>6</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="previewBoundsLabel">
+         <property name="text">
+          <string>Bounds</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Switch" name="previewBoundsSwitch">
+         <property name="minimumSize">
+          <size>
+           <width>36</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>36</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="toolTip">
+          <string>Draw a dashed outline around the preview widget bounds.</string>
+         </property>
+         <property name="accessibleName">
+          <string>Show preview widget bounds</string>
+         </property>
+         <property name="trackSize">
+          <size>
+           <width>32</width>
+           <height>18</height>
+          </size>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::BorderedButton" name="previewBoundsColorButton">
+         <property name="minimumSize">
+          <size>
+           <width>48</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="maximumSize">
+          <size>
+           <width>48</width>
+           <height>28</height>
+          </size>
+         </property>
+         <property name="toolTip">
+          <string>Choose the dashed bounds outline color.</string>
+         </property>
+         <property name="accessibleName">
+          <string>Preview bounds outline color</string>
+         </property>
+         <property name="text">
+          <string>Auto</string>
+         </property>
+         <property name="cornerRadius">
+          <number>4</number>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </item>
      <item>
       <spacer name="previewActionsSpacer">
@@ -446,6 +520,11 @@ animatedwidgets--LineEdit#previewHeightEdit {
    <class>aw::LineEdit</class>
    <extends>QLineEdit</extends>
    <header>animatedwidgets/inputs/lineedit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::Switch</class>
+   <extends>QCheckBox</extends>
+   <header>animatedwidgets/switches/switch.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

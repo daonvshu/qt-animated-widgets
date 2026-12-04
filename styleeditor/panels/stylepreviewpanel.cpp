@@ -4,6 +4,7 @@
 #include "../dialogs/stylesheetpopup.h"
 #include "../preview/stylepreviewclient.h"
 #include "../preview/stylepreviewprotocol.h"
+#include "../settings/styleeditorsettings.h"
 #include "../utils/styledocumentcodec.h"
 #include "../utils/stylepreviewutils.h"
 
@@ -15,6 +16,7 @@
 #include <QJsonArray>
 #include <QScopedValueRollback>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QWindow>
 
 StylePreviewPanel::StylePreviewPanel(QWidget* parent)
@@ -38,6 +40,13 @@ void StylePreviewPanel::createLayout() {
     animatedwidgets::SmoothScrolling::install(ui.previewScrollArea);
     ui.previewScrollArea->viewport()->setAutoFillBackground(false);
     ui.previewHost->setAutoFillBackground(false);
+
+    m_boundsVisible = StyleEditorSettings::showPreviewBounds();
+    m_boundsColor = StyleEditorSettings::previewBoundsColor();
+    {
+        const QSignalBlocker blocker(ui.previewBoundsSwitch);
+        ui.previewBoundsSwitch->setChecked(m_boundsVisible);
+    }
 
     m_client = new StylePreviewClient(this);
     connect(m_client, &StylePreviewClient::starting, this, [this] { showStatus(QStringLiteral("Starting isolated preview..."), false); });
@@ -79,8 +88,8 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
 
     QWidget* const controls[] = {ui.previewWidthEdit, ui.previewHeightEdit,
                                 ui.previewWidthAutoButton, ui.previewHeightAutoButton,
-                                ui.previewBackgroundButton, ui.stateCombo,
-                                ui.styleSheetButton, ui.resetPreviewButton};
+                                ui.previewBackgroundButton, ui.previewBoundsSwitch,
+                                ui.stateCombo, ui.styleSheetButton, ui.resetPreviewButton};
     for (QWidget* control : controls)
         control->setEnabled(item != nullptr);
     if (item) {
@@ -93,6 +102,7 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
         showStatus(QStringLiteral("Select a widget style to preview."), false);
     }
     updateBackground();
+    updateBoundsControls();
     requestPreview();
 }
 
@@ -117,6 +127,8 @@ void StylePreviewPanel::requestPreview() {
     snapshot.insert(QStringLiteral("state"), ui.stateCombo->currentIndex());
     snapshot.insert(QStringLiteral("background"), m_background.isValid() ? m_background.name(QColor::HexArgb) : QString());
     snapshot.insert(QStringLiteral("themeBackground"), m_themeBackground.isValid() ? m_themeBackground.name(QColor::HexArgb) : QString());
+    snapshot.insert(QStringLiteral("boundsVisible"), m_boundsVisible);
+    snapshot.insert(QStringLiteral("boundsColor"), resolvedBoundsColor().name(QColor::HexArgb));
 
     QJsonObject settings;
     settings.insert(QStringLiteral("width"), m_settings.size.width());
@@ -228,6 +240,28 @@ void StylePreviewPanel::updateBackground() {
     ui.previewBackgroundButton->setContentNormal(color.lightness() < 128 ? QColor(Qt::white) : QColor(Qt::black));
     ui.previewBackgroundButton->setText(m_background.isValid() ? QString() : QStringLiteral("Grid"));
     ui.previewBackgroundButton->setToolTip(m_background.isValid() ? color.name(QColor::HexArgb) : QStringLiteral("Checkerboard background"));
+    updateBoundsControls();
+}
+
+QColor StylePreviewPanel::resolvedBoundsColor() const {
+    if (m_boundsColor.isValid())
+        return m_boundsColor;
+    const QColor canvasColor = m_background.isValid() ? m_background
+        : m_themeBackground.isValid() ? m_themeBackground : palette().color(QPalette::Window);
+    return canvasColor.lightness() < 128 ? QColor(QStringLiteral("#8390ff")) : QColor(QStringLiteral("#5b67f1"));
+}
+
+void StylePreviewPanel::updateBoundsControls() {
+    if (!m_layoutReady)
+        return;
+    const QColor swatchColor = m_boundsColor.isValid() ? m_boundsColor
+        : m_themeBackground.isValid() ? m_themeBackground : palette().color(QPalette::Window);
+    ui.previewBoundsColorButton->setBackgroundNormal(swatchColor);
+    ui.previewBoundsColorButton->setBackgroundHover(swatchColor);
+    ui.previewBoundsColorButton->setBackgroundPressed(swatchColor);
+    ui.previewBoundsColorButton->setText(m_boundsColor.isValid() ? QString() : QStringLiteral("Auto"));
+    ui.previewBoundsColorButton->setToolTip(m_boundsColor.isValid() ? m_boundsColor.name(QColor::HexArgb) : QStringLiteral("Automatic dashed bounds outline color"));
+    ui.previewBoundsColorButton->setEnabled(!m_itemData.isEmpty() && m_boundsVisible);
 }
 
 QColor StylePreviewPanel::previewBackground() const {
@@ -323,6 +357,31 @@ void StylePreviewPanel::on_previewBackgroundButton_clicked() {
             return;
         setPreviewBackground(color);
         emit backgroundEdited(m_background);
+    });
+    emit dialogRequested(popup);
+}
+
+void StylePreviewPanel::on_previewBoundsSwitch_toggled(bool checked) {
+    if (m_boundsVisible == checked)
+        return;
+    m_boundsVisible = checked;
+    StyleEditorSettings::setShowPreviewBounds(checked);
+    updateBoundsControls();
+    requestPreview();
+}
+
+void StylePreviewPanel::on_previewBoundsColorButton_clicked() {
+    if (m_itemData.isEmpty() || !m_boundsVisible || m_colorPopup)
+        return;
+    auto* popup = new ColorPickerDialog(resolvedBoundsColor(), window());
+    m_colorPopup = popup;
+    connect(popup, &ColorPickerDialog::colorAccepted, this, [this](const QColor& color) {
+        if (color == m_boundsColor)
+            return;
+        m_boundsColor = color;
+        StyleEditorSettings::setPreviewBoundsColor(color);
+        updateBoundsControls();
+        requestPreview();
     });
     emit dialogRequested(popup);
 }

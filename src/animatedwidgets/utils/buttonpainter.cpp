@@ -69,6 +69,17 @@ QRectF ButtonPainter::checkableTextRect(const QRectF& bounds, const QSize& indic
     return QRectF(x, bounds.top(), width, bounds.height());
 }
 
+QRectF ButtonPainter::checkableHitRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text,
+                                       Qt::LayoutDirection direction) {
+    const QSize content = checkableSizeHint(indicatorSize, spacing, fontMetrics, text);
+    const qreal width = qMin(bounds.width(), qreal(content.width()));
+    if (width <= 0.0 || bounds.height() <= 0.0)
+        return {};
+
+    const qreal x = direction == Qt::RightToLeft ? bounds.right() - width : bounds.left();
+    return QRectF(x, bounds.top(), width, bounds.height());
+}
+
 void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options) {
     painter.setRenderHint(QPainter::Antialiasing, true);
     const auto border = PaintUtils::borderStroke(painter, rect, options.border, options.drawBorder ? options.borderWidth : 0.0);

@@ -44,6 +44,8 @@ private slots:
     void on_previewWidthAutoButton_toggled(bool checked);
     void on_previewHeightAutoButton_toggled(bool checked);
     void on_previewBackgroundButton_clicked();
+    void on_previewBoundsSwitch_toggled(bool checked);
+    void on_previewBoundsColorButton_clicked();
     void on_stateCombo_currentIndexChanged(int index);
     void on_styleSheetButton_clicked();
     void on_resetPreviewButton_clicked();
@@ -53,6 +55,8 @@ private:
     void createLayout();
     void updateSize();
     void updateBackground();
+    void updateBoundsControls();
+    QColor resolvedBoundsColor() const;
     void applySizeInput();
     void applyAdaptiveSetting(bool width, bool enabled);
     void requestPreview();
@@ -71,11 +75,13 @@ private:
     StylePreviewSettings m_settings;
     QColor m_background;
     QColor m_themeBackground;
+    QColor m_boundsColor;
     QSize m_suggestedSize;
     QSize m_sizeHint;
     QJsonObject m_itemData;
     StyleResourceSettings m_resources;
     quint64 m_generation = 0;
+    bool m_boundsVisible = false;
     bool m_layoutReady = false;
     bool m_updatingBackground = false;
 };

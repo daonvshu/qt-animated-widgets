@@ -78,3 +78,23 @@ bool StyleEditorSettings::useStyleSheetForCodePreview() {
 void StyleEditorSettings::setUseStyleSheetForCodePreview(bool enabled) {
     store().setValue(QStringLiteral("codePreview/useStyleSheet"), enabled);
 }
+
+bool StyleEditorSettings::showPreviewBounds() {
+    return store().value(QStringLiteral("preview/showBounds"), false).toBool();
+}
+
+void StyleEditorSettings::setShowPreviewBounds(bool enabled) {
+    store().setValue(QStringLiteral("preview/showBounds"), enabled);
+}
+
+QColor StyleEditorSettings::previewBoundsColor() {
+    const QString raw = store().value(QStringLiteral("preview/boundsColor")).toString();
+    return raw.isEmpty() ? QColor() : QColor(raw);
+}
+
+void StyleEditorSettings::setPreviewBoundsColor(const QColor& color) {
+    if (color.isValid())
+        store().setValue(QStringLiteral("preview/boundsColor"), color.name(QColor::HexArgb));
+    else
+        store().remove(QStringLiteral("preview/boundsColor"));
+}

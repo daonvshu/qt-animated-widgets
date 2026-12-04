@@ -184,6 +184,13 @@ QSize CheckBox::sizeHint() const {
     return ButtonPainter::checkableSizeHint(iconSize, d->m_iconVisible ? d->m_iconSpacing : 0, QFontMetrics(font()), text());
 }
 
+bool CheckBox::hitButton(const QPoint& pos) const {
+    const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
+    const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
+    const QRectF hitArea = ButtonPainter::checkableHitRect(QRectF(rect()), iconSize, spacing, QFontMetrics(font()), text(), layoutDirection());
+    return hitArea.contains(QPointF(pos) + QPointF(0.5, 0.5));
+}
+
 void CheckBox::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible);
     QPainter painter(this);

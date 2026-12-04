@@ -6,6 +6,7 @@
 #include "animatedwidgets/buttons/radiobutton.h"
 
 #include <QPixmap>
+#include <QResource>
 
 using animatedwidgets::styleeditor::StyleEditorWidgetType;
 using animatedwidgets::styleeditor::StyleWidgetTypeOptions;
@@ -19,6 +20,8 @@ QString SelectionStylePlugin::pluginName() const {
 }
 
 QList<StyleEditorWidgetType> SelectionStylePlugin::widgetTypes() const {
+    Q_INIT_RESOURCE(selections);
+
     StyleWidgetTypeOptions checkBox;
     checkBox.id = QStringLiteral("checkbox");
     checkBox.name = QStringLiteral("Check Box");

@@ -126,6 +126,8 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     }
     m_canvas->setBackground(QColor(message.value(QStringLiteral("background")).toString()),
                             QColor(message.value(QStringLiteral("themeBackground")).toString()));
+    m_canvas->setBoundsOverlay(message.value(QStringLiteral("boundsVisible")).toBool(),
+                               QColor(message.value(QStringLiteral("boundsColor")).toString()));
     const QJsonObject data = message.value(QStringLiteral("item")).toObject();
     if (data.isEmpty()) {
         delete m_preview.data();

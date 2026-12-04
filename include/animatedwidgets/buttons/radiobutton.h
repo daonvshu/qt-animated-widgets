@@ -59,6 +59,7 @@ public:
     QSize sizeHint() const override;
 
 protected:
+    bool hitButton(const QPoint& pos) const override;
     void paintEvent(QPaintEvent* event) override;
     void changeEvent(QEvent* event) override;
     void checkStateSet() override;
