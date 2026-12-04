@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../document/stylepreviewsettings.h"
+
 #include <QColor>
 #include <QString>
 #include <QStringList>
@@ -20,6 +22,8 @@ public:
     static void setShowPreviewBounds(bool enabled);
     static QColor previewBoundsColor();
     static void setPreviewBoundsColor(const QColor& color);
+    static StylePreviewLayoutMode previewLayoutMode();
+    static void setPreviewLayoutMode(StylePreviewLayoutMode mode);
 
 private:
     static QSettings& store();

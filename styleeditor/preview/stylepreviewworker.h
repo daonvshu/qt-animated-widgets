@@ -5,6 +5,8 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QSize>
+#include <QSizePolicy>
 #include <memory>
 
 class StylePreviewCanvas;
@@ -31,6 +33,9 @@ private:
     std::unique_ptr<StylePreviewCanvas> m_canvas;
     StylePreviewChannel* m_channel = nullptr;
     QPointer<QWidget> m_preview;
+    QSizePolicy m_defaultSizePolicy;
+    QSize m_defaultMinimumSize;
+    QSize m_defaultMaximumSize;
     StyleEditorItem m_item;
     StyleResourceSettings m_resources;
     QList<StyleResourceEntry> m_resourceEntries;

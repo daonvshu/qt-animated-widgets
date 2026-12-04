@@ -39,6 +39,7 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private slots:
+    void on_previewLayoutCombo_currentIndexChanged(int index);
     void on_previewWidthEdit_editingFinished();
     void on_previewHeightEdit_editingFinished();
     void on_previewWidthAutoButton_toggled(bool checked);
@@ -54,6 +55,7 @@ private slots:
 private:
     void createLayout();
     void updateSize();
+    void updateLayoutModeControls();
     void updateBackground();
     void updateBoundsControls();
     QColor resolvedBoundsColor() const;
@@ -73,6 +75,7 @@ private:
     QPointer<ColorPickerDialog> m_colorPopup;
     QPointer<StyleSheetPopup> m_styleSheetPopup;
     StylePreviewSettings m_settings;
+    StylePreviewLayoutMode m_layoutMode = StylePreviewLayoutMode::Fixed;
     QColor m_background;
     QColor m_themeBackground;
     QColor m_boundsColor;
@@ -84,4 +87,5 @@ private:
     bool m_boundsVisible = false;
     bool m_layoutReady = false;
     bool m_updatingBackground = false;
+    bool m_updatingLayoutMode = false;
 };

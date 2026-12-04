@@ -4,7 +4,6 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
-#include <QResizeEvent>
 #include <QVBoxLayout>
 
 class StylePreviewCanvas::BoundsOverlay : public QWidget {
@@ -55,22 +54,73 @@ void StylePreviewCanvas::createLayout() {
     setWindowTitle(QStringLiteral("Widget preview"));
     setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_OpaquePaintEvent);
+    m_boundsOverlay = new BoundsOverlay(this);
+    rebuildLayout();
+}
+
+void StylePreviewCanvas::rebuildLayout() {
+    if (m_layout) {
+        if (m_preview)
+            m_layout->removeWidget(m_preview);
+        delete m_layout;
+        m_layout = nullptr;
+    }
+
     m_layout = new QVBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSizeConstraint(QLayout::SetNoConstraint);
-    m_boundsOverlay = new BoundsOverlay(this);
+    m_layout->setAlignment(m_layoutMode == StylePreviewLayoutMode::Fixed ? Qt::Alignment() : Qt::AlignCenter);
+    addPreviewToLayout();
+    refreshLayout();
+}
+
+void StylePreviewCanvas::addPreviewToLayout() {
+    if (!m_layout || !m_preview)
+        return;
+
+    if (m_layoutMode == StylePreviewLayoutMode::Fixed)
+        m_layout->addWidget(m_preview, 0, Qt::AlignCenter);
+    else
+        m_layout->addWidget(m_preview);
 }
 
 void StylePreviewCanvas::addPreview(QWidget* preview) {
-    if (m_preview)
+    if (m_preview) {
         m_preview->removeEventFilter(this);
+        if (m_layout)
+            m_layout->removeWidget(m_preview);
+    }
 
     m_preview = preview;
     if (m_preview) {
-        m_layout->addWidget(m_preview, 0, Qt::AlignCenter);
+        addPreviewToLayout();
         m_preview->installEventFilter(this);
     }
     updateBoundsOverlay();
+}
+
+void StylePreviewCanvas::setLayoutMode(StylePreviewLayoutMode mode) {
+    if (m_layoutMode == mode && m_layout)
+        return;
+
+    m_layoutMode = mode;
+    rebuildLayout();
+}
+
+void StylePreviewCanvas::refreshLayout() {
+    if (m_preview)
+        m_preview->updateGeometry();
+    if (m_layout) {
+        m_layout->invalidate();
+        m_layout->activate();
+    }
+    updateBoundsOverlay();
+}
+
+QSize StylePreviewCanvas::minimumLayoutSize() const {
+    if (!m_layout)
+        return QSize(1, 1);
+    return m_layout->minimumSize().expandedTo(QSize(1, 1));
 }
 
 void StylePreviewCanvas::setBackground(const QColor& color, const QColor& themeColor) {
@@ -89,6 +139,20 @@ void StylePreviewCanvas::setBoundsOverlay(bool visible, const QColor& color) {
     m_boundsVisible = visible;
     m_boundsColor = color;
     updateBoundsOverlay();
+}
+
+bool StylePreviewCanvas::event(QEvent* event) {
+    const bool handled = QWidget::event(event);
+    switch (event->type()) {
+        case QEvent::Resize:
+        case QEvent::Show:
+        case QEvent::LayoutRequest:
+            updateBoundsOverlay();
+            break;
+        default:
+            break;
+    }
+    return handled;
 }
 
 bool StylePreviewCanvas::eventFilter(QObject* watched, QEvent* event) {
@@ -111,19 +175,15 @@ bool StylePreviewCanvas::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-void StylePreviewCanvas::resizeEvent(QResizeEvent* event) {
-    QWidget::resizeEvent(event);
-    updateBoundsOverlay();
-}
-
 void StylePreviewCanvas::updateBoundsOverlay() {
     if (!m_boundsOverlay)
         return;
 
     m_boundsOverlay->setGeometry(rect());
+    const QRect bounds = m_preview ? QRect(m_preview->mapTo(this, QPoint(0, 0)), m_preview->size()) : QRect();
     const bool active = m_boundsVisible && m_boundsColor.isValid()
-        && m_preview && m_preview->isVisible() && !m_preview->geometry().isEmpty();
-    m_boundsOverlay->setOverlay(m_boundsColor, active ? m_preview->geometry() : QRect());
+        && m_preview && m_preview->isVisible() && !bounds.isEmpty();
+    m_boundsOverlay->setOverlay(m_boundsColor, active ? bounds : QRect());
     m_boundsOverlay->setVisible(active);
     if (active)
         m_boundsOverlay->raise();

@@ -41,12 +41,19 @@ void StylePreviewPanel::createLayout() {
     ui.previewScrollArea->viewport()->setAutoFillBackground(false);
     ui.previewHost->setAutoFillBackground(false);
 
+    m_layoutMode = StyleEditorSettings::previewLayoutMode();
+    {
+        const QScopedValueRollback<bool> updating(m_updatingLayoutMode, true);
+        ui.previewLayoutCombo->setCurrentIndex(static_cast<int>(m_layoutMode));
+    }
+
     m_boundsVisible = StyleEditorSettings::showPreviewBounds();
     m_boundsColor = StyleEditorSettings::previewBoundsColor();
     {
         const QSignalBlocker blocker(ui.previewBoundsSwitch);
         ui.previewBoundsSwitch->setChecked(m_boundsVisible);
     }
+    updateLayoutModeControls();
 
     m_client = new StylePreviewClient(this);
     connect(m_client, &StylePreviewClient::starting, this, [this] { showStatus(QStringLiteral("Starting isolated preview..."), false); });
@@ -86,7 +93,7 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
         m_sizeHint = {};
     }
 
-    QWidget* const controls[] = {ui.previewWidthEdit, ui.previewHeightEdit,
+    QWidget* const controls[] = {ui.previewLayoutCombo, ui.previewWidthEdit, ui.previewHeightEdit,
                                 ui.previewWidthAutoButton, ui.previewHeightAutoButton,
                                 ui.previewBackgroundButton, ui.previewBoundsSwitch,
                                 ui.stateCombo, ui.styleSheetButton, ui.resetPreviewButton};
@@ -129,6 +136,7 @@ void StylePreviewPanel::requestPreview() {
     snapshot.insert(QStringLiteral("themeBackground"), m_themeBackground.isValid() ? m_themeBackground.name(QColor::HexArgb) : QString());
     snapshot.insert(QStringLiteral("boundsVisible"), m_boundsVisible);
     snapshot.insert(QStringLiteral("boundsColor"), resolvedBoundsColor().name(QColor::HexArgb));
+    snapshot.insert(QStringLiteral("layoutMode"), static_cast<int>(m_layoutMode));
 
     QJsonObject settings;
     settings.insert(QStringLiteral("width"), m_settings.size.width());
@@ -264,6 +272,22 @@ void StylePreviewPanel::updateBoundsControls() {
     ui.previewBoundsColorButton->setEnabled(!m_itemData.isEmpty() && m_boundsVisible);
 }
 
+void StylePreviewPanel::updateLayoutModeControls() {
+    if (!m_layoutReady)
+        return;
+    const bool layoutMode = m_layoutMode != StylePreviewLayoutMode::Fixed;
+    ui.previewWidthLabel->setText(layoutMode ? QStringLiteral("Min W") : QStringLiteral("W"));
+    ui.previewHeightLabel->setText(layoutMode ? QStringLiteral("Min H") : QStringLiteral("H"));
+    ui.previewWidthEdit->setToolTip(layoutMode ? QStringLiteral("Preview minimum width in pixels (1-4096)")
+                                               : QStringLiteral("Preview width in pixels (1-4096)"));
+    ui.previewHeightEdit->setToolTip(layoutMode ? QStringLiteral("Preview minimum height in pixels (1-4096)")
+                                                : QStringLiteral("Preview height in pixels (1-4096)"));
+    ui.previewWidthAutoButton->setToolTip(layoutMode ? QStringLiteral("Use the widget's natural minimum width in layout mode.")
+                                                     : QStringLiteral("Let the preview layout determine the width."));
+    ui.previewHeightAutoButton->setToolTip(layoutMode ? QStringLiteral("Use the widget's natural minimum height in layout mode.")
+                                                      : QStringLiteral("Let the preview layout determine the height."));
+}
+
 QColor StylePreviewPanel::previewBackground() const {
     return m_background;
 }
@@ -305,6 +329,20 @@ void StylePreviewPanel::applySizeInput() {
     m_settings.size = requested;
     requestPreview();
     emit settingsEdited(m_settings);
+}
+
+void StylePreviewPanel::on_previewLayoutCombo_currentIndexChanged(int index) {
+    if (m_updatingLayoutMode)
+        return;
+    const StylePreviewLayoutMode mode = index == static_cast<int>(StylePreviewLayoutMode::Layout)
+        ? StylePreviewLayoutMode::Layout
+        : StylePreviewLayoutMode::Fixed;
+    if (m_layoutMode == mode)
+        return;
+    m_layoutMode = mode;
+    StyleEditorSettings::setPreviewLayoutMode(mode);
+    updateLayoutModeControls();
+    requestPreview();
 }
 
 void StylePreviewPanel::on_previewWidthEdit_editingFinished() {

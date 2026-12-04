@@ -10,7 +10,6 @@
 #include "../utils/styleresourceutils.h"
 
 #include <QApplication>
-#include <QLayout>
 #include <QLocalSocket>
 #include <QTimer>
 #include <QWindow>
@@ -101,6 +100,9 @@ bool StylePreviewWorker::createPreview(const QJsonObject& data) {
     if (!m_preview)
         return false;
     m_item.properties = type->properties(m_preview);
+    m_defaultSizePolicy = m_preview->sizePolicy();
+    m_defaultMinimumSize = m_preview->minimumSize();
+    m_defaultMaximumSize = m_preview->maximumSize();
     m_canvas->addPreview(m_preview);
     return true;
 }
@@ -132,6 +134,9 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     if (data.isEmpty()) {
         delete m_preview.data();
         m_item = {};
+        m_defaultSizePolicy = {};
+        m_defaultMinimumSize = {};
+        m_defaultMaximumSize = {};
         return;
     }
     const QString styleSheet = data.value(QStringLiteral("styleSheet")).toString();
@@ -141,8 +146,16 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     if (created && !createPreview(data)) {
         delete m_preview.data();
         m_item = {};
+        m_defaultSizePolicy = {};
+        m_defaultMinimumSize = {};
+        m_defaultMaximumSize = {};
         sendError(message, QStringLiteral("An isolated preview is unavailable for this widget type."));
         return;
+    }
+    if (!created) {
+        m_preview->setSizePolicy(m_defaultSizePolicy);
+        m_preview->setMinimumSize(m_defaultMinimumSize);
+        m_preview->setMaximumSize(m_defaultMaximumSize);
     }
     m_item.displayName = data.value(QStringLiteral("name")).toString();
     m_item.styleSheet = styleSheet;
@@ -173,32 +186,53 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         }
     }
     StylePreviewUtils::applyState(m_preview, message.value(QStringLiteral("state")).toInt(), m_item.properties);
+    m_defaultSizePolicy = m_preview->sizePolicy();
+    m_defaultMinimumSize = m_preview->minimumSize();
+    m_defaultMaximumSize = m_preview->maximumSize();
 
     const QJsonObject settings = message.value(QStringLiteral("settings")).toObject();
     const bool widthAuto = settings.value(QStringLiteral("widthAuto")).toBool();
     const bool heightAuto = settings.value(QStringLiteral("heightAuto")).toBool();
+    const int rawMode = message.value(QStringLiteral("layoutMode")).toInt(static_cast<int>(StylePreviewLayoutMode::Fixed));
+    const StylePreviewLayoutMode layoutMode = rawMode == static_cast<int>(StylePreviewLayoutMode::Layout)
+        ? StylePreviewLayoutMode::Layout
+        : StylePreviewLayoutMode::Fixed;
+
     m_preview->ensurePolished();
     const QSize hint = m_preview->sizeHint();
     const QSize size = StylePreviewUtils::resolveSize(QSize(settings.value(QStringLiteral("width")).toInt(), settings.value(QStringLiteral("height")).toInt()),
                                                      m_item.suggestedSize, hint, widthAuto, heightAuto);
-    m_preview->setMinimumSize(0, 0);
-    m_preview->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
-    m_preview->setSizePolicy(widthAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed, heightAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed);
-    m_preview->resize(size);
-    if (!widthAuto)
-        m_preview->setFixedWidth(size.width());
-    if (!heightAuto)
-        m_preview->setFixedHeight(size.height());
+    if (layoutMode == StylePreviewLayoutMode::Fixed) {
+        m_preview->setMinimumSize(0, 0);
+        m_preview->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        m_preview->setSizePolicy(widthAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed,
+                                 heightAuto ? QSizePolicy::Preferred : QSizePolicy::Fixed);
+        m_preview->resize(size);
+        if (!widthAuto)
+            m_preview->setFixedWidth(size.width());
+        if (!heightAuto)
+            m_preview->setFixedHeight(size.height());
+    } else {
+        m_preview->setMinimumSize(widthAuto ? m_defaultMinimumSize.width() : size.width(),
+                                  heightAuto ? m_defaultMinimumSize.height() : size.height());
+        m_preview->setMaximumSize(m_defaultMaximumSize);
+        m_preview->setSizePolicy(m_defaultSizePolicy);
+    }
+    m_canvas->setLayoutMode(layoutMode);
     m_preview->show();
-    m_canvas->layout()->activate();
     m_canvas->show();
+    m_canvas->refreshLayout();
+
+    const QSize minimumCanvasSize = layoutMode == StylePreviewLayoutMode::Fixed
+        ? size
+        : m_canvas->minimumLayoutSize();
 
     QJsonObject reply;
     reply.insert(QStringLiteral("type"), QStringLiteral("updated"));
     reply.insert(QStringLiteral("revision"), message.value(QStringLiteral("revision")));
     reply.insert(QStringLiteral("itemId"), m_item.id);
-    reply.insert(QStringLiteral("width"), size.width());
-    reply.insert(QStringLiteral("height"), size.height());
+    reply.insert(QStringLiteral("width"), minimumCanvasSize.width());
+    reply.insert(QStringLiteral("height"), minimumCanvasSize.height());
     reply.insert(QStringLiteral("hintWidth"), hint.width());
     reply.insert(QStringLiteral("hintHeight"), hint.height());
     reply.insert(QStringLiteral("properties"), StylePreviewProtocol::encodeProperties(m_item.properties));

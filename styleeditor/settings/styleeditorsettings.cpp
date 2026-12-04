@@ -98,3 +98,15 @@ void StyleEditorSettings::setPreviewBoundsColor(const QColor& color) {
     else
         store().remove(QStringLiteral("preview/boundsColor"));
 }
+
+StylePreviewLayoutMode StyleEditorSettings::previewLayoutMode() {
+    const QString raw = store().value(QStringLiteral("preview/layoutMode")).toString();
+    if (raw == QStringLiteral("layout") || raw == QStringLiteral("vertical") || raw == QStringLiteral("horizontal"))
+        return StylePreviewLayoutMode::Layout;
+    return StylePreviewLayoutMode::Fixed;
+}
+
+void StyleEditorSettings::setPreviewLayoutMode(StylePreviewLayoutMode mode) {
+    store().setValue(QStringLiteral("preview/layoutMode"),
+                     mode == StylePreviewLayoutMode::Layout ? QStringLiteral("layout") : QStringLiteral("fixed"));
+}

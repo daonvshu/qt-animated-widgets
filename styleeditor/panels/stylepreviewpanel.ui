@@ -42,6 +42,7 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBackgroundButton,
 StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton,
+StylePreviewPanel animatedwidgets--ComboBox#previewLayoutCombo,
 StylePreviewPanel animatedwidgets--ComboBox#stateCombo,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {
@@ -88,7 +89,7 @@ animatedwidgets--LineEdit#previewHeightEdit {
     <number>1</number>
    </property>
    <item>
-    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,0,1">
+    <layout class="QHBoxLayout" name="controlsLayout" stretch="0,0,0,0,0,1">
      <property name="spacing">
       <number>12</number>
      </property>
@@ -104,6 +105,46 @@ animatedwidgets--LineEdit#previewHeightEdit {
      <property name="bottomMargin">
       <number>0</number>
      </property>
+     <item>
+      <layout class="QHBoxLayout" name="layoutControlsLayout">
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="previewLayoutLabel">
+         <property name="text">
+          <string>Mode</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::ComboBox" name="previewLayoutCombo">
+         <property name="toolTip">
+          <string>Choose how the preview widget is sized and laid out.</string>
+         </property>
+         <property name="accessibleName">
+          <string>Preview layout mode</string>
+         </property>
+         <property name="cornerRadius">
+          <number>4</number>
+         </property>
+         <property name="contentPadding">
+          <number>6</number>
+         </property>
+         <item>
+          <property name="text">
+           <string>Fixed</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>Layout</string>
+          </property>
+         </item>
+        </widget>
+       </item>
+      </layout>
+     </item>
      <item>
       <layout class="QHBoxLayout" name="widthControlsLayout">
        <property name="spacing">
