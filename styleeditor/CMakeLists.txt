@@ -89,6 +89,12 @@ add_executable(animatedwidgets-styleeditor
 
     panels/stylepropertyinspector.h
     panels/stylepropertyinspector.cpp
+    panels/stylepropertytreemodel.h
+    panels/stylepropertytreemodel.cpp
+    panels/stylepropertytreeadapter.h
+    panels/stylepropertytreeadapter.cpp
+    panels/stylepropertygrouprow.h
+    panels/stylepropertygrouprow.cpp
     panels/stylepreviewpanel.h
     panels/stylepreviewpanel.cpp
     panels/stylepreviewpanel.ui

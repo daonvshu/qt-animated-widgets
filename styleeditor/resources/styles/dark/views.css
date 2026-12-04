@@ -12,26 +12,6 @@ QListWidget::item:selected {
     background: #333b63;
 }
 
-QTreeWidget#propertyList {
-    color: #e7ecf5;
-}
-
-QTreeWidget#propertyList::branch:has-children:closed {
-    image: url(:/styleeditor/styles/dark/branchclosed.svg);
-}
-
-QTreeWidget#propertyList::branch:has-children:open {
-    image: url(:/styleeditor/styles/dark/branchopen.svg);
-}
-
-QTreeWidget#propertyList::item:hover {
-    background: #283044;
-}
-
-QTreeWidget#propertyList::item:selected {
-    background: #333b63;
-}
-
 #StyleIconResourcePopup viv--VirtualTreeView#iconTree {
     background: #171c28;
     border-color: #343e52;
@@ -39,7 +19,10 @@ QTreeWidget#propertyList::item:selected {
 
 viv--VirtualTreeView#widgetTree,
 viv--VirtualTreeView#widgetTree > QWidget#qt_scrollarea_viewport,
-viv--VirtualTreeView#widgetTree QWidget#vivRowSpacingHost {
+viv--VirtualTreeView#widgetTree QWidget#vivRowSpacingHost,
+viv--VirtualTreeView#propertyList,
+viv--VirtualTreeView#propertyList > QWidget#qt_scrollarea_viewport,
+viv--VirtualTreeView#propertyList QWidget#vivRowSpacingHost {
     background: #202636;
 }
 

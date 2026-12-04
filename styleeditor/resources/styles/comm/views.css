@@ -23,8 +23,3 @@ viv--VirtualTreeView {
     background: transparent;
     border: none;
 }
-
-QTreeWidget#propertyList::branch {
-    border-image: none;
-    image: none;
-}

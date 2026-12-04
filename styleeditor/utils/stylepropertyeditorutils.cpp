@@ -9,10 +9,12 @@
 #include "animatedwidgets/styleeditor/utils/stylecodeexpressions.h"
 
 #include <QHBoxLayout>
+#include <QScopedValueRollback>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <limits>
+#include <memory>
 
 using animatedwidgets::styleeditor::StyleAlignmentUtils;
 using animatedwidgets::styleeditor::StyleCodeExpressions;
@@ -48,81 +50,117 @@ protected:
 
 } // namespace
 
-StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
-    if (property.type == StylePropertyType::Alignment)
-        return createAlignmentEditor(property, parent, changed);
-    if (property.type == StylePropertyType::Size)
-        return createSizeEditor(property, parent, changed);
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(StylePropertyType type, QWidget* parent, const ValueChanged& changed) {
+    if (type == StylePropertyType::Alignment)
+        return createAlignmentEditor(parent, changed);
+    if (type == StylePropertyType::Size)
+        return createSizeEditor(parent, changed);
 
-    if (property.type == StylePropertyType::Integer) {
+    const auto binding = std::make_shared<bool>(false);
+
+    if (type == StylePropertyType::Integer) {
         auto* spin = new PropertySpinBox<SpinBox>(parent);
         spin->setRange(std::numeric_limits<int>::lowest(), std::numeric_limits<int>::max());
-        const auto setValue = [spin](const QVariant& value) { spin->setValue(value.toInt()); };
-        setValue(property.value);
-        QObject::connect(spin, QOverload<int>::of(&SpinBox::valueChanged), spin, [changed](int value) { changed(value); });
-        return {spin, setValue};
+        const auto bind = [spin, binding](const StyleProperty& property, bool) {
+            const QScopedValueRollback<bool> guard(*binding, true);
+            if (spin->value() != property.value.toInt())
+                spin->setValue(property.value.toInt());
+        };
+        QObject::connect(spin, QOverload<int>::of(&SpinBox::valueChanged), spin, [binding, changed](int value) {
+            if (!*binding)
+                changed(value);
+        });
+        return {spin, bind};
     }
 
-    if (property.type == StylePropertyType::Real) {
+    if (type == StylePropertyType::Real) {
         auto* spin = new PropertySpinBox<DoubleSpinBox>(parent);
         spin->setDecimals(StyleCodeExpressions::realDecimals);
-        const QString field = property.name.section(QLatin1Char('.'), -1);
-        if (field == QStringLiteral("idleOpacity") || field == QStringLiteral("edgeScale")) {
-            spin->setRange(0.0, 1.0);
-            spin->setSingleStep(0.1);
-        } else {
-            spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
-            spin->setSingleStep(1.0);
-        }
-        const auto setValue = [spin](const QVariant& value) { spin->setValue(value.toDouble()); };
-        setValue(property.value);
-        QObject::connect(spin, QOverload<double>::of(&DoubleSpinBox::valueChanged), spin, [changed](double value) {
-            changed(StyleCodeExpressions::real(value).toDouble());
+        const auto bind = [spin, binding](const StyleProperty& property, bool) {
+            const QScopedValueRollback<bool> guard(*binding, true);
+            const QString field = property.name.section(QLatin1Char('.'), -1);
+            if (field == QStringLiteral("idleOpacity") || field == QStringLiteral("edgeScale")) {
+                spin->setRange(0.0, 1.0);
+                spin->setSingleStep(0.1);
+            } else {
+                spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
+                spin->setSingleStep(1.0);
+            }
+            const double target = property.value.toDouble();
+            if (spin->value() != target)
+                spin->setValue(target);
+        };
+        QObject::connect(spin, QOverload<double>::of(&DoubleSpinBox::valueChanged), spin, [binding, changed](double value) {
+            if (!*binding)
+                changed(StyleCodeExpressions::real(value).toDouble());
         });
-        return {spin, setValue};
+        return {spin, bind};
     }
 
-    if (property.type == StylePropertyType::Boolean) {
+    if (type == StylePropertyType::Boolean) {
         auto* check = new Switch(parent);
         check->setProperty("compactPropertyEditor", true);
         check->setTrackSize(QSize(32, 18));
         check->setFixedSize(36, 24);
-        const auto setValue = [check](const QVariant& value) { check->setChecked(value.toBool()); };
-        setValue(property.value);
-        QObject::connect(check, &Switch::toggled, check, [changed](bool value) { changed(value); });
-        return {check, setValue};
+        const auto bind = [check, binding](const StyleProperty& property, bool immediate) {
+            const QScopedValueRollback<bool> guard(*binding, true);
+            const int duration = check->animationDuration();
+            if (immediate && duration > 0)
+                check->setAnimationDuration(0);
+            check->setChecked(property.value.toBool());
+            if (immediate && duration > 0)
+                check->setAnimationDuration(duration);
+        };
+        QObject::connect(check, &Switch::toggled, check, [binding, changed](bool value) {
+            if (!*binding)
+                changed(value);
+        });
+        return {check, bind};
     }
 
-    if (property.type == StylePropertyType::Enum) {
+    if (type == StylePropertyType::Enum) {
         auto* combo = new ComboBox(parent);
         combo->setProperty("compactPropertyEditor", true);
         combo->setArrowIconSize(QSize(10, 10));
-        combo->addItems(property.enumNames);
-        const auto setValue = [combo](const QVariant& value) {
-            combo->setCurrentIndex(qMax(0, combo->findText(value.toString())));
+        const auto bind = [combo, binding](const StyleProperty& property, bool) {
+            const QScopedValueRollback<bool> guard(*binding, true);
+            QStringList currentItems;
+            currentItems.reserve(combo->count());
+            for (int index = 0; index < combo->count(); ++index)
+                currentItems.append(combo->itemText(index));
+            if (currentItems != property.enumNames) {
+                combo->clear();
+                combo->addItems(property.enumNames);
+            }
+            combo->setCurrentIndex(qMax(0, combo->findText(property.value.toString())));
         };
-        setValue(property.value);
-        QObject::connect(combo, &ComboBox::currentTextChanged, combo, [changed](const QString& value) { changed(value); });
-        return {combo, setValue};
+        QObject::connect(combo, &ComboBox::currentTextChanged, combo, [binding, changed](const QString& value) {
+            if (!*binding)
+                changed(value);
+        });
+        return {combo, bind};
     }
 
     auto* edit = new LineEdit(parent);
     edit->setProperty("compactPropertyEditor", true);
-    const StylePropertyType type = property.type;
-    const auto setValue = [type, edit](const QVariant& value) {
-        edit->setText(type == StylePropertyType::Color ? value.value<QColor>().name(QColor::HexArgb) : value.toString());
+    const auto bind = [type, edit, binding](const StyleProperty& property, bool) {
+        const QScopedValueRollback<bool> guard(*binding, true);
+        const QString text = type == StylePropertyType::Color ? property.value.value<QColor>().name(QColor::HexArgb) : property.value.toString();
+        if (edit->text() != text)
+            edit->setText(text);
     };
-    setValue(property.value);
-    QObject::connect(edit, &LineEdit::editingFinished, edit, [type, edit, changed] {
+    QObject::connect(edit, &LineEdit::editingFinished, edit, [type, edit, binding, changed] {
+        if (*binding)
+            return;
         QVariant value = edit->text();
         if (type == StylePropertyType::Color)
             value = QColor(edit->text());
         changed(value);
     });
-    return {edit, setValue};
+    return {edit, bind};
 }
 
-StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createSizeEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createSizeEditor(QWidget* parent, const ValueChanged& changed) {
     auto* editor = new QWidget(parent);
     auto* layout = new QHBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -138,22 +176,26 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createSizeEditor(cons
     height->setToolTip(QStringLiteral("Height"));
     width->setAccessibleName(QStringLiteral("Width"));
     height->setAccessibleName(QStringLiteral("Height"));
-    const auto setValue = [width, height](const QVariant& value) {
-        const QSize size = value.toSize();
-        width->setValue(size.width());
-        height->setValue(size.height());
+    const auto binding = std::make_shared<bool>(false);
+    const auto bind = [width, height, binding](const StyleProperty& property, bool) {
+        const QScopedValueRollback<bool> guard(*binding, true);
+        const QSize size = property.value.toSize();
+        if (width->value() != size.width())
+            width->setValue(size.width());
+        if (height->value() != size.height())
+            height->setValue(size.height());
     };
-    setValue(property.value);
 
-    const auto update = [width, height, changed] {
-        changed(QSize(width->value(), height->value()));
+    const auto update = [width, height, binding, changed] {
+        if (!*binding)
+            changed(QSize(width->value(), height->value()));
     };
     QObject::connect(width, QOverload<int>::of(&SpinBox::valueChanged), editor, update);
     QObject::connect(height, QOverload<int>::of(&SpinBox::valueChanged), editor, update);
-    return {editor, setValue};
+    return {editor, bind};
 }
 
-StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createAlignmentEditor(const StyleProperty& property, QWidget* parent, const ValueChanged& changed) {
+StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createAlignmentEditor(QWidget* parent, const ValueChanged& changed) {
     auto* editor = new QWidget(parent);
     auto* layout = new QVBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -178,17 +220,19 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createAlignmentEditor
     vertical->addItem(QStringLiteral("Top"), QStringLiteral("AlignTop"));
     vertical->addItem(QStringLiteral("Center"), QStringLiteral("AlignVCenter"));
     vertical->addItem(QStringLiteral("Bottom"), QStringLiteral("AlignBottom"));
-    const auto setValue = [horizontal, vertical](const QVariant& value) {
-        const QString alignment = value.toString();
+    const auto binding = std::make_shared<bool>(false);
+    const auto bind = [horizontal, vertical, binding](const StyleProperty& property, bool) {
+        const QScopedValueRollback<bool> guard(*binding, true);
+        const QString alignment = property.value.toString();
         horizontal->setCurrentIndex(horizontal->findData(StyleAlignmentUtils::horizontal(alignment)));
         vertical->setCurrentIndex(vertical->findData(StyleAlignmentUtils::vertical(alignment)));
     };
-    setValue(property.value);
 
-    const auto update = [horizontal, vertical, changed] {
-        changed(StyleAlignmentUtils::combine(horizontal->currentData().toString(), vertical->currentData().toString()));
+    const auto update = [horizontal, vertical, binding, changed] {
+        if (!*binding)
+            changed(StyleAlignmentUtils::combine(horizontal->currentData().toString(), vertical->currentData().toString()));
     };
     QObject::connect(horizontal, QOverload<int>::of(&ComboBox::currentIndexChanged), editor, update);
     QObject::connect(vertical, QOverload<int>::of(&ComboBox::currentIndexChanged), editor, update);
-    return {editor, setValue};
+    return {editor, bind};
 }

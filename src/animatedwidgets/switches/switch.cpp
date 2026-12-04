@@ -309,6 +309,11 @@ void Switch::showEvent(QShowEvent* event) {
     updateTargets(true);
 }
 
+void Switch::checkStateSet() {
+    QCheckBox::checkStateSet();
+    updateTargets(!isVisible());
+}
+
 void Switch::nextCheckState() {
     setChecked(!isChecked());
 }

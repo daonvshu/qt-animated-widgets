@@ -67,16 +67,6 @@
     font-size: 12px;
 }
 
-#StyleEditorPage QTreeWidget#propertyList {
-    background: transparent;
-    border: none;
-    outline: none;
-}
-
-#StyleEditorPage QTreeWidget#propertyList::item {
-    border: none;
-}
-
 #StyleEditorPage QFrame#previewCanvas {
     border: none;
     border-radius: 12px;
@@ -341,36 +331,13 @@ QSplitter#codeSplitter::handle:horizontal {
        </widget>
       </item>
       <item>
-       <widget class="QTreeWidget" name="propertyList">
+       <widget class="viv::VirtualTreeView" name="propertyList" native="true">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
           <horstretch>0</horstretch>
           <verstretch>1</verstretch>
          </sizepolicy>
         </property>
-        <property name="horizontalScrollBarPolicy">
-         <enum>Qt::ScrollBarAlwaysOff</enum>
-        </property>
-        <property name="verticalScrollMode">
-         <enum>QAbstractItemView::ScrollPerPixel</enum>
-        </property>
-        <property name="indentation">
-         <number>12</number>
-        </property>
-        <property name="animated">
-         <bool>true</bool>
-        </property>
-        <property name="headerHidden">
-         <bool>true</bool>
-        </property>
-        <property name="columnCount">
-         <number>1</number>
-        </property>
-        <column>
-         <property name="text">
-          <string notr="true">1</string>
-         </property>
-        </column>
        </widget>
       </item>
       <item>

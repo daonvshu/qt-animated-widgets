@@ -4,7 +4,7 @@
 #include "../document/styleresourceentry.h"
 #include "../document/styleresourcesettings.h"
 
-#include <QHash>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -12,16 +12,18 @@
 class ColorPickerDialog;
 class StyleIconResourcePopup;
 class StylePopupDialog;
-class StylePropertyRow;
-class QTreeWidget;
-class QTreeWidgetItem;
-class QWidget;
+class StylePropertyTreeAdapter;
+class StylePropertyTreeModel;
+
+namespace viv {
+class VirtualTreeView;
+}
 
 class StylePropertyInspector : public QObject {
     Q_OBJECT
 
 public:
-    explicit StylePropertyInspector(QTreeWidget* tree, QObject* parent = nullptr);
+    explicit StylePropertyInspector(viv::VirtualTreeView* tree, QObject* parent = nullptr);
 
     void setProperties(const QList<animatedwidgets::styleeditor::StyleProperty>& properties);
     void updateValues(const QList<animatedwidgets::styleeditor::StyleProperty>& properties);
@@ -34,16 +36,14 @@ signals:
     void resourceSettingsEdited(const StyleResourceSettings& settings);
 
 private:
-    StylePropertyRow* createRow(const animatedwidgets::styleeditor::StyleProperty& property);
+    QString previewPathForProperty(const animatedwidgets::styleeditor::StyleProperty& property) const;
     void changeValue(const QString& name, const QVariant& value);
-    void updateRowValue(const animatedwidgets::styleeditor::StyleProperty& property);
-    void refreshEnabledStates();
-    void showColorPopup(StylePropertyRow* row, const QColor& color, quint64 generation);
-    void showIconPopup(StylePropertyRow* row, const QString& reference, quint64 generation);
+    void showColorPopup(const QString& name, const QColor& color, quint64 generation);
+    void showIconPopup(const QString& name, const QString& reference, quint64 generation);
 
-    QTreeWidget* m_tree;
-    QList<animatedwidgets::styleeditor::StyleProperty> m_properties;
-    QHash<QString, QTreeWidgetItem*> m_propertyItems;
+    viv::VirtualTreeView* m_tree = nullptr;
+    StylePropertyTreeModel* m_model = nullptr;
+    StylePropertyTreeAdapter* m_adapter = nullptr;
 
     QPointer<ColorPickerDialog> m_colorPopup;
     QPointer<StyleIconResourcePopup> m_iconPopup;

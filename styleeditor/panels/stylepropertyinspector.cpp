@@ -1,102 +1,98 @@
 #include "stylepropertyinspector.h"
 
-#include "stylepropertyrow.h"
+#include "stylepropertytreeadapter.h"
+#include "stylepropertytreemodel.h"
 #include "../dialogs/colorpickerdialog.h"
 #include "../dialogs/styleiconresourcepopup.h"
 #include "../utils/styleresourceutils.h"
 
-#include "animatedwidgets/styleeditor/utils/stylepropertystateutils.h"
+#include <virtualitemviews/virtualtreeview.h>
 
-#include <QHash>
-#include <QScrollBar>
+#include <QIcon>
 #include <QSignalBlocker>
-#include <QTreeWidget>
-
-#include <algorithm>
 
 using animatedwidgets::styleeditor::StyleProperty;
-using animatedwidgets::styleeditor::StylePropertyStateUtils;
 using animatedwidgets::styleeditor::StylePropertyType;
 
-StylePropertyInspector::StylePropertyInspector(QTreeWidget* tree, QObject* parent)
+StylePropertyInspector::StylePropertyInspector(viv::VirtualTreeView* tree, QObject* parent)
     : QObject(parent)
     , m_tree(tree)
 {
-    connect(tree, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem* item) {
-        if (!item->parent())
-            m_collapsedGroups.insert(item->data(0, Qt::UserRole).toString());
+    m_model = new StylePropertyTreeModel(m_tree);
+    m_adapter = new StylePropertyTreeAdapter(m_model);
+
+    m_tree->setAdapter(m_adapter, true);
+    m_tree->setModel(m_model);
+    m_tree->setItemHeightMode(viv::VirtualItemView::ItemHeightMode::Variable);
+    m_tree->setEstimatedItemHeight(30);
+    m_tree->setAutoMeasureItemHeight(true);
+    m_tree->setRowSpacing(0);
+    m_tree->setIndentation(14);
+    m_tree->setIndentLeafItems(false);
+    m_tree->setRowGridLinesVisible(false);
+    m_tree->setVisualStateBackgroundVisible(true);
+    m_tree->setVisualStateCornerRadius(6);
+    m_tree->setBranchIconSize(12);
+    m_tree->setExpandedBranchIcon(QIcon(QStringLiteral(":/styleeditor/icons/chevrondown.svg")));
+    m_tree->setCollapsedBranchIcon(QIcon(QStringLiteral(":/styleeditor/icons/chevronright.svg")));
+    m_tree->setFrameShape(QFrame::NoFrame);
+    m_tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_tree->setSelectionMode(viv::VirtualItemView::SelectionMode::NoSelection);
+    m_tree->setExpansionAnimationEnabled(true);
+    m_tree->setExpansionAnimationDuration(300);
+
+    connect(m_tree, &viv::VirtualTreeView::collapsed, this, [this](const QModelIndex& index) {
+        if (index.isValid() && !index.parent().isValid())
+            m_collapsedGroups.insert(index.data(StylePropertyTreeModel::GroupNameRole).toString());
     });
-    connect(tree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) {
-        if (!item->parent())
-            m_collapsedGroups.remove(item->data(0, Qt::UserRole).toString());
+    connect(m_tree, &viv::VirtualTreeView::expanded, this, [this](const QModelIndex& index) {
+        if (index.isValid() && !index.parent().isValid())
+            m_collapsedGroups.remove(index.data(StylePropertyTreeModel::GroupNameRole).toString());
+    });
+    connect(m_tree, &viv::VirtualTreeView::clicked, this, [this](const QModelIndex& index) {
+        if (index.isValid() && !index.parent().isValid())
+            m_tree->toggleExpanded(index);
+    });
+
+    connect(m_adapter, &StylePropertyTreeAdapter::valueEdited, this, &StylePropertyInspector::changeValue);
+    connect(m_adapter, &StylePropertyTreeAdapter::colorRequested, this, [this](const QString& name, const QColor& color) {
+        showColorPopup(name, color, m_generation);
+    });
+    connect(m_adapter, &StylePropertyTreeAdapter::iconRequested, this, [this](const QString& name, const QString& reference) {
+        showIconPopup(name, reference, m_generation);
+    });
+    connect(m_adapter, &StylePropertyTreeAdapter::resetRequested, this, [this](const QString& name) {
+        if (const StyleProperty* property = m_model->propertyByName(name))
+            changeValue(name, property->defaultValue);
     });
 }
 
 void StylePropertyInspector::setProperties(const QList<StyleProperty>& properties) {
     const QSignalBlocker blocker(m_tree);
-    const bool updatesEnabled = m_tree->updatesEnabled();
-    const bool animated = m_tree->isAnimated();
-    m_tree->setUpdatesEnabled(false);
-    m_tree->setAnimated(false);
+    const bool animated = m_tree->expansionAnimationEnabled();
+    const qint64 scrollOffset = m_tree->verticalOffset();
+    m_tree->setExpansionAnimationEnabled(false);
 
-    const int scrollPosition = m_tree->verticalScrollBar()->value();
-    m_properties = properties;
     ++m_generation;
-    m_propertyItems.clear();
-    m_tree->clear();
+    m_model->rebuild(properties, [this](const StyleProperty& property) {
+        return previewPathForProperty(property);
+    });
 
-    QHash<QString, QTreeWidgetItem*> groups;
-    for (const StyleProperty& property : m_properties) {
-        const QString groupName = property.group.trimmed().isEmpty() ? QStringLiteral("General") : property.group;
-        QTreeWidgetItem* group = groups.value(groupName, nullptr);
-        if (!group) {
-            group = new QTreeWidgetItem(m_tree);
-            group->setText(0, groupName);
-            group->setData(0, Qt::UserRole, groupName);
-            group->setFlags(Qt::ItemIsEnabled);
-            QFont font = m_tree->font();
-            font.setBold(true);
-            group->setFont(0, font);
-            group->setSizeHint(0, QSize(0, 32));
-            groups.insert(groupName, group);
-        }
-
-        auto* item = new QTreeWidgetItem(group);
-        item->setFlags(Qt::ItemIsEnabled);
-        item->setToolTip(0, property.description);
-        auto* row = createRow(property);
-        item->setSizeHint(0, QSize(0, row->baseRowHeight()));
-        connect(row, &StylePropertyRow::rowHeightChanged, this, [this, item, generation = m_generation](int height) {
-            if (generation == m_generation && item->sizeHint(0).height() != height)
-                item->setSizeHint(0, QSize(0, height));
-        });
-        m_propertyItems.insert(property.name, item);
-        m_tree->setItemWidget(item, 0, row);
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        const QModelIndex group = m_model->index(row, 0);
+        const QString groupName = group.data(StylePropertyTreeModel::GroupNameRole).toString();
+        m_tree->setExpanded(group, !m_collapsedGroups.contains(groupName));
     }
 
-    for (auto it = groups.constBegin(); it != groups.constEnd(); ++it)
-        it.value()->setExpanded(!m_collapsedGroups.contains(it.key()));
-    refreshEnabledStates();
-    m_tree->verticalScrollBar()->setValue(scrollPosition);
-
-    m_tree->setAnimated(animated);
-    m_tree->setUpdatesEnabled(updatesEnabled);
+    m_tree->setExpansionAnimationEnabled(animated);
+    m_tree->flushPendingRelayout();
+    m_tree->setVerticalOffset(scrollOffset);
 }
 
 void StylePropertyInspector::updateValues(const QList<StyleProperty>& properties) {
-    bool changed = false;
-    for (StyleProperty& property : m_properties) {
-        const auto incoming = std::find_if(properties.cbegin(), properties.cend(), [&property](const StyleProperty& candidate) {
-            return candidate.name == property.name;
-        });
-        if (incoming == properties.cend() || property.value == incoming->value)
-            continue;
-        property.value = incoming->value;
-        updateRowValue(property);
-        changed = true;
-    }
-    if (changed)
-        refreshEnabledStates();
+    m_model->updateValues(properties, [this](const StyleProperty& property) {
+        return previewPathForProperty(property);
+    });
 }
 
 void StylePropertyInspector::clear() {
@@ -107,104 +103,55 @@ void StylePropertyInspector::setResourceSettings(const StyleResourceSettings& se
     m_resources = settings;
     QString error;
     m_resourceEntries = StyleResourceUtils::scanAll(settings, error);
-    for (const StyleProperty& property : m_properties) {
-        if (property.type != animatedwidgets::styleeditor::StylePropertyType::Icon)
-            continue;
-        if (auto* row = qobject_cast<StylePropertyRow*>(m_tree->itemWidget(m_propertyItems.value(property.name), 0)))
-            row->setIconPreview(StyleResourceUtils::resolve(settings, m_resourceEntries, property.value.toString()));
-    }
+    m_model->updateIconPreviews([this](const StyleProperty& property) {
+        return previewPathForProperty(property);
+    });
 }
 
-StylePropertyRow* StylePropertyInspector::createRow(const StyleProperty& property) {
-    auto* row = new StylePropertyRow(property, m_tree);
-    const QString name = property.name;
-    const quint64 generation = m_generation;
-    if (property.type == animatedwidgets::styleeditor::StylePropertyType::Icon)
-        row->setIconPreview(StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString()));
-
-    connect(row, &StylePropertyRow::valueEdited, this, [this, name, generation](const QVariant& value) {
-        if (generation == m_generation)
-            changeValue(name, value);
-    });
-    connect(row, &StylePropertyRow::colorRequested, this, [this, row, generation](const QColor& color) {
-        if (generation == m_generation)
-            showColorPopup(row, color, generation);
-    });
-    connect(row, &StylePropertyRow::iconRequested, this, [this, row, generation](const QString& reference) {
-        if (generation == m_generation)
-            showIconPopup(row, reference, generation);
-    });
-    connect(row, &StylePropertyRow::resetRequested, this, [this, name, generation, defaultValue = property.defaultValue] {
-        if (generation == m_generation)
-            changeValue(name, defaultValue);
-    });
-    return row;
+QString StylePropertyInspector::previewPathForProperty(const StyleProperty& property) const {
+    if (property.type != StylePropertyType::Icon)
+        return {};
+    return StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString());
 }
 
-void StylePropertyInspector::showIconPopup(StylePropertyRow* row, const QString& reference, quint64 generation) {
-    if (m_iconPopup || !row->isEnabled())
+void StylePropertyInspector::showIconPopup(const QString& name, const QString& reference, quint64 generation) {
+    if (m_iconPopup || !m_model->isPropertyEnabled(name))
         return;
+
     auto* popup = new StyleIconResourcePopup(m_resources, reference, m_tree->window());
     m_iconPopup = popup;
-    const QPointer<StylePropertyRow> target(row);
-    connect(popup, &StyleIconResourcePopup::iconAccepted, this, [this, popup, target, generation](const QString& selected) {
-        if (!target || !target->isEnabled() || generation != m_generation)
+    connect(popup, &StyleIconResourcePopup::iconAccepted, this, [this, popup, name, generation](const QString& selected) {
+        if (generation != m_generation || !m_model->isPropertyEnabled(name))
             return;
         setResourceSettings(popup->settings());
         emit resourceSettingsEdited(m_resources);
-        target->setIconReference(selected, StyleResourceUtils::resolve(m_resources, m_resourceEntries, selected));
+        changeValue(name, selected);
     });
     emit dialogRequested(popup);
 }
 
-void StylePropertyInspector::showColorPopup(StylePropertyRow* row, const QColor& color, quint64 generation) {
-    if (m_colorPopup || !row->isEnabled())
+void StylePropertyInspector::showColorPopup(const QString& name, const QColor& color, quint64 generation) {
+    if (m_colorPopup || !m_model->isPropertyEnabled(name))
         return;
+
     auto* popup = new ColorPickerDialog(color, m_tree->window());
     m_colorPopup = popup;
-    const QPointer<StylePropertyRow> target(row);
-    connect(popup, &ColorPickerDialog::colorAccepted, this, [this, target, generation](const QColor& selected) {
-        if (target && target->isEnabled() && generation == m_generation)
-            target->setColor(selected);
+    connect(popup, &ColorPickerDialog::colorAccepted, this, [this, name, generation](const QColor& selected) {
+        if (generation == m_generation && m_model->isPropertyEnabled(name))
+            changeValue(name, selected);
     });
     emit dialogRequested(popup);
 }
 
 void StylePropertyInspector::changeValue(const QString& name, const QVariant& value) {
-    for (StyleProperty& property : m_properties) {
-        if (property.name != name)
-            continue;
-        if (property.value == value || !StylePropertyStateUtils::isEnabled(property, m_properties))
-            return;
-        property.value = value;
-        updateRowValue(property);
-        refreshEnabledStates();
-        emit valueEdited(name, value);
+    const StyleProperty* property = m_model->propertyByName(name);
+    if (!property)
         return;
-    }
-}
 
-void StylePropertyInspector::updateRowValue(const StyleProperty& property) {
-    auto* item = m_propertyItems.value(property.name);
-    auto* row = item ? qobject_cast<StylePropertyRow*>(m_tree->itemWidget(item, 0)) : nullptr;
-    if (!row)
+    const QString previewPath = property->type == StylePropertyType::Icon
+        ? StyleResourceUtils::resolve(m_resources, m_resourceEntries, value.toString()) : QString();
+    if (!m_model->updatePropertyValue(name, value, previewPath))
         return;
-    const QString previewPath = property.type == StylePropertyType::Icon
-        ? StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString()) : QString();
-    row->setValue(property.value, previewPath);
-}
 
-void StylePropertyInspector::refreshEnabledStates() {
-    for (const StyleProperty& property : m_properties) {
-        QTreeWidgetItem* item = m_propertyItems.value(property.name, nullptr);
-        if (!item)
-            continue;
-
-        const bool enabled = StylePropertyStateUtils::isEnabled(property, m_properties);
-        const Qt::ItemFlags flags = enabled ? Qt::ItemIsEnabled : Qt::NoItemFlags;
-        if (item->flags() != flags)
-            item->setFlags(flags);
-        if (QWidget* row = m_tree->itemWidget(item, 0))
-            row->setEnabled(enabled);
-    }
+    emit valueEdited(name, value);
 }

@@ -75,6 +75,7 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void checkStateSet() override;
     void nextCheckState() override;
 
 private:

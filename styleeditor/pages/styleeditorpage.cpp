@@ -53,7 +53,7 @@ void StyleEditorPage::createLayout() {
 
     createCodeViews();
 
-    animatedwidgets::ScrollBar::installOn(*ui.propertyList);
+    animatedwidgets::ScrollBar::installOn(*ui.propertyList, Qt::Vertical);
     propertyInspector = new StylePropertyInspector(ui.propertyList, ui.propertyList);
     animatedwidgets::SmoothScrolling::install(ui.propertyList);
     editorSession = new StyleEditorSession(*pluginRegistry, ui.previewPanel);
