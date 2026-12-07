@@ -26,21 +26,6 @@ class SearchLineEdit : public IconLineEdit {
     Q_PROPERTY(QColor itemHoverBackground READ itemHoverBackground WRITE setItemHoverBackground)
     Q_PROPERTY(QColor itemSelectedBackground READ itemSelectedBackground WRITE setItemSelectedBackground)
 
-    Q_PROPERTY(QColor popupScrollBarHandleNormal READ popupScrollBarHandleNormal WRITE setPopupScrollBarHandleNormal)
-    Q_PROPERTY(QColor popupScrollBarHandleHover READ popupScrollBarHandleHover WRITE setPopupScrollBarHandleHover)
-    Q_PROPERTY(QColor popupScrollBarHandlePressed READ popupScrollBarHandlePressed WRITE setPopupScrollBarHandlePressed)
-    Q_PROPERTY(QColor popupScrollBarHandleDisabled READ popupScrollBarHandleDisabled WRITE setPopupScrollBarHandleDisabled)
-    Q_PROPERTY(int popupScrollBarExtent READ popupScrollBarExtent WRITE setPopupScrollBarExtent)
-    Q_PROPERTY(int popupScrollBarHandleThickness READ popupScrollBarHandleThickness WRITE setPopupScrollBarHandleThickness)
-    Q_PROPERTY(int popupScrollBarMinimumHandleLength READ popupScrollBarMinimumHandleLength WRITE setPopupScrollBarMinimumHandleLength)
-    Q_PROPERTY(int popupScrollBarCornerRadius READ popupScrollBarCornerRadius WRITE setPopupScrollBarCornerRadius)
-    Q_PROPERTY(int popupScrollBarEndInset READ popupScrollBarEndInset WRITE setPopupScrollBarEndInset)
-    Q_PROPERTY(int popupScrollBarAnimationDuration READ popupScrollBarAnimationDuration WRITE setPopupScrollBarAnimationDuration)
-    Q_PROPERTY(bool popupScrollBarAutoHideEnabled READ popupScrollBarAutoHideEnabled WRITE setPopupScrollBarAutoHideEnabled)
-    Q_PROPERTY(int popupScrollBarAutoHideDelay READ popupScrollBarAutoHideDelay WRITE setPopupScrollBarAutoHideDelay)
-    Q_PROPERTY(int popupScrollBarAutoHideAnimationDuration READ popupScrollBarAutoHideAnimationDuration WRITE setPopupScrollBarAutoHideAnimationDuration)
-    Q_PROPERTY(double popupScrollBarIdleOpacity READ popupScrollBarIdleOpacity WRITE setPopupScrollBarIdleOpacity)
-
 public:
     explicit SearchLineEdit(QWidget* parent = nullptr);
     ~SearchLineEdit() override;
@@ -74,38 +59,6 @@ public:
 
     ScrollBarStyle popupScrollBarStyle() const;
     void setPopupScrollBarStyle(const ScrollBarStyle& style);
-
-    QColor popupScrollBarHandleNormal() const;
-    void setPopupScrollBarHandleNormal(const QColor& value);
-    QColor popupScrollBarHandleHover() const;
-    void setPopupScrollBarHandleHover(const QColor& value);
-    QColor popupScrollBarHandlePressed() const;
-    void setPopupScrollBarHandlePressed(const QColor& value);
-    QColor popupScrollBarHandleDisabled() const;
-    void setPopupScrollBarHandleDisabled(const QColor& value);
-
-    int popupScrollBarExtent() const;
-    void setPopupScrollBarExtent(int value);
-    int popupScrollBarHandleThickness() const;
-    void setPopupScrollBarHandleThickness(int value);
-    int popupScrollBarMinimumHandleLength() const;
-    void setPopupScrollBarMinimumHandleLength(int value);
-    int popupScrollBarCornerRadius() const;
-    void setPopupScrollBarCornerRadius(int value);
-    int popupScrollBarEndInset() const;
-    void setPopupScrollBarEndInset(int value);
-
-    int popupScrollBarAnimationDuration() const;
-    void setPopupScrollBarAnimationDuration(int value);
-
-    bool popupScrollBarAutoHideEnabled() const;
-    void setPopupScrollBarAutoHideEnabled(bool value);
-    int popupScrollBarAutoHideDelay() const;
-    void setPopupScrollBarAutoHideDelay(int value);
-    int popupScrollBarAutoHideAnimationDuration() const;
-    void setPopupScrollBarAutoHideAnimationDuration(int value);
-    double popupScrollBarIdleOpacity() const;
-    void setPopupScrollBarIdleOpacity(double value);
 
 signals:
     // 用户选中候选项后发出，文本已经写入输入框

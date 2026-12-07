@@ -36,6 +36,7 @@ private slots:
     void callbacksSurviveTargetDeletion();
     void customBindingsAndRegistration();
     void styleMembersPreserveOtherFields();
+    void scopedStyleBlocksAreMerged();
     void customStatementsAndSparseExport();
     void propertyEnableConditions();
     void invalidEnableConditions();
@@ -687,6 +688,90 @@ void StylePropertyBuilderTest::styleMembersPreserveOtherFields() {
     delete object;
     for (const auto& property : properties)
         property.apply(property.defaultValue);
+}
+
+void StylePropertyBuilderTest::scopedStyleBlocksAreMerged() {
+    using Object = StylePropertyTestObject;
+    using Appearance = Object::Appearance;
+    Object defaults;
+    Object object;
+    object.text = QStringLiteral("Hello");
+    Appearance appearance = object.appearance();
+    appearance.radius = 12;
+    appearance.padding.setLeft(9);
+    appearance.checkAlignment = Qt::AlignRight;
+    appearance.font.setPixelSize(16);
+    object.setAppearance(appearance);
+
+    StylePropertyBuilder builder(&object, &defaults);
+    const auto getter = [](Object* target) { return target->appearance(); };
+    const auto setter = [](Object* target, const Appearance& style) { target->setAppearance(style); };
+    const QString getterCode = QStringLiteral("widget->appearance()");
+    const QString setterCode = QStringLiteral("setAppearance(style)");
+
+    StyleObjectProperties::add<Object>(builder, QStringLiteral("Appearance"), QStringLiteral("style.radius"), QStringLiteral("Radius"),
+        &Appearance::radius, getter, setter, getterCode, setterCode);
+    QVERIFY(builder.add(QStringLiteral("text"), QStringLiteral("Text")));
+    StyleObjectProperties::margins<Object, Appearance>(builder, QStringLiteral("Padding"), QStringLiteral("style.padding"),
+        &Appearance::padding, getter, setter, getterCode, setterCode);
+    StyleObjectProperties::choice<Object>(builder, QStringLiteral("Appearance"), QStringLiteral("style.checkAlignment"), QStringLiteral("Alignment"),
+        &Appearance::checkAlignment, getter, setter,
+        {{QStringLiteral("Left"), Qt::AlignLeft, QStringLiteral("Qt::AlignLeft")},
+         {QStringLiteral("Right"), Qt::AlignRight, QStringLiteral("Qt::AlignRight")}},
+        getterCode, setterCode);
+    StyleObjectProperties::font<Object, Appearance>(builder, QStringLiteral("Font"), QStringLiteral("style.font"),
+        &Appearance::font, getter, setter, getterCode, setterCode);
+
+    StyleProperty otherStyle;
+    otherStyle.name = QStringLiteral("popupScrollBar.extent");
+    otherStyle.type = StylePropertyType::Integer;
+    otherStyle.value = 13;
+    otherStyle.defaultValue = 10;
+    otherStyle.apply = [](const QVariant&) {};
+    otherStyle.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->popupScrollBarStyle();\n    style.extent = %1;\n    widget->setPopupScrollBarStyle(style);\n}\n")
+                .arg(value.toInt());
+    };
+    QVERIFY(builder.add(otherStyle));
+
+    StyleProperty otherStyleSecond;
+    otherStyleSecond.name = QStringLiteral("popupScrollBar.autoHideEnabled");
+    otherStyleSecond.type = StylePropertyType::Boolean;
+    otherStyleSecond.value = true;
+    otherStyleSecond.defaultValue = false;
+    otherStyleSecond.apply = [](const QVariant&) {};
+    otherStyleSecond.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->popupScrollBarStyle();\n    style.autoHideEnabled = %1;\n    widget->setPopupScrollBarStyle(style);\n}\n")
+                .arg(value.toBool() ? QStringLiteral("true") : QStringLiteral("false"));
+    };
+    QVERIFY(builder.add(otherStyleSecond));
+
+    StyleEditorItem item;
+    item.displayName = QStringLiteral("Combo Box style");
+    item.typeName = QStringLiteral("animatedwidgets::ComboBox");
+    item.properties = builder.properties();
+
+    const StyleCodePreview preview = StyleCodeGenerator::generatePreview(item, {}, &object);
+    const QString expected = QStringLiteral(
+        "// Combo Box style\n"
+        "auto* widget = new animatedwidgets::ComboBox(parent);\n"
+        "{\n"
+        "    auto style = widget->appearance();\n"
+        "    style.radius = 12;\n"
+        "    style.padding.setLeft(9);\n"
+        "    style.checkAlignment = Qt::AlignRight;\n"
+        "    if (16 > 0) style.font.setPixelSize(16);\n"
+        "    widget->setAppearance(style);\n"
+        "}\n"
+        "widget->setText(QStringLiteral(\"Hello\"));\n"
+        "{\n"
+        "    auto style = widget->popupScrollBarStyle();\n"
+        "    style.extent = 13;\n"
+        "    style.autoHideEnabled = true;\n"
+        "    widget->setPopupScrollBarStyle(style);\n"
+        "}\n");
+    QCOMPARE(preview.cpp, expected);
+    QCOMPARE(preview.mixedCpp, expected);
 }
 
 void StylePropertyBuilderTest::customStatementsAndSparseExport() {

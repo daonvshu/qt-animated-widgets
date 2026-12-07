@@ -26,7 +26,8 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
     }
 
     QString declarations;
-    QString mixedStatements;
+    QList<StatementEntry> cppStatements;
+    QList<StatementEntry> mixedStatements;
     for (const StyleProperty& property : item.properties) {
         if (!property.apply || (!property.codeExpression && !property.codeStatement))
             continue;
@@ -48,14 +49,16 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
             setter[0] = setter.at(0).toUpper();
             statement = QStringLiteral("widget->set%1(%2);\n").arg(setter, property.codeExpression(value));
         }
-        code.cpp += statement;
+        appendStatement(cppStatements, statement);
 
         const QString declarationValue = widget ? styleSheetValue(property, value, *widget) : QString();
         if (declarationValue.isEmpty())
-            mixedStatements += statement;
+            appendStatement(mixedStatements, statement);
         else
             declarations += QStringLiteral("    qproperty-%1: %2;\n").arg(property.name, declarationValue);
     }
+
+    code.cpp += renderStatements(cppStatements);
 
     const QString selector = widget ? QString::fromLatin1(widget->metaObject()->className()).replace(QStringLiteral("::"), QStringLiteral("--"))
                                     : QString();
@@ -68,8 +71,69 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
             "    widget->setStyleSheet(widget->styleSheet() + QLatin1Char('\\n') + QString::fromUtf8(styleFile.readAll()));\n"
             "}\n");
     }
-    code.mixedCpp += mixedStatements;
+    code.mixedCpp += renderStatements(mixedStatements);
     return code;
+}
+
+bool StyleCodeGenerator::parseScopedStyleBlock(const QString& statement, StatementEntry& entry) {
+    QString trimmed = statement;
+    if (trimmed.endsWith(QLatin1Char('\n')))
+        trimmed.chop(1);
+
+    const QStringList lines = trimmed.split(QLatin1Char('\n'));
+    if (lines.size() < 5 || lines.first() != QLatin1String("{") || lines.last() != QLatin1String("}"))
+        return false;
+
+    const QString& header = lines.at(1);
+    const QString& footer = lines.at(lines.size() - 2);
+    if (!header.startsWith(QLatin1String("    auto style = ")) || !header.endsWith(QLatin1Char(';'))
+        || !footer.startsWith(QLatin1String("    widget->")) || !footer.endsWith(QLatin1Char(';'))) {
+        return false;
+    }
+
+    QStringList body;
+    body.reserve(lines.size() - 4);
+    for (int i = 2; i < lines.size() - 2; ++i) {
+        if (lines.at(i) == QLatin1String("}"))
+            return false;
+        body.append(lines.at(i));
+    }
+
+    entry.scopedStyle = true;
+    entry.header = header;
+    entry.body = body;
+    entry.footer = footer;
+    return true;
+}
+
+void StyleCodeGenerator::appendStatement(QList<StatementEntry>& entries, const QString& statement) {
+    StatementEntry parsed;
+    if (parseScopedStyleBlock(statement, parsed)) {
+        for (StatementEntry& existing : entries) {
+            if (existing.scopedStyle && existing.header == parsed.header && existing.footer == parsed.footer) {
+                existing.body.append(parsed.body);
+                return;
+            }
+        }
+        entries.append(parsed);
+        return;
+    }
+
+    StatementEntry raw;
+    raw.raw = statement;
+    entries.append(raw);
+}
+
+QString StyleCodeGenerator::renderStatements(const QList<StatementEntry>& entries) {
+    QString result;
+    for (const StatementEntry& entry : entries) {
+        if (!entry.scopedStyle) {
+            result += entry.raw;
+            continue;
+        }
+        result += QStringLiteral("{\n%1\n%2\n%3\n}\n").arg(entry.header, entry.body.join(QLatin1Char('\n')), entry.footer);
+    }
+    return result;
 }
 
 QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const QVariant& value, const QObject& widget) {

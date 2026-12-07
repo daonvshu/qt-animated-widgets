@@ -75,18 +75,15 @@ animatedwidgets--ScrollBar {
 }
 ```
 
-To set the properties on the owning widget, use the `scrollBar` prefix for
-embedded scrollbars and `popupScrollBar` for dropdown scrollbars.
+To set the properties on an owning widget with embedded scrollbars, use the
+`scrollBar` prefix. For dropdown popups on ComboBox widgets or `SearchLineEdit`,
+configure `popupScrollBarStyle()` / `setPopupScrollBarStyle()` directly.
 
 ```css
 animatedwidgets--TextEdit {
     qproperty-scrollBarHandleNormal: #507a8494;
     qproperty-scrollBarAutoHideEnabled: true;
     qproperty-scrollBarIdleOpacity: 0.2;
-}
-
-animatedwidgets--ComboBox {
-    qproperty-popupScrollBarHandleThickness: 6;
 }
 ```
 

@@ -88,7 +88,7 @@ public:
         bind<Widget, Style, Value>(
                 builder, group, name, label, getter, setter, [member](const Style& style) { return style.*member; },
                 [member](Style& style, const Value& value) { style.*member = value; }, getterCode, setterCode,
-                name.section(QLatin1Char('.'), -1) + QStringLiteral(" = %1;"));
+                QStringLiteral("style.") + name.section(QLatin1Char('.'), -1) + QStringLiteral(" = %1;"));
     }
 
     template <typename Widget, typename Style, typename Getter, typename Setter>
@@ -128,7 +128,8 @@ public:
                                 break;
                         }
                     },
-                    getterCode, setterCode, name.section(QLatin1Char('.'), -1) + QStringLiteral(".set") + edges.at(edge) + QStringLiteral("(%1);"));
+                    getterCode, setterCode,
+                    QStringLiteral("style.") + name.section(QLatin1Char('.'), -1) + QStringLiteral(".set") + edges.at(edge) + QStringLiteral("(%1);"));
         }
     }
 
@@ -144,7 +145,7 @@ public:
                 builder, group, name + QStringLiteral("Family"), QStringLiteral("Family"), getter, setter,
                 [member](const Style& style) { return (style.*member).family(); },
                 [member](Style& style, const QString& value) { (style.*member).setFamily(value); }, getterCode, setterCode,
-                field + QStringLiteral(".setFamily(%1);"));
+                QStringLiteral("style.") + field + QStringLiteral(".setFamily(%1);"));
         bind<Widget, Style, int>(
                 builder, group, name + QStringLiteral("PixelSize"), QStringLiteral("Pixel size"), getter, setter,
                 [member](const Style& style) { return (style.*member).pixelSize(); },
@@ -164,11 +165,11 @@ public:
         bind<Widget, Style, bool>(
                 builder, group, name + QStringLiteral("Bold"), QStringLiteral("Bold"), getter, setter,
                 [member](const Style& style) { return (style.*member).bold(); }, [member](Style& style, bool value) { (style.*member).setBold(value); },
-                getterCode, setterCode, field + QStringLiteral(".setBold(%1);"));
+                getterCode, setterCode, QStringLiteral("style.") + field + QStringLiteral(".setBold(%1);"));
         bind<Widget, Style, bool>(
                 builder, group, name + QStringLiteral("Italic"), QStringLiteral("Italic"), getter, setter,
                 [member](const Style& style) { return (style.*member).italic(); }, [member](Style& style, bool value) { (style.*member).setItalic(value); },
-                getterCode, setterCode, field + QStringLiteral(".setItalic(%1);"));
+                getterCode, setterCode, QStringLiteral("style.") + field + QStringLiteral(".setItalic(%1);"));
     }
 
 private:
@@ -242,7 +243,7 @@ private:
         };
         property.codeExpression = &expression<Value>;
         property.codeStatement = [getterCode, setterCode, assignment](const QVariant& value) {
-            return QStringLiteral("{\n    auto style = %1;\n    style.%2\n    widget->%3;\n}\n")
+            return QStringLiteral("{\n    auto style = %1;\n    %2\n    widget->%3;\n}\n")
                     .arg(getterCode, assignment.arg(expression<Value>(value)), setterCode);
         };
         builder.add(property);
