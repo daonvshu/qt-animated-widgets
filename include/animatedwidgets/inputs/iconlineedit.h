@@ -116,6 +116,7 @@ public:
     HoverIconButton* trailingButton() const;
     void setAnimationDuration(int duration) override;
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void leadingIconClicked();
@@ -130,6 +131,7 @@ private:
     static constexpr int iconButtonPadding = 10;
     static constexpr int iconButtonVerticalClearance = 8;
 
+    QSize expandHintForIcons(QSize hint) const;
     QSize effectiveIconSize(const QSize& requested) const;
     void updateIconGeometry();
     struct Private;

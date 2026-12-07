@@ -2,9 +2,11 @@
 
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/paintutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QAbstractScrollArea>
 #include <QCoreApplication>
+#include <QFontMetrics>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -23,6 +25,10 @@ MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, s
 void MultilineInputAppearance::initialize() {
     m_owner->setFrameShape(QFrame::NoFrame);
     m_owner->setAttribute(Qt::WA_Hover, true);
+    QSizePolicy policy = m_owner->sizePolicy();
+    policy.setHorizontalPolicy(QSizePolicy::Preferred);
+    policy.setVerticalPolicy(QSizePolicy::Preferred);
+    m_owner->setSizePolicy(policy);
     m_owner->setAutoFillBackground(false);
     m_owner->viewport()->setAutoFillBackground(false);
     m_owner->viewport()->setAttribute(Qt::WA_OpaquePaintEvent, false);
@@ -267,6 +273,7 @@ void MultilineInputAppearance::setBorderWidth(int width) {
     m_borderWidth = qMax(0, width);
     updateContentMargins();
     updateScrollBarStyles();
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -280,6 +287,7 @@ void MultilineInputAppearance::setBorderVisible(bool visible) {
     m_borderVisible = visible;
     updateContentMargins();
     updateScrollBarStyles();
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -413,6 +421,28 @@ bool MultilineInputAppearance::handleFramePaint(const QEvent* event) const {
 void MultilineInputAppearance::paintViewportBackground(QPaintEvent* event) const {
     QPainter painter(m_owner->viewport());
     painter.fillRect(event->rect(), m_backgroundTransition.current().value<QColor>());
+}
+
+QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const {
+    const QString& source = !text.isEmpty() ? text : placeholder;
+    int textWidth = 0;
+    if (!source.isEmpty()) {
+        const QFontMetrics metrics(m_owner->font());
+        const QStringList lines = source.split(QLatin1Char('\n'));
+        for (const QString& line : lines)
+            textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
+    }
+    const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const int width = textWidth + 2 * frameInset + margins.left() + margins.right() + 4;
+    return QSize(qMax(1, width), baseHint.height());
+}
+
+QSize MultilineInputAppearance::minimumSizeHint(const QSize& baseHint) const {
+    const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const int width = 2 * frameInset + margins.left() + margins.right() + 4;
+    return QSize(qMax(1, width), baseHint.height());
 }
 
 } // namespace animatedwidgets

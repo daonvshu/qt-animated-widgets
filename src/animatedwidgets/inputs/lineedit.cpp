@@ -3,9 +3,11 @@
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
 #include <QEvent>
+#include <QFontMetrics>
 #include <QPainter>
 
 #include "animatedwidgets/utils/paintutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 namespace animatedwidgets {
 
@@ -46,6 +48,9 @@ LineEdit::LineEdit(QWidget* parent)
     setFrame(false);
     setFocusPolicy(Qt::ClickFocus);
     setAttribute(Qt::WA_Hover, true);
+    QSizePolicy policy = sizePolicy();
+    policy.setHorizontalPolicy(QSizePolicy::Preferred);
+    setSizePolicy(policy);
     LineEdit::updateContentMargins();
     InputContextMenu::install(this);
     connect(this, &QLineEdit::returnPressed, this, &QLineEdit::clearFocus, Qt::QueuedConnection);
@@ -186,6 +191,7 @@ int LineEdit::borderWidth() const {
 
 void LineEdit::setBorderWidth(int width) {
     d->m_borderWidth = qMax(0, width);
+    updateGeometry();
     update();
 }
 
@@ -197,6 +203,7 @@ void LineEdit::setBorderVisible(bool visible) {
     if (d->m_borderVisible == visible)
         return;
     d->m_borderVisible = visible;
+    updateGeometry();
     update();
 }
 
@@ -233,6 +240,24 @@ void LineEdit::setAnimationDuration(int duration) {
     d->m_backgroundTransition.setDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshInputState(true);
+}
+
+QSize LineEdit::sizeHint() const {
+    const QString content = !text().isEmpty() ? displayText() : placeholderText();
+    const int textWidth = content.isEmpty() ? 0 : QFontMetrics(font()).horizontalAdvance(content);
+    const QMargins textInset = textMargins();
+    const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int width = textWidth + textInset.left() + textInset.right() + margins.left() + margins.right() + border + 4;
+    return QSize(qMax(1, width), QLineEdit::sizeHint().height());
+}
+
+QSize LineEdit::minimumSizeHint() const {
+    const QMargins textInset = textMargins();
+    const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int width = textInset.left() + textInset.right() + margins.left() + margins.right() + border + 4;
+    return QSize(qMax(1, width), QLineEdit::minimumSizeHint().height());
 }
 
 QColor LineEdit::targetBorderColor() const {

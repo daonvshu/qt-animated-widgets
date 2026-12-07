@@ -124,6 +124,8 @@ public:
     void setScrollBarAutoHideAnimationDuration(int value);
     double scrollBarIdleOpacity() const;
     void setScrollBarIdleOpacity(double value);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void hasErrorChanged(bool error);

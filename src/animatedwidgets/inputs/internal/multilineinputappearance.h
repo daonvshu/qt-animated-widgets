@@ -5,6 +5,8 @@
 
 #include <QColor>
 #include <QObject>
+#include <QSize>
+#include <QString>
 
 #include <functional>
 
@@ -23,6 +25,8 @@ public:
     void handleEvent(QEvent* event);
     bool handleFramePaint(const QEvent* event) const;
     void paintViewportBackground(QPaintEvent* event) const;
+    QSize sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const;
+    QSize minimumSizeHint(const QSize& baseHint) const;
 
     bool hasError() const;
     bool setHasError(bool error);

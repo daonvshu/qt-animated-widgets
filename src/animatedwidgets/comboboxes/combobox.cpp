@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -23,7 +24,6 @@
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QStyle>
-#include <QStyleOptionComboBox>
 #include <QTimer>
 
 namespace animatedwidgets {
@@ -82,6 +82,9 @@ ComboBox::ComboBox(QWidget* parent)
 {
     setFrame(false);
     setFocusPolicy(Qt::ClickFocus);
+    QSizePolicy policy = sizePolicy();
+    policy.setHorizontalPolicy(QSizePolicy::Preferred);
+    setSizePolicy(policy);
     // Qt can deliver editable-combo keyboard events directly to the focus proxy.
     installEventFilter(this);
     setAttribute(Qt::WA_Hover, true);
@@ -319,6 +322,7 @@ int ComboBox::borderWidth() const {
 
 void ComboBox::setBorderWidth(int width) {
     d->m_borderWidth = qMax(0, width);
+    updateGeometry();
     update();
 }
 
@@ -327,7 +331,10 @@ bool ComboBox::isBorderVisible() const {
 }
 
 void ComboBox::setBorderVisible(bool visible) {
+    if (d->m_borderVisible == visible)
+        return;
     d->m_borderVisible = visible;
+    updateGeometry();
     update();
 }
 
@@ -582,17 +589,46 @@ void ComboBox::setArrowVisible(bool visible) {
 }
 
 QSize ComboBox::sizeHint() const {
-    QSize hint = QComboBox::sizeHint();
-    QStyleOptionComboBox option;
-    initStyleOption(&option);
-    option.rect.setSize(hint);
-    const int nativeTextWidth = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this).width();
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
-    const int requiredWidth = nativeTextWidth + 2 * d->m_contentPadding + arrowButtonWidth() + margins.left() + margins.right();
-    hint.setWidth(qMax(hint.width(), requiredWidth));
+    const QFontMetrics metrics(font());
+    int contentWidth = 0;
+    const auto measure = [&](const QString& text, const QIcon& icon) {
+        int width = text.isEmpty() ? 0 : metrics.horizontalAdvance(text);
+        if (!isEditable() && !icon.isNull())
+            width += iconSize().width() + (text.isEmpty() ? 0 : 6);
+        contentWidth = qMax(contentWidth, width);
+    };
+
+    const QString currentLabel = displayText();
+    const QIcon currentItemIcon = !isEditable() && currentIndex() >= 0 ? itemIcon(currentIndex()) : QIcon();
+    measure(currentLabel, currentItemIcon);
+
+    if (currentLabel.isEmpty() && isEditable() && lineEdit())
+        measure(lineEdit()->placeholderText(), QIcon());
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    else if (currentLabel.isEmpty() && !placeholderText().isEmpty())
+        measure(placeholderText(), QIcon());
+#endif
+
+    const int itemCount = qMin(count(), 256);
+    for (int row = 0; row < itemCount; ++row)
+        measure(itemText(row), itemIcon(row));
+
+    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right()
+        + (contentWidth > 0 ? 4 : 0);
+    const int requiredHeight = qMax(metrics.height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
+    const int height = qMax(QComboBox::sizeHint().height(), requiredHeight);
+    return QSize(qMax(1, width), height);
+}
+
+QSize ComboBox::minimumSizeHint() const {
+    const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int width = 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right();
     const int requiredHeight = qMax(QFontMetrics(font()).height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
-    hint.setHeight(qMax(hint.height(), requiredHeight));
-    return hint;
+    const int height = qMax(QComboBox::minimumSizeHint().height(), requiredHeight);
+    return QSize(qMax(1, width), height);
 }
 
 QColor ComboBox::targetBorderColor() const {
@@ -707,7 +743,7 @@ void ComboBox::updateEditorMargins() {
 }
 
 int ComboBox::arrowButtonWidth() const {
-    return d->m_arrowVisible ? d->m_arrowIconSize.width() + d->m_arrowRightMargin + 8 : 0;
+    return d->m_arrowVisible ? d->m_arrowIconSize.width() + d->m_arrowRightMargin : 0;
 }
 
 QRect ComboBox::arrowButtonRect() const {

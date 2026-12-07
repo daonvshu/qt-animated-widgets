@@ -328,12 +328,29 @@ void IconLineEdit::setAnimationDuration(int duration) {
 }
 
 QSize IconLineEdit::sizeHint() const {
-    QSize hint = LineEdit::sizeHint();
+    return expandHintForIcons(LineEdit::sizeHint());
+}
+
+QSize IconLineEdit::minimumSizeHint() const {
+    return expandHintForIcons(LineEdit::minimumSizeHint());
+}
+
+QSize IconLineEdit::expandHintForIcons(QSize hint) const {
     int iconHeight = 0;
-    if (d->m_leadingVisible && !d->m_leadingIcon.isNull())
+    int leadingWidth = contentPadding();
+    int trailingWidth = contentPadding();
+    if (d->m_leadingVisible && !d->m_leadingIcon.isNull()) {
         iconHeight = qMax(iconHeight, qMax(d->m_leadingIconSize.width(), d->m_leadingIconSize.height()));
-    if (d->m_trailingVisible && !d->m_trailingIcon.isNull())
+        leadingWidth += d->m_leadingIconSize.width() + d->m_iconSpacing;
+    }
+    if (d->m_trailingVisible && !d->m_trailingIcon.isNull()) {
         iconHeight = qMax(iconHeight, qMax(d->m_trailingIconSize.width(), d->m_trailingIconSize.height()));
+        trailingWidth += d->m_trailingIconSize.width() + d->m_iconSpacing;
+    }
+    const QMargins currentMargins = textMargins();
+    const int extraWidth = (leadingWidth + trailingWidth) - (currentMargins.left() + currentMargins.right());
+    if (extraWidth > 0)
+        hint.setWidth(hint.width() + extraWidth);
     if (iconHeight > 0)
         hint.setHeight(qMax(hint.height(), iconHeight + iconButtonPadding + iconButtonVerticalClearance));
     return hint;

@@ -323,6 +323,14 @@ void TextBrowser::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
+QSize TextBrowser::sizeHint() const {
+    return d->m_appearance.sizeHint(QTextBrowser::sizeHint(), toPlainText(), placeholderText());
+}
+
+QSize TextBrowser::minimumSizeHint() const {
+    return d->m_appearance.minimumSizeHint(QTextBrowser::minimumSizeHint());
+}
+
 bool TextBrowser::event(QEvent* event) {
     if (d->m_appearance.handleFramePaint(event))
         return true;

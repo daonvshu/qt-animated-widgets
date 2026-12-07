@@ -170,6 +170,7 @@ public:
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void hasErrorChanged(bool error);

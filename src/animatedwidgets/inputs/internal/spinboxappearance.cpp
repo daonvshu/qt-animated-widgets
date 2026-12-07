@@ -3,10 +3,12 @@
 
 #include <QAbstractSpinBox>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QLineEdit>
 #include <QPainter>
 
 #include "animatedwidgets/utils/paintutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 namespace animatedwidgets {
 
@@ -15,6 +17,9 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     , m_borderTransition(owner)
     , m_backgroundTransition(owner)
 {
+    QSizePolicy policy = owner->sizePolicy();
+    policy.setHorizontalPolicy(QSizePolicy::Preferred);
+    owner->setSizePolicy(policy);
     for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
         transition->setDuration(m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
@@ -185,6 +190,7 @@ int SpinBoxAppearance::borderWidth() const {
 
 void SpinBoxAppearance::setBorderWidth(int width) {
     m_borderWidth = qMax(0, width);
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -193,7 +199,10 @@ bool SpinBoxAppearance::isBorderVisible() const {
 }
 
 void SpinBoxAppearance::setBorderVisible(bool visible) {
+    if (m_borderVisible == visible)
+        return;
     m_borderVisible = visible;
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -282,7 +291,21 @@ void SpinBoxAppearance::updateEditorMargins() {
 }
 
 QSize SpinBoxAppearance::sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const {
-    return QSize(baseHint.width() + 2 * m_contentPadding + m_trailingControlWidth, qMax(baseHint.height(), stepButtonsHeight));
+    const QString content = m_editor ? m_editor->text() : m_owner->text();
+    const int textWidth = content.isEmpty() ? 0 : QFontMetrics(m_owner->font()).horizontalAdvance(content);
+    const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const int border = m_borderVisible ? 2 * m_borderWidth : 0;
+    const int width = textWidth + 2 * m_contentPadding + m_trailingControlWidth + border + margins.left() + margins.right() + 4;
+    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom());
+    return QSize(qMax(1, width), height);
+}
+
+QSize SpinBoxAppearance::minimumSizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const {
+    const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const int border = m_borderVisible ? 2 * m_borderWidth : 0;
+    const int width = 2 * m_contentPadding + m_trailingControlWidth + border + margins.left() + margins.right() + 4;
+    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom());
+    return QSize(qMax(1, width), height);
 }
 
 } // namespace animatedwidgets

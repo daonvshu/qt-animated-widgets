@@ -29,6 +29,28 @@
 
 namespace animatedwidgets {
 
+namespace {
+
+class CompactScrollArea final : public QScrollArea {
+public:
+    explicit CompactScrollArea(QWidget* parent = nullptr)
+        : QScrollArea(parent)
+    {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    QSize sizeHint() const override {
+        const int contentWidth = widget() ? widget()->sizeHint().width() : 0;
+        return QSize(contentWidth, QScrollArea::sizeHint().height());
+    }
+
+    QSize minimumSizeHint() const override {
+        return QSize(0, QScrollArea::minimumSizeHint().height());
+    }
+};
+
+} // namespace
+
 struct MultiSelectComboBox::Private {
     DefaultPopupMenuModel* m_model = nullptr;
     PopupMenuFilterModel* m_filterModel = nullptr;
@@ -66,7 +88,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
 {
     WidgetResources::initializeComboBoxes();
     WidgetResources::initializeInputs();
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 
     d->m_model = new DefaultPopupMenuModel(this);
     d->m_model->setSelectionMode(DefaultPopupMenuModel::MultiSelection);
@@ -76,7 +98,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     d->m_body = new QWidget(this);
     d->m_bodyLayout = new QHBoxLayout(d->m_body);
     d->m_bodyLayout->setSpacing(4);
-    d->m_scrollArea = new QScrollArea(d->m_body);
+    d->m_scrollArea = new CompactScrollArea(d->m_body);
     d->m_scrollArea->setFrameShape(QFrame::NoFrame);
     d->m_scrollArea->setFocusPolicy(Qt::NoFocus);
     d->m_scrollArea->setWidgetResizable(true);
@@ -719,6 +741,7 @@ void MultiSelectComboBox::updateContentLayout() {
     for (const auto* tag : d->m_tags)
         height = qMax(height, tag->sizeHint().height());
     d->m_scrollArea->setFixedHeight(height);
+    d->m_scrollArea->updateGeometry();
     updateGeometry();
     ensureEditorVisible();
 }

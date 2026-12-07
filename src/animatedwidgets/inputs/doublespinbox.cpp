@@ -34,7 +34,7 @@ DoubleSpinBox::DoubleSpinBox(QWidget* parent)
     setFocusPolicy(Qt::ClickFocus);
     setAttribute(Qt::WA_Hover, true);
     d->appearance.setEditor(lineEdit());
-    d->appearance.setTrailingControlWidth(d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8);
+    d->appearance.setTrailingControlWidth(d->m_stepButtonSize.width() + d->m_stepButtonRightMargin);
 
     d->m_upButton = new HoverIconButton(this);
     d->m_downButton = new HoverIconButton(this);
@@ -211,7 +211,7 @@ void DoubleSpinBox::setStepButtonSize(const QSize& size) {
     if (d->m_stepButtonSize == bounded)
         return;
     d->m_stepButtonSize = bounded;
-    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
+    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin : 0);
     updateStepButtonGeometry();
 }
 
@@ -231,7 +231,7 @@ int DoubleSpinBox::stepButtonRightMargin() const {
 
 void DoubleSpinBox::setStepButtonRightMargin(int margin) {
     d->m_stepButtonRightMargin = qMax(0, margin);
-    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
+    d->appearance.setTrailingControlWidth(d->m_stepButtonsVisible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin : 0);
     updateStepButtonGeometry();
 }
 
@@ -280,7 +280,7 @@ void DoubleSpinBox::setStepButtonsVisible(bool visible) {
     d->m_stepButtonsVisible = visible;
     d->m_upButton->setVisible(visible);
     d->m_downButton->setVisible(visible);
-    d->appearance.setTrailingControlWidth(visible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin + 8 : 0);
+    d->appearance.setTrailingControlWidth(visible ? d->m_stepButtonSize.width() + d->m_stepButtonRightMargin : 0);
     updateGeometry();
 }
 
@@ -364,6 +364,11 @@ void DoubleSpinBox::setAnimationDuration(int duration) {
 QSize DoubleSpinBox::sizeHint() const {
     const int stepButtonsHeight = d->m_stepButtonsVisible ? 2 * d->m_stepButtonSize.height() + d->m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
     return d->appearance.sizeHintWithControls(QDoubleSpinBox::sizeHint(), stepButtonsHeight);
+}
+
+QSize DoubleSpinBox::minimumSizeHint() const {
+    const int stepButtonsHeight = d->m_stepButtonsVisible ? 2 * d->m_stepButtonSize.height() + d->m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
+    return d->appearance.minimumSizeHintWithControls(QDoubleSpinBox::minimumSizeHint(), stepButtonsHeight);
 }
 
 bool DoubleSpinBox::event(QEvent* event) {

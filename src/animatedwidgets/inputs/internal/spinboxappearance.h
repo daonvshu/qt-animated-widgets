@@ -20,6 +20,7 @@ public:
     void handleEvent(QEvent* event);
     void paint(QPainter& painter) const;
     QSize sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
+    QSize minimumSizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
 
     bool hasError() const;
     void setHasError(bool error);

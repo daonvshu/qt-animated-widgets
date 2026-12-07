@@ -121,6 +121,7 @@ public:
     HoverIconButton* stepDownButton() const;
     void setAnimationDuration(int duration);
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void hasErrorChanged(bool error);

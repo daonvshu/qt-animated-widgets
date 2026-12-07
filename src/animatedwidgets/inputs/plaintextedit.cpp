@@ -324,6 +324,14 @@ void PlainTextEdit::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
+QSize PlainTextEdit::sizeHint() const {
+    return d->m_appearance.sizeHint(QPlainTextEdit::sizeHint(), toPlainText(), placeholderText());
+}
+
+QSize PlainTextEdit::minimumSizeHint() const {
+    return d->m_appearance.minimumSizeHint(QPlainTextEdit::minimumSizeHint());
+}
+
 bool PlainTextEdit::event(QEvent* event) {
     if (d->m_appearance.handleFramePaint(event))
         return true;
