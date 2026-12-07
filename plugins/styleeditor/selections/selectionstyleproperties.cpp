@@ -41,7 +41,8 @@ StylePropertyGroup SelectionStyleProperties::selection() {
         P::when(P::field(QStringLiteral("iconRotating"), QStringLiteral("Rotate icon continuously")), QStringLiteral("iconVisible")),
         P::when(P::field(QStringLiteral("iconRotationSpeed"), QStringLiteral("Rotation speed (rev/s)")), QStringLiteral("iconRotating")),
         P::field(QStringLiteral("iconSize"), QStringLiteral("Icon size")),
-        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing"))
+        P::field(QStringLiteral("iconSpacing"), QStringLiteral("Icon spacing")),
+        P::alignment(QStringLiteral("contentAlignment"), QStringLiteral("Content alignment"))
     };
     return group;
 }

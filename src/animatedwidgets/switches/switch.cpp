@@ -1,6 +1,7 @@
 #include "animatedwidgets/switches/switch.h"
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -38,9 +39,21 @@ struct Switch::Private {
     double m_handleIconRotation = 0.0;
     bool m_iconHint = false;
     int m_textSpacing = 8;
+    Qt::Alignment m_contentAlignment = Qt::AlignLeading | Qt::AlignVCenter;
     ValueTransition m_position;
     ValueTransition m_trackColor;
     ValueTransition m_thumbColor;
+
+    ButtonPainter::CheckableLayout contentLayout(const Switch& owner) const {
+        const QRectF bounds = WidgetMarginUtils::contentRectF(owner);
+        if (bounds.isEmpty())
+            return {};
+        const qreal insetX = qMin(2.0, qMax(0.0, (bounds.width() - m_trackSize.width()) / 2.0));
+        const qreal insetY = qMin(2.0, qMax(0.0, (bounds.height() - m_trackSize.height()) / 2.0));
+        const QRectF inner = bounds.adjusted(insetX, insetY, -insetX, -insetY);
+        return ButtonPainter::checkableLayout(inner, m_trackSize, m_textSpacing, QFontMetrics(owner.font()), owner.text(),
+                                              owner.layoutDirection(), m_contentAlignment);
+    }
 };
 
 Switch::Switch(QWidget* parent)
@@ -221,11 +234,19 @@ void Switch::setAnimationDuration(int duration) {
         updateTargets(true);
 }
 
+Qt::Alignment Switch::contentAlignment() const {
+    return d->m_contentAlignment;
+}
+
+void Switch::setContentAlignment(Qt::Alignment alignment) {
+    if (d->m_contentAlignment == alignment)
+        return;
+    d->m_contentAlignment = alignment;
+    update();
+}
+
 QSize Switch::sizeHint() const {
-    const bool hasText = !text().isEmpty();
-    const QFontMetricsF metrics(font());
-    const int width = d->m_trackSize.width() + (hasText ? d->m_textSpacing + qCeil(metrics.horizontalAdvance(text())) : 0);
-    const QSize baseSize(width + 4, qMax(d->m_trackSize.height(), hasText ? qCeil(metrics.height()) : 0) + 4);
+    const QSize baseSize = ButtonPainter::checkableSizeHint(d->m_trackSize, d->m_textSpacing, QFontMetrics(font()), text()) + QSize(4, 4);
     return WidgetMarginUtils::expandByMargins(baseSize, WidgetMarginUtils::contentMargins(*this));
 }
 
@@ -236,20 +257,19 @@ void Switch::updateTargets(bool immediate) {
 }
 
 bool Switch::hitButton(const QPoint& pos) const {
-    return WidgetMarginUtils::contentRect(*this).contains(pos);
+    const QRectF hitArea = d->contentLayout(*this).contentRect;
+    return hitArea.contains(QPointF(pos) + QPointF(0.5, 0.5));
 }
 
 void Switch::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_handleIconVisible && !d->m_handleIcon.isNull());
-    const QRect bounds = WidgetMarginUtils::contentRect(*this);
-    if (bounds.isEmpty())
+    const auto layout = d->contentLayout(*this);
+    if (layout.contentRect.isEmpty())
         return;
 
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const qreal centerY = bounds.top() + bounds.height() / 2.0;
-    const int trackX = layoutDirection() == Qt::RightToLeft ? bounds.right() - d->m_trackSize.width() - 1 : bounds.left() + 2;
-    const QRectF track(trackX, centerY - d->m_trackSize.height() / 2.0, d->m_trackSize.width(), d->m_trackSize.height());
+    const QRectF track = layout.indicatorRect;
     painter.setPen(Qt::NoPen);
     painter.setBrush(d->m_trackColor.current().value<QColor>());
     painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
@@ -271,13 +291,9 @@ void Switch::paintEvent(QPaintEvent*) {
                           d->m_iconSpin.angle(d->m_handleIconRotation));
     }
 
-    if (!text().isEmpty()) {
-        const int trackRight = trackX + d->m_trackSize.width();
-        const QRect textRect = layoutDirection() == Qt::RightToLeft
-                ? QRect(bounds.left() + 2, bounds.top(), qMax(0, trackX - d->m_textSpacing - bounds.left() - 2), bounds.height())
-                : QRect(trackRight + d->m_textSpacing, bounds.top(), qMax(0, bounds.right() - trackRight - d->m_textSpacing), bounds.height());
+    if (!text().isEmpty() && !layout.textRect.isEmpty()) {
         const int alignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
-        style()->drawItemText(&painter, textRect, alignment | Qt::TextShowMnemonic, palette(), isEnabled(), text(), QPalette::WindowText);
+        style()->drawItemText(&painter, layout.textRect.toAlignedRect(), alignment | Qt::TextShowMnemonic, palette(), isEnabled(), text(), QPalette::WindowText);
     }
 
     if (hasFocus()) {

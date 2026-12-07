@@ -27,6 +27,7 @@ class Switch : public QCheckBox {
     Q_PROPERTY(double handleIconRotationSpeed READ handleIconRotationSpeed WRITE setHandleIconRotationSpeed)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
     Q_PROPERTY(int textSpacing READ textSpacing WRITE setTextSpacing)
+    Q_PROPERTY(Qt::Alignment contentAlignment READ contentAlignment WRITE setContentAlignment)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
 
 public:
@@ -65,6 +66,8 @@ public:
     void setIconHint(bool enabled);
     int textSpacing() const;
     void setTextSpacing(int spacing);
+    Qt::Alignment contentAlignment() const;
+    void setContentAlignment(Qt::Alignment alignment);
     int animationDuration() const;
     void setAnimationDuration(int duration);
 

@@ -29,6 +29,12 @@ struct ButtonSurfaceOptions {
 
 class ButtonPainter final {
 public:
+    struct CheckableLayout {
+        QRectF contentRect;
+        QRectF indicatorRect;
+        QRectF textRect;
+    };
+
     static ButtonContentOptions::Placement contentPlacement(AnimatedButtonBase::IconPlacement placement);
     static QSize contentSize(const ButtonContentOptions& options);
     static void drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
@@ -40,10 +46,12 @@ public:
     static QSize iconSizeHint(const QWidget& button, const QSize& iconSize);
 
     static QSize checkableSizeHint(const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text);
+    static CheckableLayout checkableLayout(const QRectF& bounds, const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text,
+                                           Qt::LayoutDirection direction, Qt::Alignment alignment = Qt::AlignLeading | Qt::AlignVCenter);
     static QRectF checkableIndicatorRect(const QRectF& bounds, const QSize& indicatorSize, Qt::LayoutDirection direction);
     static QRectF checkableTextRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, Qt::LayoutDirection direction);
     static QRectF checkableHitRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text,
-                                   Qt::LayoutDirection direction);
+                                   Qt::LayoutDirection direction, Qt::Alignment alignment = Qt::AlignLeading | Qt::AlignVCenter);
 };
 
 } // namespace animatedwidgets

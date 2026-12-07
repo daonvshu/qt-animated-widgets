@@ -25,6 +25,7 @@ class CheckBox : public QCheckBox {
     Q_PROPERTY(QColor partiallyCheckedIconColor READ partiallyCheckedIconColor WRITE setPartiallyCheckedIconColor)
     Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
     Q_PROPERTY(int iconSpacing READ iconSpacing WRITE setIconSpacing)
+    Q_PROPERTY(Qt::Alignment contentAlignment READ contentAlignment WRITE setContentAlignment)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
 
 public:
@@ -60,6 +61,8 @@ public:
     void setIconSize(const QSize& size);
     int iconSpacing() const;
     void setIconSpacing(int spacing);
+    Qt::Alignment contentAlignment() const;
+    void setContentAlignment(Qt::Alignment alignment);
     int animationDuration() const;
     void setAnimationDuration(int duration);
 

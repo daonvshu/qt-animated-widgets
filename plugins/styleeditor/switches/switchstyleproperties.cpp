@@ -22,7 +22,8 @@ StylePropertyGroup SwitchStyleProperties::content() {
         P::field(QStringLiteral("enabled"), QStringLiteral("Enabled")),
         P::field(QStringLiteral("text"), QStringLiteral("Text")),
         P::field(QStringLiteral("checked"), QStringLiteral("Checked")),
-        P::field(QStringLiteral("textSpacing"), QStringLiteral("Text spacing"))
+        P::field(QStringLiteral("textSpacing"), QStringLiteral("Text spacing")),
+        P::alignment(QStringLiteral("contentAlignment"), QStringLiteral("Content alignment"))
     };
     return group;
 }

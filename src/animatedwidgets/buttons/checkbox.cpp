@@ -19,6 +19,7 @@ struct CheckBox::Private {
     }
 
     CheckableIconAnimator m_animator;
+    Qt::Alignment m_contentAlignment = Qt::AlignLeading | Qt::AlignVCenter;
     int m_iconSpacing = 8;
     bool m_iconVisible = true;
     double m_iconRotation = 0.0;
@@ -179,6 +180,17 @@ void CheckBox::setAnimationDuration(int duration) {
     d->m_animator.setDuration(duration);
 }
 
+Qt::Alignment CheckBox::contentAlignment() const {
+    return d->m_contentAlignment;
+}
+
+void CheckBox::setContentAlignment(Qt::Alignment alignment) {
+    if (d->m_contentAlignment == alignment)
+        return;
+    d->m_contentAlignment = alignment;
+    update();
+}
+
 QSize CheckBox::sizeHint() const {
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
     const QMargins margins = ButtonPainter::contentMargins(*this);
@@ -189,7 +201,8 @@ QSize CheckBox::sizeHint() const {
 bool CheckBox::hitButton(const QPoint& pos) const {
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
     const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
-    const QRectF hitArea = ButtonPainter::checkableHitRect(ButtonPainter::contentRect(*this), iconSize, spacing, QFontMetrics(font()), text(), layoutDirection());
+    const QRectF hitArea = ButtonPainter::checkableHitRect(ButtonPainter::contentRect(*this), iconSize, spacing, QFontMetrics(font()), text(),
+                                                           layoutDirection(), d->m_contentAlignment);
     return hitArea.contains(QPointF(pos) + QPointF(0.5, 0.5));
 }
 
@@ -198,21 +211,27 @@ void CheckBox::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    const QRectF bounds = ButtonPainter::contentRect(*this);
     const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
+    const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
+    const auto layout = ButtonPainter::checkableLayout(ButtonPainter::contentRect(*this), iconSize, spacing, QFontMetrics(font()), text(),
+                                                       layoutDirection(), d->m_contentAlignment);
+    if (layout.contentRect.isEmpty())
+        return;
+
     if (d->m_iconVisible) {
-        const QRectF indicator = ButtonPainter::checkableIndicatorRect(bounds, iconSize, layoutDirection());
         painter.save();
-        IconPainter::rotateAroundCenter(painter, indicator, d->m_iconSpin.angle(d->m_iconRotation));
-        d->m_animator.paint(painter, indicator, isEnabled() ? 1.0 : 0.45);
+        IconPainter::rotateAroundCenter(painter, layout.indicatorRect, d->m_iconSpin.angle(d->m_iconRotation));
+        d->m_animator.paint(painter, layout.indicatorRect, isEnabled() ? 1.0 : 0.45);
         painter.restore();
     }
 
-    const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
-    painter.setPen(palette().color(group, QPalette::ButtonText));
-    painter.setFont(font());
-    const int spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
-    painter.drawText(ButtonPainter::checkableTextRect(bounds, iconSize, spacing, layoutDirection()), Qt::AlignLeft | Qt::AlignVCenter, text());
+    if (!text().isEmpty() && !layout.textRect.isEmpty()) {
+        const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
+        painter.setPen(palette().color(group, QPalette::ButtonText));
+        painter.setFont(font());
+        const int textAlignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
+        painter.drawText(layout.textRect, textAlignment, text());
+    }
 }
 
 void CheckBox::changeEvent(QEvent* event) {
