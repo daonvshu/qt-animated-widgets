@@ -6,6 +6,7 @@
 #include <QFontMetrics>
 #include <QPainter>
 
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -55,6 +56,7 @@ LineEdit::LineEdit(QWidget* parent)
     InputContextMenu::install(this);
     connect(this, &QLineEdit::returnPressed, this, &QLineEdit::clearFocus, Qt::QueuedConnection);
     for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -285,8 +287,8 @@ QColor LineEdit::targetBackgroundColor() const {
 }
 
 void LineEdit::refreshInputState(bool immediate) {
-    d->m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
-    d->m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
 }
 
 void LineEdit::updateTextPalette() {

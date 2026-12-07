@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QPainter>
 
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -21,6 +22,7 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     policy.setHorizontalPolicy(QSizePolicy::Preferred);
     owner->setSizePolicy(policy);
     for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         QObject::connect(transition, &ValueTransition::valueChanged, owner, [owner] { owner->update(); });
@@ -268,8 +270,8 @@ QColor SpinBoxAppearance::targetBackgroundColor() const {
 }
 
 void SpinBoxAppearance::refresh(bool immediate) {
-    m_borderTransition.setTarget(targetBorderColor(), immediate || !m_owner || !m_owner->isVisible());
-    m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !m_owner || !m_owner->isVisible());
+    ColorTransitionUtils::setTarget(m_borderTransition, targetBorderColor(), immediate || !m_owner || !m_owner->isVisible());
+    ColorTransitionUtils::setTarget(m_backgroundTransition, targetBackgroundColor(), immediate || !m_owner || !m_owner->isVisible());
 }
 
 void SpinBoxAppearance::updateEditorPalette() {

@@ -2,6 +2,7 @@
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -61,6 +62,8 @@ Switch::Switch(QWidget* parent)
     , d(new Private(this))
 {
     setTristate(false);
+    ColorTransitionUtils::configure(d->m_trackColor);
+    ColorTransitionUtils::configure(d->m_thumbColor);
     for (auto* transition : {&d->m_position, &d->m_trackColor, &d->m_thumbColor}) {
         transition->setDuration(300);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -252,8 +255,8 @@ QSize Switch::sizeHint() const {
 
 void Switch::updateTargets(bool immediate) {
     d->m_position.setTarget(isChecked() ? 1.0 : 0.0, immediate);
-    d->m_trackColor.setTarget(!isEnabled() ? d->m_disabledTrackColor : (isChecked() ? d->m_checkedTrackColor : d->m_uncheckedTrackColor), immediate);
-    d->m_thumbColor.setTarget(!isEnabled() ? d->m_disabledThumbColor : (isChecked() ? d->m_checkedThumbColor : d->m_uncheckedThumbColor), immediate);
+    ColorTransitionUtils::setTarget(d->m_trackColor, !isEnabled() ? d->m_disabledTrackColor : (isChecked() ? d->m_checkedTrackColor : d->m_uncheckedTrackColor), immediate);
+    ColorTransitionUtils::setTarget(d->m_thumbColor, !isEnabled() ? d->m_disabledThumbColor : (isChecked() ? d->m_checkedThumbColor : d->m_uncheckedThumbColor), immediate);
 }
 
 bool Switch::hitButton(const QPoint& pos) const {

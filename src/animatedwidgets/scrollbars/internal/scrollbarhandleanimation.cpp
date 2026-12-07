@@ -1,4 +1,5 @@
 #include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QCursor>
 #include <QEvent>
@@ -12,6 +13,7 @@ ScrollBarHandleAnimation::ScrollBarHandleAnimation(QScrollBar& bar)
     : QObject(&bar)
     , m_bar(bar)
 {
+    ColorTransitionUtils::configure(m_color);
     connect(&m_color, &ValueTransition::valueChanged, &m_bar, qOverload<>(&QWidget::update));
     connect(&m_opacity, &ValueTransition::valueChanged, &m_bar, qOverload<>(&QWidget::update));
     connect(&m_bar, &QScrollBar::valueChanged, this, &ScrollBarHandleAnimation::revealHandle);

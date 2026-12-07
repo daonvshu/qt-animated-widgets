@@ -7,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QPainter>
 
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QVBoxLayout>
@@ -121,6 +122,7 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
     updateDividers();
 
     for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -481,8 +483,8 @@ QColor CompositeInputBase::targetBackgroundColor() const {
 }
 
 void CompositeInputBase::refreshState(bool immediate) {
-    d->m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
-    d->m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
 }
 
 void CompositeInputBase::updateFrameMargins() {

@@ -1,6 +1,7 @@
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
 #include "animatedwidgets/scrollbars/scrollbar.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -36,6 +37,7 @@ void MultilineInputAppearance::initialize() {
     initializeScrollBars();
     updateContentMargins();
     for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         QObject::connect(transition, &ValueTransition::valueChanged, &m_connections, [this] {
@@ -362,8 +364,8 @@ QColor MultilineInputAppearance::targetBackgroundColor() const {
 }
 
 void MultilineInputAppearance::refreshInputState(bool immediate) {
-    m_borderTransition.setTarget(targetBorderColor(), immediate || !m_owner->isVisible());
-    m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !m_owner->isVisible());
+    ColorTransitionUtils::setTarget(m_borderTransition, targetBorderColor(), immediate || !m_owner->isVisible());
+    ColorTransitionUtils::setTarget(m_backgroundTransition, targetBackgroundColor(), immediate || !m_owner->isVisible());
 }
 
 void MultilineInputAppearance::updateTextPalette() {

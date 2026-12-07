@@ -67,6 +67,19 @@ private slots:
         QVERIFY(transition.current().toDouble() >= before);
         QTRY_COMPARE(transition.current().toDouble(), 1.0);
     }
+
+    void usesCustomInterpolatorWhenConfigured() {
+        animatedwidgets::ValueTransition transition;
+        transition.setDuration(120);
+        transition.setInterpolator([](const QVariant&, const QVariant&, qreal progress) {
+            return progress < 0.5 ? 10.0 : 20.0;
+        });
+        transition.setTarget(0.0, true);
+        transition.setTarget(1.0);
+        QVERIFY(transition.isRunning());
+        QTRY_VERIFY(transition.current().toDouble() == 10.0 || transition.current().toDouble() == 20.0);
+        QTRY_COMPARE(transition.current().toDouble(), 1.0);
+    }
 };
 
 QTEST_GUILESS_MAIN(ValueTransitionTest)

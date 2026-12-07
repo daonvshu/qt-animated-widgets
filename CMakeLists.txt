@@ -170,6 +170,8 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/popups/internal/popupmenuitemdata.cpp
     src/animatedwidgets/utils/buttonpainter.h
     src/animatedwidgets/utils/buttonpainter.cpp
+    src/animatedwidgets/utils/colortransitionutils.h
+    src/animatedwidgets/utils/colortransitionutils.cpp
     src/animatedwidgets/utils/widgetmarginutils.h
     src/animatedwidgets/utils/iconpainter.h
     src/animatedwidgets/utils/iconspin.h

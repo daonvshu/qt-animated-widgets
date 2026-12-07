@@ -1,5 +1,6 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
 #include <QStyleOptionButton>
@@ -30,6 +31,7 @@ AnimatedButtonBase::AnimatedButtonBase(QWidget* parent)
     setAutoDefault(false);
     setAttribute(Qt::WA_Hover, true);
     for (auto* transition : {&d->m_backgroundTransition, &d->m_borderTransition, &d->m_contentTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -99,15 +101,15 @@ void AnimatedButtonBase::refreshButtonState(bool immediate) {
 }
 
 void AnimatedButtonBase::animateBackgroundColor(const QColor& target, bool immediate) {
-    d->m_backgroundTransition.setTarget(target, immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_backgroundTransition, target, immediate || !isVisible());
 }
 
 void AnimatedButtonBase::animateBorderColor(const QColor& target, bool immediate) {
-    d->m_borderTransition.setTarget(target, immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_borderTransition, target, immediate || !isVisible());
 }
 
 void AnimatedButtonBase::animateContentColor(const QColor& target, bool immediate) {
-    d->m_contentTransition.setTarget(target, immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_contentTransition, target, immediate || !isVisible());
 }
 
 QColor AnimatedButtonBase::animatedBackgroundColor() const {

@@ -1,10 +1,36 @@
 #include "animatedwidgets/core/valuetransition.h"
+
 #include <QVariantAnimation>
+#include <utility>
 
 namespace animatedwidgets {
 
+namespace {
+
+class TransitionAnimation final : public QVariantAnimation {
+public:
+    void setInterpolator(ValueTransition::Interpolator interpolator) {
+        m_interpolator = std::move(interpolator);
+    }
+
+protected:
+    QVariant interpolated(const QVariant& from, const QVariant& to, qreal progress) const override {
+        if (m_interpolator) {
+            const QVariant value = m_interpolator(from, to, progress);
+            if (value.isValid())
+                return value;
+        }
+        return QVariantAnimation::interpolated(from, to, progress);
+    }
+
+private:
+    ValueTransition::Interpolator m_interpolator;
+};
+
+} // namespace
+
 struct ValueTransition::Private {
-    QVariantAnimation m_animation;
+    TransitionAnimation m_animation;
     QVariant m_target;
 };
 
@@ -32,6 +58,10 @@ QEasingCurve ValueTransition::easingCurve() const {
 
 void ValueTransition::setEasingCurve(const QEasingCurve& easingCurve) {
     d->m_animation.setEasingCurve(easingCurve);
+}
+
+void ValueTransition::setInterpolator(Interpolator interpolator) {
+    d->m_animation.setInterpolator(std::move(interpolator));
 }
 
 QVariant ValueTransition::current() const {

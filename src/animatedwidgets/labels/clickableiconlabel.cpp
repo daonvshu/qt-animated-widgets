@@ -1,4 +1,5 @@
 #include "animatedwidgets/labels/clickableiconlabel.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/labels/internal/iconlabelcontent.h"
 #include "animatedwidgets/core/valuetransition.h"
@@ -40,6 +41,7 @@ ClickableIconLabel::ClickableIconLabel(QWidget* parent)
     setCursor(Qt::PointingHandCursor);
     setIconSize(QSize(16, 16));
 
+    ColorTransitionUtils::configure(d->m_contentTransition);
     d->m_contentTransition.setDuration(300);
     connect(&d->m_contentTransition, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(this, &LabelBase::pressed, this, [this] { refreshContentColor(); });
@@ -275,7 +277,7 @@ QColor ClickableIconLabel::targetContentColor() const {
 }
 
 void ClickableIconLabel::refreshContentColor(bool immediate) {
-    d->m_contentTransition.setTarget(targetContentColor(), immediate || !d->m_animateContentColor || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_contentTransition, targetContentColor(), immediate || !d->m_animateContentColor || !isVisible());
 }
 
 QSize ClickableIconLabel::sizeHint() const {

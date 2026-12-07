@@ -5,12 +5,16 @@
 #include <QObject>
 #include <QVariant>
 
+#include <functional>
+
 namespace animatedwidgets {
 
 class ValueTransition final : public QObject {
     Q_OBJECT
 
 public:
+    using Interpolator = std::function<QVariant(const QVariant&, const QVariant&, qreal)>;
+
     explicit ValueTransition(QObject* parent = nullptr);
     ~ValueTransition() override;
 
@@ -18,6 +22,7 @@ public:
     void setDuration(int duration);
     QEasingCurve easingCurve() const;
     void setEasingCurve(const QEasingCurve& easingCurve);
+    void setInterpolator(Interpolator interpolator);
 
     QVariant current() const;
     QVariant target() const;

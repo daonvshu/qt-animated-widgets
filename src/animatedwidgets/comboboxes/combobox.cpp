@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QSignalBlocker>
@@ -92,6 +93,7 @@ ComboBox::ComboBox(QWidget* parent)
     d->m_arrowIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg"));
 
     for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
+        ColorTransitionUtils::configure(*transition);
         transition->setDuration(d->m_animationDuration);
         transition->setEasingCurve(QEasingCurve::OutCubic);
         connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -658,8 +660,8 @@ QColor ComboBox::targetBackgroundColor() const {
 }
 
 void ComboBox::refreshState(bool immediate) {
-    d->m_borderTransition.setTarget(targetBorderColor(), immediate || !isVisible());
-    d->m_backgroundTransition.setTarget(targetBackgroundColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
+    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
 }
 
 void ComboBox::syncEditor() {
