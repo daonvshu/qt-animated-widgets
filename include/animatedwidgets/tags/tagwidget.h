@@ -7,6 +7,8 @@
 #include <QScopedPointer>
 #include <QWidget>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 
@@ -93,6 +95,8 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawSurface(QPainter& painter, const QRectF& rect);
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
     void resizeEvent(QResizeEvent* event) override;
 
 private:

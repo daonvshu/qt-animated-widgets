@@ -58,13 +58,20 @@ void SpinBoxAppearance::handleEvent(QEvent* event) {
     }
 }
 
-void SpinBoxAppearance::paint(QPainter& painter) const {
+void SpinBoxAppearance::paint(QPainter& painter, const QRectF& rect) const {
     painter.setRenderHint(QPainter::Antialiasing);
-    const auto border = PaintUtils::borderStroke(painter, QRectF(m_owner->rect()), m_borderTransition.current().value<QColor>(),
-                                                m_borderVisible ? m_borderWidth : 0);
-    painter.setBrush(m_backgroundTransition.current().value<QColor>());
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
+    painter.setBrush(currentBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+}
+
+QColor SpinBoxAppearance::currentBorderColor() const {
+    return m_borderTransition.current().value<QColor>();
+}
+
+QColor SpinBoxAppearance::currentBackgroundColor() const {
+    return m_backgroundTransition.current().value<QColor>();
 }
 
 bool SpinBoxAppearance::hasError() const {

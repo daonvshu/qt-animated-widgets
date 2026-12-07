@@ -280,6 +280,10 @@ void ClickableIconLabel::refreshContentColor(bool immediate) {
     ColorTransitionUtils::setTarget(d->m_contentTransition, targetContentColor(), immediate || !d->m_animateContentColor || !isVisible());
 }
 
+QColor ClickableIconLabel::animatedContentColor() const {
+    return d->m_contentTransition.current().value<QColor>();
+}
+
 QSize ClickableIconLabel::sizeHint() const {
     return d->m_content.sizeHint(*this, d->m_content.options(*this, icon(), iconSize(), text(), {}));
 }
@@ -287,11 +291,15 @@ QSize ClickableIconLabel::sizeHint() const {
 void ClickableIconLabel::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_content.iconVisible && !icon().isNull());
     QPainter painter(this);
-    auto options = d->m_content.options(*this, icon(), iconSize(), text(), d->m_contentTransition.current().value<QColor>());
+    drawContent(painter, WidgetMarginUtils::contentRectF(*this));
+}
+
+void ClickableIconLabel::drawContent(QPainter& painter, const QRectF& contentRect) {
+    auto options = d->m_content.options(*this, icon(), iconSize(), text(), animatedContentColor());
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
     if (d->m_underlineOnFocus && hasFocus())
         options.font.setUnderline(true);
-    ButtonPainter::drawContent(painter, WidgetMarginUtils::contentRectF(*this), options);
+    ButtonPainter::drawContent(painter, contentRect, options);
 }
 
 bool ClickableIconLabel::event(QEvent* event) {

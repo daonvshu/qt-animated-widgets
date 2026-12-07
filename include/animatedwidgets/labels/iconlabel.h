@@ -6,6 +6,8 @@
 
 #include "animatedwidgets/labels/labelbase.h"
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class IconLabel : public LabelBase {
@@ -71,6 +73,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
     void changeEvent(QEvent* event) override;
 
 private:

@@ -297,8 +297,7 @@ void TagWidget::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !d->m_icon.isNull());
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    ButtonPainter::drawSurface(painter, QRectF(rect()),
-                               {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false});
+    drawSurface(painter, QRectF(rect()));
 
     const int padding = d->m_style.contentPadding + d->m_style.borderWidth;
     QRect bounds = WidgetMarginUtils::contentRect(*this).adjusted(padding, 3, -padding, -3);
@@ -309,6 +308,15 @@ void TagWidget::paintEvent(QPaintEvent*) {
         else
             bounds.adjust(reserved, 0, 0, 0);
     }
+    drawContent(painter, QRectF(bounds));
+}
+
+void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
+    ButtonPainter::drawSurface(painter, rect,
+                               {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false});
+}
+
+void TagWidget::drawContent(QPainter& painter, const QRectF& contentRect) {
     ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), isEnabled() ? d->m_style.content : d->m_style.disabledContent, d->m_style.iconSpacing};
     options.iconHint = d->m_style.iconHint;
     options.iconVisible = d->m_iconVisible;
@@ -316,7 +324,7 @@ void TagWidget::paintEvent(QPaintEvent*) {
     options.enabled = isEnabled();
     if (layoutDirection() == Qt::RightToLeft)
         options.placement = ButtonContentOptions::Placement::AfterText;
-    ButtonPainter::drawContent(painter, bounds, options);
+    ButtonPainter::drawContent(painter, contentRect, options);
 }
 
 void TagWidget::resizeEvent(QResizeEvent* event) {

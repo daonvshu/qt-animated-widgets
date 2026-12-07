@@ -6,6 +6,7 @@
 #include <QScopedPointer>
 #include <QMargins>
 
+class QPainter;
 class QTextLayout;
 
 namespace animatedwidgets {
@@ -47,6 +48,8 @@ public:
 protected:
     void changeEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawBackground(QPainter& painter);
+    virtual void drawText(QPainter& painter, const QRect& textRect);
 
 private:
     QMargins textMargins() const;

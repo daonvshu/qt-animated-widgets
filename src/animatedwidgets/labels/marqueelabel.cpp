@@ -300,15 +300,23 @@ bool MarqueeLabel::event(QEvent* event) {
 
 void MarqueeLabel::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    QStyleOption background;
-    background.initFrom(this);
-    style()->drawPrimitive(QStyle::PE_Widget, &background, &painter, this);
+    drawBackground(painter);
 
     const QRect area = rect().marginsRemoved(LabelLayoutUtils::textMargins(*this, d->m_horizontalPadding, d->m_verticalPadding));
     if (area.isEmpty() || d->m_singleLineText.isEmpty())
         return;
 
-    painter.setClipRect(area);
+    drawText(painter, area);
+}
+
+void MarqueeLabel::drawBackground(QPainter& painter) {
+    QStyleOption background;
+    background.initFrom(this);
+    style()->drawPrimitive(QStyle::PE_Widget, &background, &painter, this);
+}
+
+void MarqueeLabel::drawText(QPainter& painter, const QRect& textRect) {
+    painter.setClipRect(textRect);
     painter.setPen(palette().color(QPalette::WindowText));
     painter.setFont(font());
 
@@ -317,20 +325,20 @@ void MarqueeLabel::paintEvent(QPaintEvent*) {
     const int alignment = int(QStyle::visualAlignment(layoutDirection(), d->m_alignment));
     const QFontMetricsF metrics(font(), this);
     const qreal textWidth = metrics.horizontalAdvance(d->m_singleLineText);
-    const qreal overflow = textWidth - area.width();
+    const qreal overflow = textWidth - textRect.width();
     if (overflow <= 0 || !canScroll()) {
-        const QString text = overflow > 0 ? metrics.elidedText(d->m_singleLineText, d->m_elideMode, area.width(), direction) : d->m_singleLineText;
-        painter.drawText(area, alignment | Qt::TextSingleLine | direction, text);
+        const QString text = overflow > 0 ? metrics.elidedText(d->m_singleLineText, d->m_elideMode, textRect.width(), direction) : d->m_singleLineText;
+        painter.drawText(textRect, alignment | Qt::TextSingleLine | direction, text);
         return;
     }
 
     const bool continuous = d->m_scrollMode == Continuous;
     const qreal period = textWidth + d->m_loopSpacing;
     const qreal offset = qMin(continuous ? period : overflow, d->m_offset);
-    const qreal x = area.left() + (rightToLeft ? offset - overflow : -offset);
+    const qreal x = textRect.left() + (rightToLeft ? offset - overflow : -offset);
     const int flags = (alignment & Qt::AlignVertical_Mask) | Qt::AlignLeft | Qt::AlignAbsolute | Qt::TextSingleLine | Qt::TextDontClip | direction;
     const qreal repeatOffset = continuous ? (rightToLeft ? -period : period) : 0;
-    drawScrollingText(painter, area, QRectF(x, area.top(), textWidth, area.height()), repeatOffset, flags);
+    drawScrollingText(painter, textRect, QRectF(x, textRect.top(), textWidth, textRect.height()), repeatOffset, flags);
 }
 
 void MarqueeLabel::drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags) {

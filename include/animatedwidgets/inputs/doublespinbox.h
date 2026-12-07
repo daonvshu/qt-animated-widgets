@@ -6,6 +6,8 @@
 #include <QDoubleSpinBox>
 #include <QIcon>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class HoverIconButton;
@@ -129,6 +131,9 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawFrame(QPainter& painter, const QRectF& rect);
+    QColor animatedBorderColor() const;
+    QColor animatedBackgroundColor() const;
     void resizeEvent(QResizeEvent* event) override;
 
 private:

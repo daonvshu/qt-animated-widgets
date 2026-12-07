@@ -85,9 +85,11 @@ public:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawBackground(QPainter& painter);
+    virtual void drawText(QPainter& painter, const QRect& textRect);
+    virtual void drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags);
 
 private:
-    void drawScrollingText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags);
     void updateTextPixmap(const QSizeF& textSize, const QColor& color, int flags);
     bool drawWarpedText(QPainter& painter, const QRectF& area, const QRectF& textRect, qreal repeatOffset, int flags);
     void refreshLayout();

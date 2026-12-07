@@ -233,10 +233,18 @@ QSize HoverIconButton::sizeHint() const {
 void HoverIconButton::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(!icon().isNull());
     QPainter painter(this);
-    ButtonPainter::drawSurface(painter, QRectF(rect()),
+    drawSurface(painter, QRectF(rect()));
+    drawContent(painter, ButtonPainter::contentRect(*this));
+}
+
+void HoverIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
+    ButtonPainter::drawSurface(painter, rect,
                                ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle});
+}
+
+void HoverIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
     ButtonPainter::drawContent(
-            painter, ButtonPainter::contentRect(*this),
+            painter, contentRect,
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
                                  Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled(), true, d->m_iconSpin.angle(d->m_embeddedIconRotation)});
 }

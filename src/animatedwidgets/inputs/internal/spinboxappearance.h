@@ -18,7 +18,9 @@ public:
 
     void setEditor(QLineEdit* editor);
     void handleEvent(QEvent* event);
-    void paint(QPainter& painter) const;
+    void paint(QPainter& painter, const QRectF& rect) const;
+    QColor currentBorderColor() const;
+    QColor currentBackgroundColor() const;
     QSize sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
     QSize minimumSizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
 

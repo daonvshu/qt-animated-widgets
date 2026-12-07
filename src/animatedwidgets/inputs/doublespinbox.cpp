@@ -380,7 +380,19 @@ bool DoubleSpinBox::event(QEvent* event) {
 void DoubleSpinBox::paintEvent(QPaintEvent*) {
     updateStepButtons();
     QPainter painter(this);
-    d->appearance.paint(painter);
+    drawFrame(painter, QRectF(rect()));
+}
+
+void DoubleSpinBox::drawFrame(QPainter& painter, const QRectF& rect) {
+    d->appearance.paint(painter, rect);
+}
+
+QColor DoubleSpinBox::animatedBorderColor() const {
+    return d->appearance.currentBorderColor();
+}
+
+QColor DoubleSpinBox::animatedBackgroundColor() const {
+    return d->appearance.currentBackgroundColor();
 }
 
 void DoubleSpinBox::resizeEvent(QResizeEvent* event) {

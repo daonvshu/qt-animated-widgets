@@ -7,6 +7,8 @@
 #include <QColor>
 #include <QIcon>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class Switch : public QCheckBox {
@@ -76,6 +78,13 @@ public:
 protected:
     bool hitButton(const QPoint& pos) const override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawTrack(QPainter& painter, const QRectF& trackRect);
+    virtual void drawHandle(QPainter& painter, const QRectF& handleRect);
+    virtual void drawText(QPainter& painter, const QRectF& textRect);
+    virtual void drawFocusFrame(QPainter& painter, const QRectF& trackRect);
+    QColor animatedTrackColor() const;
+    QColor animatedThumbColor() const;
+    qreal animatedPosition() const;
     void changeEvent(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void checkStateSet() override;

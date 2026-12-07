@@ -147,12 +147,12 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/popups/popupmenu.cpp
     include/animatedwidgets/popups/treepopupmenu.h
     src/animatedwidgets/popups/treepopupmenu.cpp
-    src/animatedwidgets/buttons/internal/buttoncontentoptions.h
+    include/animatedwidgets/buttons/buttoncontentoptions.h
     include/animatedwidgets/buttons/animatedbuttonbase.h
     src/animatedwidgets/buttons/animatedbuttonbase.cpp
     include/animatedwidgets/buttons/buttonstate.h
     include/animatedwidgets/buttons/buttonstatestyle.h
-    src/animatedwidgets/utils/buttonstatecolors.h
+    include/animatedwidgets/utils/buttonstatecolors.h
     src/animatedwidgets/utils/buttonstatecolors.cpp
     src/animatedwidgets/utils/inputcontextmenu.h
     src/animatedwidgets/utils/inputcontextmenu.cpp
@@ -168,17 +168,18 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/comboboxes/internal/combocreationutils.h
     src/animatedwidgets/comboboxes/internal/combocreationutils.cpp
     src/animatedwidgets/popups/internal/popupmenuitemdata.cpp
-    src/animatedwidgets/utils/buttonpainter.h
+    include/animatedwidgets/utils/paintutils.h
+    include/animatedwidgets/utils/buttonpainter.h
     src/animatedwidgets/utils/buttonpainter.cpp
-    src/animatedwidgets/utils/colortransitionutils.h
+    include/animatedwidgets/utils/colortransitionutils.h
     src/animatedwidgets/utils/colortransitionutils.cpp
-    src/animatedwidgets/utils/widgetmarginutils.h
-    src/animatedwidgets/utils/iconpainter.h
-    src/animatedwidgets/utils/iconspin.h
+    include/animatedwidgets/utils/widgetmarginutils.h
+    include/animatedwidgets/utils/iconpainter.h
+    include/animatedwidgets/utils/iconspin.h
     src/animatedwidgets/utils/iconspin.cpp
     src/animatedwidgets/utils/iconpainter.cpp
-    src/animatedwidgets/buttons/internal/checkableiconpainter.h
-    src/animatedwidgets/buttons/internal/checkableiconpainter.cpp
+    include/animatedwidgets/buttons/checkableiconpainter.h
+    src/animatedwidgets/buttons/checkableiconpainter.cpp
     src/animatedwidgets/buttons/internal/checkableiconanimator.h
     src/animatedwidgets/buttons/internal/checkableiconanimator.cpp
     include/animatedwidgets/buttons/radiobutton.h

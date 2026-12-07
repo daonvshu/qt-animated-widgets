@@ -13,6 +13,9 @@
 class QAbstractScrollArea;
 class QEvent;
 class QPaintEvent;
+class QPainter;
+class QRect;
+class QRectF;
 class QWidget;
 
 namespace animatedwidgets {
@@ -23,8 +26,10 @@ public:
 
     void initialize();
     void handleEvent(QEvent* event);
-    bool handleFramePaint(const QEvent* event) const;
-    void paintViewportBackground(QPaintEvent* event) const;
+    void paintFrame(QPainter& painter, const QRectF& rect) const;
+    void paintViewportBackground(QPainter& painter, const QRect& rect) const;
+    QColor currentBorderColor() const;
+    QColor currentBackgroundColor() const;
     QSize sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const;
     QSize minimumSizeHint(const QSize& baseHint) const;
 

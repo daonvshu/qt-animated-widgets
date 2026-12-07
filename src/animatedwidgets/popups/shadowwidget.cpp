@@ -143,16 +143,30 @@ void ShadowWidget::paintEvent(QPaintEvent*) {
     }
 
     QPainter painter(this);
+    drawShadow(painter, content);
+    drawArrow(painter);
+    drawContentBackground(painter, content);
+}
+
+void ShadowWidget::drawShadow(QPainter& painter, const QRect&) {
+    const QMargins margins = shadowMargins();
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.drawImage(QPointF(margins.left() - shadowRadius, margins.top() - shadowRadius), shadowImage);
+    painter.restore();
+}
+
+void ShadowWidget::drawArrow(QPainter& painter) {
+    painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.fillPath(createArrowPath(), arrowFilledColor);
     painter.restore();
+}
 
+void ShadowWidget::drawContentBackground(QPainter& painter, const QRect& contentRect) {
     QStyleOption option;
     option.initFrom(this);
-    option.rect = content;
+    option.rect = contentRect;
     style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, this);
 }
 

@@ -7,6 +7,8 @@
 #include <QPainterPath>
 #include <QWidget>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class ShadowWidget : public QWidget {
@@ -31,6 +33,9 @@ protected:
 
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawShadow(QPainter& painter, const QRect& contentRect);
+    virtual void drawArrow(QPainter& painter);
+    virtual void drawContentBackground(QPainter& painter, const QRect& contentRect);
 
     int shadowRadius = 12;
     QColor shadowColor = QColor(QStringLiteral("#a9acb6"));

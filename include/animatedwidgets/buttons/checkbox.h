@@ -8,6 +8,8 @@
 #include <QIcon>
 #include <QPixmap>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class CheckBox : public QCheckBox {
@@ -71,6 +73,8 @@ public:
 protected:
     bool hitButton(const QPoint& pos) const override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawIndicator(QPainter& painter, const QRectF& indicatorRect);
+    virtual void drawText(QPainter& painter, const QRectF& textRect);
     void changeEvent(QEvent* event) override;
     void checkStateSet() override;
 

@@ -4,6 +4,8 @@
 
 #include "animatedwidgets/utils/smoothscrolling.h"
 
+#include <QPaintEvent>
+#include <QPainter>
 #include <QTextDocument>
 
 namespace animatedwidgets {
@@ -332,8 +334,11 @@ QSize TextBrowser::minimumSizeHint() const {
 }
 
 bool TextBrowser::event(QEvent* event) {
-    if (d->m_appearance.handleFramePaint(event))
+    if (event->type() == QEvent::Paint) {
+        QPainter painter(this);
+        drawFrame(painter, QRectF(rect()));
         return true;
+    }
 
     const bool handled = QTextBrowser::event(event);
     d->m_appearance.handleEvent(event);
@@ -341,8 +346,26 @@ bool TextBrowser::event(QEvent* event) {
 }
 
 void TextBrowser::paintEvent(QPaintEvent* event) {
-    d->m_appearance.paintViewportBackground(event);
+    QPainter painter(viewport());
+    drawViewportBackground(painter, event->rect());
+    painter.end();
     QTextBrowser::paintEvent(event);
+}
+
+void TextBrowser::drawFrame(QPainter& painter, const QRectF& rect) {
+    d->m_appearance.paintFrame(painter, rect);
+}
+
+void TextBrowser::drawViewportBackground(QPainter& painter, const QRect& rect) {
+    d->m_appearance.paintViewportBackground(painter, rect);
+}
+
+QColor TextBrowser::animatedBorderColor() const {
+    return d->m_appearance.currentBorderColor();
+}
+
+QColor TextBrowser::animatedBackgroundColor() const {
+    return d->m_appearance.currentBackgroundColor();
 }
 
 } // namespace animatedwidgets

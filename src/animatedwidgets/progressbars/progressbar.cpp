@@ -237,7 +237,15 @@ void ProgressBar::paintEvent(QPaintEvent*) {
     }
 
     QPainter painter(this);
+    drawProgressBar(painter, option);
+}
+
+void ProgressBar::drawProgressBar(QPainter& painter, const QStyleOptionProgressBar& option) {
     style()->drawControl(QStyle::CE_ProgressBar, &option, &painter, this);
+}
+
+double ProgressBar::animatedValue() const {
+    return d->m_valueTransition.current().toDouble();
 }
 
 } // namespace animatedwidgets

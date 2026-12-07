@@ -721,13 +721,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
     updateEditorMargins();
 
     QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const QRectF bounds(rect());
-    const auto border = PaintUtils::borderStroke(painter, bounds, d->m_borderTransition.current().value<QColor>(),
-                                                d->m_borderVisible ? d->m_borderWidth : 0);
-    painter.setBrush(d->m_backgroundTransition.current().value<QColor>());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    drawFrame(painter, QRectF(rect()));
 
     const QRectF inner = WidgetMarginUtils::contentRectF(*this);
     if (inner.isEmpty())
@@ -737,8 +731,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
     if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
         const qreal arrowX = rightToLeft ? inner.left() + d->m_arrowRightMargin : inner.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
         const QRectF arrowRect(arrowX, inner.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
-        IconPainter::draw(painter, arrowRect, d->m_arrowIcon, d->m_arrowIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
-                          isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        drawArrow(painter, arrowRect);
     }
 
     if (isEditable())
@@ -751,6 +744,25 @@ void ComboBox::paintEvent(QPaintEvent*) {
     else
         textRect.setRight(textRect.right() - arrowSpace);
 
+    drawContent(painter, textRect);
+}
+
+void ComboBox::drawFrame(QPainter& painter, const QRectF& rect) {
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
+    painter.setBrush(animatedBackgroundColor());
+    painter.setPen(border.pen);
+    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+}
+
+void ComboBox::drawArrow(QPainter& painter, const QRectF& arrowRect) {
+    IconPainter::draw(painter, arrowRect, d->m_arrowIcon, d->m_arrowIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
+                      isEnabled() ? QIcon::Normal : QIcon::Disabled);
+}
+
+void ComboBox::drawContent(QPainter& painter, const QRectF& contentRect) {
+    const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
+    QRectF textRect = contentRect;
     const QIcon itemIcon = currentIndex() >= 0 ? this->itemIcon(currentIndex()) : QIcon();
     if (!itemIcon.isNull() && !textRect.isEmpty()) {
         const QSizeF itemSize = QSizeF(iconSize()).boundedTo(textRect.size());
@@ -767,6 +779,14 @@ void ComboBox::paintEvent(QPaintEvent*) {
     painter.setPen(isEnabled() ? d->m_textColor : d->m_disabledTextColor);
     const QString label = QFontMetricsF(font()).elidedText(displayText(), Qt::ElideRight, qMax(qreal(0), textRect.width()));
     painter.drawText(textRect, Qt::AlignVCenter | (rightToLeft ? Qt::AlignRight : Qt::AlignLeft), label);
+}
+
+QColor ComboBox::animatedBorderColor() const {
+    return d->m_borderTransition.current().value<QColor>();
+}
+
+QColor ComboBox::animatedBackgroundColor() const {
+    return d->m_backgroundTransition.current().value<QColor>();
 }
 
 void ComboBox::showPopup() {

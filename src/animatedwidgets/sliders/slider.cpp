@@ -86,37 +86,48 @@ void Slider::setAnimationEasingCurve(QEasingCurve::Type type) {
     d->m_position.setEasingCurve(QEasingCurve(type));
 }
 
-void Slider::paintEvent(QPaintEvent* event) {
+void Slider::paintEvent(QPaintEvent*) {
     if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum()) {
         d->m_lastMinimum = minimum();
         d->m_lastMaximum = maximum();
         d->m_position.setTarget(double(sliderPosition()), true);
     }
-    if (!d->m_animationEnabled || d->m_pointerInput || isSliderDown() || !d->m_position.isRunning() || maximum() == minimum()) {
-        QSlider::paintEvent(event);
-        return;
-    }
 
     QStyleOptionSlider option;
     initStyleOption(&option);
     const QStyleOptionSlider original = option;
-    const double ratio = (d->m_position.current().toDouble() - minimum()) / (double(maximum()) - minimum());
-    option.minimum = 0;
-    option.maximum = 10000;
-    option.sliderPosition = qRound(qBound(0.0, ratio, 1.0) * option.maximum);
-    option.sliderValue = option.sliderPosition;
-    option.singleStep = qRound(qBound(1.0, double(singleStep()) * option.maximum / (double(maximum()) - minimum()), double(option.maximum)));
-    option.pageStep = qRound(qBound(1.0, double(pageStep()) * option.maximum / (double(maximum()) - minimum()), double(option.maximum)));
+    const bool animating = d->m_animationEnabled && !d->m_pointerInput && !isSliderDown() && d->m_position.isRunning() && maximum() != minimum();
+    if (animating) {
+        const double ratio = (d->m_position.current().toDouble() - minimum()) / (double(maximum()) - minimum());
+        option.minimum = 0;
+        option.maximum = 10000;
+        option.sliderPosition = qRound(qBound(0.0, ratio, 1.0) * option.maximum);
+        option.sliderValue = option.sliderPosition;
+        option.singleStep = qRound(qBound(1.0, double(singleStep()) * option.maximum / (double(maximum()) - minimum()), double(option.maximum)));
+        option.pageStep = qRound(qBound(1.0, double(pageStep()) * option.maximum / (double(maximum()) - minimum()), double(option.maximum)));
+    }
     option.tickPosition = QSlider::NoTicks;
     option.subControls = QStyle::SC_SliderGroove | QStyle::SC_SliderHandle;
 
     QPainter painter(this);
-    style()->drawComplexControl(QStyle::CC_Slider, &option, &painter, this);
+    drawSlider(painter, option);
     if (original.tickPosition != QSlider::NoTicks) {
         QStyleOptionSlider ticks = original;
         ticks.subControls = QStyle::SC_SliderTickmarks;
-        style()->drawComplexControl(QStyle::CC_Slider, &ticks, &painter, this);
+        drawTicks(painter, ticks);
     }
+}
+
+void Slider::drawSlider(QPainter& painter, const QStyleOptionSlider& option) {
+    style()->drawComplexControl(QStyle::CC_Slider, &option, &painter, this);
+}
+
+void Slider::drawTicks(QPainter& painter, const QStyleOptionSlider& option) {
+    style()->drawComplexControl(QStyle::CC_Slider, &option, &painter, this);
+}
+
+double Slider::animatedPosition() const {
+    return d->m_position.isRunning() ? d->m_position.current().toDouble() : double(sliderPosition());
 }
 
 void Slider::mousePressEvent(QMouseEvent* event) {

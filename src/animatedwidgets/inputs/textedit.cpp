@@ -5,6 +5,8 @@
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
+#include <QPaintEvent>
+#include <QPainter>
 #include <QTextDocument>
 
 namespace animatedwidgets {
@@ -335,8 +337,11 @@ QSize TextEdit::minimumSizeHint() const {
 }
 
 bool TextEdit::event(QEvent* event) {
-    if (d->m_appearance.handleFramePaint(event))
+    if (event->type() == QEvent::Paint) {
+        QPainter painter(this);
+        drawFrame(painter, QRectF(rect()));
         return true;
+    }
 
     const bool handled = QTextEdit::event(event);
     d->m_appearance.handleEvent(event);
@@ -344,8 +349,26 @@ bool TextEdit::event(QEvent* event) {
 }
 
 void TextEdit::paintEvent(QPaintEvent* event) {
-    d->m_appearance.paintViewportBackground(event);
+    QPainter painter(viewport());
+    drawViewportBackground(painter, event->rect());
+    painter.end();
     QTextEdit::paintEvent(event);
+}
+
+void TextEdit::drawFrame(QPainter& painter, const QRectF& rect) {
+    d->m_appearance.paintFrame(painter, rect);
+}
+
+void TextEdit::drawViewportBackground(QPainter& painter, const QRect& rect) {
+    d->m_appearance.paintViewportBackground(painter, rect);
+}
+
+QColor TextEdit::animatedBorderColor() const {
+    return d->m_appearance.currentBorderColor();
+}
+
+QColor TextEdit::animatedBackgroundColor() const {
+    return d->m_appearance.currentBackgroundColor();
 }
 
 } // namespace animatedwidgets

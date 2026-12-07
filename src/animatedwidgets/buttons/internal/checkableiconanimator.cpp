@@ -1,6 +1,6 @@
 #include "animatedwidgets/buttons/internal/checkableiconanimator.h"
 
-#include "animatedwidgets/buttons/internal/checkableiconpainter.h"
+#include "animatedwidgets/buttons/checkableiconpainter.h"
 
 #include <QPainter>
 #include <QWidget>

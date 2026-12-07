@@ -4,6 +4,8 @@
 
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
+#include <QPaintEvent>
+#include <QPainter>
 #include <QTextDocument>
 
 namespace animatedwidgets {
@@ -333,8 +335,11 @@ QSize PlainTextEdit::minimumSizeHint() const {
 }
 
 bool PlainTextEdit::event(QEvent* event) {
-    if (d->m_appearance.handleFramePaint(event))
+    if (event->type() == QEvent::Paint) {
+        QPainter painter(this);
+        drawFrame(painter, QRectF(rect()));
         return true;
+    }
 
     const bool handled = QPlainTextEdit::event(event);
     d->m_appearance.handleEvent(event);
@@ -342,8 +347,26 @@ bool PlainTextEdit::event(QEvent* event) {
 }
 
 void PlainTextEdit::paintEvent(QPaintEvent* event) {
-    d->m_appearance.paintViewportBackground(event);
+    QPainter painter(viewport());
+    drawViewportBackground(painter, event->rect());
+    painter.end();
     QPlainTextEdit::paintEvent(event);
+}
+
+void PlainTextEdit::drawFrame(QPainter& painter, const QRectF& rect) {
+    d->m_appearance.paintFrame(painter, rect);
+}
+
+void PlainTextEdit::drawViewportBackground(QPainter& painter, const QRect& rect) {
+    d->m_appearance.paintViewportBackground(painter, rect);
+}
+
+QColor PlainTextEdit::animatedBorderColor() const {
+    return d->m_appearance.currentBorderColor();
+}
+
+QColor PlainTextEdit::animatedBackgroundColor() const {
+    return d->m_appearance.currentBackgroundColor();
 }
 
 } // namespace animatedwidgets

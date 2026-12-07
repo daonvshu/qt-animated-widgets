@@ -6,6 +6,9 @@
 #include <QEasingCurve>
 #include <QSlider>
 
+class QPainter;
+class QStyleOptionSlider;
+
 namespace animatedwidgets {
 
 class Slider : public QSlider {
@@ -28,6 +31,9 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawSlider(QPainter& painter, const QStyleOptionSlider& option);
+    virtual void drawTicks(QPainter& painter, const QStyleOptionSlider& option);
+    double animatedPosition() const;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
 

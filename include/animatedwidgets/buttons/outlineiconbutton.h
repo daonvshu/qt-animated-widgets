@@ -7,6 +7,8 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/buttons/buttonstatestyle.h"
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class OutlineIconButton : public AnimatedButtonBase {
@@ -70,6 +72,8 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawSurface(QPainter& painter, const QRectF& rect);
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
     void updateAnimationTargets(bool immediate) override;
 
 private:

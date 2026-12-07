@@ -6,6 +6,8 @@
 #include <QColor>
 #include <QLineEdit>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class LineEdit : public QLineEdit {
@@ -82,6 +84,9 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawFrame(QPainter& painter, const QRectF& rect);
+    QColor animatedBorderColor() const;
+    QColor animatedBackgroundColor() const;
     void refreshInputState(bool immediate = false);
     virtual void updateContentMargins();
 

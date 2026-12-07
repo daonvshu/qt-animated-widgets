@@ -142,24 +142,32 @@ void MultilineLabel::changeEvent(QEvent* event) {
 
 void MultilineLabel::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    QStyleOption background;
-    background.initFrom(this);
-    style()->drawPrimitive(QStyle::PE_Widget, &background, &painter, this);
+    drawBackground(painter);
 
     const QRect area = rect().marginsRemoved(textMargins());
     if (area.isEmpty() || d->m_text.isEmpty())
         return;
 
-    QTextLayout layout(layoutText(), font(), this);
-    const qreal height = layoutLines(layout, area.width());
-    qreal top = area.top();
-    if (d->m_alignment.testFlag(Qt::AlignBottom))
-        top += area.height() - height;
-    else if (d->m_alignment.testFlag(Qt::AlignVCenter))
-        top += (area.height() - height) / 2;
-    top = qMax<qreal>(area.top(), top);
+    drawText(painter, area);
+}
 
-    painter.setClipRect(area);
+void MultilineLabel::drawBackground(QPainter& painter) {
+    QStyleOption background;
+    background.initFrom(this);
+    style()->drawPrimitive(QStyle::PE_Widget, &background, &painter, this);
+}
+
+void MultilineLabel::drawText(QPainter& painter, const QRect& textRect) {
+    QTextLayout layout(layoutText(), font(), this);
+    const qreal height = layoutLines(layout, textRect.width());
+    qreal top = textRect.top();
+    if (d->m_alignment.testFlag(Qt::AlignBottom))
+        top += textRect.height() - height;
+    else if (d->m_alignment.testFlag(Qt::AlignVCenter))
+        top += (textRect.height() - height) / 2;
+    top = qMax<qreal>(textRect.top(), top);
+
+    painter.setClipRect(textRect);
     painter.setPen(palette().color(QPalette::WindowText));
     painter.setFont(font());
     for (int index = 0; index < layout.lineCount(); ++index) {
@@ -168,11 +176,11 @@ void MultilineLabel::paintEvent(QPaintEvent*) {
         if (lastLine && line.textStart() + line.textLength() < layout.text().size() && d->m_elideMode != Qt::ElideNone) {
             const auto horizontal = QStyle::visualAlignment(layoutDirection(), d->m_alignment) & Qt::AlignHorizontal_Mask;
             const int direction = layoutDirection() == Qt::RightToLeft ? Qt::TextForceRightToLeft : Qt::TextForceLeftToRight;
-            painter.drawText(QRectF(area.left(), top + line.y(), area.width(), line.height()),
+            painter.drawText(QRectF(textRect.left(), top + line.y(), textRect.width(), line.height()),
                              int(horizontal) | Qt::AlignTop | Qt::TextSingleLine | direction,
-                             elidedLine(layout.text().mid(line.textStart()), area.width()));
+                             elidedLine(layout.text().mid(line.textStart()), textRect.width()));
         } else {
-            line.draw(&painter, QPointF(area.left(), top));
+            line.draw(&painter, QPointF(textRect.left(), top));
         }
     }
 }

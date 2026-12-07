@@ -325,14 +325,25 @@ bool LineEdit::event(QEvent* event) {
 
 void LineEdit::paintEvent(QPaintEvent* event) {
     QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const auto border = PaintUtils::borderStroke(painter, QRectF(rect()), d->m_borderTransition.current().value<QColor>(),
-                                                d->m_borderVisible ? d->m_borderWidth : 0);
-    painter.setBrush(d->m_backgroundTransition.current().value<QColor>());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    drawFrame(painter, QRectF(rect()));
     painter.end();
     QLineEdit::paintEvent(event);
+}
+
+void LineEdit::drawFrame(QPainter& painter, const QRectF& rect) {
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
+    painter.setBrush(animatedBackgroundColor());
+    painter.setPen(border.pen);
+    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+}
+
+QColor LineEdit::animatedBorderColor() const {
+    return d->m_borderTransition.current().value<QColor>();
+}
+
+QColor LineEdit::animatedBackgroundColor() const {
+    return d->m_backgroundTransition.current().value<QColor>();
 }
 
 } // namespace animatedwidgets

@@ -303,9 +303,17 @@ QSize FilledButton::sizeHint() const {
 void FilledButton::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
     QPainter painter(this);
-    ButtonPainter::drawSurface(painter, QRectF(rect()), ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
+    drawSurface(painter, QRectF(rect()));
+    drawContent(painter, ButtonPainter::contentRect(*this));
+}
+
+void FilledButton::drawSurface(QPainter& painter, const QRectF& rect) {
+    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
+}
+
+void FilledButton::drawContent(QPainter& painter, const QRectF& contentRect) {
     ButtonPainter::drawContent(
-            painter, ButtonPainter::contentRect(*this),
+            painter, contentRect,
             ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
                                  ButtonPainter::contentPlacement(d->m_iconPlacement),
                                  d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),

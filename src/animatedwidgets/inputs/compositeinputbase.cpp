@@ -539,19 +539,24 @@ bool CompositeInputBase::event(QEvent* event) {
 
 void CompositeInputBase::paintEvent(QPaintEvent*) {
     QPainter painter(this);
+    drawFrame(painter, QRectF(rect()));
+    if (d->m_borderVisible && d->m_borderWidth > 0)
+        drawDividers(painter);
+}
+
+void CompositeInputBase::drawFrame(QPainter& painter, const QRectF& rect) {
     painter.setRenderHint(QPainter::Antialiasing);
-    const QRectF bounds(rect());
     const bool drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
-    const QColor borderColor = currentBorderColor();
-    const auto border = PaintUtils::borderStroke(painter, bounds, borderColor, drawBorder ? d->m_borderWidth : 0);
-    painter.setBrush(d->m_backgroundTransition.current().value<QColor>());
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), drawBorder ? d->m_borderWidth : 0);
+    painter.setBrush(animatedBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
-    if (!drawBorder)
-        return;
+}
 
+void CompositeInputBase::drawDividers(QPainter& painter) {
+    painter.setRenderHint(QPainter::Antialiasing);
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(borderColor, d->m_borderWidth));
+    painter.setPen(QPen(currentBorderColor(), d->m_borderWidth));
     for (const QWidget* divider : {d->m_leadingDivider, d->m_trailingDivider}) {
         if (divider->isHidden())
             continue;
@@ -567,6 +572,10 @@ void CompositeInputBase::paintEvent(QPaintEvent*) {
         const qreal y = origin.y() + divider->height() / 2.0;
         painter.drawLine(QPointF(origin.x(), y), QPointF(origin.x() + divider->width(), y));
     }
+}
+
+QColor CompositeInputBase::animatedBackgroundColor() const {
+    return d->m_backgroundTransition.current().value<QColor>();
 }
 
 } // namespace animatedwidgets

@@ -7,6 +7,8 @@
 #include "animatedwidgets/buttons/buttonstate.h"
 #include "animatedwidgets/labels/labelbase.h"
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class ClickableIconLabel : public LabelBase {
@@ -86,8 +88,10 @@ public:
 protected:
     virtual ButtonState contentState() const;
     void refreshContentColor(bool immediate = false);
+    QColor animatedContentColor() const;
 
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
     bool event(QEvent* event) override;
 
 private:

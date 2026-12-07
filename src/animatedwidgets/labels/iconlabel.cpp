@@ -204,12 +204,16 @@ QSize IconLabel::sizeHint() const {
 void IconLabel::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_content.iconVisible && !icon().isNull());
     QPainter painter(this);
+    drawContent(painter, WidgetMarginUtils::contentRectF(*this));
+}
+
+void IconLabel::drawContent(QPainter& painter, const QRectF& contentRect) {
     const QColor color = isEnabled()
             ? (d->m_contentNormal.isValid() ? d->m_contentNormal : palette().color(QPalette::WindowText))
             : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
     auto options = d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color);
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
-    ButtonPainter::drawContent(painter, WidgetMarginUtils::contentRectF(*this), options);
+    ButtonPainter::drawContent(painter, contentRect, options);
 }
 
 void IconLabel::changeEvent(QEvent* event) {

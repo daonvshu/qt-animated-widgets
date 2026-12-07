@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class QBoxLayout;
+class QPainter;
 
 namespace animatedwidgets {
 
@@ -105,6 +106,9 @@ protected:
     void setHorizontalFrameInset(int extra);
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawFrame(QPainter& painter, const QRectF& rect);
+    virtual void drawDividers(QPainter& painter);
+    QColor animatedBackgroundColor() const;
 
 private:
     enum class Slot { Top, Bottom, Leading, Trailing };

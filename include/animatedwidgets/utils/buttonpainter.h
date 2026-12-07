@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
-#include "animatedwidgets/buttons/internal/buttoncontentoptions.h"
+#include "animatedwidgets/buttons/buttoncontentoptions.h"
 
 #include <QColor>
 #include <QFontMetrics>

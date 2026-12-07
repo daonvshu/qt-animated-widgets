@@ -273,43 +273,71 @@ void Switch::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF track = layout.indicatorRect;
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(d->m_trackColor.current().value<QColor>());
-    painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
+    drawTrack(painter, track);
 
     const qreal margin = qMin(qreal(d->m_thumbMargin), (track.height() - 2) / 2);
     const qreal radius = qMin(qreal(handleRadius()), (track.height() - 2 * margin) / 2);
     const qreal diameter = 2 * radius;
     const qreal travel = qMax(qreal(0), track.width() - 2 * (margin + radius));
-    const qreal progress = qBound(qreal(0), d->m_position.current().toReal(), qreal(1));
+    const qreal progress = animatedPosition();
     const qreal offset = (layoutDirection() == Qt::RightToLeft ? 1.0 - progress : progress) * travel;
     const QRectF handle(track.left() + margin + offset, track.center().y() - radius, diameter, diameter);
+    drawHandle(painter, handle);
+
+    if (!text().isEmpty() && !layout.textRect.isEmpty())
+        drawText(painter, layout.textRect);
+
+    if (hasFocus())
+        drawFocusFrame(painter, track);
+}
+
+void Switch::drawTrack(QPainter& painter, const QRectF& trackRect) {
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(animatedTrackColor());
+    painter.drawRoundedRect(trackRect, trackRect.height() / 2, trackRect.height() / 2);
+}
+
+void Switch::drawHandle(QPainter& painter, const QRectF& handleRect) {
     if (!d->m_handleIconVisible || d->m_handleIcon.isNull()) {
-        painter.setBrush(d->m_thumbColor.current().value<QColor>());
-        painter.drawEllipse(handle);
-    } else {
-        const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
-        const QIcon::State state = isChecked() ? QIcon::On : QIcon::Off;
-        IconPainter::draw(painter, handle, d->m_handleIcon, d->m_iconHint ? d->m_thumbColor.current().value<QColor>() : QColor(), mode, state,
-                          d->m_iconSpin.angle(d->m_handleIconRotation));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(animatedThumbColor());
+        painter.drawEllipse(handleRect);
+        return;
     }
 
-    if (!text().isEmpty() && !layout.textRect.isEmpty()) {
-        const int alignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
-        style()->drawItemText(&painter, layout.textRect.toAlignedRect(), alignment | Qt::TextShowMnemonic, palette(), isEnabled(), text(), QPalette::WindowText);
-    }
+    const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
+    const QIcon::State state = isChecked() ? QIcon::On : QIcon::Off;
+    IconPainter::draw(painter, handleRect, d->m_handleIcon, d->m_iconHint ? animatedThumbColor() : QColor(), mode, state,
+                      d->m_iconSpin.angle(d->m_handleIconRotation));
+}
 
-    if (hasFocus()) {
-        QStyleOptionFocusRect option;
-        option.initFrom(this);
-        option.rect = QRect(QPoint(), d->m_trackSize).adjusted(-2, -2, 2, 2);
-        option.backgroundColor = palette().color(QPalette::Window);
+void Switch::drawText(QPainter& painter, const QRectF& textRect) {
+    const int alignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
+    style()->drawItemText(&painter, textRect.toAlignedRect(), alignment | Qt::TextShowMnemonic, palette(), isEnabled(), text(), QPalette::WindowText);
+}
 
-        painter.save();
-        painter.translate(track.topLeft());
-        style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
-        painter.restore();
-    }
+void Switch::drawFocusFrame(QPainter& painter, const QRectF& trackRect) {
+    QStyleOptionFocusRect option;
+    option.initFrom(this);
+    option.rect = QRect(QPoint(), d->m_trackSize).adjusted(-2, -2, 2, 2);
+    option.backgroundColor = palette().color(QPalette::Window);
+
+    painter.save();
+    painter.translate(trackRect.topLeft());
+    style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
+    painter.restore();
+}
+
+QColor Switch::animatedTrackColor() const {
+    return d->m_trackColor.current().value<QColor>();
+}
+
+QColor Switch::animatedThumbColor() const {
+    return d->m_thumbColor.current().value<QColor>();
+}
+
+qreal Switch::animatedPosition() const {
+    return qBound(qreal(0), d->m_position.current().toReal(), qreal(1));
 }
 
 void Switch::changeEvent(QEvent* event) {

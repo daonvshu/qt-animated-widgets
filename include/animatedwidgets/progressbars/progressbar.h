@@ -7,6 +7,9 @@
 #include <QEasingCurve>
 #include <QProgressBar>
 
+class QPainter;
+class QStyleOptionProgressBar;
+
 namespace animatedwidgets {
 
 class ProgressBar : public QProgressBar {
@@ -55,6 +58,8 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawProgressBar(QPainter& painter, const QStyleOptionProgressBar& option);
+    double animatedValue() const;
 
 private:
     void synchronizeRange();

@@ -380,7 +380,19 @@ bool SpinBox::event(QEvent* event) {
 void SpinBox::paintEvent(QPaintEvent*) {
     updateStepButtons();
     QPainter painter(this);
-    d->appearance.paint(painter);
+    drawFrame(painter, QRectF(rect()));
+}
+
+void SpinBox::drawFrame(QPainter& painter, const QRectF& rect) {
+    d->appearance.paint(painter, rect);
+}
+
+QColor SpinBox::animatedBorderColor() const {
+    return d->appearance.currentBorderColor();
+}
+
+QColor SpinBox::animatedBackgroundColor() const {
+    return d->appearance.currentBackgroundColor();
 }
 
 void SpinBox::resizeEvent(QResizeEvent* event) {

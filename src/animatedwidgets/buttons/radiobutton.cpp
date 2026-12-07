@@ -197,20 +197,26 @@ void RadioButton::paintEvent(QPaintEvent*) {
     if (layout.contentRect.isEmpty())
         return;
 
-    if (d->m_iconVisible) {
-        painter.save();
-        IconPainter::rotateAroundCenter(painter, layout.indicatorRect, d->m_iconSpin.angle(d->m_iconRotation));
-        d->m_animator.paint(painter, layout.indicatorRect, isEnabled() ? 1.0 : 0.45);
-        painter.restore();
-    }
+    if (d->m_iconVisible)
+        drawIndicator(painter, layout.indicatorRect);
 
-    if (!text().isEmpty() && !layout.textRect.isEmpty()) {
-        const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
-        painter.setPen(palette().color(group, QPalette::ButtonText));
-        painter.setFont(font());
-        const int textAlignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
-        painter.drawText(layout.textRect, textAlignment, text());
-    }
+    if (!text().isEmpty() && !layout.textRect.isEmpty())
+        drawText(painter, layout.textRect);
+}
+
+void RadioButton::drawIndicator(QPainter& painter, const QRectF& indicatorRect) {
+    painter.save();
+    IconPainter::rotateAroundCenter(painter, indicatorRect, d->m_iconSpin.angle(d->m_iconRotation));
+    d->m_animator.paint(painter, indicatorRect, isEnabled() ? 1.0 : 0.45);
+    painter.restore();
+}
+
+void RadioButton::drawText(QPainter& painter, const QRectF& textRect) {
+    const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
+    painter.setPen(palette().color(group, QPalette::ButtonText));
+    painter.setFont(font());
+    const int textAlignment = Qt::AlignVCenter | (layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
+    painter.drawText(textRect, textAlignment, text());
 }
 
 void RadioButton::changeEvent(QEvent* event) {

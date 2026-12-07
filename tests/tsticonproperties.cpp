@@ -1,5 +1,5 @@
 #include "animatedwidgets/buttons/variantbuttons.h"
-#include "animatedwidgets/buttons/internal/buttoncontentoptions.h"
+#include "animatedwidgets/buttons/buttoncontentoptions.h"
 #include "animatedwidgets/calendars/calendarstyle.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"

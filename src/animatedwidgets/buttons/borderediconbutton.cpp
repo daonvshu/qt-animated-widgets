@@ -281,11 +281,19 @@ QSize BorderedIconButton::sizeHint() const {
 
 void BorderedIconButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
+    drawSurface(painter, QRectF(rect()));
+    drawContent(painter, ButtonPainter::contentRect(*this));
+}
+
+void BorderedIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(
-            painter, QRectF(rect()),
+            painter, rect,
             ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle});
+}
+
+void BorderedIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
     ButtonPainter::drawContent(
-            painter, ButtonPainter::contentRect(*this),
+            painter, contentRect,
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
                                  Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
 }

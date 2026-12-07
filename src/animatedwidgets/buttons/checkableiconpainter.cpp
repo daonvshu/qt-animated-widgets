@@ -1,4 +1,4 @@
-#include "animatedwidgets/buttons/internal/checkableiconpainter.h"
+#include "animatedwidgets/buttons/checkableiconpainter.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
 #include <QPainter>

@@ -220,10 +220,18 @@ QSize OutlineIconButton::sizeHint() const {
 
 void OutlineIconButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    ButtonPainter::drawSurface(painter, QRectF(rect()),
+    drawSurface(painter, QRectF(rect()));
+    drawContent(painter, ButtonPainter::contentRect(*this));
+}
+
+void OutlineIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
+    ButtonPainter::drawSurface(painter, rect,
                                ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, d->m_shape == Shape::Circle});
+}
+
+void OutlineIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
     ButtonPainter::drawContent(
-            painter, ButtonPainter::contentRect(*this),
+            painter, contentRect,
             ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
                                  Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
 }

@@ -9,6 +9,8 @@
 #include <QComboBox>
 #include <QIcon>
 
+class QPainter;
+
 namespace animatedwidgets {
 
 class ComboListPopup;
@@ -133,6 +135,11 @@ protected:
     bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    virtual void drawFrame(QPainter& painter, const QRectF& rect);
+    virtual void drawArrow(QPainter& painter, const QRectF& arrowRect);
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
+    QColor animatedBorderColor() const;
+    QColor animatedBackgroundColor() const;
     void mousePressEvent(QMouseEvent* event) override;
     void showPopup() override;
     void hidePopup() override;

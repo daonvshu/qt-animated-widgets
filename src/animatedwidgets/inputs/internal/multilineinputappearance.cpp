@@ -405,24 +405,25 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
     }
 }
 
-bool MultilineInputAppearance::handleFramePaint(const QEvent* event) const {
-    if (event->type() != QEvent::Paint)
-        return false;
-
+void MultilineInputAppearance::paintFrame(QPainter& painter, const QRectF& rect) const {
     // Paint the scroll area's frame and corner as one surface without reserving a corner widget.
-    QPainter painter(m_owner);
     painter.setRenderHint(QPainter::Antialiasing);
-    const auto border = PaintUtils::borderStroke(painter, QRectF(m_owner->rect()), m_borderTransition.current().value<QColor>(),
-                                                 m_borderVisible ? m_borderWidth : 0);
-    painter.setBrush(m_backgroundTransition.current().value<QColor>());
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
+    painter.setBrush(currentBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
-    return true;
 }
 
-void MultilineInputAppearance::paintViewportBackground(QPaintEvent* event) const {
-    QPainter painter(m_owner->viewport());
-    painter.fillRect(event->rect(), m_backgroundTransition.current().value<QColor>());
+void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
+    painter.fillRect(rect, currentBackgroundColor());
+}
+
+QColor MultilineInputAppearance::currentBorderColor() const {
+    return m_borderTransition.current().value<QColor>();
+}
+
+QColor MultilineInputAppearance::currentBackgroundColor() const {
+    return m_backgroundTransition.current().value<QColor>();
 }
 
 QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const {
