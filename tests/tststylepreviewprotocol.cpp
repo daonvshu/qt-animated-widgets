@@ -81,7 +81,7 @@ void StylePreviewProtocolTest::propertyMetadataRoundTrip() {
     QList<StyleProperty> original;
     for (const auto type : {StylePropertyType::Text, StylePropertyType::Color, StylePropertyType::Integer, StylePropertyType::Real,
                            StylePropertyType::Boolean, StylePropertyType::Enum, StylePropertyType::Alignment, StylePropertyType::Icon,
-                           StylePropertyType::Size, StylePropertyType::KeySequence}) {
+                           StylePropertyType::Size, StylePropertyType::KeySequence, StylePropertyType::StringList}) {
         StyleProperty property;
         property.name = QString::number(static_cast<int>(type));
         property.group = QStringLiteral("Content");
@@ -110,6 +110,10 @@ void StylePreviewProtocolTest::propertyMetadataRoundTrip() {
             case StylePropertyType::Real:
                 property.value = 1.25;
                 property.defaultValue = 0.5;
+                break;
+            case StylePropertyType::StringList:
+                property.value = QStringList{QStringLiteral("Alpha"), QStringLiteral("Beta")};
+                property.defaultValue = QStringList{QStringLiteral("Default")};
                 break;
             default:
                 property.value = QStringLiteral("Right");

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>StyleStringListPopup</class>
+ <widget class="QWidget" name="StyleStringListPopup">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>460</width><height>380</height></rect></property>
+  <property name="minimumSize"><size><width>420</width><height>320</height></size></property>
+  <property name="styleSheet">
+   <string notr="true">QWidget#StyleStringListPopup {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+}
+
+#StyleStringListPopup QLabel {
+    background: transparent;
+}
+
+#StyleStringListPopup QLabel#titleLabel {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+#StyleStringListPopup QLabel#hintLabel,
+#StyleStringListPopup QLabel#countLabel {
+    font-size: 12px;
+}
+
+#StyleStringListPopup animatedwidgets--PlainTextEdit#itemsEdit {
+    background: transparent;
+    border: none;
+    qproperty-borderVisible: true;
+    qproperty-borderWidth: 1;
+    qproperty-cornerRadius: 8;
+    qproperty-contentPadding: 10;
+}
+
+#StyleStringListPopup animatedwidgets--FilledButton {
+    min-height: 36px;
+    min-width: 72px;
+    qproperty-cornerRadius: 9;
+    qproperty-animateContentColor: true;
+}
+
+#StyleStringListPopup animatedwidgets--OutlineButton {
+    min-height: 36px;
+    min-width: 72px;
+    qproperty-cornerRadius: 9;
+    qproperty-animateContentColor: true;
+}</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>24</number></property>
+   <property name="topMargin"><number>24</number></property>
+   <property name="rightMargin"><number>24</number></property>
+   <property name="bottomMargin"><number>24</number></property>
+   <item><widget class="QLabel" name="titleLabel">
+    <property name="text"><string>Edit items</string></property></widget></item>
+   <item><widget class="QLabel" name="hintLabel">
+    <property name="text"><string>Enter one item per line.</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+   <item>
+    <widget class="aw::PlainTextEdit" name="itemsEdit">
+     <property name="placeholderText"><string>Enter one item per line...</string></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="actionLayout">
+     <property name="spacing"><number>8</number></property>
+     <item><widget class="QLabel" name="countLabel">
+      <property name="text"><string>0 items</string></property></widget></item>
+     <item><spacer name="actionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property></spacer></item>
+     <item><widget class="aw::OutlineButton" name="clearButton"><property name="text"><string>Clear</string></property></widget></item>
+     <item><widget class="aw::OutlineButton" name="cancelButton"><property name="text"><string>Cancel</string></property></widget></item>
+     <item><widget class="aw::FilledButton" name="acceptButton"><property name="text"><string>Apply</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget><class>aw::PlainTextEdit</class><extends>QPlainTextEdit</extends><header>animatedwidgets/inputs/plaintextedit.h</header></customwidget>
+  <customwidget><class>aw::FilledButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/filledbutton.h</header></customwidget>
+  <customwidget><class>aw::OutlineButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/outlinebutton.h</header></customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

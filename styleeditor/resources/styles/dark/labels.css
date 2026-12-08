@@ -110,6 +110,7 @@ QLabel#selectedControlLabel {
 }
 
 #StyleWidgetItemPopup QLabel,
+#StyleStringListPopup QLabel,
 #StyleSheetPopup QLabel {
     color: #e7ecf5;
 }
@@ -118,7 +119,9 @@ QLabel#selectedControlLabel {
     color: #aab3ff;
 }
 
-#StyleWidgetItemPopup QLabel#hintLabel {
+#StyleWidgetItemPopup QLabel#hintLabel,
+#StyleStringListPopup QLabel#hintLabel,
+#StyleStringListPopup QLabel#countLabel {
     color: #98a7c0;
 }
 

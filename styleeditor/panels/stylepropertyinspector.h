@@ -14,6 +14,7 @@ class StyleIconResourcePopup;
 class StylePopupDialog;
 class StylePropertyTreeAdapter;
 class StylePropertyTreeModel;
+class StyleStringListPopup;
 
 namespace viv {
 class VirtualTreeView;
@@ -40,6 +41,7 @@ private:
     void changeValue(const QString& name, const QVariant& value);
     void showColorPopup(const QString& name, const QColor& color, quint64 generation);
     void showIconPopup(const QString& name, const QString& reference, quint64 generation);
+    void showStringListPopup(const QString& name, const QString& label, const QString& description, const QStringList& items, quint64 generation);
 
     viv::VirtualTreeView* m_tree = nullptr;
     StylePropertyTreeModel* m_model = nullptr;
@@ -47,6 +49,7 @@ private:
 
     QPointer<ColorPickerDialog> m_colorPopup;
     QPointer<StyleIconResourcePopup> m_iconPopup;
+    QPointer<StyleStringListPopup> m_stringListPopup;
     StyleResourceSettings m_resources;
     QList<StyleResourceEntry> m_resourceEntries;
     QSet<QString> m_collapsedGroups;

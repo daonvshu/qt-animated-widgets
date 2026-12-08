@@ -24,4 +24,7 @@ public:
 
     static void editorProperties(animatedwidgets::styleeditor::StylePropertyBuilder& builder, QObject* editor, QObject* defaults,
                                  const QList<animatedwidgets::styleeditor::StylePropertyGroup>& groups);
+    static void previewStringList(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name,
+                                  const QString& label, const QString& description, const QStringList& defaults,
+                                  std::function<void(const QStringList&)> apply);
 };

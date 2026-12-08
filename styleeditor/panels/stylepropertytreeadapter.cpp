@@ -45,6 +45,7 @@ QWidget* StylePropertyTreeAdapter::createWidget(viv::WidgetType type, QWidget* p
     connect(row, &StylePropertyRow::valueEdited, this, &StylePropertyTreeAdapter::valueEdited);
     connect(row, &StylePropertyRow::colorRequested, this, &StylePropertyTreeAdapter::colorRequested);
     connect(row, &StylePropertyRow::iconRequested, this, &StylePropertyTreeAdapter::iconRequested);
+    connect(row, &StylePropertyRow::stringListRequested, this, &StylePropertyTreeAdapter::stringListRequested);
     connect(row, &StylePropertyRow::resetRequested, this, &StylePropertyTreeAdapter::resetRequested);
     return row;
 }

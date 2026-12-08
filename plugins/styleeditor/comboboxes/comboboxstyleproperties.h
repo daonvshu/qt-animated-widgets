@@ -13,6 +13,11 @@ public:
     static void compositeComboBox(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
 
 private:
+    static void addComboBoxPreviewItems(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void addHierarchicalPreviewItems(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void addMultiSelectPreviewItems(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+    static void addCompositePreviewItems(animatedwidgets::styleeditor::StylePropertyBuilder& builder);
+
     static animatedwidgets::styleeditor::StylePropertyGroup interaction();
     static animatedwidgets::styleeditor::StylePropertyGroup editing();
     static animatedwidgets::styleeditor::StylePropertyGroup arrow();

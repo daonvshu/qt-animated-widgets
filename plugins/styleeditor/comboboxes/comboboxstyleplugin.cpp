@@ -99,11 +99,11 @@ QList<StyleEditorWidgetType> ComboBoxStylePlugin::widgetTypes() const {
         }),
         StylePluginTypeUtils::create<animatedwidgets::TreeComboBox>(treeComboBox, [](animatedwidgets::TreeComboBox* widget) {
             widget->setModel(StylePreviewData::tree(widget));
-            widget->setCurrentModelIndex(widget->model()->index(0, 0, widget->model()->index(0, 0)));
+            widget->setCurrentModelIndex(StylePreviewData::firstLeafIndex(widget->model()));
         }),
         StylePluginTypeUtils::create<animatedwidgets::CascaderComboBox>(cascaderComboBox, [](animatedwidgets::CascaderComboBox* widget) {
             widget->setModel(StylePreviewData::tree(widget));
-            widget->setCurrentModelIndex(widget->model()->index(0, 0, widget->model()->index(0, 0)));
+            widget->setCurrentModelIndex(StylePreviewData::firstLeafIndex(widget->model()));
         }),
         StylePluginTypeUtils::create<animatedwidgets::MultiSelectComboBox>(multiSelectComboBox, [](animatedwidgets::MultiSelectComboBox* widget) {
             widget->setStrings(StylePreviewData::choices());

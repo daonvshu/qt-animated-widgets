@@ -258,6 +258,8 @@ QJsonValue StyleDocumentCodec::variantToJson(const StyleProperty& property, cons
         object.insert(QStringLiteral("height"), size.height());
         return object;
     }
+    if (property.type == StylePropertyType::StringList)
+        return QJsonArray::fromStringList(value.toStringList());
     return value.toString();
 }
 
@@ -305,6 +307,20 @@ bool StyleDocumentCodec::jsonToVariant(const StyleProperty& property, const QJso
             return false;
         result = value.toString();
         return true;
+    case StylePropertyType::StringList: {
+        if (!value.isArray())
+            return false;
+        const QJsonArray array = value.toArray();
+        QStringList items;
+        items.reserve(array.size());
+        for (const QJsonValue& entry : array) {
+            if (!entry.isString())
+                return false;
+            items.append(entry.toString());
+        }
+        result = items;
+        return true;
+    }
     case StylePropertyType::Enum:
     case StylePropertyType::Text:
     default:

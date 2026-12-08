@@ -47,6 +47,19 @@ void StylePropertyRow::createLayout() {
             if (!m_binding && !m_propertyName.isEmpty())
                 emit iconRequested(m_propertyName, m_property.value.toString());
         });
+    } else if (m_type == StylePropertyType::StringList) {
+        m_listButton = new animatedwidgets::BorderedButton(ui.editorHost);
+        m_listButton->setObjectName(QStringLiteral("stringListButton"));
+        m_listButton->setFixedHeight(24);
+        m_listButton->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        ui.editorLayout->addWidget(m_listButton);
+
+        connect(m_listButton, &animatedwidgets::BorderedButton::clicked, this, [this] {
+            if (!m_binding && !m_propertyName.isEmpty()) {
+                const QString label = m_property.label.isEmpty() ? m_property.name : m_property.label;
+                emit stringListRequested(m_propertyName, label, m_property.description, m_property.value.toStringList());
+            }
+        });
     } else {
         auto editor = StylePropertyEditorUtils::createEditor(m_type, ui.editorHost, [this](const QVariant& value) {
             if (m_binding || m_propertyName.isEmpty())
@@ -81,6 +94,8 @@ void StylePropertyRow::bind(const StyleProperty& property, const QString& iconPr
         refreshColor(switchedProperty);
     else if (m_iconButton)
         setIconPreview(iconPreviewPath);
+    else if (m_listButton)
+        refreshStringList();
     else if (m_bindEditor)
         m_bindEditor(property, switchedProperty);
 
@@ -100,6 +115,10 @@ void StylePropertyRow::unbind() {
         m_iconButton->setIcon(QIcon());
         m_iconButton->setText(QString());
         m_iconButton->setToolTip(QString());
+    }
+    if (m_listButton) {
+        m_listButton->setText(QString());
+        m_listButton->setToolTip(QString());
     }
     m_binding = false;
 }
@@ -162,6 +181,24 @@ void StylePropertyRow::setIconPreview(const QString& previewPath) {
     m_iconButton->setIcon(QIcon(previewPath));
     m_iconButton->setText(reference.isEmpty() ? QStringLiteral("Choose...") : QFileInfo(reference).fileName());
     m_iconButton->setToolTip(reference.isEmpty() ? QStringLiteral("Choose an icon from project resources") : reference);
+}
+
+void StylePropertyRow::refreshStringList() {
+    if (!m_listButton)
+        return;
+    const QStringList items = m_property.value.toStringList();
+    if (items.isEmpty()) {
+        m_listButton->setText(QStringLiteral("Empty..."));
+        m_listButton->setToolTip(QStringLiteral("Click to edit list items"));
+        return;
+    }
+
+    m_listButton->setText(items.size() == 1 ? QStringLiteral("1 item") : QStringLiteral("%1 items").arg(items.size()));
+    constexpr int maxTooltipItems = 12;
+    QStringList preview = items.mid(0, maxTooltipItems);
+    if (items.size() > maxTooltipItems)
+        preview.append(QStringLiteral("... (+%1 more)").arg(items.size() - maxTooltipItems));
+    m_listButton->setToolTip(preview.join(QLatin1Char('\n')));
 }
 
 void StylePropertyRow::refreshColor(bool immediate) {

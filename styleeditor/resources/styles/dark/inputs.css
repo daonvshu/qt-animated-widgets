@@ -106,6 +106,19 @@ animatedwidgets--PlainTextEdit {
     qproperty-borderNormal: #414d64;
 }
 
+#StyleStringListPopup animatedwidgets--PlainTextEdit#itemsEdit {
+    qproperty-backgroundNormal: #171c28;
+    qproperty-backgroundHover: #171c28;
+    qproperty-backgroundFocus: #171c28;
+    qproperty-borderNormal: #414d64;
+    qproperty-borderHover: #7180f5;
+    qproperty-borderFocus: #7180f5;
+    qproperty-textColor: #e7ecf5;
+    color: #e7ecf5;
+    selection-background-color: #333b63;
+    selection-color: #e7ecf5;
+}
+
 animatedwidgets--LineEdit,
 animatedwidgets--ComboBox,
 animatedwidgets--SpinBox,

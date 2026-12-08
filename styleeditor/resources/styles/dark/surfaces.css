@@ -65,6 +65,7 @@ QWidget#StyleMessagePopup {
 }
 
 QWidget#StyleWidgetItemPopup,
+QWidget#StyleStringListPopup,
 QWidget#StyleSheetPopup {
     background: #202636;
     border-color: #414d64;

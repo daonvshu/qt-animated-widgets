@@ -3,6 +3,8 @@
 #include <QDebug>
 #include <QEasingCurve>
 
+#include <utility>
+
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
 using animatedwidgets::styleeditor::StylePropertyOptions;
@@ -166,4 +168,22 @@ void StylePluginProperties::editorProperties(StylePropertyBuilder& builder, QObj
             condition.propertyName.prepend(QStringLiteral("editor."));
         builder.add(property);
     }
+}
+
+void StylePluginProperties::previewStringList(StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
+                                              const QString& description, const QStringList& defaults, std::function<void(const QStringList&)> apply) {
+    animatedwidgets::styleeditor::StyleProperty property;
+    property.name = name;
+    property.group = group;
+    property.label = label;
+    property.description = description;
+    property.type = animatedwidgets::styleeditor::StylePropertyType::StringList;
+    property.value = defaults;
+    property.defaultValue = defaults;
+    property.apply = [callback = std::move(apply)](const QVariant& value) {
+        if (callback)
+            callback(value.toStringList());
+    };
+    property.codeStatement = [](const QVariant&) { return QString(); };
+    builder.add(property);
 }

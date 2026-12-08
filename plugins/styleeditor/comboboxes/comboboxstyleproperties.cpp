@@ -2,13 +2,19 @@
 
 #include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylepreviewdata.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
 #include "animatedwidgets/comboboxes/creatablecombobox.h"
+#include "animatedwidgets/comboboxes/hierarchicalcombobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/comboboxes/searchcombobox.h"
 #include "animatedwidgets/comboboxes/treecombobox.h"
+#include "animatedwidgets/popups/defaultpopupmenumodel.h"
+
+#include <QAbstractItemModel>
+#include <QPointer>
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -16,7 +22,10 @@ using P = StylePluginProperties;
 
 void ComboBoxStyleProperties::comboBox(StylePropertyBuilder& builder) {
     builder.addGroups({
-        interaction(),
+        interaction()
+    });
+    addComboBoxPreviewItems(builder);
+    builder.addGroups({
         P::inputBackground(),
         P::inputBorder(),
         P::inputShape(),
@@ -32,7 +41,10 @@ void ComboBoxStyleProperties::comboBox(StylePropertyBuilder& builder) {
 
 void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
     builder.addGroups({
-        interaction(),
+        interaction()
+    });
+    addComboBoxPreviewItems(builder);
+    builder.addGroups({
         P::inputBackground(),
         P::inputBorder(),
         P::inputShape(),
@@ -47,15 +59,22 @@ void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
 }
 
 void ComboBoxStyleProperties::creatableComboBox(StylePropertyBuilder& builder) {
+    builder.addGroups({
+        interaction()
+    });
+    addComboBoxPreviewItems(builder);
     builder.addGroups(
-            {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), popup(), P::animation(), search(), creation()});
+            {P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), popup(), P::animation(), search(), creation()});
 
     ScrollBarStyleBindings::addPopup<animatedwidgets::CreatableComboBox>(builder);
 }
 
 void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
     builder.addGroups({
-        interaction(),
+        interaction()
+    });
+    addHierarchicalPreviewItems(builder);
+    builder.addGroups({
         P::inputBackground(),
         P::inputBorder(),
         P::inputShape(),
@@ -72,7 +91,10 @@ void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
 
 void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
     builder.addGroups({
-        interaction(),
+        interaction()
+    });
+    addHierarchicalPreviewItems(builder);
+    builder.addGroups({
         P::inputBackground(),
         P::inputBorder(),
         P::inputShape(),
@@ -89,7 +111,10 @@ void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
 
 void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder) {
     builder.addGroups({
-        interaction(),
+        interaction()
+    });
+    addMultiSelectPreviewItems(builder);
+    builder.addGroups({
         P::inputBackground(),
         P::inputBorder(),
         P::inputShape(),
@@ -107,6 +132,7 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
 void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
     builder.addGroups(
             {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::animation(), P::compositeLayout(), editing(), compositeContent()});
+    addCompositePreviewItems(builder);
 
     auto* widget = qobject_cast<CompositeComboBox*>(builder.object());
     auto* defaults = qobject_cast<CompositeComboBox*>(builder.defaults());
@@ -115,6 +141,105 @@ void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
     }
 
     ScrollBarStyleBindings::addPopup<animatedwidgets::CompositeComboBox>(builder);
+}
+
+void ComboBoxStyleProperties::addComboBoxPreviewItems(StylePropertyBuilder& builder) {
+    auto* widget = qobject_cast<animatedwidgets::ComboBox*>(builder.object());
+    if (!widget)
+        return;
+
+    P::previewStringList(
+            builder, QStringLiteral("Content"), QStringLiteral("previewItems"), QStringLiteral("Items"),
+            QStringLiteral("Preview items shown in the dropdown list (one per line). Not exported to generated code."), StylePreviewData::choices(),
+            [target = QPointer<animatedwidgets::ComboBox>(widget)](const QStringList& items) {
+                if (!target)
+                    return;
+                const QString current = target->currentText();
+                static_cast<QComboBox*>(target.data())->hidePopup();
+                target->clear();
+                target->addItems(items);
+                if (!items.isEmpty()) {
+                    const int index = items.indexOf(current);
+                    target->setCurrentIndex(index >= 0 ? index : 0);
+                }
+            });
+}
+
+void ComboBoxStyleProperties::addHierarchicalPreviewItems(StylePropertyBuilder& builder) {
+    auto* widget = qobject_cast<animatedwidgets::HierarchicalComboBox*>(builder.object());
+    if (!widget)
+        return;
+
+    P::previewStringList(
+            builder, QStringLiteral("Content"), QStringLiteral("previewItems"), QStringLiteral("Items"),
+            QStringLiteral("Preview hierarchy paths separated by '/' (one path per line). Not exported to generated code."), StylePreviewData::treePaths(),
+            [target = QPointer<animatedwidgets::HierarchicalComboBox>(widget)](const QStringList& paths) {
+                if (!target)
+                    return;
+                static_cast<QComboBox*>(target.data())->hidePopup();
+                QPointer<QAbstractItemModel> previousModel(target->model());
+                auto* model = StylePreviewData::treeFromPaths(paths, target.data());
+                target->setModel(model);
+                target->setCurrentModelIndex(StylePreviewData::firstLeafIndex(model));
+                if (previousModel && previousModel->parent() == target.data())
+                    previousModel->deleteLater();
+            });
+}
+
+void ComboBoxStyleProperties::addMultiSelectPreviewItems(StylePropertyBuilder& builder) {
+    auto* widget = qobject_cast<animatedwidgets::MultiSelectComboBox*>(builder.object());
+    if (!widget)
+        return;
+
+    P::previewStringList(
+            builder, QStringLiteral("Content"), QStringLiteral("previewItems"), QStringLiteral("Items"),
+            QStringLiteral("Preview items shown in the dropdown list (one per line). Not exported to generated code."), StylePreviewData::choices(),
+            [target = QPointer<animatedwidgets::MultiSelectComboBox>(widget)](const QStringList& items) {
+                if (!target)
+                    return;
+                QStringList previousSelected;
+                if (const auto* model = target->model()) {
+                    for (int row : target->selectedIndexes()) {
+                        const QModelIndex index = model->index(row, 0);
+                        if (index.isValid())
+                            previousSelected.append(index.data(Qt::DisplayRole).toString());
+                    }
+                }
+                target->setStrings(items);
+                QList<int> selected;
+                for (int row = 0; row < items.size(); ++row) {
+                    if (previousSelected.contains(items.at(row)))
+                        selected.append(row);
+                }
+                if (selected.isEmpty() && !items.isEmpty()) {
+                    selected.append(0);
+                    if (items.size() > 1)
+                        selected.append(1);
+                }
+                target->setSelectedIndexes(selected);
+            });
+}
+
+void ComboBoxStyleProperties::addCompositePreviewItems(StylePropertyBuilder& builder) {
+    auto* widget = qobject_cast<animatedwidgets::CompositeComboBox*>(builder.object());
+    if (!widget || !widget->editor())
+        return;
+
+    P::previewStringList(
+            builder, QStringLiteral("Content"), QStringLiteral("previewItems"), QStringLiteral("Items"),
+            QStringLiteral("Preview items shown in the dropdown list (one per line). Not exported to generated code."), StylePreviewData::choices(),
+            [target = QPointer<animatedwidgets::ComboBox>(widget->editor())](const QStringList& items) {
+                if (!target)
+                    return;
+                const QString current = target->currentText();
+                static_cast<QComboBox*>(target.data())->hidePopup();
+                target->clear();
+                target->addItems(items);
+                if (!items.isEmpty()) {
+                    const int index = items.indexOf(current);
+                    target->setCurrentIndex(index >= 0 ? index : 0);
+                }
+            });
 }
 
 StylePropertyGroup ComboBoxStyleProperties::interaction() {

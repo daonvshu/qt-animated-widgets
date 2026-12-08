@@ -49,13 +49,16 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
             setter[0] = setter.at(0).toUpper();
             statement = QStringLiteral("widget->set%1(%2);\n").arg(setter, property.codeExpression(value));
         }
-        appendStatement(cppStatements, statement);
+        if (!statement.isEmpty())
+            appendStatement(cppStatements, statement);
 
         const QString declarationValue = widget ? styleSheetValue(property, value, *widget) : QString();
-        if (declarationValue.isEmpty())
-            appendStatement(mixedStatements, statement);
-        else
+        if (declarationValue.isEmpty()) {
+            if (!statement.isEmpty())
+                appendStatement(mixedStatements, statement);
+        } else {
             declarations += QStringLiteral("    qproperty-%1: %2;\n").arg(property.name, declarationValue);
+        }
     }
 
     code.cpp += renderStatements(cppStatements);

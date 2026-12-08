@@ -37,6 +37,7 @@ private slots:
     void customBindingsAndRegistration();
     void styleMembersPreserveOtherFields();
     void scopedStyleBlocksAreMerged();
+    void stringListPropertyRoundTripAndEmptyCodegen();
     void customStatementsAndSparseExport();
     void propertyEnableConditions();
     void invalidEnableConditions();
@@ -772,6 +773,52 @@ void StylePropertyBuilderTest::scopedStyleBlocksAreMerged() {
         "}\n");
     QCOMPARE(preview.cpp, expected);
     QCOMPARE(preview.mixedCpp, expected);
+}
+
+void StylePropertyBuilderTest::stringListPropertyRoundTripAndEmptyCodegen() {
+    StylePropertyTestObject defaults;
+    StylePropertyTestObject object;
+    StylePropertyBuilder builder(&object, &defaults);
+
+    QStringList appliedItems;
+    StyleProperty items;
+    items.name = QStringLiteral("previewItems");
+    items.group = QStringLiteral("Content");
+    items.label = QStringLiteral("Items");
+    items.type = StylePropertyType::StringList;
+    items.value = QStringList{QStringLiteral("Aurora"), QStringLiteral("Orbit")};
+    items.defaultValue = items.value;
+    items.apply = [&appliedItems](const QVariant& value) { appliedItems = value.toStringList(); };
+    items.codeStatement = [](const QVariant&) { return QString(); };
+    QVERIFY(builder.add(items));
+
+    StyleEditorItem item;
+    item.displayName = QStringLiteral("Combo Box style");
+    item.typeName = QStringLiteral("animatedwidgets::ComboBox");
+    item.properties = builder.properties();
+
+    QJsonObject values;
+    values.insert(QStringLiteral("previewItems"), QJsonArray{QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")});
+    StyleDocumentCodec::applySerializedProperties(item.properties, values);
+    QCOMPARE(appliedItems, QStringList({QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")}));
+    QCOMPARE(StyleDocumentCodec::serializeProperties(item.properties).value(QStringLiteral("previewItems")).toArray(),
+             QJsonArray({QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")}));
+
+    const StyleCodePreview preview = StyleCodeGenerator::generatePreview(item, {}, &object);
+    const QString expected = QStringLiteral("// Combo Box style\nauto* widget = new animatedwidgets::ComboBox(parent);\n");
+    QCOMPARE(preview.cpp, expected);
+    QCOMPARE(preview.mixedCpp, expected);
+    QVERIFY(preview.styleSheet.isEmpty());
+
+    QJsonObject invalid;
+    invalid.insert(QStringLiteral("previewItems"), QJsonArray{QStringLiteral("Ok"), 42});
+    StyleDocumentCodec::applySerializedProperties(item.properties, invalid);
+    QCOMPARE(appliedItems, QStringList({QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")}));
+
+    QJsonObject empty;
+    empty.insert(QStringLiteral("previewItems"), QJsonArray{});
+    StyleDocumentCodec::applySerializedProperties(item.properties, empty);
+    QVERIFY(appliedItems.isEmpty());
 }
 
 void StylePropertyBuilderTest::customStatementsAndSparseExport() {

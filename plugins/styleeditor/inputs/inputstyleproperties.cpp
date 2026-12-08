@@ -2,6 +2,7 @@
 
 #include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylepreviewdata.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/compositeplaintextedit.h"
@@ -13,6 +14,10 @@
 #include "animatedwidgets/inputs/spinbox.h"
 #include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/inputs/textedit.h"
+
+#include <QPointer>
+
+#include <memory>
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -77,6 +82,40 @@ void InputStyleProperties::searchLineEdit(StylePropertyBuilder& builder) {
     });
 
     ScrollBarStyleBindings::addPopup<animatedwidgets::SearchLineEdit>(builder);
+
+    if (auto* search = qobject_cast<animatedwidgets::SearchLineEdit*>(builder.object())) {
+        const QStringList defaultSuggestions = StylePreviewData::choices();
+        auto candidates = std::make_shared<QStringList>(defaultSuggestions);
+        const auto refreshSuggestions = [target = QPointer<animatedwidgets::SearchLineEdit>(search), candidates](const QString& query) {
+            if (!target)
+                return;
+            const QString needle = query.trimmed();
+            if (needle.isEmpty()) {
+                target->clearSuggestions();
+                return;
+            }
+            QStringList matched;
+            for (const QString& item : *candidates) {
+                if (item.contains(needle, Qt::CaseInsensitive))
+                    matched.append(item);
+            }
+            target->setSuggestions(matched);
+        };
+        QObject::connect(search, &QLineEdit::textEdited, search, refreshSuggestions);
+
+        P::previewStringList(
+                builder, QStringLiteral("Content"), QStringLiteral("previewSuggestions"), QStringLiteral("Suggestions"),
+                QStringLiteral("Preview suggestions shown when typing in the search field (one per line). Not exported to generated code."),
+                defaultSuggestions, [target = QPointer<animatedwidgets::SearchLineEdit>(search), candidates, refreshSuggestions](const QStringList& items) {
+                    *candidates = items;
+                    if (!target)
+                        return;
+                    if (target->hasFocus() && !target->text().trimmed().isEmpty())
+                        refreshSuggestions(target->text());
+                    else
+                        target->clearSuggestions();
+                });
+    }
 }
 
 void InputStyleProperties::plainTextEdit(StylePropertyBuilder& builder) {

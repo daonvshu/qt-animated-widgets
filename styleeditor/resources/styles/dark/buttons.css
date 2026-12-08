@@ -47,7 +47,8 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
     qproperty-contentNormal: #b1bdd1;
 }
 
-#StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton {
+#StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton,
+#StylePropertyRow animatedwidgets--BorderedButton#stringListButton {
     qproperty-backgroundNormal: #171c28;
     qproperty-borderNormal: #414d64;
     qproperty-borderHover: #7180f5;
@@ -126,13 +127,15 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
     qproperty-contentHover: #aab3ff;
 }
 
-#StyleWidgetItemPopup animatedwidgets--FilledButton {
+#StyleWidgetItemPopup animatedwidgets--FilledButton,
+#StyleStringListPopup animatedwidgets--FilledButton {
     qproperty-backgroundNormal: #7180f5;
     qproperty-backgroundHover: #8390ff;
     qproperty-contentNormal: #ffffff;
 }
 
 #StyleWidgetItemPopup animatedwidgets--OutlineButton,
+#StyleStringListPopup animatedwidgets--OutlineButton,
 #StyleSheetPopup animatedwidgets--OutlineButton,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {

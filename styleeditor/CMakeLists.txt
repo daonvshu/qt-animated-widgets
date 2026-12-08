@@ -66,6 +66,9 @@ add_executable(animatedwidgets-styleeditor
     dialogs/styleiconresourcepopup.h
     dialogs/styleiconresourcepopup.cpp
     dialogs/styleiconresourcepopup.ui
+    dialogs/stylestringlistpopup.h
+    dialogs/stylestringlistpopup.cpp
+    dialogs/stylestringlistpopup.ui
     dialogs/colorpickerdialog.h
     dialogs/colorpickerdialog.cpp
     dialogs/colorpickerdialog.ui
@@ -147,8 +150,6 @@ add_executable(animatedwidgets-styleeditor
     utils/stylethemeutils.cpp
     utils/screencolorutils.h
     utils/screencolorutils.cpp
-    utils/objectfindtool.h
-    utils/objectfindtool.cpp
 )
 
 target_link_libraries(animatedwidgets-styleeditor PRIVATE

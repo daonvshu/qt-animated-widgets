@@ -25,6 +25,7 @@ signals:
     void valueEdited(const QString& propertyName, const QVariant& value);
     void colorRequested(const QString& propertyName, const QColor& color);
     void iconRequested(const QString& propertyName, const QString& reference);
+    void stringListRequested(const QString& propertyName, const QString& label, const QString& description, const QStringList& items);
     void resetRequested(const QString& propertyName);
 
 private slots:
@@ -36,6 +37,7 @@ private:
     int labelWidthForRowWidth(int rowWidth) const;
     void refreshColor(bool immediate = false);
     void setIconPreview(const QString& previewPath);
+    void refreshStringList();
 
     Ui::StylePropertyRow ui;
 
@@ -45,6 +47,7 @@ private:
     std::function<void(const animatedwidgets::styleeditor::StyleProperty&, bool)> m_bindEditor;
     animatedwidgets::BorderedButton* m_colorButton = nullptr;
     animatedwidgets::BorderedButton* m_iconButton = nullptr;
+    animatedwidgets::BorderedButton* m_listButton = nullptr;
     QColor m_automaticColorBackground;
     bool m_binding = false;
 };

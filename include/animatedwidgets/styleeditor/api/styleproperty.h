@@ -21,7 +21,8 @@ enum class StylePropertyType {
     Alignment,
     Icon,
     Size,
-    KeySequence
+    KeySequence,
+    StringList
 };
 
 struct StyleProperty {

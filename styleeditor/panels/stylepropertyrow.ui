@@ -35,7 +35,8 @@
     qproperty-borderVisible: true;
 }
 
-#StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton {
+#StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton,
+#StylePropertyRow animatedwidgets--BorderedButton#stringListButton {
     font-size: 11px;
     qproperty-contentHorizontalPadding: 5;
     qproperty-contentVerticalPadding: 0;

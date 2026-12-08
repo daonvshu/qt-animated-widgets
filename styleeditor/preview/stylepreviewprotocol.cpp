@@ -84,7 +84,7 @@ bool StylePreviewProtocol::decodeProperties(const QJsonArray& data, QList<StyleP
             return false;
         const QJsonObject object = value.toObject();
         const int type = object.value(QStringLiteral("type")).toInt(-1);
-        if (type < static_cast<int>(StylePropertyType::Text) || type > static_cast<int>(StylePropertyType::KeySequence))
+        if (type < static_cast<int>(StylePropertyType::Text) || type > static_cast<int>(StylePropertyType::StringList))
             return false;
 
         StyleProperty property;

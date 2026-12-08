@@ -4,6 +4,7 @@
 #include "stylepropertytreemodel.h"
 #include "../dialogs/colorpickerdialog.h"
 #include "../dialogs/styleiconresourcepopup.h"
+#include "../dialogs/stylestringlistpopup.h"
 #include "../utils/styleresourceutils.h"
 
 #include <virtualitemviews/virtualtreeview.h>
@@ -61,6 +62,10 @@ StylePropertyInspector::StylePropertyInspector(viv::VirtualTreeView* tree, QObje
     connect(m_adapter, &StylePropertyTreeAdapter::iconRequested, this, [this](const QString& name, const QString& reference) {
         showIconPopup(name, reference, m_generation);
     });
+    connect(m_adapter, &StylePropertyTreeAdapter::stringListRequested, this,
+            [this](const QString& name, const QString& label, const QString& description, const QStringList& items) {
+                showStringListPopup(name, label, description, items, m_generation);
+            });
     connect(m_adapter, &StylePropertyTreeAdapter::resetRequested, this, [this](const QString& name) {
         if (const StyleProperty* property = m_model->propertyByName(name))
             changeValue(name, property->defaultValue);
@@ -139,6 +144,20 @@ void StylePropertyInspector::showColorPopup(const QString& name, const QColor& c
     connect(popup, &ColorPickerDialog::colorAccepted, this, [this, name, generation](const QColor& selected) {
         if (generation == m_generation && m_model->isPropertyEnabled(name))
             changeValue(name, selected);
+    });
+    emit dialogRequested(popup);
+}
+
+void StylePropertyInspector::showStringListPopup(const QString& name, const QString& label, const QString& description, const QStringList& items,
+                                                 quint64 generation) {
+    if (m_stringListPopup || !m_model->isPropertyEnabled(name))
+        return;
+
+    auto* popup = new StyleStringListPopup(label, description, items, m_tree->window());
+    m_stringListPopup = popup;
+    connect(popup, &StyleStringListPopup::itemsAccepted, this, [this, name, generation](const QStringList& edited) {
+        if (generation == m_generation && m_model->isPropertyEnabled(name))
+            changeValue(name, QVariant(edited));
     });
     emit dialogRequested(popup);
 }

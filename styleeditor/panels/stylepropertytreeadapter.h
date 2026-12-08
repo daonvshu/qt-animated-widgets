@@ -24,6 +24,7 @@ signals:
     void valueEdited(const QString& name, const QVariant& value);
     void colorRequested(const QString& name, const QColor& color);
     void iconRequested(const QString& name, const QString& reference);
+    void stringListRequested(const QString& name, const QString& label, const QString& description, const QStringList& items);
     void resetRequested(const QString& name);
 
 private:
