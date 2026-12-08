@@ -10,6 +10,7 @@
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
+#include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
@@ -35,6 +36,7 @@ namespace animatedwidgets {
 
 struct PopupMenu::Private {
     QPointer<QAbstractItemView> m_view;
+    QPointer<OverlayScrollBar> m_overlayScrollBar;
     QPointer<QWidget> m_topWidget;
     QPointer<QWidget> m_bottomWidget;
     DefaultPopupMenuModel* m_defaultModel = nullptr;
@@ -92,6 +94,7 @@ PopupMenu::~PopupMenu()
 
     if (qApp)
         qApp->removeEventFilter(this);
+    delete d->m_overlayScrollBar;
     if (d->m_view) {
         d->m_view->removeEventFilter(this);
         d->m_view->viewport()->removeEventFilter(this);
@@ -124,6 +127,7 @@ void PopupMenu::setView(QAbstractItemView* view) {
         disconnect(connection);
     d->m_viewConnections.clear();
     if (d->m_view) {
+        delete d->m_overlayScrollBar;
         d->m_view->viewport()->removeEventFilter(this);
         d->m_view->removeEventFilter(this);
         disconnect(d->m_view, nullptr, this, nullptr);
@@ -139,6 +143,14 @@ void PopupMenu::setView(QAbstractItemView* view) {
     d->m_view->viewport()->setMouseTracking(true);
     ScrollBar::installOn(*d->m_view);
     SmoothScrolling::install(d->m_view);
+    if (d->m_view->verticalScrollBarPolicy() != Qt::ScrollBarAlwaysOff) {
+        d->m_overlayScrollBar = OverlayScrollBar::installOn(*d->m_view, Qt::Vertical, this, [this] {
+            const QMargins shadow = shadowMargins();
+            const QMargins body = popupStyle() ? popupStyle()->margins() : QMargins();
+            return rect().adjusted(shadow.left() + body.left(), shadow.top() + body.top(),
+                                   -(shadow.right() + body.right()), -(shadow.bottom() + body.bottom()));
+        });
+    }
     setFocusProxy(d->m_view);
     if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
         boxLayout->insertWidget(d->m_topWidget ? 1 : 0, d->m_view, 1);
@@ -229,6 +241,8 @@ void PopupMenu::setSurfaceMetrics(int radius, int cornerRadius) {
     setShadowRadius(qMax(0, radius));
     shadowCornerRadius = qMax(0, cornerRadius);
     shadowImage = QImage();
+    if (d->m_overlayScrollBar)
+        d->m_overlayScrollBar->updateGeometry();
     update();
 }
 
@@ -573,8 +587,8 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
             }
 
             const Qt::ScrollBarPolicy policy = d->m_view->verticalScrollBarPolicy();
-            const bool hasVerticalScrollBar = policy == Qt::ScrollBarAlwaysOn
-                || (policy == Qt::ScrollBarAsNeeded && maximumVisibleItems > 0 && visibleRows > maximumVisibleItems);
+            const bool hasVerticalScrollBar = !d->m_overlayScrollBar && (policy == Qt::ScrollBarAlwaysOn
+                || (policy == Qt::ScrollBarAsNeeded && maximumVisibleItems > 0 && visibleRows > maximumVisibleItems));
             if (hasVerticalScrollBar && d->m_view->verticalScrollBar()) {
                 int scrollBarWidth = d->m_view->verticalScrollBar()->sizeHint().width();
                 if (scrollBarWidth <= 0)
@@ -650,6 +664,8 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
         height += qMax(0, layout()->spacing());
     }
     setContentFixedHeight(qMax(1, height));
+    if (d->m_overlayScrollBar)
+        d->m_overlayScrollBar->updateGeometry();
     if (isVisible() && size() != previousSize)
         updatePopupPlacement();
 }
@@ -730,6 +746,8 @@ void PopupMenu::applyStyle() {
         if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
             boxLayout->setContentsMargins(list->margins());
     }
+    if (d->m_overlayScrollBar)
+        d->m_overlayScrollBar->updateGeometry();
     for (const auto& submenu : d->m_submenus)
         if (submenu)
             submenu->applyStyle();
@@ -770,6 +788,12 @@ void PopupMenu::applyScrollBarStyleTo(QAbstractItemView& view) const {
         } else if (!styleSheet.isNull() && bar->styleSheet() != styleSheet) {
             bar->setStyleSheet(styleSheet);
         }
+    }
+    if (auto* overlay = OverlayScrollBar::find(view)) {
+        if (style)
+            overlay->setScrollBarStyle(*style);
+        if (!styleSheet.isNull())
+            overlay->setCustomStyleSheet(styleSheet);
     }
 }
 
@@ -984,6 +1008,12 @@ void PopupMenu::updateHoveredItem(const QPoint& globalPos) {
     if (submenuTransitionRect().contains(globalPos))
         return;
 
+    if (d->m_overlayScrollBar && (d->m_overlayScrollBar->isDragging() || d->m_overlayScrollBar->containsGlobal(globalPos))) {
+        if (!d->m_activeSubmenu)
+            setHoveredIndex(QModelIndex());
+        return;
+    }
+
     const QPoint localPos = d->m_view->viewport()->mapFromGlobal(globalPos);
     if (d->m_view->viewport()->rect().contains(localPos)) {
         const QModelIndex index = d->m_view->indexAt(localPos);
@@ -1047,6 +1077,8 @@ bool PopupMenu::filterMenuChainEvent(QObject* watched, QEvent* event) {
     }
 
     if (type == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton && d->m_activeSubmenu) {
+        if (target->d->m_overlayScrollBar && target->d->m_overlayScrollBar->containsGlobal(pos))
+            return false;
         const QPoint localPos = target->view()->viewport()->mapFromGlobal(pos);
         if (target->view()->viewport()->rect().contains(localPos)) {
             // Native popup grabs can deliver a parent-row click to the child window.

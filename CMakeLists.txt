@@ -212,6 +212,8 @@ add_library(AnimatedWidgetsWidgets
     include/animatedwidgets/scrollbars/scrollbarstyle.h
     include/animatedwidgets/scrollbars/scrollbar.h
     src/animatedwidgets/scrollbars/scrollbar.cpp
+    include/animatedwidgets/scrollbars/overlayscrollbar.h
+    src/animatedwidgets/scrollbars/overlayscrollbar.cpp
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.cpp
     include/animatedwidgets/inputs/lineedit.h

@@ -56,6 +56,14 @@ Use `ScrollBar::installOn()` to install the shared appearance on a Qt scroll
 area, before attaching its scrolling controller or connecting to its
 scrollbars.
 
+Use `OverlayScrollBar::installOn()` when a `QAbstractScrollArea` should display
+floating scrollbars without shrinking its viewport. It hides the area's native
+scrollbar chrome, mirrors range/value/drag state bidirectionally (compatible
+with `SmoothScrolling` and `QPlainTextEdit`), avoids headers by aligning to the
+viewport, and keeps vertical/horizontal corners separated. Popup menus and
+cascader columns use `OverlayScrollBar` automatically so item margins remain
+symmetric.
+
 Use `setScrollBarStyle()` to configure the scrollbars of multiline widgets,
 popup menus, or calendar time selectors. Use `setPopupScrollBarStyle()` on
 ComboBox widgets or `SearchLineEdit` to configure their dropdown scrollbars.

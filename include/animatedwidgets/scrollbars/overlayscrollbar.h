@@ -1,0 +1,66 @@
+#pragma once
+
+#include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+
+#include <QObject>
+#include <QRect>
+#include <QScopedPointer>
+#include <QString>
+
+#include <functional>
+
+class QAbstractScrollArea;
+class QPoint;
+class QWidget;
+
+namespace animatedwidgets {
+
+class ScrollBar;
+
+class OverlayScrollBar : public QObject {
+    Q_OBJECT
+
+public:
+    using BoundsProvider = std::function<QRect()>;
+
+    static OverlayScrollBar* installOn(QAbstractScrollArea& area,
+                                       Qt::Orientations orientations = Qt::Horizontal | Qt::Vertical,
+                                       QWidget* host = nullptr,
+                                       BoundsProvider boundsProvider = {});
+    static OverlayScrollBar* find(const QAbstractScrollArea& area);
+
+    ~OverlayScrollBar() override;
+
+    Qt::Orientations orientations() const;
+    ScrollBar* verticalScrollBar() const;
+    ScrollBar* horizontalScrollBar() const;
+
+    void setScrollBarStyle(const ScrollBarStyle& style);
+    void setCustomStyleSheet(const QString& styleSheet);
+    void setBoundsProvider(BoundsProvider boundsProvider);
+
+    void updateGeometry();
+    bool containsGlobal(const QPoint& globalPos) const;
+    bool isDragging() const;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    OverlayScrollBar(QAbstractScrollArea& area,
+                     Qt::Orientations orientations,
+                     QWidget& host,
+                     BoundsProvider boundsProvider);
+
+    void enableOrientations(Qt::Orientations orientations);
+
+    struct Private;
+    QScopedPointer<Private> d;
+};
+
+} // namespace animatedwidgets
+
+#ifndef ANIMATEDWIDGETS_DESIGNER_PLUGIN
+using OverlayScrollBar = animatedwidgets::OverlayScrollBar;
+#endif

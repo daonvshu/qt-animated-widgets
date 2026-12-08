@@ -4,6 +4,7 @@
 #include "animatedwidgets/comboboxes/internal/treepopupmodel.h"
 #include "animatedwidgets/popups/cascadercolumnview.h"
 #include "animatedwidgets/popups/internal/cascaderitemdelegate.h"
+#include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/popups/popupmenuliststyle.h"
 #include "animatedwidgets/popups/popupmenustyle.h"
 #include "animatedwidgets/utils/treemodelutils.h"
@@ -37,6 +38,7 @@ CascaderPopupMenu::CascaderPopupMenu(QWidget* parent)
 
     connect(d->m_columns, &CascaderColumnView::columnCreated, this, [this](QAbstractItemView* column) {
         configureColumn(column);
+        OverlayScrollBar::installOn(*column, Qt::Vertical);
         applyScrollBarStyleTo(*column);
     });
     connect(d->m_columns, &CascaderColumnView::columnsChanged, this, &CascaderPopupMenu::updateColumnLayout);
