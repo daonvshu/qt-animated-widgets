@@ -35,6 +35,7 @@ signals:
 protected:
     void updatePopupPlacement();
     void stopShowAnimation();
+    QRect screenAvailableRectForPlacement() const;
 
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
@@ -48,7 +49,6 @@ private:
     void moveToTargetRect(const QRect& rect, Qt::Edge edge, Qt::Alignment alignment, const QPoint& offset);
     QPoint calcAnchorPoint(Qt::Edge edge, Qt::Alignment alignment) const;
     QRect calcPopupRect(Qt::Edge edge, Qt::Alignment alignment) const;
-    QRect screenAvailableRectForPlacement() const;
     struct Private;
     QScopedPointer<Private> d;
 };

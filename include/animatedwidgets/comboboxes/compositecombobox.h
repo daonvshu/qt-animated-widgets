@@ -17,6 +17,7 @@ class CompositeComboBox : public CompositeInputBase {
     Q_PROPERTY(QString currentText READ currentText WRITE setCurrentText NOTIFY currentTextChanged)
     Q_PROPERTY(bool editable READ isEditable WRITE setEditable)
     Q_PROPERTY(bool popupOnEdit READ popupOnEdit WRITE setPopupOnEdit)
+    Q_PROPERTY(bool fitPopupItems READ fitPopupItems WRITE setFitPopupItems)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
     Q_PROPERTY(bool itemIconHint READ itemIconHint WRITE setItemIconHint)
@@ -39,6 +40,8 @@ public:
     void setEditable(bool editable);
     bool popupOnEdit() const;
     void setPopupOnEdit(bool enabled);
+    bool fitPopupItems() const;
+    void setFitPopupItems(bool enabled);
     bool arrowVisible() const;
     void setArrowVisible(bool visible);
     bool iconHint() const;

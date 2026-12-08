@@ -32,7 +32,7 @@ void StyleStringListPopup::createLayout() {
 }
 
 bool StyleStringListPopup::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == ui.itemsEdit && event->type() == QEvent::KeyPress) {
+    if (watched == ui.itemsEdit && !ui.itemsEdit->isReadOnly() && event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if ((key->modifiers() & Qt::ControlModifier) && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
             on_acceptButton_clicked();
@@ -40,6 +40,12 @@ bool StyleStringListPopup::eventFilter(QObject* watched, QEvent* event) {
         }
     }
     return StylePopupDialog::eventFilter(watched, event);
+}
+
+void StyleStringListPopup::blockInputOnClose() {
+    // Keep the editor palette active while the window fades out.
+    ui.itemsEdit->setReadOnly(true);
+    setAttribute(Qt::WA_TransparentForMouseEvents);
 }
 
 QStringList StyleStringListPopup::parsedItems() const {

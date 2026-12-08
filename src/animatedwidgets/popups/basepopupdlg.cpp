@@ -181,7 +181,8 @@ QRect BasePopupDlg::calcPopupRect(Qt::Edge edge, Qt::Alignment alignment) const 
 }
 
 QRect BasePopupDlg::screenAvailableRectForPlacement() const {
-    QScreen* screen = QGuiApplication::screenAt(calcAnchorPoint(arrowEdgeAlign, arrowPosAlign));
+    QScreen* screen = d->m_hasPlacementRequest
+        ? QGuiApplication::screenAt(calcAnchorPoint(arrowEdgeAlign, arrowPosAlign)) : nullptr;
     if (!screen && parentWidget())
         screen = parentWidget()->screen();
     if (!screen)

@@ -107,7 +107,7 @@ void TreePopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root,
 }
 
 void TreePopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
-    d->m_popupWidth = qMax(80, width);
+    d->m_popupWidth = width > 0 ? qMax(80, width) : 0;
     d->m_maximumVisibleItems = maximumVisibleItems;
     PopupMenu::setAdaptiveHeight(d->m_popupWidth, maximumVisibleItems);
 }
@@ -165,10 +165,10 @@ bool TreePopupMenu::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void TreePopupMenu::showEvent(QShowEvent* event) {
-    ComboListPopup::showEvent(event);
     for (QModelIndex parent = d->m_treeView->currentIndex().parent(); parent.isValid(); parent = parent.parent())
         d->m_treeView->expand(parent);
     updateTreeLayout();
+    ComboListPopup::showEvent(event);
     if (d->m_treeView->currentIndex().isValid())
         d->m_treeView->scrollTo(d->m_treeView->currentIndex(), QAbstractItemView::EnsureVisible);
     if (d->m_searchable && !windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus))

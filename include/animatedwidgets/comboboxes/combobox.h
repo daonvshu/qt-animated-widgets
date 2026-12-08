@@ -43,6 +43,7 @@ class ComboBox : public QComboBox {
     Q_PROPERTY(int arrowRightMargin READ arrowRightMargin WRITE setArrowRightMargin)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
     Q_PROPERTY(int popupWidth READ popupWidth WRITE setPopupWidth)
+    Q_PROPERTY(bool fitPopupItems READ fitPopupItems WRITE setFitPopupItems)
     Q_PROPERTY(Qt::Alignment popupAlign READ popupAlign WRITE setPopupAlign)
     Q_PROPERTY(bool popupOnEdit READ popupOnEdit WRITE setPopupOnEdit)
 
@@ -116,6 +117,8 @@ public:
     void setArrowVisible(bool visible);
     int popupWidth() const;
     void setPopupWidth(int width);
+    bool fitPopupItems() const;
+    void setFitPopupItems(bool enabled);
     Qt::Alignment popupAlign() const;
     void setPopupAlign(Qt::Alignment align);
 
@@ -145,6 +148,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
 
     ComboListPopup* currentPopup() const;
+    int resolvedPopupWidth() const;
     bool editorIsComposing() const;
     void commitCurrentPopupItem();
     virtual ComboListPopup* createPopup();

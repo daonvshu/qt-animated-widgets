@@ -76,7 +76,7 @@ void ComboListPopup::setItems(QAbstractItemModel* model, const QModelIndex& root
     d->m_root = root;
     d->m_column = column;
     d->m_visibleRows = qMax(1, visibleRows);
-    d->m_width = qMax(80, width);
+    d->m_width = width > 0 ? qMax(80, width) : 0;
     d->m_popupModel->setSourceModel(model);
     setModel(d->m_popupModel);
     view()->setRootIndex(d->m_popupModel->mapFromSource(root));
@@ -84,7 +84,7 @@ void ComboListPopup::setItems(QAbstractItemModel* model, const QModelIndex& root
     if (auto* list = qobject_cast<QListView*>(view()))
         list->setModelColumn(column);
 
-    setAdaptiveHeight(qMax(80, width), qMax(1, visibleRows));
+    setAdaptiveHeight(d->m_width, qMax(1, visibleRows));
     setCurrentRow(currentRow);
 }
 

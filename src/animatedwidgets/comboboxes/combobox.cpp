@@ -73,6 +73,7 @@ struct ComboBox::Private {
     bool m_hovered = false;
     bool m_popupOpen = false;
     bool m_popupOnEdit = true;
+    bool m_fitPopupItems = true;
     bool m_popupNavigation = false;
     bool m_preediting = false;
 };
@@ -101,6 +102,14 @@ ComboBox::ComboBox(QWidget* parent)
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* current) {
         if (old == this || current == this || (old && isAncestorOf(old)) || (current && isAncestorOf(current)))
             refreshState();
+    });
+    connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+        if (!d->m_fitPopupItems)
+            updateGeometry();
+    });
+    connect(this, &QComboBox::currentTextChanged, this, [this] {
+        if (!d->m_fitPopupItems)
+            updateGeometry();
     });
     refreshState(true);
 }
@@ -415,6 +424,17 @@ void ComboBox::setPopupWidth(int width) {
     d->m_popupWidth = qMax(0, width);
 }
 
+bool ComboBox::fitPopupItems() const {
+    return d->m_fitPopupItems;
+}
+
+void ComboBox::setFitPopupItems(bool enabled) {
+    if (d->m_fitPopupItems == enabled)
+        return;
+    d->m_fitPopupItems = enabled;
+    updateGeometry();
+}
+
 Qt::Alignment ComboBox::popupAlign() const {
     return d->m_popupAlign;
 }
@@ -472,9 +492,11 @@ QSize ComboBox::sizeHint() const {
         measure(placeholderText(), QIcon());
 #endif
 
-    const int itemCount = qMin(count(), 256);
-    for (int row = 0; row < itemCount; ++row)
-        measure(itemText(row), itemIcon(row));
+    if (d->m_fitPopupItems) {
+        const int itemCount = qMin(count(), 256);
+        for (int row = 0; row < itemCount; ++row)
+            measure(itemText(row), itemIcon(row));
+    }
 
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
     const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right()
@@ -593,7 +615,7 @@ void ComboBox::showPopup() {
     if (!guard || d->m_popup != popup)
         return;
     popup->view()->setIconSize(iconSize());
-    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), d->m_popupWidth > 0 ? d->m_popupWidth : width());
+    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), resolvedPopupWidth());
     configurePopup(popup);
     popup->moveToTargetBottom(this, d->m_popupAlign);
     d->m_popupOpen = true;
@@ -864,6 +886,12 @@ QColor ComboBox::animatedBackgroundColor() const {
 
 ComboListPopup* ComboBox::currentPopup() const {
     return d->m_popup;
+}
+
+int ComboBox::resolvedPopupWidth() const {
+    if (d->m_popupWidth > 0)
+        return d->m_popupWidth;
+    return d->m_fitPopupItems ? width() : 0;
 }
 
 bool ComboBox::editorIsComposing() const {

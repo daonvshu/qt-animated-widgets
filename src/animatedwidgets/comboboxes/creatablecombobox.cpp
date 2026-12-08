@@ -189,7 +189,7 @@ void CreatableComboBox::updateCreationEntry() {
         d->m_createButton->setText(d->m_createText.contains(QStringLiteral("%1")) ? d->m_createText.arg(candidate) : d->m_createText);
 
     if (auto* popup = currentPopup())
-        popup->setAdaptiveHeight(popupWidth() > 0 ? popupWidth() : width(), maxVisibleItems());
+        popup->setAdaptiveHeight(resolvedPopupWidth(), maxVisibleItems());
 }
 
 void CreatableComboBox::selectCreationEntry(bool selected) {

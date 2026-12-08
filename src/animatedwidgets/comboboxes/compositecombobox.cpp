@@ -71,6 +71,14 @@ void CompositeComboBox::setPopupOnEdit(bool enabled) {
     d->m_editor->setPopupOnEdit(enabled);
 }
 
+bool CompositeComboBox::fitPopupItems() const {
+    return d->m_editor->fitPopupItems();
+}
+
+void CompositeComboBox::setFitPopupItems(bool enabled) {
+    d->m_editor->setFitPopupItems(enabled);
+}
+
 bool CompositeComboBox::arrowVisible() const {
     return d->m_editor->arrowVisible();
 }

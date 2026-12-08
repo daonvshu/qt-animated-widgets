@@ -110,10 +110,13 @@ animatedwidgets--PlainTextEdit {
     qproperty-backgroundNormal: #f5f7fb;
     qproperty-backgroundHover: #f5f7fb;
     qproperty-backgroundFocus: #ffffff;
+    qproperty-backgroundDisabled: #f2f3f5;
     qproperty-borderNormal: #d7dde8;
     qproperty-borderHover: #5b67f1;
     qproperty-borderFocus: #5b67f1;
+    qproperty-borderDisabled: #e6eaf0;
     qproperty-textColor: #172033;
+    qproperty-disabledTextColor: #a8b1bf;
     color: #172033;
     selection-background-color: #eef0ff;
     selection-color: #172033;

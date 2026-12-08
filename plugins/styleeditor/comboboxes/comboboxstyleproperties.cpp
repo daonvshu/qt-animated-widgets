@@ -279,6 +279,7 @@ StylePropertyGroup ComboBoxStyleProperties::popup() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Popup");
     group.properties = {
+        P::field(QStringLiteral("fitPopupItems"), QStringLiteral("Fit popup items")),
         P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
         P::field(QStringLiteral("maxVisibleItems"), QStringLiteral("Maximum visible items")),
         P::horizontalAlignment(QStringLiteral("popupAlign"), QStringLiteral("Alignment")),

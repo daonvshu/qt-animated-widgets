@@ -16,6 +16,7 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void blockInputOnClose() override;
 
 private slots:
     void on_itemsEdit_textChanged();

@@ -35,6 +35,7 @@ bool CascaderComboBox::showFullPath() const {
 
 void CascaderComboBox::setShowFullPath(bool enabled) {
     d->m_showFullPath = enabled;
+    updateGeometry();
     update();
 }
 
@@ -44,6 +45,7 @@ QString CascaderComboBox::pathSeparator() const {
 
 void CascaderComboBox::setPathSeparator(const QString& separator) {
     d->m_pathSeparator = separator;
+    updateGeometry();
     update();
 }
 
@@ -66,7 +68,7 @@ void CascaderComboBox::configurePopup(ComboListPopup* popup) {
     cascader->setLeafOnly(leafOnly());
     cascader->setColumnWidth(d->m_columnWidth);
     cascader->setCurrentModelIndex(currentModelIndex());
-    cascader->setAdaptiveHeight(popupWidth() > 0 ? popupWidth() : width(), maxVisibleItems());
+    cascader->setAdaptiveHeight(resolvedPopupWidth(), maxVisibleItems());
 }
 
 QString CascaderComboBox::displayText() const {

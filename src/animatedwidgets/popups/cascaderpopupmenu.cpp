@@ -87,7 +87,7 @@ void CascaderPopupMenu::applyScrollBarStyle() {
 }
 
 void CascaderPopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {
-    d->m_popupWidth = width;
+    d->m_popupWidth = width > 0 ? width : 0;
     d->m_maximumVisibleItems = visibleRows;
     ComboListPopup::setItems(model, root, column, currentRow, visibleRows, width);
 }
@@ -102,19 +102,32 @@ void CascaderPopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
     if (d->m_closing || d->m_updatingLayout)
         return;
     d->m_updatingLayout = true;
-    d->m_popupWidth = width;
+    d->m_popupWidth = width > 0 ? width : 0;
     d->m_maximumVisibleItems = maximumVisibleItems;
     const QSize previousSize = size();
 
     ensureShadowSizeExpanded();
     ensurePolished();
-    setContentFixedWidth(qMax(1, width));
     d->m_columns->setColumnWidth(d->m_columnWidth);
     if (auto* delegate = qobject_cast<CascaderItemDelegate*>(itemDelegate()))
         delegate->setPathEndIndex(d->m_columns->currentIndex());
     listStyle()->apply(d->m_columns);
     for (auto* column : d->m_columns->columns())
         configureColumn(column);
+
+    const QMargins margins = layout()->contentsMargins() + popupStyle()->margins() + d->m_columns->contentsMargins();
+    int resolvedWidth = d->m_popupWidth;
+    if (resolvedWidth <= 0) {
+        resolvedWidth = qMax(1, d->m_columns->contentWidth() + margins.left() + margins.right());
+        const QRect available = screenAvailableRectForPlacement();
+        if (available.isValid()) {
+            const QMargins shadow = shadowMargins();
+            const int maxWidth = available.width() - shadow.left() - shadow.right();
+            if (maxWidth > 0)
+                resolvedWidth = qMin(resolvedWidth, maxWidth);
+        }
+    }
+    setContentFixedWidth(qMax(1, resolvedWidth));
 
     int height = 1;
     for (const QModelIndex& root : d->m_columns->columnRoots()) {
@@ -130,7 +143,6 @@ void CascaderPopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
 
     if (layout())
         layout()->activate();
-    const QMargins margins = layout()->contentsMargins() + popupStyle()->margins() + d->m_columns->contentsMargins();
     if (d->m_columns->contentWidth() > d->m_columns->viewport()->width())
         height += d->m_columns->horizontalScrollBar()->sizeHint().height();
     setContentFixedHeight(height + margins.top() + margins.bottom());
