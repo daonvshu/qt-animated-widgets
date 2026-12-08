@@ -4,6 +4,15 @@
 `PopupMenuStyle` controls the body; `PopupMenuListStyle` controls the default delegate and list appearance.
 `setModel()` uses an externally owned model. `setItemDelegate()` takes ownership of the delegate.
 
+For theme-wide QSS styling (such as dark mode), `PopupMenu` exposes key body and list appearance
+properties (`popupBackground`, `popupBorder`, `popupShadowColor`, `popupBorderWidth`, `popupCornerRadius`,
+`popupShadowRadius`, `popupShadowVisible`, `popupBorderVisible`, `listBackground`, `itemBackground`,
+`itemHoverBackground`, `itemSelectedBackground`, `itemText`, `itemHoverText`, `itemSelectedText`,
+`itemDisabledText`, `itemSelectedBold`, `separatorColor`, `groupTitleText`) via `qproperty-*` rules on
+`animatedwidgets--PopupMenu`. For per-widget customization without connecting `popupAboutToShow`,
+`ComboBox`, `CompositeComboBox`, and `MultiSelectComboBox` also provide `popupStyle()`/`setPopupStyle()`
+and `popupListStyle()`/`setPopupListStyle()`.
+
 ## Ordinary items
 
 `setStrings()` and `setItems()` install the built-in `DefaultPopupMenuModel`.

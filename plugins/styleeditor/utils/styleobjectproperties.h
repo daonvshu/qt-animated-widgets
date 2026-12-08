@@ -84,11 +84,13 @@ public:
 
     template <typename Widget, typename Style, typename Value, typename Getter, typename Setter>
     static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
-                    Value Style::* member, Getter getter, Setter setter, const QString& getterCode, const QString& setterCode) {
+                    Value Style::* member, Getter getter, Setter setter, const QString& getterCode, const QString& setterCode,
+                    const QString& styleSheetSelector = {}, const QString& styleSheetProperty = {}) {
         bind<Widget, Style, Value>(
                 builder, group, name, label, getter, setter, [member](const Style& style) { return style.*member; },
                 [member](Style& style, const Value& value) { style.*member = value; }, getterCode, setterCode,
-                QStringLiteral("style.") + name.section(QLatin1Char('.'), -1) + QStringLiteral(" = %1;"));
+                QStringLiteral("style.") + name.section(QLatin1Char('.'), -1) + QStringLiteral(" = %1;"),
+                styleSheetSelector, styleSheetProperty);
     }
 
     template <typename Widget, typename Style, typename Getter, typename Setter>
@@ -213,7 +215,8 @@ private:
 
     template <typename Widget, typename Style, typename Value, typename Getter, typename Setter, typename Reader, typename Writer>
     static void bind(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
-                     Getter getter, Setter setter, Reader read, Writer write, const QString& getterCode, const QString& setterCode, const QString& assignment) {
+                     Getter getter, Setter setter, Reader read, Writer write, const QString& getterCode, const QString& setterCode,
+                     const QString& assignment, const QString& styleSheetSelector = {}, const QString& styleSheetProperty = {}) {
         auto* widget = qobject_cast<Widget*>(builder.object());
         auto* defaults = qobject_cast<Widget*>(builder.defaults());
         if (!widget || !defaults)
@@ -224,6 +227,8 @@ private:
         property.group = group;
         property.label = label;
         property.type = type<Value>();
+        property.styleSheetSelector = styleSheetSelector;
+        property.styleSheetProperty = styleSheetProperty;
         if constexpr (std::is_same_v<Value, QIcon>) {
             property.value = QString();
             property.defaultValue = QString();

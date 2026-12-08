@@ -17,6 +17,8 @@ public:
     QColor itemHoverBackground = QColor(QStringLiteral("#F2F3F5")); // Hovered item background.
     QColor itemSelectedBackground = QColor(QStringLiteral("#E3F3FF")); // Checked item background, or selected for items without a check state; takes precedence over hover.
     QColor itemText = QColor(QStringLiteral("#20242a")); // Enabled item text color.
+    QColor itemHoverText; // Hovered item text color; invalid uses itemText.
+    QColor itemSelectedText; // Selected item text color; invalid uses itemText.
     QColor itemDisabledText = QColor(QStringLiteral("#9298a2")); // Disabled item text color.
     QColor separator = QColor(QStringLiteral("#e5e8ec")); // Separator line color.
     QColor groupTitleText = QColor(QStringLiteral("#9298a2")); // Non-selectable group heading text.
@@ -46,6 +48,7 @@ public:
 
     bool checkedIconVisible = true; // Draw the configured checked icon.
     bool separatorVisible = false; // Draw a line below each item except the last.
+    bool itemSelectedBold = false; // Draw selected option text in bold.
 };
 
 } // namespace animatedwidgets

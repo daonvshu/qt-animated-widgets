@@ -31,7 +31,10 @@ public:
     QColor itemHoverBackground = QColor(QStringLiteral("#F2F3F5"));
     QColor itemSelectedBackground = QColor(QStringLiteral("#E3F3FF"));
     QColor itemText = QColor(QStringLiteral("#20242a"));
+    QColor itemHoverText;
+    QColor itemSelectedText;
     QColor itemDisabledText = QColor(QStringLiteral("#9298a2"));
+    bool itemSelectedBold = false;
     QColor groupTitleText = QColor(QStringLiteral("#9298a2"));
     int groupTitleHeight = 28;
 

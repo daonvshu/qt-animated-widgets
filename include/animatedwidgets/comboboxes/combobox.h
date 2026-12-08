@@ -2,6 +2,8 @@
 
 #include "animatedwidgets/namespacealias.h"
 
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
+#include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 
 #include <QScopedPointer>
@@ -121,6 +123,11 @@ public:
     void setFitPopupItems(bool enabled);
     Qt::Alignment popupAlign() const;
     void setPopupAlign(Qt::Alignment align);
+
+    DefaultPopupMenuStyle popupStyle() const;
+    void setPopupStyle(const DefaultPopupMenuStyle& style);
+    DefaultPopupMenuListStyle popupListStyle() const;
+    void setPopupListStyle(const DefaultPopupMenuListStyle& style);
 
     ScrollBarStyle popupScrollBarStyle() const;
     void setPopupScrollBarStyle(const ScrollBarStyle& style);

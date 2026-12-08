@@ -38,10 +38,11 @@ ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
     Q_INIT_RESOURCE(comboboxes);
     d->m_popupModel = model;
     d->m_popupModel->setParent(this);
-    auto* style = new DefaultPopupMenuListStyle;
-    style->checkedIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/checked.svg"));
-    style->checkedIconAlignment = Qt::AlignRight;
-    setListStyle(style);
+    if (auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle())) {
+        style->checkedIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/checked.svg"));
+        style->checkedIconAlignment = Qt::AlignRight;
+        refreshStyle();
+    }
 
     connect(this, &BasePopupDlg::closeRequested, this, [this] {
         // Preserve the last frame while the hide animation is running.

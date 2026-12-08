@@ -26,6 +26,27 @@ class PopupMenu : public BasePopupDlg {
     Q_OBJECT
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
 
+    Q_PROPERTY(QColor popupBackground READ popupBackground WRITE setPopupBackground)
+    Q_PROPERTY(QColor popupBorder READ popupBorder WRITE setPopupBorder)
+    Q_PROPERTY(QColor popupShadowColor READ popupShadowColor WRITE setPopupShadowColor)
+    Q_PROPERTY(int popupBorderWidth READ popupBorderWidth WRITE setPopupBorderWidth)
+    Q_PROPERTY(int popupCornerRadius READ popupCornerRadius WRITE setPopupCornerRadius)
+    Q_PROPERTY(int popupShadowRadius READ popupShadowRadius WRITE setPopupShadowRadius)
+    Q_PROPERTY(bool popupShadowVisible READ popupShadowVisible WRITE setPopupShadowVisible)
+    Q_PROPERTY(bool popupBorderVisible READ popupBorderVisible WRITE setPopupBorderVisible)
+
+    Q_PROPERTY(QColor listBackground READ listBackground WRITE setListBackground)
+    Q_PROPERTY(QColor itemBackground READ itemBackground WRITE setItemBackground)
+    Q_PROPERTY(QColor itemHoverBackground READ itemHoverBackground WRITE setItemHoverBackground)
+    Q_PROPERTY(QColor itemSelectedBackground READ itemSelectedBackground WRITE setItemSelectedBackground)
+    Q_PROPERTY(QColor itemText READ itemText WRITE setItemText)
+    Q_PROPERTY(QColor itemHoverText READ itemHoverText WRITE setItemHoverText)
+    Q_PROPERTY(QColor itemSelectedText READ itemSelectedText WRITE setItemSelectedText)
+    Q_PROPERTY(QColor itemDisabledText READ itemDisabledText WRITE setItemDisabledText)
+    Q_PROPERTY(bool itemSelectedBold READ itemSelectedBold WRITE setItemSelectedBold)
+    Q_PROPERTY(QColor separatorColor READ separatorColor WRITE setSeparatorColor)
+    Q_PROPERTY(QColor groupTitleText READ groupTitleText WRITE setGroupTitleText)
+
     Q_PROPERTY(QColor scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
     Q_PROPERTY(QColor scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
     Q_PROPERTY(QColor scrollBarHandlePressed READ scrollBarHandlePressed WRITE setScrollBarHandlePressed)
@@ -70,6 +91,46 @@ public:
 
     bool iconHint() const;
     virtual void setIconHint(bool enabled);
+
+    QColor popupBackground() const;
+    void setPopupBackground(const QColor& color);
+    QColor popupBorder() const;
+    void setPopupBorder(const QColor& color);
+    QColor popupShadowColor() const;
+    void setPopupShadowColor(const QColor& color);
+    int popupBorderWidth() const;
+    void setPopupBorderWidth(int width);
+    int popupCornerRadius() const;
+    void setPopupCornerRadius(int radius);
+    int popupShadowRadius() const;
+    void setPopupShadowRadius(int radius);
+    bool popupShadowVisible() const;
+    void setPopupShadowVisible(bool visible);
+    bool popupBorderVisible() const;
+    void setPopupBorderVisible(bool visible);
+
+    QColor listBackground() const;
+    void setListBackground(const QColor& color);
+    QColor itemBackground() const;
+    void setItemBackground(const QColor& color);
+    QColor itemHoverBackground() const;
+    void setItemHoverBackground(const QColor& color);
+    QColor itemSelectedBackground() const;
+    void setItemSelectedBackground(const QColor& color);
+    QColor itemText() const;
+    void setItemText(const QColor& color);
+    QColor itemHoverText() const;
+    void setItemHoverText(const QColor& color);
+    QColor itemSelectedText() const;
+    void setItemSelectedText(const QColor& color);
+    QColor itemDisabledText() const;
+    void setItemDisabledText(const QColor& color);
+    bool itemSelectedBold() const;
+    void setItemSelectedBold(bool bold);
+    QColor separatorColor() const;
+    void setSeparatorColor(const QColor& color);
+    QColor groupTitleText() const;
+    void setGroupTitleText(const QColor& color);
 
     ScrollBarStyle scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);

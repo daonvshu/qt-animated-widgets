@@ -60,6 +60,9 @@ struct PopupMenu::Private {
     QPointer<PopupMenu> m_pressedMenu;
     QPersistentModelIndex m_pressedIndex;
     bool m_submenuMousePress = false;
+    bool m_applyingStyle = false;
+    bool m_reapplyStyleNeeded = false;
+    bool m_polishedFromStyleSheet = false;
 };
 
 PopupMenu::PopupMenu(QWidget* parent)
@@ -267,6 +270,294 @@ void PopupMenu::setIconHint(bool enabled) {
         return;
     listStyle()->iconHint = enabled;
     refreshStyle();
+}
+
+QColor PopupMenu::popupBackground() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->popupBackground : DefaultPopupMenuStyle{}.popupBackground;
+}
+
+void PopupMenu::setPopupBackground(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || style->popupBackground == color)
+        return;
+    style->popupBackground = color;
+    applyStyle();
+}
+
+QColor PopupMenu::popupBorder() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->popupBorder : DefaultPopupMenuStyle{}.popupBorder;
+}
+
+void PopupMenu::setPopupBorder(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || style->popupBorder == color)
+        return;
+    style->popupBorder = color;
+    applyStyle();
+}
+
+QColor PopupMenu::popupShadowColor() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->shadowColor : DefaultPopupMenuStyle{}.shadowColor;
+}
+
+void PopupMenu::setPopupShadowColor(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || style->shadowColor == color)
+        return;
+    style->shadowColor = color;
+    applyStyle();
+}
+
+int PopupMenu::popupBorderWidth() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->popupBorderWidth : DefaultPopupMenuStyle{}.popupBorderWidth;
+}
+
+void PopupMenu::setPopupBorderWidth(int width) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    const int bounded = qMax(0, width);
+    if (!style || style->popupBorderWidth == bounded)
+        return;
+    style->popupBorderWidth = bounded;
+    applyStyle();
+}
+
+int PopupMenu::popupCornerRadius() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->popupCornerRadius : DefaultPopupMenuStyle{}.popupCornerRadius;
+}
+
+void PopupMenu::setPopupCornerRadius(int radius) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    const int bounded = qMax(0, radius);
+    if (!style || style->popupCornerRadius == bounded)
+        return;
+    style->popupCornerRadius = bounded;
+    applyStyle();
+}
+
+int PopupMenu::popupShadowRadius() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->shadowRadius : DefaultPopupMenuStyle{}.shadowRadius;
+}
+
+void PopupMenu::setPopupShadowRadius(int radius) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    const int bounded = qMax(0, radius);
+    if (!style || style->shadowRadius == bounded)
+        return;
+    style->shadowRadius = bounded;
+    applyStyle();
+}
+
+bool PopupMenu::popupShadowVisible() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->shadowVisible : DefaultPopupMenuStyle{}.shadowVisible;
+}
+
+void PopupMenu::setPopupShadowVisible(bool visible) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || style->shadowVisible == visible)
+        return;
+    style->shadowVisible = visible;
+    applyStyle();
+}
+
+bool PopupMenu::popupBorderVisible() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->borderVisible : DefaultPopupMenuStyle{}.borderVisible;
+}
+
+void PopupMenu::setPopupBorderVisible(bool visible) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || style->borderVisible == visible)
+        return;
+    style->borderVisible = visible;
+    applyStyle();
+}
+
+QColor PopupMenu::listBackground() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->background : DefaultPopupMenuListStyle{}.background;
+}
+
+void PopupMenu::setListBackground(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->background == color)
+        return;
+    style->background = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemBackground() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemBackground : DefaultPopupMenuListStyle{}.itemBackground;
+}
+
+void PopupMenu::setItemBackground(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemBackground == color)
+        return;
+    style->itemBackground = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemHoverBackground() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemHoverBackground : DefaultPopupMenuListStyle{}.itemHoverBackground;
+}
+
+void PopupMenu::setItemHoverBackground(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemHoverBackground == color)
+        return;
+    style->itemHoverBackground = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemSelectedBackground() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemSelectedBackground : DefaultPopupMenuListStyle{}.itemSelectedBackground;
+}
+
+void PopupMenu::setItemSelectedBackground(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemSelectedBackground == color)
+        return;
+    style->itemSelectedBackground = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemText() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemText : DefaultPopupMenuListStyle{}.itemText;
+}
+
+void PopupMenu::setItemText(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemText == color)
+        return;
+    style->itemText = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemHoverText() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemHoverText : DefaultPopupMenuListStyle{}.itemHoverText;
+}
+
+void PopupMenu::setItemHoverText(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemHoverText == color)
+        return;
+    style->itemHoverText = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemSelectedText() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemSelectedText : DefaultPopupMenuListStyle{}.itemSelectedText;
+}
+
+void PopupMenu::setItemSelectedText(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemSelectedText == color)
+        return;
+    style->itemSelectedText = color;
+    applyStyle();
+}
+
+QColor PopupMenu::itemDisabledText() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemDisabledText : DefaultPopupMenuListStyle{}.itemDisabledText;
+}
+
+void PopupMenu::setItemDisabledText(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemDisabledText == color)
+        return;
+    style->itemDisabledText = color;
+    applyStyle();
+}
+
+bool PopupMenu::itemSelectedBold() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->itemSelectedBold : DefaultPopupMenuListStyle{}.itemSelectedBold;
+}
+
+void PopupMenu::setItemSelectedBold(bool bold) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->itemSelectedBold == bold)
+        return;
+    style->itemSelectedBold = bold;
+    applyStyle();
+}
+
+QColor PopupMenu::separatorColor() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->separator : DefaultPopupMenuListStyle{}.separator;
+}
+
+void PopupMenu::setSeparatorColor(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->separator == color)
+        return;
+    style->separator = color;
+    applyStyle();
+}
+
+QColor PopupMenu::groupTitleText() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(listStyle());
+    return style ? style->groupTitleText : DefaultPopupMenuListStyle{}.groupTitleText;
+}
+
+void PopupMenu::setGroupTitleText(const QColor& color) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
+    if (!style || style->groupTitleText == color)
+        return;
+    style->groupTitleText = color;
+    applyStyle();
 }
 
 ScrollBarStyle PopupMenu::scrollBarStyle() const {
@@ -736,18 +1027,32 @@ void PopupMenu::createDefaultView() {
 }
 
 void PopupMenu::applyStyle() {
-    auto* style = popupStyle();
-    auto* list = listStyle();
-    if (!style)
+    if (d->m_applyingStyle) {
+        d->m_reapplyStyleNeeded = true;
         return;
-    style->applyPopup(this);
-    if (list) {
-        list->apply(d->m_view);
-        if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
-            boxLayout->setContentsMargins(list->margins());
     }
-    if (d->m_overlayScrollBar)
-        d->m_overlayScrollBar->updateGeometry();
+
+    d->m_applyingStyle = true;
+    for (int pass = 0; pass < 2; ++pass) {
+        d->m_reapplyStyleNeeded = false;
+        auto* style = popupStyle();
+        auto* list = listStyle();
+        if (!style)
+            break;
+        style->applyPopup(this);
+        d->m_polishedFromStyleSheet = true;
+        if (list) {
+            list->apply(d->m_view);
+            if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))
+                boxLayout->setContentsMargins(list->margins());
+        }
+        if (d->m_overlayScrollBar)
+            d->m_overlayScrollBar->updateGeometry();
+        if (!d->m_reapplyStyleNeeded)
+            break;
+    }
+    d->m_applyingStyle = false;
+
     for (const auto& submenu : d->m_submenus)
         if (submenu)
             submenu->applyStyle();

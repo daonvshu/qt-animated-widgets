@@ -82,7 +82,8 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
 
     QStyleOptionViewItem itemOption(option);
     initStyleOption(&itemOption, index);
-    const QFont& font = index.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::GroupTitle)
+    const int rowType = index.data(TypeRole).toInt();
+    const QFont& font = rowType == static_cast<int>(PopupMenuRowType::GroupTitle)
         ? groupTitleFont : itemFont;
     itemOption.font = font.resolve(itemOption.font);
     const QFontMetricsF metrics(itemOption.font);
@@ -104,10 +105,12 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
     const QVariant checkState = itemCheckState(index);
     const bool hasChildren = hasChildItems(index);
     const bool selected = isItemSelected(option, index);
+    const bool hovered = !selected
+        && (d->m_hoverManaged ? d->m_hoveredIndex == index : option.state.testFlag(QStyle::State_MouseOver));
     QColor background = itemBackground;
     if (selected)
         background = itemSelectedBackground;
-    else if (d->m_hoverManaged ? d->m_hoveredIndex == index : option.state.testFlag(QStyle::State_MouseOver))
+    else if (hovered)
         background = itemHoverBackground;
     if (itemCornerRadius > 0) {
         painter->save();
@@ -119,9 +122,22 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
         painter->fillRect(itemRect, background);
     }
 
+    if (selected && itemSelectedBold) {
+        itemOption.font.setBold(true);
+        painter->setFont(itemOption.font);
+    }
+    const QFontMetricsF optionMetrics(itemOption.font);
+
     const bool enabled = index.flags().testFlag(Qt::ItemIsEnabled);
-    painter->setPen(enabled ? itemText : itemDisabledText);
-    const QColor iconColor = iconHint ? (enabled ? itemText : itemDisabledText) : QColor();
+    QColor textColor = itemText;
+    if (!enabled)
+        textColor = itemDisabledText;
+    else if (selected && itemSelectedText.isValid())
+        textColor = itemSelectedText;
+    else if (hovered && itemHoverText.isValid())
+        textColor = itemHoverText;
+    painter->setPen(textColor);
+    const QColor iconColor = iconHint ? textColor : QColor();
     const QIcon::Mode iconMode = enabled ? QIcon::Normal : QIcon::Disabled;
 
     const qreal padding = qMax(0, contentPadding);
@@ -158,7 +174,7 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
 
     const QString shortcut = index.data(ShortcutRole).toString();
     if (!shortcut.isEmpty()) {
-        const qreal shortcutWidth = metrics.horizontalAdvance(shortcut);
+        const qreal shortcutWidth = optionMetrics.horizontalAdvance(shortcut);
         const QRectF shortcutRect(contentRect.right() - shortcutWidth, contentRect.top(),
                                  shortcutWidth, contentRect.height());
         painter->drawText(shortcutRect, Qt::AlignVCenter | Qt::AlignRight, shortcut);
@@ -178,7 +194,7 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
         document.setTextWidth(contentRect.width());
 
         QAbstractTextDocumentLayout::PaintContext context;
-        context.palette.setColor(QPalette::Text, enabled ? itemText : itemDisabledText);
+        context.palette.setColor(QPalette::Text, textColor);
         painter->save();
         painter->setClipRect(contentRect, Qt::IntersectClip);
         painter->translate(contentRect.left(), contentRect.top() + (contentRect.height() - document.size().height()) / 2.0);
@@ -186,7 +202,7 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
         painter->restore();
     } else {
         painter->drawText(contentRect, Qt::AlignVCenter | Qt::AlignLeft,
-                          metrics.elidedText(text, itemOption.textElideMode, qMax(qreal(0), contentRect.width())));
+                          optionMetrics.elidedText(text, itemOption.textElideMode, qMax(qreal(0), contentRect.width())));
     }
 
     if (drawSeparator && hasNextItem) {
@@ -205,9 +221,12 @@ QSize PopupMenuItemDelegate::sizeHint(const QStyleOptionViewItem& option, const 
 
     QStyleOptionViewItem itemOption(option);
     initStyleOption(&itemOption, index);
-    const QFont& font = index.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::GroupTitle)
+    const int rowType = index.data(TypeRole).toInt();
+    const QFont& font = rowType == static_cast<int>(PopupMenuRowType::GroupTitle)
         ? groupTitleFont : itemFont;
     itemOption.font = font.resolve(itemOption.font);
+    if (itemSelectedBold && rowType == static_cast<int>(PopupMenuRowType::Option))
+        itemOption.font.setBold(true);
     const QFontMetricsF metrics(itemOption.font);
     const QVariant explicitSize = index.data(Qt::SizeHintRole);
     QSize size = explicitSize.isValid() ? explicitSize.toSize()

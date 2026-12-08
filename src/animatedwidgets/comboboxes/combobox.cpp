@@ -36,6 +36,51 @@ struct ComboBox::Private {
     {
     }
 
+    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const PopupMenuStyle* existing) {
+        DefaultPopupMenuStyle merged = target;
+        const auto* current = dynamic_cast<const DefaultPopupMenuStyle*>(existing);
+        if (!current)
+            return merged;
+        const DefaultPopupMenuStyle defaults;
+        const auto keepQss = [&](auto member) {
+            if (merged.*member == defaults.*member && current->*member != defaults.*member)
+                merged.*member = current->*member;
+        };
+        keepQss(&DefaultPopupMenuStyle::popupBackground);
+        keepQss(&DefaultPopupMenuStyle::popupBorder);
+        keepQss(&DefaultPopupMenuStyle::shadowColor);
+        keepQss(&DefaultPopupMenuStyle::popupBorderWidth);
+        keepQss(&DefaultPopupMenuStyle::popupCornerRadius);
+        keepQss(&DefaultPopupMenuStyle::shadowRadius);
+        keepQss(&DefaultPopupMenuStyle::shadowVisible);
+        keepQss(&DefaultPopupMenuStyle::borderVisible);
+        return merged;
+    }
+
+    static DefaultPopupMenuListStyle mergePopupListStyle(const DefaultPopupMenuListStyle& target, const PopupMenuListStyle* existing) {
+        DefaultPopupMenuListStyle merged = target;
+        const auto* current = dynamic_cast<const DefaultPopupMenuListStyle*>(existing);
+        if (!current)
+            return merged;
+        const DefaultPopupMenuListStyle defaults;
+        const auto keepQss = [&](auto member) {
+            if (merged.*member == defaults.*member && current->*member != defaults.*member)
+                merged.*member = current->*member;
+        };
+        keepQss(&DefaultPopupMenuListStyle::background);
+        keepQss(&DefaultPopupMenuListStyle::itemBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemHoverBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemText);
+        keepQss(&DefaultPopupMenuListStyle::itemHoverText);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedText);
+        keepQss(&DefaultPopupMenuListStyle::itemDisabledText);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedBold);
+        keepQss(&DefaultPopupMenuListStyle::separator);
+        keepQss(&DefaultPopupMenuListStyle::groupTitleText);
+        return merged;
+    }
+
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;
     QPointer<QLineEdit> m_editor;
@@ -56,6 +101,8 @@ struct ComboBox::Private {
     QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
     QIcon m_arrowIcon;
     QSize m_arrowIconSize = QSize(14, 14);
+    std::optional<DefaultPopupMenuStyle> m_popupStyle;
+    std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
     std::optional<ScrollBarStyle> m_popupScrollBarStyle;
     QString m_popupScrollBarStyleSheet;
     int m_borderWidth = 1;
@@ -443,6 +490,34 @@ void ComboBox::setPopupAlign(Qt::Alignment align) {
     d->m_popupAlign = align;
 }
 
+DefaultPopupMenuStyle ComboBox::popupStyle() const {
+    return d->m_popupStyle.value_or(DefaultPopupMenuStyle{});
+}
+
+void ComboBox::setPopupStyle(const DefaultPopupMenuStyle& style) {
+    d->m_popupStyle = style;
+    if (d->m_popup)
+        d->m_popup->setPopupStyle(new DefaultPopupMenuStyle(style));
+}
+
+DefaultPopupMenuListStyle ComboBox::popupListStyle() const {
+    if (d->m_popupListStyle)
+        return *d->m_popupListStyle;
+
+    DefaultPopupMenuListStyle style;
+    style.checkedIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/checked.svg"));
+    style.checkedIconAlignment = Qt::AlignRight;
+    return style;
+}
+
+void ComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
+    d->m_popupListStyle = style;
+    if (d->m_popup) {
+        d->m_popup->setListStyle(new DefaultPopupMenuListStyle(style));
+        d->m_popup->setIconHint(d->m_itemIconHint);
+    }
+}
+
 ScrollBarStyle ComboBox::popupScrollBarStyle() const {
     return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
 }
@@ -571,6 +646,10 @@ void ComboBox::showPopup() {
     if (!popup)
         return;
     d->m_popup = popup;
+    if (d->m_popupStyle)
+        popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, popup->popupStyle())));
+    if (d->m_popupListStyle)
+        popup->setListStyle(new DefaultPopupMenuListStyle(Private::mergePopupListStyle(*d->m_popupListStyle, popup->listStyle())));
     popup->setIconHint(d->m_itemIconHint);
     if (d->m_popupScrollBarStyle)
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);

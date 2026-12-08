@@ -23,7 +23,10 @@ void DefaultPopupMenuListStyle::apply(QAbstractItemView* view) const {
         delegate->itemHoverBackground = itemHoverBackground;
         delegate->itemSelectedBackground = itemSelectedBackground;
         delegate->itemText = itemText;
+        delegate->itemHoverText = itemHoverText;
+        delegate->itemSelectedText = itemSelectedText;
         delegate->itemDisabledText = itemDisabledText;
+        delegate->itemSelectedBold = itemSelectedBold;
         delegate->iconHint = iconHint;
         delegate->separatorColor = separator;
         delegate->groupTitleText = groupTitleText;

@@ -122,6 +122,22 @@ void CompositeComboBox::setContentPadding(int padding) {
     updateGeometry();
 }
 
+DefaultPopupMenuStyle CompositeComboBox::popupStyle() const {
+    return d->m_editor->popupStyle();
+}
+
+void CompositeComboBox::setPopupStyle(const DefaultPopupMenuStyle& style) {
+    d->m_editor->setPopupStyle(style);
+}
+
+DefaultPopupMenuListStyle CompositeComboBox::popupListStyle() const {
+    return d->m_editor->popupListStyle();
+}
+
+void CompositeComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
+    d->m_editor->setPopupListStyle(style);
+}
+
 ScrollBarStyle CompositeComboBox::popupScrollBarStyle() const {
     return d->m_editor->popupScrollBarStyle();
 }

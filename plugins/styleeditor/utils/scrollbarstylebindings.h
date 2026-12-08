@@ -7,21 +7,21 @@
 class ScrollBarStyleBindings {
 public:
     template <typename Widget>
-    static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
+    static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& styleSheetSelector = {}) {
         add<Widget>(builder, QStringLiteral("Scrollbar"), QStringLiteral("scrollBar"),
-                    &Widget::scrollBarStyle, &Widget::setScrollBarStyle);
+                    &Widget::scrollBarStyle, &Widget::setScrollBarStyle, styleSheetSelector);
     }
 
     template <typename Widget>
     static void addPopup(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
         add<Widget>(builder, QStringLiteral("Popup scrollbar"), QStringLiteral("popupScrollBar"),
-                    &Widget::popupScrollBarStyle, &Widget::setPopupScrollBarStyle);
+                    &Widget::popupScrollBarStyle, &Widget::setPopupScrollBarStyle, QStringLiteral("animatedwidgets--PopupMenu"));
     }
 
 private:
     template <typename Widget, typename Getter, typename Setter>
     static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name,
-                    Getter getter, Setter setter) {
+                    Getter getter, Setter setter, const QString& styleSheetSelector) {
         using animatedwidgets::ScrollBarStyle;
         QString setterName = name;
         setterName[0] = setterName.at(0).toUpper();
@@ -30,8 +30,15 @@ private:
         const QString prefix = name + QLatin1Char('.');
 
         const auto field = [&](const char* key, const char* label, auto member) {
+            QString qssProperty;
+            if (!styleSheetSelector.isEmpty()) {
+                QString suffix = QString::fromLatin1(key);
+                suffix[0] = suffix.at(0).toUpper();
+                qssProperty = QStringLiteral("scrollBar") + suffix;
+            }
             StyleObjectProperties::add<Widget>(builder, group, prefix + QString::fromLatin1(key), QString::fromLatin1(label),
-                                               member, getter, setter, getterCode, setterCode);
+                                               member, getter, setter, getterCode, setterCode,
+                                               styleSheetSelector, qssProperty);
         };
         field("handleNormal", "Handle normal", &ScrollBarStyle::handleNormal);
         field("handleHover", "Handle hover", &ScrollBarStyle::handleHover);

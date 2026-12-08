@@ -25,9 +25,28 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
                         .arg(StyleCodeExpressions::text(item.styleSheet));
     }
 
+    const QString selector = widget ? QString::fromLatin1(widget->metaObject()->className()).replace(QStringLiteral("::"), QStringLiteral("--"))
+                                    : QString();
+
     QString declarations;
+    QList<QPair<QString, QString>> extraBlocks;
     QList<StatementEntry> cppStatements;
     QList<StatementEntry> mixedStatements;
+    const auto appendDeclaration = [&](const QString& targetSelector, const QString& propertyName, const QString& declarationValue) {
+        const QString line = QStringLiteral("    qproperty-%1: %2;\n").arg(propertyName, declarationValue);
+        if (targetSelector == selector) {
+            declarations += line;
+            return;
+        }
+        for (auto& block : extraBlocks) {
+            if (block.first == targetSelector) {
+                block.second += line;
+                return;
+            }
+        }
+        extraBlocks.append({targetSelector, line});
+    };
+
     for (const StyleProperty& property : item.properties) {
         if (!property.apply || (!property.codeExpression && !property.codeStatement))
             continue;
@@ -52,20 +71,31 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
         if (!statement.isEmpty())
             appendStatement(cppStatements, statement);
 
-        const QString declarationValue = widget ? styleSheetValue(property, value, *widget) : QString();
+        QString targetSelector;
+        QString targetProperty;
+        QString declarationValue;
+        if (!property.styleSheetProperty.isEmpty()) {
+            targetSelector = !property.styleSheetSelector.isEmpty() ? property.styleSheetSelector : selector;
+            targetProperty = property.styleSheetProperty;
+            if (!targetSelector.isEmpty())
+                declarationValue = formatStyleSheetValue(property, value);
+        } else if (widget) {
+            targetSelector = selector;
+            targetProperty = property.name;
+            declarationValue = styleSheetValue(property, value, *widget);
+        }
+
         if (declarationValue.isEmpty()) {
             if (!statement.isEmpty())
                 appendStatement(mixedStatements, statement);
         } else {
-            declarations += QStringLiteral("    qproperty-%1: %2;\n").arg(property.name, declarationValue);
+            appendDeclaration(targetSelector, targetProperty, declarationValue);
         }
     }
 
     code.cpp += renderStatements(cppStatements);
 
-    const QString selector = widget ? QString::fromLatin1(widget->metaObject()->className()).replace(QStringLiteral("::"), QStringLiteral("--"))
-                                    : QString();
-    code.styleSheet = combineStyleSheet(selector, declarations, item.styleSheet);
+    code.styleSheet = combineStyleSheet(selector, declarations, extraBlocks, item.styleSheet);
     if (!code.styleSheet.isEmpty()) {
         code.mixedCpp += QStringLiteral(
             "\n// Include <QFile> and add the generated style sheet to the Qt resources at this path.\n"
@@ -139,27 +169,7 @@ QString StyleCodeGenerator::renderStatements(const QList<StatementEntry>& entrie
     return result;
 }
 
-QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const QVariant& value, const QObject& widget) {
-    if (property.codeStatement)
-        return {};
-    const int index = widget.metaObject()->indexOfProperty(property.name.toLatin1().constData());
-    if (index < 0)
-        return {};
-    const QMetaProperty meta = widget.metaObject()->property(index);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    if (!meta.isWritable() || !meta.isDesignable(&widget))
-#else
-    if (!meta.isWritable() || !meta.isDesignable())
-#endif
-        return {};
-
-    // The progress bar's appearance setters rebuild its own style sheet.
-    if (widget.inherits("animatedwidgets::ProgressBar")
-        && (property.type == StylePropertyType::Color || property.name == QStringLiteral("borderWidth")
-            || property.name == QStringLiteral("cornerRadius"))) {
-        return {};
-    }
-
+QString StyleCodeGenerator::formatStyleSheetValue(const StyleProperty& property, const QVariant& value) {
     switch (property.type) {
     case StylePropertyType::Color: {
         const QColor color = value.value<QColor>();
@@ -183,9 +193,40 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
         path.replace(QLatin1Char('"'), QStringLiteral("\\\""));
         return QStringLiteral("url(\"%1\")").arg(path);
     }
+    case StylePropertyType::Integer:
+        return QString::number(value.toInt());
+    case StylePropertyType::Boolean:
+        return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    case StylePropertyType::Real:
+        return qIsFinite(value.toDouble()) ? StyleCodeExpressions::real(value.toDouble()) : QString();
     default:
-        break;
+        return {};
     }
+}
+
+QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const QVariant& value, const QObject& widget) {
+    if (property.codeStatement)
+        return {};
+    const int index = widget.metaObject()->indexOfProperty(property.name.toLatin1().constData());
+    if (index < 0)
+        return {};
+    const QMetaProperty meta = widget.metaObject()->property(index);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    if (!meta.isWritable() || !meta.isDesignable(&widget))
+#else
+    if (!meta.isWritable() || !meta.isDesignable())
+#endif
+        return {};
+
+    // The progress bar's appearance setters rebuild its own style sheet.
+    if (widget.inherits("animatedwidgets::ProgressBar")
+        && (property.type == StylePropertyType::Color || property.name == QStringLiteral("borderWidth")
+            || property.name == QStringLiteral("cornerRadius"))) {
+        return {};
+    }
+
+    if (property.type == StylePropertyType::Color || property.type == StylePropertyType::Size || property.type == StylePropertyType::Icon)
+        return formatStyleSheetValue(property, value);
 
     // Keep Qt's built-in state and data setters (such as range, value and checked) in C++.
     if (!QByteArray(meta.enclosingMetaObject()->className()).startsWith("animatedwidgets::")
@@ -196,9 +237,8 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
     switch (property.type) {
     case StylePropertyType::Integer:
     case StylePropertyType::Boolean:
-        return property.codeExpression(value);
     case StylePropertyType::Real:
-        return qIsFinite(value.toDouble()) ? StyleCodeExpressions::real(value.toDouble()) : QString();
+        return formatStyleSheetValue(property, value);
     case StylePropertyType::Enum: {
         const QByteArray key = property.codeExpression(value).section(QStringLiteral("::"), -1).toLatin1();
         bool valid = false;
@@ -211,32 +251,51 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
     }
 }
 
-QString StyleCodeGenerator::combineStyleSheet(const QString& selector, const QString& declarations, const QString& custom) {
+QString StyleCodeGenerator::combineStyleSheet(const QString& selector, const QString& declarations,
+                                              const QList<QPair<QString, QString>>& extraBlocks, const QString& custom) {
     const QString customRules = custom.trimmed();
-    if (selector.isEmpty() || (declarations.isEmpty() && customRules.isEmpty()))
-        return customRules;
+    QStringList blocks;
 
     // Braces in comments and quoted values do not introduce a selector block.
     static const QRegularExpression token(QStringLiteral(R"css(/\*[\s\S]*?\*/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\{)css"));
+    bool customHasSelector = false;
     auto matches = token.globalMatch(customRules);
     while (matches.hasNext()) {
         if (matches.next().captured() == QStringLiteral("{")) {
-            if (declarations.isEmpty())
-                return customRules;
-            return QStringLiteral("%1 {\n%2}\n\n%3").arg(selector, declarations, customRules);
+            customHasSelector = true;
+            break;
         }
     }
 
-    QString body = declarations;
-    if (!customRules.isEmpty()) {
-        if (!body.isEmpty())
-            body += QLatin1Char('\n');
-        const auto lines = customRules.split(QLatin1Char('\n'));
-        for (const QString& line : lines) {
-            if (!line.trimmed().isEmpty())
-                body += QStringLiteral("    ") + line;
-            body += QLatin1Char('\n');
+    if (!selector.isEmpty()) {
+        if (customHasSelector) {
+            if (!declarations.isEmpty())
+                blocks.append(QStringLiteral("%1 {\n%2}").arg(selector, declarations));
+        } else if (!declarations.isEmpty() || !customRules.isEmpty()) {
+            QString body = declarations;
+            if (!customRules.isEmpty()) {
+                if (!body.isEmpty())
+                    body += QLatin1Char('\n');
+                const auto lines = customRules.split(QLatin1Char('\n'));
+                for (const QString& line : lines) {
+                    if (!line.trimmed().isEmpty())
+                        body += QStringLiteral("    ") + line;
+                    body += QLatin1Char('\n');
+                }
+            }
+            blocks.append(QStringLiteral("%1 {\n%2}").arg(selector, body));
         }
     }
-    return QStringLiteral("%1 {\n%2}").arg(selector, body);
+
+    for (const auto& block : extraBlocks) {
+        if (!block.first.isEmpty() && !block.second.isEmpty())
+            blocks.append(QStringLiteral("%1 {\n%2}").arg(block.first, block.second));
+    }
+
+    if (customHasSelector && !customRules.isEmpty())
+        blocks.append(customRules);
+    else if (selector.isEmpty() && !customRules.isEmpty())
+        blocks.append(customRules);
+
+    return blocks.join(QStringLiteral("\n\n"));
 }

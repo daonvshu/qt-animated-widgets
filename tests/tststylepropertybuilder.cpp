@@ -37,6 +37,7 @@ private slots:
     void customBindingsAndRegistration();
     void styleMembersPreserveOtherFields();
     void scopedStyleBlocksAreMerged();
+    void popupPropertiesPreferPopupMenuStyleSheet();
     void stringListPropertyRoundTripAndEmptyCodegen();
     void customStatementsAndSparseExport();
     void propertyEnableConditions();
@@ -773,6 +774,76 @@ void StylePropertyBuilderTest::scopedStyleBlocksAreMerged() {
         "}\n");
     QCOMPARE(preview.cpp, expected);
     QCOMPARE(preview.mixedCpp, expected);
+}
+
+void StylePropertyBuilderTest::popupPropertiesPreferPopupMenuStyleSheet() {
+    StylePropertyTestObject defaults;
+    StylePropertyTestObject object;
+    object.backgroundHover = QColor(QStringLiteral("#171c28"));
+    StylePropertyBuilder builder(&object, &defaults);
+    QVERIFY(builder.add(QStringLiteral("backgroundHover"), QStringLiteral("Hover")));
+
+    StyleProperty popupBg;
+    popupBg.name = QStringLiteral("popupStyle.popupBackground");
+    popupBg.type = StylePropertyType::Color;
+    popupBg.value = QColor(QStringLiteral("#202636"));
+    popupBg.defaultValue = QColor(Qt::white);
+    popupBg.styleSheetSelector = QStringLiteral("animatedwidgets--PopupMenu");
+    popupBg.styleSheetProperty = QStringLiteral("popupBackground");
+    popupBg.apply = [](const QVariant&) {};
+    popupBg.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->popupStyle();\n    style.popupBackground = %1;\n    widget->setPopupStyle(style);\n}\n")
+                .arg(animatedwidgets::styleeditor::StyleCodeExpressions::color(value.value<QColor>()));
+    };
+    QVERIFY(builder.add(popupBg));
+
+    StyleProperty popupText;
+    popupText.name = QStringLiteral("popupListStyle.itemText");
+    popupText.type = StylePropertyType::Color;
+    popupText.value = QColor(QStringLiteral("#e7ecf5"));
+    popupText.defaultValue = QColor(QStringLiteral("#20242a"));
+    popupText.styleSheetSelector = QStringLiteral("animatedwidgets--PopupMenu");
+    popupText.styleSheetProperty = QStringLiteral("itemText");
+    popupText.apply = [](const QVariant&) {};
+    popupText.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->popupListStyle();\n    style.itemText = %1;\n    widget->setPopupListStyle(style);\n}\n")
+                .arg(animatedwidgets::styleeditor::StyleCodeExpressions::color(value.value<QColor>()));
+    };
+    QVERIFY(builder.add(popupText));
+
+    StyleProperty popupItemHeight;
+    popupItemHeight.name = QStringLiteral("popupListStyle.itemHeight");
+    popupItemHeight.type = StylePropertyType::Integer;
+    popupItemHeight.value = 40;
+    popupItemHeight.defaultValue = 32;
+    popupItemHeight.apply = [](const QVariant&) {};
+    popupItemHeight.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->popupListStyle();\n    style.itemHeight = %1;\n    widget->setPopupListStyle(style);\n}\n")
+                .arg(value.toInt());
+    };
+    QVERIFY(builder.add(popupItemHeight));
+
+    StyleEditorItem item;
+    item.displayName = QStringLiteral("Dark Combo Box");
+    item.typeName = QStringLiteral("animatedwidgets::ComboBox");
+    item.properties = builder.properties();
+
+    const StyleCodePreview preview = StyleCodeGenerator::generatePreview(item, {}, &object);
+    QVERIFY(preview.cpp.contains(QStringLiteral("style.popupBackground = QColor(\"#ff202636\");")));
+    QVERIFY(preview.cpp.contains(QStringLiteral("style.itemText = QColor(\"#ffe7ecf5\");")));
+    QVERIFY(preview.cpp.contains(QStringLiteral("style.itemHeight = 40;")));
+
+    QCOMPARE(preview.styleSheet, QStringLiteral(
+        "StylePropertyTestObject {\n"
+        "    qproperty-backgroundHover: #171c28;\n"
+        "}\n\n"
+        "animatedwidgets--PopupMenu {\n"
+        "    qproperty-popupBackground: #202636;\n"
+        "    qproperty-itemText: #e7ecf5;\n"
+        "}"));
+    QVERIFY(!preview.mixedCpp.contains(QStringLiteral("style.popupBackground")));
+    QVERIFY(!preview.mixedCpp.contains(QStringLiteral("style.itemText")));
+    QVERIFY(preview.mixedCpp.contains(QStringLiteral("style.itemHeight = 40;")));
 }
 
 void StylePropertyBuilderTest::stringListPropertyRoundTripAndEmptyCodegen() {

@@ -36,6 +36,8 @@ struct StyleProperty {
     QStringList enumNames;
     QStringList enumExpressions;
     QList<StylePropertyCondition> enabledWhen;
+    QString styleSheetSelector;
+    QString styleSheetProperty;
 
     std::function<void(const QVariant&)> apply;
     std::function<QString(const QVariant&)> codeExpression;

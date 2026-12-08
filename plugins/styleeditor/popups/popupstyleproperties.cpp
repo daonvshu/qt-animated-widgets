@@ -14,7 +14,7 @@ using P = StylePluginProperties;
 
 void PopupStyleProperties::popupMenu(StylePropertyBuilder& builder) {
     commonPopupProperties(builder);
-    ScrollBarStyleBindings::add<PopupMenu>(builder);
+    ScrollBarStyleBindings::add<PopupMenu>(builder, QStringLiteral("animatedwidgets--PopupMenu"));
 }
 
 void PopupStyleProperties::commonPopupProperties(StylePropertyBuilder& builder) {
@@ -40,7 +40,7 @@ void PopupStyleProperties::searchPopupMenu(StylePropertyBuilder& builder) {
         search()
     });
 
-    ScrollBarStyleBindings::add<PopupMenu>(builder);
+    ScrollBarStyleBindings::add<PopupMenu>(builder, QStringLiteral("animatedwidgets--PopupMenu"));
 }
 
 animatedwidgets::styleeditor::StylePropertyGroup PopupStyleProperties::search() {
@@ -68,7 +68,7 @@ void PopupStyleProperties::treePopupMenu(StylePropertyBuilder& builder) {
             [](TreePopupMenu* widget) { return widget->searchable(); }, [](TreePopupMenu* widget, bool value) { widget->setSearchable(value); },
             QStringLiteral("setSearchable(%1)"));
 
-    ScrollBarStyleBindings::add<PopupMenu>(builder);
+    ScrollBarStyleBindings::add<PopupMenu>(builder, QStringLiteral("animatedwidgets--PopupMenu"));
 }
 
 void PopupStyleProperties::cascaderPopupMenu(StylePropertyBuilder& builder) {
@@ -76,14 +76,22 @@ void PopupStyleProperties::cascaderPopupMenu(StylePropertyBuilder& builder) {
 }
 
 void PopupStyleProperties::body(StylePropertyBuilder& builder) {
-    bodyMember(builder, QStringLiteral("popupBackground"), QStringLiteral("Popup Background"), &DefaultPopupMenuStyle::popupBackground);
-    bodyMember(builder, QStringLiteral("popupBorder"), QStringLiteral("Popup Border"), &DefaultPopupMenuStyle::popupBorder);
-    bodyMember(builder, QStringLiteral("shadowColor"), QStringLiteral("Shadow Color"), &DefaultPopupMenuStyle::shadowColor);
-    bodyMember(builder, QStringLiteral("popupBorderWidth"), QStringLiteral("Popup Border Width"), &DefaultPopupMenuStyle::popupBorderWidth);
-    bodyMember(builder, QStringLiteral("popupCornerRadius"), QStringLiteral("Popup Corner Radius"), &DefaultPopupMenuStyle::popupCornerRadius);
-    bodyMember(builder, QStringLiteral("shadowRadius"), QStringLiteral("Shadow Radius"), &DefaultPopupMenuStyle::shadowRadius);
-    bodyMember(builder, QStringLiteral("shadowVisible"), QStringLiteral("Shadow Visible"), &DefaultPopupMenuStyle::shadowVisible);
-    bodyMember(builder, QStringLiteral("borderVisible"), QStringLiteral("Border Visible"), &DefaultPopupMenuStyle::borderVisible);
+    bodyMember(builder, QStringLiteral("popupBackground"), QStringLiteral("Popup Background"), &DefaultPopupMenuStyle::popupBackground,
+               QStringLiteral("popupBackground"));
+    bodyMember(builder, QStringLiteral("popupBorder"), QStringLiteral("Popup Border"), &DefaultPopupMenuStyle::popupBorder,
+               QStringLiteral("popupBorder"));
+    bodyMember(builder, QStringLiteral("shadowColor"), QStringLiteral("Shadow Color"), &DefaultPopupMenuStyle::shadowColor,
+               QStringLiteral("popupShadowColor"));
+    bodyMember(builder, QStringLiteral("popupBorderWidth"), QStringLiteral("Popup Border Width"), &DefaultPopupMenuStyle::popupBorderWidth,
+               QStringLiteral("popupBorderWidth"));
+    bodyMember(builder, QStringLiteral("popupCornerRadius"), QStringLiteral("Popup Corner Radius"), &DefaultPopupMenuStyle::popupCornerRadius,
+               QStringLiteral("popupCornerRadius"));
+    bodyMember(builder, QStringLiteral("shadowRadius"), QStringLiteral("Shadow Radius"), &DefaultPopupMenuStyle::shadowRadius,
+               QStringLiteral("popupShadowRadius"));
+    bodyMember(builder, QStringLiteral("shadowVisible"), QStringLiteral("Shadow Visible"), &DefaultPopupMenuStyle::shadowVisible,
+               QStringLiteral("popupShadowVisible"));
+    bodyMember(builder, QStringLiteral("borderVisible"), QStringLiteral("Border Visible"), &DefaultPopupMenuStyle::borderVisible,
+               QStringLiteral("popupBorderVisible"));
     builder.enabledWhen(QStringLiteral("popup.popupBorder"), QStringLiteral("popup.borderVisible"));
     builder.enabledWhen(QStringLiteral("popup.popupBorderWidth"), QStringLiteral("popup.borderVisible"));
     builder.enabledWhen(QStringLiteral("popup.shadowColor"), QStringLiteral("popup.shadowVisible"));
@@ -91,15 +99,28 @@ void PopupStyleProperties::body(StylePropertyBuilder& builder) {
 }
 
 void PopupStyleProperties::list(StylePropertyBuilder& builder) {
-    listMember(builder, QStringLiteral("background"), QStringLiteral("Background"), &DefaultPopupMenuListStyle::background);
-    listMember(builder, QStringLiteral("itemBackground"), QStringLiteral("Item Background"), &DefaultPopupMenuListStyle::itemBackground);
-    listMember(builder, QStringLiteral("itemHoverBackground"), QStringLiteral("Item Hover Background"), &DefaultPopupMenuListStyle::itemHoverBackground);
+    listMember(builder, QStringLiteral("background"), QStringLiteral("Background"), &DefaultPopupMenuListStyle::background,
+               QStringLiteral("listBackground"));
+    listMember(builder, QStringLiteral("itemBackground"), QStringLiteral("Item Background"), &DefaultPopupMenuListStyle::itemBackground,
+               QStringLiteral("itemBackground"));
+    listMember(builder, QStringLiteral("itemHoverBackground"), QStringLiteral("Item Hover Background"), &DefaultPopupMenuListStyle::itemHoverBackground,
+               QStringLiteral("itemHoverBackground"));
     listMember(builder, QStringLiteral("itemSelectedBackground"), QStringLiteral("Item Selected Background"),
-               &DefaultPopupMenuListStyle::itemSelectedBackground);
-    listMember(builder, QStringLiteral("itemText"), QStringLiteral("Item Text"), &DefaultPopupMenuListStyle::itemText);
-    listMember(builder, QStringLiteral("itemDisabledText"), QStringLiteral("Item Disabled Text"), &DefaultPopupMenuListStyle::itemDisabledText);
-    listMember(builder, QStringLiteral("separator"), QStringLiteral("Separator"), &DefaultPopupMenuListStyle::separator);
-    listMember(builder, QStringLiteral("groupTitleText"), QStringLiteral("Group Title Text"), &DefaultPopupMenuListStyle::groupTitleText);
+               &DefaultPopupMenuListStyle::itemSelectedBackground, QStringLiteral("itemSelectedBackground"));
+    listMember(builder, QStringLiteral("itemText"), QStringLiteral("Item Text"), &DefaultPopupMenuListStyle::itemText,
+               QStringLiteral("itemText"));
+    listMember(builder, QStringLiteral("itemHoverText"), QStringLiteral("Item Hover Text"), &DefaultPopupMenuListStyle::itemHoverText,
+               QStringLiteral("itemHoverText"));
+    listMember(builder, QStringLiteral("itemSelectedText"), QStringLiteral("Item Selected Text"), &DefaultPopupMenuListStyle::itemSelectedText,
+               QStringLiteral("itemSelectedText"));
+    listMember(builder, QStringLiteral("itemDisabledText"), QStringLiteral("Item Disabled Text"), &DefaultPopupMenuListStyle::itemDisabledText,
+               QStringLiteral("itemDisabledText"));
+    listMember(builder, QStringLiteral("itemSelectedBold"), QStringLiteral("Bold Selected Item"), &DefaultPopupMenuListStyle::itemSelectedBold,
+               QStringLiteral("itemSelectedBold"));
+    listMember(builder, QStringLiteral("separator"), QStringLiteral("Separator"), &DefaultPopupMenuListStyle::separator,
+               QStringLiteral("separatorColor"));
+    listMember(builder, QStringLiteral("groupTitleText"), QStringLiteral("Group Title Text"), &DefaultPopupMenuListStyle::groupTitleText,
+               QStringLiteral("groupTitleText"));
     listMember(builder, QStringLiteral("groupTitleHeight"), QStringLiteral("Group Title Height"), &DefaultPopupMenuListStyle::groupTitleHeight);
     listMember(builder, QStringLiteral("checkedIcon"), QStringLiteral("Checked Icon"), &DefaultPopupMenuListStyle::checkedIcon);
     listMember(builder, QStringLiteral("uncheckedIcon"), QStringLiteral("Unchecked Icon"), &DefaultPopupMenuListStyle::uncheckedIcon);

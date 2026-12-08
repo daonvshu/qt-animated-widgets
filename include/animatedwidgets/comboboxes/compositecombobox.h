@@ -5,6 +5,8 @@
 #include <QScopedPointer>
 
 #include "animatedwidgets/inputs/compositeinputbase.h"
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
+#include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 
 namespace animatedwidgets {
@@ -52,6 +54,11 @@ public:
     void setArrowIconHint(bool enabled);
     int contentPadding() const;
     void setContentPadding(int padding);
+
+    DefaultPopupMenuStyle popupStyle() const;
+    void setPopupStyle(const DefaultPopupMenuStyle& style);
+    DefaultPopupMenuListStyle popupListStyle() const;
+    void setPopupListStyle(const DefaultPopupMenuListStyle& style);
 
     ScrollBarStyle popupScrollBarStyle() const;
     void setPopupScrollBarStyle(const ScrollBarStyle& style);

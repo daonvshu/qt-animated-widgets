@@ -3,6 +3,8 @@
 #include "animatedwidgets/namespacealias.h"
 
 #include "animatedwidgets/inputs/compositeinputbase.h"
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
+#include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/tags/tagstyle.h"
@@ -136,6 +138,10 @@ public:
     void setPopupWidth(int width);
     int maxVisibleItems() const;
     void setMaxVisibleItems(int count);
+    DefaultPopupMenuStyle popupStyle() const;
+    void setPopupStyle(const DefaultPopupMenuStyle& style);
+    DefaultPopupMenuListStyle popupListStyle() const;
+    void setPopupListStyle(const DefaultPopupMenuListStyle& style);
     ScrollBarStyle popupScrollBarStyle() const;
     void setPopupScrollBarStyle(const ScrollBarStyle& style);
     QString popupScrollBarStyleSheet() const;
