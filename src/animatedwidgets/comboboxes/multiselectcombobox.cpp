@@ -574,6 +574,73 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
         d->m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
+bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::InputMethod && watched == d->m_editor)
+        d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
+    if (event->type() == QEvent::Wheel && watched == d->m_scrollArea->viewport()) {
+        const auto* wheel = static_cast<QWheelEvent*>(event);
+        if (wheel->modifiers().testFlag(Qt::ControlModifier))
+            return false;
+        const QPoint delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 3 : wheel->pixelDelta();
+        auto* bar = d->m_scrollArea->horizontalScrollBar();
+        if (bar->maximum() == 0)
+            return false;
+        const int target = qBound(bar->minimum(), bar->value() - (delta.x() ? delta.x() : delta.y()), bar->maximum());
+        if (target == bar->value())
+            return false;
+        bar->setValue(target);
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        QTimer::singleShot(0, this, [this] { showPopup(); });
+    }
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (d->m_preediting)
+            return CompositeInputBase::eventFilter(watched, event);
+        if (key->key() == Qt::Key_Escape && d->m_popup) {
+            hidePopup();
+            return true;
+        }
+        if (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up) {
+            QPointer<MultiSelectComboBox> guard(this);
+            showPopup();
+            if (guard)
+                movePopupSelection(key->key() == Qt::Key_Down ? 1 : -1);
+            return true;
+        }
+        const bool isReturn = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        if (isReturn || (!d->m_searchable && key->key() == Qt::Key_Space)) {
+            if (!d->m_popup) {
+                showPopup();
+            } else {
+                const QModelIndex index = d->m_popup->view()->currentIndex();
+                if (!index.isValid())
+                    movePopupSelection(1);
+                const QModelIndex source = d->m_filterModel->mapToSource(d->m_popup->view()->currentIndex());
+                if (source.isValid() && source.flags().testFlag(Qt::ItemIsEnabled) && source.flags().testFlag(Qt::ItemIsSelectable)) {
+                    const QPointer<MultiSelectComboBox> guard(this);
+                    d->m_model->triggerItem(source);
+                    if (guard && d->m_searchable && isReturn)
+                        clearFocus();
+                }
+            }
+            return true;
+        }
+        if (key->key() == Qt::Key_Backspace && d->m_editor->text().isEmpty() && !d->m_preediting && key->modifiers() == Qt::NoModifier) {
+            const QList<int> selected = selectedIndexes();
+            if (!selected.isEmpty())
+                removeTag(selected.last());
+            return true;
+        }
+    }
+    if (event->type() == QEvent::Resize && watched == d->m_scrollArea->viewport())
+        ensureEditorVisible();
+    if (event->type() == QEvent::FocusOut && watched == d->m_editor)
+        d->m_preediting = false;
+    return CompositeInputBase::eventFilter(watched, event);
+}
+
 void MultiSelectComboBox::clearSelection() {
     d->m_model->setSelectedIndexes({});
 }
@@ -722,73 +789,6 @@ bool MultiSelectComboBox::event(QEvent* event) {
         refreshTags();
     }
     return handled;
-}
-
-bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
-    if (event->type() == QEvent::InputMethod && watched == d->m_editor)
-        d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
-    if (event->type() == QEvent::Wheel && watched == d->m_scrollArea->viewport()) {
-        const auto* wheel = static_cast<QWheelEvent*>(event);
-        if (wheel->modifiers().testFlag(Qt::ControlModifier))
-            return false;
-        const QPoint delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 3 : wheel->pixelDelta();
-        auto* bar = d->m_scrollArea->horizontalScrollBar();
-        if (bar->maximum() == 0)
-            return false;
-        const int target = qBound(bar->minimum(), bar->value() - (delta.x() ? delta.x() : delta.y()), bar->maximum());
-        if (target == bar->value())
-            return false;
-        bar->setValue(target);
-        return true;
-    }
-    if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-        QTimer::singleShot(0, this, [this] { showPopup(); });
-    }
-    if (event->type() == QEvent::KeyPress) {
-        const auto* key = static_cast<QKeyEvent*>(event);
-        if (d->m_preediting)
-            return CompositeInputBase::eventFilter(watched, event);
-        if (key->key() == Qt::Key_Escape && d->m_popup) {
-            hidePopup();
-            return true;
-        }
-        if (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up) {
-            QPointer<MultiSelectComboBox> guard(this);
-            showPopup();
-            if (guard)
-                movePopupSelection(key->key() == Qt::Key_Down ? 1 : -1);
-            return true;
-        }
-        const bool isReturn = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
-        if (isReturn || (!d->m_searchable && key->key() == Qt::Key_Space)) {
-            if (!d->m_popup) {
-                showPopup();
-            } else {
-                const QModelIndex index = d->m_popup->view()->currentIndex();
-                if (!index.isValid())
-                    movePopupSelection(1);
-                const QModelIndex source = d->m_filterModel->mapToSource(d->m_popup->view()->currentIndex());
-                if (source.isValid() && source.flags().testFlag(Qt::ItemIsEnabled) && source.flags().testFlag(Qt::ItemIsSelectable)) {
-                    const QPointer<MultiSelectComboBox> guard(this);
-                    d->m_model->triggerItem(source);
-                    if (guard && d->m_searchable && isReturn)
-                        clearFocus();
-                }
-            }
-            return true;
-        }
-        if (key->key() == Qt::Key_Backspace && d->m_editor->text().isEmpty() && !d->m_preediting && key->modifiers() == Qt::NoModifier) {
-            const QList<int> selected = selectedIndexes();
-            if (!selected.isEmpty())
-                removeTag(selected.last());
-            return true;
-        }
-    }
-    if (event->type() == QEvent::Resize && watched == d->m_scrollArea->viewport())
-        ensureEditorVisible();
-    if (event->type() == QEvent::FocusOut && watched == d->m_editor)
-        d->m_preediting = false;
-    return CompositeInputBase::eventFilter(watched, event);
 }
 
 void MultiSelectComboBox::mousePressEvent(QMouseEvent* event) {

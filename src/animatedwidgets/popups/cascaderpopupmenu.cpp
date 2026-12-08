@@ -143,13 +143,6 @@ void CascaderPopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
         updatePopupPlacement();
 }
 
-void CascaderPopupMenu::showEvent(QShowEvent* event) {
-    const QModelIndex current = d->m_columns->currentIndex();
-    d->m_lastTriggeredIndex = current.data(Qt::CheckStateRole).toInt() == Qt::Checked ? current : QModelIndex();
-    updateColumnLayout();
-    ComboListPopup::showEvent(event);
-}
-
 bool CascaderPopupMenu::eventFilter(QObject* watched, QEvent* event) {
     if (watched == d->m_columns && event->type() == QEvent::KeyPress) {
         const int key = static_cast<QKeyEvent*>(event)->key();
@@ -157,6 +150,13 @@ bool CascaderPopupMenu::eventFilter(QObject* watched, QEvent* event) {
             return false;
     }
     return ComboListPopup::eventFilter(watched, event);
+}
+
+void CascaderPopupMenu::showEvent(QShowEvent* event) {
+    const QModelIndex current = d->m_columns->currentIndex();
+    d->m_lastTriggeredIndex = current.data(Qt::CheckStateRole).toInt() == Qt::Checked ? current : QModelIndex();
+    updateColumnLayout();
+    ComboListPopup::showEvent(event);
 }
 
 } // namespace animatedwidgets

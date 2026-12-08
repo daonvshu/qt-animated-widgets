@@ -575,10 +575,6 @@ void PopupMenu::showAt(const QPoint& globalPos) {
     show();
 }
 
-bool PopupMenu::includeListInAdaptiveHeight() const {
-    return true;
-}
-
 bool PopupMenu::eventFilter(QObject* watched, QEvent* event) {
     if (!d->m_parentMenu && isVisible() && filterMenuChainEvent(watched, event))
         return true;
@@ -618,6 +614,10 @@ void PopupMenu::hideEvent(QHideEvent* event) {
     hideSubmenus();
     setHoveredIndex(QModelIndex());
     BasePopupDlg::hideEvent(event);
+}
+
+bool PopupMenu::includeListInAdaptiveHeight() const {
+    return true;
 }
 
 void PopupMenu::createDefaultView() {

@@ -126,6 +126,9 @@ public:
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void showPopup() override;
+    void hidePopup() override;
 
 signals:
     void hasErrorChanged(bool error);
@@ -133,7 +136,6 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     virtual void drawFrame(QPainter& painter, const QRectF& rect);
     virtual void drawArrow(QPainter& painter, const QRectF& arrowRect);
@@ -141,8 +143,6 @@ protected:
     QColor animatedBorderColor() const;
     QColor animatedBackgroundColor() const;
     void mousePressEvent(QMouseEvent* event) override;
-    void showPopup() override;
-    void hidePopup() override;
 
     ComboListPopup* currentPopup() const;
     bool editorIsComposing() const;

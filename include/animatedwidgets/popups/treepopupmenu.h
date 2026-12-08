@@ -30,9 +30,9 @@ public:
     void setAdaptiveHeight(int width, int maximumVisibleItems = 0) override;
     void moveSelection(int direction) override;
     void triggerCurrentItem() override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void showEvent(QShowEvent* event) override;
 
 private:

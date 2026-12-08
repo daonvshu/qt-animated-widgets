@@ -37,6 +37,8 @@ public:
     // Available while the popup is open; the popup owns the button.
     HoverButton* createButton() const;
 
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 public slots:
     void requestCreation();
 
@@ -45,7 +47,6 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
     ComboListPopup* createPopup() override;
     bool canShowPopup() const override;
     void configurePopup(ComboListPopup* popup) override;

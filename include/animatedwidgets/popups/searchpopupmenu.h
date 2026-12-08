@@ -48,12 +48,13 @@ public:
     bool highlightBold() const;
     void setHighlightBold(bool bold);
 
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void searchTextChanged(const QString& text);
     void sourceItemTriggered(const QModelIndex& index);
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     bool includeListInAdaptiveHeight() const override;
 
 private:

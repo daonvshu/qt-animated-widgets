@@ -20,9 +20,9 @@ public:
     void setColumnWidth(int width);
     void setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) override;
     void setAdaptiveHeight(int width, int maximumVisibleItems = 0) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void applyScrollBarStyle() override;
 

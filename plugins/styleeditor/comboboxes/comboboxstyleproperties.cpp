@@ -155,7 +155,7 @@ void ComboBoxStyleProperties::addComboBoxPreviewItems(StylePropertyBuilder& buil
                 if (!target)
                     return;
                 const QString current = target->currentText();
-                static_cast<QComboBox*>(target.data())->hidePopup();
+                target->hidePopup();
                 target->clear();
                 target->addItems(items);
                 if (!items.isEmpty()) {
@@ -176,7 +176,7 @@ void ComboBoxStyleProperties::addHierarchicalPreviewItems(StylePropertyBuilder& 
             [target = QPointer<animatedwidgets::HierarchicalComboBox>(widget)](const QStringList& paths) {
                 if (!target)
                     return;
-                static_cast<QComboBox*>(target.data())->hidePopup();
+                target->hidePopup();
                 QPointer<QAbstractItemModel> previousModel(target->model());
                 auto* model = StylePreviewData::treeFromPaths(paths, target.data());
                 target->setModel(model);
@@ -232,7 +232,7 @@ void ComboBoxStyleProperties::addCompositePreviewItems(StylePropertyBuilder& bui
                 if (!target)
                     return;
                 const QString current = target->currentText();
-                static_cast<QComboBox*>(target.data())->hidePopup();
+                target->hidePopup();
                 target->clear();
                 target->addItems(items);
                 if (!items.isEmpty()) {

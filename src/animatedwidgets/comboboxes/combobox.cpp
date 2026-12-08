@@ -493,6 +493,126 @@ QSize ComboBox::minimumSizeHint() const {
     return QSize(qMax(1, width), height);
 }
 
+bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
+    if (isEditable() && (watched == lineEdit() || watched == this)) {
+        if (event->type() == QEvent::InputMethod)
+            d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
+        if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease
+            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            // Preserve the editor's cursor and selection handling before opening the popup.
+            QTimer::singleShot(0, this, [this] {
+                if (d->m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
+                    && lineEdit()->hasFocus() && !lineEdit()->isReadOnly() && !currentPopup())
+                    showPopup();
+            });
+        }
+        if (event->type() == QEvent::FocusOut) {
+            d->m_preediting = false;
+            QTimer::singleShot(0, this, [this] {
+                if (lineEdit() && !lineEdit()->hasFocus() && currentPopup())
+                    hidePopup();
+            });
+        }
+        if (event->type() == QEvent::KeyPress && d->m_popup) {
+            const auto* key = static_cast<QKeyEvent*>(event);
+            if (d->m_preediting)
+                return false;
+            if (key->key() == Qt::Key_Escape) {
+                hidePopup();
+                return true;
+            }
+            if (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down) {
+                d->m_popupNavigation = true;
+                d->m_popup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
+                return true;
+            }
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (d->m_popupNavigation) {
+                    commitCurrentPopupItem();
+                    return true;
+                }
+                hidePopup();
+            } else if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
+                hidePopup();
+            }
+        }
+    }
+    return QComboBox::eventFilter(watched, event);
+}
+
+void ComboBox::showPopup() {
+    if (d->m_popup || !canShowPopup() || !isEnabled())
+        return;
+
+    d->m_popupNavigation = false;
+    auto* popup = createPopup();
+    if (!popup)
+        return;
+    d->m_popup = popup;
+    popup->setIconHint(d->m_itemIconHint);
+    if (d->m_popupScrollBarStyle)
+        popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
+    if (!d->m_popupScrollBarStyleSheet.isNull())
+        popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
+
+    connect(popup, &ComboListPopup::modelIndexChosen, this, [this](const QModelIndex& index) {
+        QPointer<ComboBox> guard(this);
+        choosePopupIndex(index);
+        if (!guard)
+            return;
+        emit activated(currentIndex());
+        if (!guard)
+            return;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+        emit textActivated(currentText());
+        if (!guard)
+            return;
+#endif
+        hidePopup();
+    });
+    connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), popup, [this, popup](int row) {
+        popup->setCurrentModelIndex(model()->index(row, modelColumn(), rootModelIndex()));
+    });
+    connect(popup, &BasePopupDlg::closeRequested, this, [this, popup] {
+        if (d->m_popup == popup) {
+            d->m_popup = nullptr;
+            d->m_popupOpen = false;
+            popupClosed();
+            refreshState();
+        }
+    });
+    connect(popup, &QObject::destroyed, this, [this] {
+        if (!d->m_popup) {
+            d->m_popupOpen = false;
+            refreshState();
+        }
+    });
+
+    QPointer<ComboBox> guard(this);
+    emit popupAboutToShow(popup);
+    if (!guard || d->m_popup != popup)
+        return;
+    popup->view()->setIconSize(iconSize());
+    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), d->m_popupWidth > 0 ? d->m_popupWidth : width());
+    configurePopup(popup);
+    popup->moveToTargetBottom(this, d->m_popupAlign);
+    d->m_popupOpen = true;
+    refreshState();
+    popup->show();
+}
+
+void ComboBox::hidePopup() {
+    d->m_popupNavigation = false;
+    if (d->m_popup) {
+        ComboListPopup* popup = d->m_popup;
+        d->m_popup = nullptr;
+        popupClosed();
+        popup->close();
+    }
+    d->m_popupOpen = false;
+    refreshState();
+}
+
 QColor ComboBox::targetBorderColor() const {
     if (!isEnabled())
         return d->m_disabledBorderColor;
@@ -634,53 +754,6 @@ void ComboBox::mousePressEvent(QMouseEvent* event) {
     QComboBox::mousePressEvent(event);
 }
 
-bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
-    if (isEditable() && (watched == lineEdit() || watched == this)) {
-        if (event->type() == QEvent::InputMethod)
-            d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
-        if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease
-            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-            // Preserve the editor's cursor and selection handling before opening the popup.
-            QTimer::singleShot(0, this, [this] {
-                if (d->m_popupOnEdit && isEditable() && isEnabled() && lineEdit()
-                    && lineEdit()->hasFocus() && !lineEdit()->isReadOnly() && !currentPopup())
-                    showPopup();
-            });
-        }
-        if (event->type() == QEvent::FocusOut) {
-            d->m_preediting = false;
-            QTimer::singleShot(0, this, [this] {
-                if (lineEdit() && !lineEdit()->hasFocus() && currentPopup())
-                    hidePopup();
-            });
-        }
-        if (event->type() == QEvent::KeyPress && d->m_popup) {
-            const auto* key = static_cast<QKeyEvent*>(event);
-            if (d->m_preediting)
-                return false;
-            if (key->key() == Qt::Key_Escape) {
-                hidePopup();
-                return true;
-            }
-            if (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down) {
-                d->m_popupNavigation = true;
-                d->m_popup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
-                return true;
-            }
-            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-                if (d->m_popupNavigation) {
-                    commitCurrentPopupItem();
-                    return true;
-                }
-                hidePopup();
-            } else if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
-                hidePopup();
-            }
-        }
-    }
-    return QComboBox::eventFilter(watched, event);
-}
-
 bool ComboBox::event(QEvent* event) {
     if (event->type() == QEvent::Enter)
         d->m_hovered = true;
@@ -787,79 +860,6 @@ QColor ComboBox::animatedBorderColor() const {
 
 QColor ComboBox::animatedBackgroundColor() const {
     return d->m_backgroundTransition.current().value<QColor>();
-}
-
-void ComboBox::showPopup() {
-    if (d->m_popup || !canShowPopup() || !isEnabled())
-        return;
-
-    d->m_popupNavigation = false;
-    auto* popup = createPopup();
-    if (!popup)
-        return;
-    d->m_popup = popup;
-    popup->setIconHint(d->m_itemIconHint);
-    if (d->m_popupScrollBarStyle)
-        popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
-    if (!d->m_popupScrollBarStyleSheet.isNull())
-        popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
-
-    connect(popup, &ComboListPopup::modelIndexChosen, this, [this](const QModelIndex& index) {
-        QPointer<ComboBox> guard(this);
-        choosePopupIndex(index);
-        if (!guard)
-            return;
-        emit activated(currentIndex());
-        if (!guard)
-            return;
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-        emit textActivated(currentText());
-        if (!guard)
-            return;
-#endif
-        hidePopup();
-    });
-    connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), popup, [this, popup](int row) {
-        popup->setCurrentModelIndex(model()->index(row, modelColumn(), rootModelIndex()));
-    });
-    connect(popup, &BasePopupDlg::closeRequested, this, [this, popup] {
-        if (d->m_popup == popup) {
-            d->m_popup = nullptr;
-            d->m_popupOpen = false;
-            popupClosed();
-            refreshState();
-        }
-    });
-    connect(popup, &QObject::destroyed, this, [this] {
-        if (!d->m_popup) {
-            d->m_popupOpen = false;
-            refreshState();
-        }
-    });
-
-    QPointer<ComboBox> guard(this);
-    emit popupAboutToShow(popup);
-    if (!guard || d->m_popup != popup)
-        return;
-    popup->view()->setIconSize(iconSize());
-    popup->setItems(model(), popupRootModelIndex(), modelColumn(), currentIndex(), maxVisibleItems(), d->m_popupWidth > 0 ? d->m_popupWidth : width());
-    configurePopup(popup);
-    popup->moveToTargetBottom(this, d->m_popupAlign);
-    d->m_popupOpen = true;
-    refreshState();
-    popup->show();
-}
-
-void ComboBox::hidePopup() {
-    d->m_popupNavigation = false;
-    if (d->m_popup) {
-        ComboListPopup* popup = d->m_popup;
-        d->m_popup = nullptr;
-        popupClosed();
-        popup->close();
-    }
-    d->m_popupOpen = false;
-    refreshState();
 }
 
 ComboListPopup* ComboBox::currentPopup() const {

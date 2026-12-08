@@ -141,6 +141,8 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 public slots:
     void clearSelection();
     void showPopup();
@@ -153,7 +155,6 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
 
 private:

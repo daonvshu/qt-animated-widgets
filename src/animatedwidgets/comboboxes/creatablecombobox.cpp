@@ -90,6 +90,35 @@ HoverButton* CreatableComboBox::createButton() const {
     return d->m_createButton;
 }
 
+bool CreatableComboBox::eventFilter(QObject* watched, QEvent* event) {
+    const bool editorEvent = isEditable() && (watched == lineEdit() || watched == this);
+    if (editorEvent && event->type() == QEvent::InputMethod) {
+        const bool handled = SearchComboBox::eventFilter(watched, event);
+        updateCreationEntry();
+        return handled;
+    }
+
+    if (editorEvent && event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (editorIsComposing())
+            return false;
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            auto* popup = currentPopup();
+            if (!creationCandidate().isEmpty() && (d->m_creationSelected || !popup || !popup->view()->currentIndex().isValid())) {
+                const QPointer<CreatableComboBox> guard(this);
+                requestCreation();
+                if (guard)
+                    clearFocus();
+                return true;
+            }
+        }
+        if ((key == Qt::Key_Up || key == Qt::Key_Down) && navigateCreationEntry(key == Qt::Key_Down ? 1 : -1))
+            return true;
+    }
+
+    return SearchComboBox::eventFilter(watched, event);
+}
+
 void CreatableComboBox::requestCreation() {
     const QString candidate = creationCandidate();
     if (candidate.isEmpty())
@@ -195,35 +224,6 @@ bool CreatableComboBox::navigateCreationEntry(int direction) {
     view->setCurrentIndex(QModelIndex());
     selectCreationEntry(true);
     return true;
-}
-
-bool CreatableComboBox::eventFilter(QObject* watched, QEvent* event) {
-    const bool editorEvent = isEditable() && (watched == lineEdit() || watched == this);
-    if (editorEvent && event->type() == QEvent::InputMethod) {
-        const bool handled = SearchComboBox::eventFilter(watched, event);
-        updateCreationEntry();
-        return handled;
-    }
-
-    if (editorEvent && event->type() == QEvent::KeyPress) {
-        const int key = static_cast<QKeyEvent*>(event)->key();
-        if (editorIsComposing())
-            return false;
-        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-            auto* popup = currentPopup();
-            if (!creationCandidate().isEmpty() && (d->m_creationSelected || !popup || !popup->view()->currentIndex().isValid())) {
-                const QPointer<CreatableComboBox> guard(this);
-                requestCreation();
-                if (guard)
-                    clearFocus();
-                return true;
-            }
-        }
-        if ((key == Qt::Key_Up || key == Qt::Key_Down) && navigateCreationEntry(key == Qt::Key_Down ? 1 : -1))
-            return true;
-    }
-
-    return SearchComboBox::eventFilter(watched, event);
 }
 
 bool CreatableComboBox::event(QEvent* event) {

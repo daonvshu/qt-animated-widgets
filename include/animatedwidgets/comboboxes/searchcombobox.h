@@ -29,9 +29,10 @@ public:
     // Takes ownership; nullptr restores the default empty-state label.
     void setEmptyWidget(QWidget* widget);
 
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 protected:
     bool event(QEvent* event) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void configurePopup(ComboListPopup* popup) override;
     void popupClosed() override;
 

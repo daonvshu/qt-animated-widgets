@@ -96,6 +96,76 @@ void SearchComboBox::setEmptyWidget(QWidget* widget) {
     }
 }
 
+bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
+    const bool editorEvent = isEditable() && (watched == d->m_searchEditor || watched == this);
+    if (!editorEvent)
+        return ComboBox::eventFilter(watched, event);
+
+    if (watched == d->m_searchEditor && event->type() == QEvent::MouseButtonRelease
+        && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        // Finish the editor's mouse handling before showing the result window.
+        QTimer::singleShot(0, this, [this] {
+            if (isEnabled() && d->m_searchEditor && d->m_searchEditor->hasFocus()
+                && !d->m_searchEditor->isReadOnly() && !currentPopup())
+                showPopup();
+        });
+    }
+
+    if (editorEvent && event->type() == QEvent::FocusOut) {
+        QTimer::singleShot(0, this, [this] {
+            if (d->m_searchEditor && !d->m_searchEditor->hasFocus() && currentPopup()) {
+                hidePopup();
+                return;
+            }
+            if (!currentPopup() && d->m_editing) {
+                d->m_editing = false;
+                d->m_query.clear();
+                restoreSelectionText();
+            }
+        });
+    }
+
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (editorIsComposing())
+            return false;
+        if (key->key() == Qt::Key_Escape && currentPopup()) {
+            hidePopup();
+            return true;
+        }
+        if (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up) {
+            QPointer<SearchComboBox> guard(this);
+            if (!currentPopup())
+                showPopup();
+            if (guard && d->m_searchPopup)
+                d->m_searchPopup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            if (d->m_searchPopup) {
+                if (!d->m_searchPopup->view()->currentIndex().isValid())
+                    d->m_searchPopup->moveSelection(1);
+                commitCurrentPopupItem();
+            } else {
+                d->m_editing = false;
+                d->m_query.clear();
+                const QPointer<SearchComboBox> guard(this);
+                restoreSelectionText();
+                if (guard)
+                    clearFocus();
+            }
+            return true;
+        }
+        if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
+            hidePopup();
+            focusNextPrevChild(key->key() == Qt::Key_Tab);
+            return true;
+        }
+    }
+
+    return ComboBox::eventFilter(watched, event);
+}
+
 void SearchComboBox::applyHighlight() {
     if (!d->m_searchPopup)
         return;
@@ -165,76 +235,6 @@ bool SearchComboBox::event(QEvent* event) {
         || event->type() == QEvent::LayoutRequest)
         syncSearchEditor();
     return handled;
-}
-
-bool SearchComboBox::eventFilter(QObject* watched, QEvent* event) {
-    const bool editorEvent = isEditable() && (watched == d->m_searchEditor || watched == this);
-    if (!editorEvent)
-        return ComboBox::eventFilter(watched, event);
-
-    if (watched == d->m_searchEditor && event->type() == QEvent::MouseButtonRelease
-        && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-        // Finish the editor's mouse handling before showing the result window.
-        QTimer::singleShot(0, this, [this] {
-            if (isEnabled() && d->m_searchEditor && d->m_searchEditor->hasFocus()
-                && !d->m_searchEditor->isReadOnly() && !currentPopup())
-                showPopup();
-        });
-    }
-
-    if (editorEvent && event->type() == QEvent::FocusOut) {
-        QTimer::singleShot(0, this, [this] {
-            if (d->m_searchEditor && !d->m_searchEditor->hasFocus() && currentPopup()) {
-                hidePopup();
-                return;
-            }
-            if (!currentPopup() && d->m_editing) {
-                d->m_editing = false;
-                d->m_query.clear();
-                restoreSelectionText();
-            }
-        });
-    }
-
-    if (event->type() == QEvent::KeyPress) {
-        const auto* key = static_cast<QKeyEvent*>(event);
-        if (editorIsComposing())
-            return false;
-        if (key->key() == Qt::Key_Escape && currentPopup()) {
-            hidePopup();
-            return true;
-        }
-        if (key->key() == Qt::Key_Down || key->key() == Qt::Key_Up) {
-            QPointer<SearchComboBox> guard(this);
-            if (!currentPopup())
-                showPopup();
-            if (guard && d->m_searchPopup)
-                d->m_searchPopup->moveSelection(key->key() == Qt::Key_Down ? 1 : -1);
-            return true;
-        }
-        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-            if (d->m_searchPopup) {
-                if (!d->m_searchPopup->view()->currentIndex().isValid())
-                    d->m_searchPopup->moveSelection(1);
-                commitCurrentPopupItem();
-            } else {
-                d->m_editing = false;
-                d->m_query.clear();
-                const QPointer<SearchComboBox> guard(this);
-                restoreSelectionText();
-                if (guard)
-                    clearFocus();
-            }
-            return true;
-        }
-        if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
-            hidePopup();
-            focusNextPrevChild(key->key() == Qt::Key_Tab);
-            return true;
-        }
-    }
-
-    return ComboBox::eventFilter(watched, event);
 }
 
 } // namespace animatedwidgets

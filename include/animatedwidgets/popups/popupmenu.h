@@ -126,6 +126,7 @@ public:
     virtual void setPopupSize(const QSize& size);
     virtual void setAdaptiveHeight(int width, int maximumVisibleItems = 0);
     void showAt(const QPoint& globalPos);
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 signals:
     void itemTriggered(const QModelIndex& index);
@@ -133,7 +134,6 @@ signals:
     void itemPathTriggered(const QList<int>& path, const QModelIndex& index);
 
 protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     virtual bool includeListInAdaptiveHeight() const;
     virtual void applyScrollBarStyle();
