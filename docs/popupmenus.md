@@ -10,8 +10,8 @@ properties (`popupBackground`, `popupBorder`, `popupShadowColor`, `popupBorderWi
 `itemHoverBackground`, `itemSelectedBackground`, `itemText`, `itemHoverText`, `itemSelectedText`,
 `itemDisabledText`, `itemSelectedBold`, `separatorColor`, `groupTitleText`) via `qproperty-*` rules on
 `animatedwidgets--PopupMenu`. For per-widget customization without connecting `popupAboutToShow`,
-`ComboBox`, `CompositeComboBox`, and `MultiSelectComboBox` also provide `popupStyle()`/`setPopupStyle()`
-and `popupListStyle()`/`setPopupListStyle()`.
+`ComboBox`, `CompositeComboBox`, `MultiSelectComboBox`, and `SearchLineEdit` also provide
+`popupStyle()`/`setPopupStyle()` and `popupListStyle()`/`setPopupListStyle()`.
 
 ## Ordinary items
 

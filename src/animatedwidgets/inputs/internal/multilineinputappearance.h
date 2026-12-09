@@ -80,6 +80,8 @@ public:
 private:
     void initializeScrollBars();
     void updateScrollBarStyles();
+    void syncHiddenScrollBarTheme(bool repolish);
+    void scheduleHiddenScrollBarThemeSync();
     ScrollBarStyle fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const;
     static void makeScrollSurfaceTransparent(QWidget* widget);
 
@@ -119,6 +121,7 @@ private:
     int m_animationDuration = 300;
     bool m_hasError = false;
     bool m_hovered = false;
+    bool m_hiddenScrollBarSyncPending = false;
 
     QObject m_connections;
 };

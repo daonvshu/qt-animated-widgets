@@ -1,13 +1,14 @@
 #pragma once
 
 #include "animatedwidgets/inputs/iconlineedit.h"
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
+#include "animatedwidgets/popups/defaultpopupmenustyle.h"
+#include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QScopedPointer>
 #include <QColor>
 #include <QStringList>
-
-#include <optional>
 
 
 namespace animatedwidgets {
@@ -17,6 +18,8 @@ namespace animatedwidgets {
 class SearchLineEdit : public IconLineEdit {
     Q_OBJECT
     Q_PROPERTY(int maximumVisibleItems READ maximumVisibleItems WRITE setMaximumVisibleItems)
+    Q_PROPERTY(int popupWidth READ popupWidth WRITE setPopupWidth)
+    Q_PROPERTY(Qt::Alignment popupAlign READ popupAlign WRITE setPopupAlign)
     Q_PROPERTY(bool highlightEnabled READ highlightEnabled WRITE setHighlightEnabled)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor)
     Q_PROPERTY(bool highlightBold READ highlightBold WRITE setHighlightBold)
@@ -25,6 +28,7 @@ class SearchLineEdit : public IconLineEdit {
     Q_PROPERTY(QColor itemText READ itemText WRITE setItemText)
     Q_PROPERTY(QColor itemHoverBackground READ itemHoverBackground WRITE setItemHoverBackground)
     Q_PROPERTY(QColor itemSelectedBackground READ itemSelectedBackground WRITE setItemSelectedBackground)
+    Q_PROPERTY(QString popupScrollBarStyleSheet READ popupScrollBarStyleSheet WRITE setPopupScrollBarStyleSheet)
 
 public:
     explicit SearchLineEdit(QWidget* parent = nullptr);
@@ -38,6 +42,10 @@ public:
 
     int maximumVisibleItems() const;
     void setMaximumVisibleItems(int count);
+    int popupWidth() const;
+    void setPopupWidth(int width);
+    Qt::Alignment popupAlign() const;
+    void setPopupAlign(Qt::Alignment align);
 
     bool highlightEnabled() const;
     void setHighlightEnabled(bool enabled);
@@ -57,12 +65,20 @@ public:
     QColor itemSelectedBackground() const;
     void setItemSelectedBackground(const QColor& color);
 
+    DefaultPopupMenuStyle popupStyle() const;
+    void setPopupStyle(const DefaultPopupMenuStyle& style);
+    DefaultPopupMenuListStyle popupListStyle() const;
+    void setPopupListStyle(const DefaultPopupMenuListStyle& style);
+
     ScrollBarStyle popupScrollBarStyle() const;
     void setPopupScrollBarStyle(const ScrollBarStyle& style);
+    QString popupScrollBarStyleSheet() const;
+    void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
 signals:
     // 用户选中候选项后发出，文本已经写入输入框
     void suggestionActivated(const QString& suggestion);
+    void popupAboutToShow(PopupMenu* popup);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -76,6 +92,7 @@ private:
     void hideSuggestions();
     void moveCurrentSuggestion(int delta);
     bool activateCurrentSuggestion();
+    int resolvedPopupWidth() const;
     void applyPopupStyle();
     struct Private;
     QScopedPointer<Private> d;

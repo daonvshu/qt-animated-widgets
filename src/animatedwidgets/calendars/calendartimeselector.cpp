@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QListView>
 #include <QStandardItemModel>
+#include <QStyle>
 #include <QVariant>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
@@ -14,6 +15,18 @@
 namespace animatedwidgets {
 
 struct CalendarTimeSelector::Private {
+    static bool hasExplicitScrollBarSettings(const CalendarStyle& style) {
+        if (style.scrollbarStyle)
+            return true;
+
+        const CalendarStyle defaults;
+        return style.scrollbarHandle != defaults.scrollbarHandle
+            || style.scrollbarWidth != defaults.scrollbarWidth
+            || style.scrollbarCornerRadius != defaults.scrollbarCornerRadius
+            || style.scrollbarMinimumHandleHeight != defaults.scrollbarMinimumHandleHeight
+            || style.scrollbarHandlePadding != defaults.scrollbarHandlePadding;
+    }
+
     CalendarStyle m_calendarStyle;
 
     QTime currentSelectedTime{ 0, 0, 0 };
@@ -24,6 +37,8 @@ struct CalendarTimeSelector::Private {
     QListView* secondSl = nullptr;
     QString timeFormat = "HH:mm:ss";
     std::function<QString(const QTime&)> m_timeLabelFormatter;
+    bool m_scrollBarStyleOverridden = false;
+    bool m_scrollBarStyleSheetApplied = false;
 };
 
 CalendarTimeSelector::CalendarTimeSelector(QWidget* parent)
@@ -44,6 +59,12 @@ CalendarTimeSelector::CalendarTimeSelector(QWidget* parent)
     //Add the selector.
     vLayout->addWidget(createTimeSelector());
     vLayout->setStretch(2, 1);
+
+    const auto initialScrollBarStyle = d->m_calendarStyle.timeScrollBarStyle();
+    for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
+        if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar()))
+            scrollBar->setScrollBarStyle(initialScrollBarStyle);
+    }
 
     setCalendarStyle(d->m_calendarStyle);
 }
@@ -213,6 +234,13 @@ void CalendarTimeSelector::setCalendarStyle(const CalendarStyle& style) {
 }
 
 ScrollBarStyle CalendarTimeSelector::scrollBarStyle() const {
+    if (Private::hasExplicitScrollBarSettings(d->m_calendarStyle))
+        return d->m_calendarStyle.timeScrollBarStyle();
+
+    if (d->hourSl) {
+        if (const auto* scrollBar = qobject_cast<ScrollBar*>(d->hourSl->verticalScrollBar()))
+            return scrollBar->scrollBarStyle();
+    }
     return d->m_calendarStyle.timeScrollBarStyle();
 }
 
@@ -362,11 +390,37 @@ void CalendarTimeSelector::setScrollBarIdleOpacity(double value) {
 }
 
 void CalendarTimeSelector::applyScrollBarStyle() {
-    const auto style = scrollBarStyle();
-    for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
-        if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar())) {
-            scrollBar->setScrollBarStyle(style);
-            scrollBar->setCustomStyleSheet(d->m_calendarStyle.scrollbarStyleSheet);
+    const bool hasExplicitStyle = Private::hasExplicitScrollBarSettings(d->m_calendarStyle);
+    const bool hasCustomStyleSheet = !d->m_calendarStyle.scrollbarStyleSheet.isEmpty();
+
+    if (hasExplicitStyle) {
+        d->m_scrollBarStyleOverridden = true;
+        const auto style = d->m_calendarStyle.timeScrollBarStyle();
+        for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
+            if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar()))
+                scrollBar->setScrollBarStyle(style);
+        }
+    } else if (d->m_scrollBarStyleOverridden) {
+        d->m_scrollBarStyleOverridden = false;
+        const auto defaultStyle = d->m_calendarStyle.timeScrollBarStyle();
+        for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
+            if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar())) {
+                scrollBar->setScrollBarStyle(defaultStyle);
+                if (scrollBar->testAttribute(Qt::WA_WState_Polished)) {
+                    if (auto* widgetStyle = scrollBar->style()) {
+                        widgetStyle->unpolish(scrollBar);
+                        widgetStyle->polish(scrollBar);
+                    }
+                }
+            }
+        }
+    }
+
+    if (hasCustomStyleSheet || d->m_scrollBarStyleSheetApplied) {
+        d->m_scrollBarStyleSheetApplied = hasCustomStyleSheet;
+        for (auto* list : {d->hourSl, d->minuteSl, d->secondSl}) {
+            if (auto* scrollBar = qobject_cast<ScrollBar*>(list->verticalScrollBar()))
+                scrollBar->setCustomStyleSheet(d->m_calendarStyle.scrollbarStyleSheet);
         }
     }
 }

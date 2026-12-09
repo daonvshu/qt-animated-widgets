@@ -32,6 +32,7 @@ private:
     static animatedwidgets::styleeditor::StylePropertyGroup iconLayout();
     static animatedwidgets::styleeditor::StylePropertyGroup passwordIconLayout();
     static animatedwidgets::styleeditor::StylePropertyGroup password();
+    static animatedwidgets::styleeditor::StylePropertyGroup search();
     static animatedwidgets::styleeditor::StylePropertyGroup suggestionPopup();
     static animatedwidgets::styleeditor::StylePropertyGroup stepButtons();
 };

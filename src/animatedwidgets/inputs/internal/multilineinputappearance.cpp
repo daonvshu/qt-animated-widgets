@@ -11,6 +11,8 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QStyle>
+#include <QTimer>
 #include <QtMath>
 
 #include <utility>
@@ -91,6 +93,37 @@ void MultilineInputAppearance::updateScrollBarStyles() {
 
     if (extentChanged)
         QCoreApplication::postEvent(m_owner, new QEvent(QEvent::LayoutRequest));
+}
+
+void MultilineInputAppearance::syncHiddenScrollBarTheme(bool repolish) {
+    if (qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
+        return;
+
+    auto* horizontal = qobject_cast<ScrollBar*>(m_owner->horizontalScrollBar());
+    if (!horizontal)
+        return;
+
+    if (repolish && !horizontal->isVisible() && horizontal->testAttribute(Qt::WA_WState_Polished)) {
+        if (auto* widgetStyle = horizontal->style()) {
+            widgetStyle->unpolish(horizontal);
+            widgetStyle->polish(horizontal);
+        }
+    } else {
+        horizontal->ensurePolished();
+    }
+
+    updateScrollBarStyles();
+}
+
+void MultilineInputAppearance::scheduleHiddenScrollBarThemeSync() {
+    if (m_hiddenScrollBarSyncPending || qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
+        return;
+
+    m_hiddenScrollBarSyncPending = true;
+    QTimer::singleShot(0, &m_connections, [this] {
+        m_hiddenScrollBarSyncPending = false;
+        syncHiddenScrollBarTheme(true);
+    });
 }
 
 ScrollBarStyle MultilineInputAppearance::fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const {
@@ -399,6 +432,12 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
             break;
         case QEvent::Resize:
             updateScrollBarStyles();
+            break;
+        case QEvent::Polish:
+            syncHiddenScrollBarTheme(false);
+            break;
+        case QEvent::StyleChange:
+            scheduleHiddenScrollBarThemeSync();
             break;
         default:
             break;

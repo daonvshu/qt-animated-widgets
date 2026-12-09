@@ -1,5 +1,6 @@
 #include "inputstyleproperties.h"
 
+#include "../utils/popupstylebindings.h"
 #include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
 #include "../utils/stylepreviewdata.h"
@@ -78,9 +79,11 @@ void InputStyleProperties::searchLineEdit(StylePropertyBuilder& builder) {
         iconLayout(),
         P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
         P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
+        search(),
         suggestionPopup()
     });
 
+    PopupStyleBindings::add<animatedwidgets::SearchLineEdit>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::SearchLineEdit>(builder);
 
     if (auto* search = qobject_cast<animatedwidgets::SearchLineEdit*>(builder.object())) {
@@ -421,18 +424,25 @@ StylePropertyGroup InputStyleProperties::passwordIconLayout() {
     return group;
 }
 
+StylePropertyGroup InputStyleProperties::search() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Search");
+    group.properties = {
+        P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight matches")),
+        P::when(P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")), QStringLiteral("highlightEnabled")),
+        P::when(P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold")), QStringLiteral("highlightEnabled"))
+    };
+    return group;
+}
+
 StylePropertyGroup InputStyleProperties::suggestionPopup() {
     StylePropertyGroup group;
-    group.name = QStringLiteral("Suggestion popup");
+    group.name = QStringLiteral("Popup");
     group.properties = {
-        P::field(QStringLiteral("popupBackground"), QStringLiteral("Background")),
-        P::field(QStringLiteral("popupBorder"), QStringLiteral("Border")),
-        P::field(QStringLiteral("itemText"), QStringLiteral("Item text")),
-        P::field(QStringLiteral("itemHoverBackground"), QStringLiteral("Item hover")),
-        P::field(QStringLiteral("itemSelectedBackground"), QStringLiteral("Item selected")),
-        P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight enabled")),
-        P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")),
-        P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold"))
+        P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
+        P::field(QStringLiteral("maximumVisibleItems"), QStringLiteral("Maximum visible items")),
+        P::horizontalAlignment(QStringLiteral("popupAlign"), QStringLiteral("Alignment")),
+        P::field(QStringLiteral("popupScrollBarStyleSheet"), QStringLiteral("Scrollbar stylesheet"))
     };
     return group;
 }

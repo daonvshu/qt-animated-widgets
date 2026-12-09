@@ -17,23 +17,70 @@
 #include <QStandardItem>
 #include <QStandardItemModel>
 
+#include <optional>
+
 namespace animatedwidgets {
 
 struct SearchLineEdit::Private {
+    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const PopupMenuStyle* existing) {
+        DefaultPopupMenuStyle merged = target;
+        const auto* current = dynamic_cast<const DefaultPopupMenuStyle*>(existing);
+        if (!current)
+            return merged;
+        const DefaultPopupMenuStyle defaults;
+        const auto keepQss = [&](auto member) {
+            if (merged.*member == defaults.*member && current->*member != defaults.*member)
+                merged.*member = current->*member;
+        };
+        keepQss(&DefaultPopupMenuStyle::popupBackground);
+        keepQss(&DefaultPopupMenuStyle::popupBorder);
+        keepQss(&DefaultPopupMenuStyle::shadowColor);
+        keepQss(&DefaultPopupMenuStyle::popupBorderWidth);
+        keepQss(&DefaultPopupMenuStyle::popupCornerRadius);
+        keepQss(&DefaultPopupMenuStyle::shadowRadius);
+        keepQss(&DefaultPopupMenuStyle::shadowVisible);
+        keepQss(&DefaultPopupMenuStyle::borderVisible);
+        return merged;
+    }
+
+    static DefaultPopupMenuListStyle mergePopupListStyle(const DefaultPopupMenuListStyle& target, const PopupMenuListStyle* existing) {
+        DefaultPopupMenuListStyle merged = target;
+        const auto* current = dynamic_cast<const DefaultPopupMenuListStyle*>(existing);
+        if (!current)
+            return merged;
+        const DefaultPopupMenuListStyle defaults;
+        const auto keepQss = [&](auto member) {
+            if (merged.*member == defaults.*member && current->*member != defaults.*member)
+                merged.*member = current->*member;
+        };
+        keepQss(&DefaultPopupMenuListStyle::background);
+        keepQss(&DefaultPopupMenuListStyle::itemBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemHoverBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedBackground);
+        keepQss(&DefaultPopupMenuListStyle::itemText);
+        keepQss(&DefaultPopupMenuListStyle::itemHoverText);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedText);
+        keepQss(&DefaultPopupMenuListStyle::itemDisabledText);
+        keepQss(&DefaultPopupMenuListStyle::itemSelectedBold);
+        keepQss(&DefaultPopupMenuListStyle::separator);
+        keepQss(&DefaultPopupMenuListStyle::groupTitleText);
+        return merged;
+    }
+
     QStringList suggestionItems;
     QPointer<PopupMenu> popup;
+    std::optional<DefaultPopupMenuStyle> m_popupStyle;
+    std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
     std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    QString m_popupScrollBarStyleSheet;
     QPointer<QStandardItemModel> suggestionModel;
     int maximumVisibleItemsValue = 8;
+    int m_popupWidth = 0;
+    Qt::Alignment m_popupAlign = Qt::AlignLeft;
     bool highlightEnabledValue = true;
     QColor highlightColorValue = QColor(QStringLiteral("#1778ff"));
     bool highlightBoldValue = true;
     bool m_preediting = false;
-    QColor popupBackgroundColor = QColor(Qt::white);
-    QColor popupBorderColor = QColor(QStringLiteral("#d5dae0"));
-    QColor itemTextColor = QColor(QStringLiteral("#20242a"));
-    QColor itemHoverBackgroundColor = QColor(QStringLiteral("#F2F3F5"));
-    QColor itemSelectedBackgroundColor = QColor(QStringLiteral("#E3F3FF"));
 };
 
 SearchLineEdit::SearchLineEdit(QWidget* parent)
@@ -57,14 +104,22 @@ void SearchLineEdit::setSuggestions(const QStringList& suggestions) {
         return;
     }
 
+    const bool wasVisible = d->popup && d->popup->isVisible();
     ensurePopup();
     if (!d->popup || !d->suggestionModel) {
         return;
     }
 
     rebuildSuggestionModel();
-    d->popup->setAdaptiveHeight(qMax(200, width()), d->maximumVisibleItemsValue);
-    d->popup->moveToTargetBottom(this, Qt::AlignLeft, 2);
+    if (!wasVisible) {
+        const QPointer<SearchLineEdit> guard(this);
+        const QPointer<PopupMenu> popup = d->popup;
+        emit popupAboutToShow(popup);
+        if (!guard || d->popup != popup)
+            return;
+    }
+    d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+    d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
     d->popup->show();
     d->popup->raise();
 }
@@ -89,8 +144,33 @@ int SearchLineEdit::maximumVisibleItems() const {
 void SearchLineEdit::setMaximumVisibleItems(int count) {
     d->maximumVisibleItemsValue = qMax(1, count);
     if (d->popup) {
-        d->popup->setAdaptiveHeight(qMax(200, width()), d->maximumVisibleItemsValue);
+        d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+        if (d->popup->isVisible())
+            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
     }
+}
+
+int SearchLineEdit::popupWidth() const {
+    return d->m_popupWidth;
+}
+
+void SearchLineEdit::setPopupWidth(int width) {
+    d->m_popupWidth = qMax(0, width);
+    if (d->popup) {
+        d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+        if (d->popup->isVisible())
+            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+    }
+}
+
+Qt::Alignment SearchLineEdit::popupAlign() const {
+    return d->m_popupAlign;
+}
+
+void SearchLineEdit::setPopupAlign(Qt::Alignment align) {
+    d->m_popupAlign = align;
+    if (d->popup && d->popup->isVisible())
+        d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
 }
 
 bool SearchLineEdit::highlightEnabled() const {
@@ -130,48 +210,83 @@ void SearchLineEdit::setHighlightBold(bool bold) {
 }
 
 QColor SearchLineEdit::popupBackground() const {
-    return d->popupBackgroundColor;
+    return popupStyle().popupBackground;
 }
 
 void SearchLineEdit::setPopupBackground(const QColor& color) {
-    d->popupBackgroundColor = color;
-    applyPopupStyle();
+    auto style = popupStyle();
+    style.popupBackground = color;
+    setPopupStyle(style);
 }
 
 QColor SearchLineEdit::popupBorder() const {
-    return d->popupBorderColor;
+    return popupStyle().popupBorder;
 }
 
 void SearchLineEdit::setPopupBorder(const QColor& color) {
-    d->popupBorderColor = color;
-    applyPopupStyle();
+    auto style = popupStyle();
+    style.popupBorder = color;
+    setPopupStyle(style);
 }
 
 QColor SearchLineEdit::itemText() const {
-    return d->itemTextColor;
+    return popupListStyle().itemText;
 }
 
 void SearchLineEdit::setItemText(const QColor& color) {
-    d->itemTextColor = color;
-    applyPopupStyle();
+    auto style = popupListStyle();
+    style.itemText = color;
+    setPopupListStyle(style);
 }
 
 QColor SearchLineEdit::itemHoverBackground() const {
-    return d->itemHoverBackgroundColor;
+    return popupListStyle().itemHoverBackground;
 }
 
 void SearchLineEdit::setItemHoverBackground(const QColor& color) {
-    d->itemHoverBackgroundColor = color;
-    applyPopupStyle();
+    auto style = popupListStyle();
+    style.itemHoverBackground = color;
+    setPopupListStyle(style);
 }
 
 QColor SearchLineEdit::itemSelectedBackground() const {
-    return d->itemSelectedBackgroundColor;
+    return popupListStyle().itemSelectedBackground;
 }
 
 void SearchLineEdit::setItemSelectedBackground(const QColor& color) {
-    d->itemSelectedBackgroundColor = color;
-    applyPopupStyle();
+    auto style = popupListStyle();
+    style.itemSelectedBackground = color;
+    setPopupListStyle(style);
+}
+
+DefaultPopupMenuStyle SearchLineEdit::popupStyle() const {
+    return d->m_popupStyle.value_or(DefaultPopupMenuStyle{});
+}
+
+void SearchLineEdit::setPopupStyle(const DefaultPopupMenuStyle& style) {
+    d->m_popupStyle = style;
+    if (d->popup) {
+        d->popup->setPopupStyle(new DefaultPopupMenuStyle(style));
+        if (d->popup->isVisible()) {
+            d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        }
+    }
+}
+
+DefaultPopupMenuListStyle SearchLineEdit::popupListStyle() const {
+    return d->m_popupListStyle.value_or(DefaultPopupMenuListStyle{});
+}
+
+void SearchLineEdit::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
+    d->m_popupListStyle = style;
+    if (d->popup) {
+        d->popup->setListStyle(new DefaultPopupMenuListStyle(style));
+        if (d->popup->isVisible()) {
+            d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        }
+    }
 }
 
 ScrollBarStyle SearchLineEdit::popupScrollBarStyle() const {
@@ -182,6 +297,16 @@ void SearchLineEdit::setPopupScrollBarStyle(const ScrollBarStyle& style) {
     d->m_popupScrollBarStyle = style;
     if (d->popup)
         d->popup->setScrollBarStyle(style);
+}
+
+QString SearchLineEdit::popupScrollBarStyleSheet() const {
+    return d->m_popupScrollBarStyleSheet;
+}
+
+void SearchLineEdit::setPopupScrollBarStyleSheet(const QString& styleSheet) {
+    d->m_popupScrollBarStyleSheet = styleSheet;
+    if (d->popup)
+        d->popup->setScrollBarStyleSheet(styleSheet);
 }
 
 void SearchLineEdit::ensurePopup() {
@@ -203,6 +328,8 @@ void SearchLineEdit::ensurePopup() {
     applyPopupStyle();
     if (d->m_popupScrollBarStyle)
         d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
+    if (!d->m_popupScrollBarStyleSheet.isNull())
+        d->popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
 
     d->suggestionModel = new QStandardItemModel(d->popup);
     d->popup->setModel(d->suggestionModel);
@@ -239,19 +366,18 @@ void SearchLineEdit::rebuildSuggestionModel() {
     }
 }
 
+int SearchLineEdit::resolvedPopupWidth() const {
+    return d->m_popupWidth > 0 ? d->m_popupWidth : qMax(200, width());
+}
+
 void SearchLineEdit::applyPopupStyle() {
-    if (!d->popup) {
+    if (!d->popup)
         return;
-    }
-    auto* popupStyle = new DefaultPopupMenuStyle();
-    popupStyle->popupBackground = d->popupBackgroundColor;
-    popupStyle->popupBorder = d->popupBorderColor;
-    auto* listStyle = new DefaultPopupMenuListStyle();
-    listStyle->itemText = d->itemTextColor;
-    listStyle->itemHoverBackground = d->itemHoverBackgroundColor;
-    listStyle->itemSelectedBackground = d->itemSelectedBackgroundColor;
-    d->popup->setPopupStyle(popupStyle);
-    d->popup->setListStyle(listStyle);
+
+    if (d->m_popupStyle)
+        d->popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, d->popup->popupStyle())));
+    if (d->m_popupListStyle)
+        d->popup->setListStyle(new DefaultPopupMenuListStyle(Private::mergePopupListStyle(*d->m_popupListStyle, d->popup->listStyle())));
 }
 
 void SearchLineEdit::hideSuggestions() {
