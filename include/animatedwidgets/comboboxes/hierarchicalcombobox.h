@@ -3,12 +3,15 @@
 #include "animatedwidgets/comboboxes/combobox.h"
 
 #include <QScopedPointer>
+#include <QStringList>
 
 namespace animatedwidgets {
 
 class HierarchicalComboBox : public ComboBox {
     Q_OBJECT
     Q_PROPERTY(bool leafOnly READ leafOnly WRITE setLeafOnly)
+    Q_PROPERTY(bool showFullPath READ showFullPath WRITE setShowFullPath)
+    Q_PROPERTY(QString pathSeparator READ pathSeparator WRITE setPathSeparator)
 
 public:
     explicit HierarchicalComboBox(QWidget* parent = nullptr);
@@ -20,15 +23,21 @@ public:
     QModelIndex currentModelIndex() const;
     void setCurrentModelIndex(const QModelIndex& index);
     QList<QModelIndex> currentPath() const;
+    QStringList currentPathTexts() const;
 
     bool leafOnly() const;
     void setLeafOnly(bool enabled);
+    bool showFullPath() const;
+    void setShowFullPath(bool enabled);
+    QString pathSeparator() const;
+    void setPathSeparator(const QString& separator);
 
 signals:
     void currentModelIndexChanged(const QModelIndex& index);
     void modelIndexActivated(const QModelIndex& index);
 
 protected:
+    QString displayText() const override;
     QModelIndex popupRootModelIndex() const override;
     void choosePopupIndex(const QModelIndex& index) override;
 

@@ -9,7 +9,9 @@ namespace animatedwidgets {
 struct HierarchicalComboBox::Private {
     QPersistentModelIndex m_treeRoot;
     QPersistentModelIndex m_lastSelection;
+    QString m_pathSeparator = QStringLiteral(" / ");
     bool m_leafOnly = true;
+    bool m_showFullPath = false;
     bool m_changingSelection = false;
     bool m_hadSelection = false;
 };
@@ -83,6 +85,13 @@ QList<QModelIndex> HierarchicalComboBox::currentPath() const {
     return TreeModelUtils::path(currentModelIndex(), d->m_treeRoot);
 }
 
+QStringList HierarchicalComboBox::currentPathTexts() const {
+    QStringList texts;
+    for (const QModelIndex& index : currentPath())
+        texts.append(index.sibling(index.row(), modelColumn()).data().toString());
+    return texts;
+}
+
 bool HierarchicalComboBox::leafOnly() const {
     return d->m_leafOnly;
 }
@@ -94,6 +103,31 @@ void HierarchicalComboBox::setLeafOnly(bool enabled) {
     d->m_leafOnly = enabled;
     if (currentModelIndex().isValid() && !TreeModelUtils::isSelectable(currentModelIndex(), enabled))
         setCurrentModelIndex(QModelIndex());
+}
+
+bool HierarchicalComboBox::showFullPath() const {
+    return d->m_showFullPath;
+}
+
+void HierarchicalComboBox::setShowFullPath(bool enabled) {
+    d->m_showFullPath = enabled;
+    updateGeometry();
+    update();
+}
+
+QString HierarchicalComboBox::pathSeparator() const {
+    return d->m_pathSeparator;
+}
+
+void HierarchicalComboBox::setPathSeparator(const QString& separator) {
+    d->m_pathSeparator = separator;
+    updateGeometry();
+    update();
+}
+
+QString HierarchicalComboBox::displayText() const {
+    return d->m_showFullPath && currentModelIndex().isValid()
+        ? currentPathTexts().join(d->m_pathSeparator) : ComboBox::displayText();
 }
 
 QModelIndex HierarchicalComboBox::popupRootModelIndex() const {

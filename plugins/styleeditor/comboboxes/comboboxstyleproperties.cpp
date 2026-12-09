@@ -87,6 +87,7 @@ void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
         P::animation(),
         hierarchy(),
         treeSearch(),
+        treeSearchInput(),
         popup()
     });
 
@@ -331,7 +332,9 @@ StylePropertyGroup ComboBoxStyleProperties::hierarchy() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Hierarchy");
     group.properties = {
-        P::field(QStringLiteral("leafOnly"), QStringLiteral("Leaf selection only"))
+        P::field(QStringLiteral("leafOnly"), QStringLiteral("Leaf selection only")),
+        P::field(QStringLiteral("showFullPath"), QStringLiteral("Show full path")),
+        P::when(P::field(QStringLiteral("pathSeparator"), QStringLiteral("Path separator")), QStringLiteral("showFullPath"))
     };
     return group;
 }
@@ -340,7 +343,32 @@ StylePropertyGroup ComboBoxStyleProperties::treeSearch() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Search");
     group.properties = {
-        P::field(QStringLiteral("searchable"), QStringLiteral("Searchable"))
+        P::field(QStringLiteral("searchable"), QStringLiteral("Searchable")),
+        P::when(P::field(QStringLiteral("searchPlaceholderText"), QStringLiteral("Placeholder")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchSpacing"), QStringLiteral("Spacing")), QStringLiteral("searchable")),
+        P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),
+        P::when(P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight matches")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")), QStringLiteral("highlightEnabled")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold")), QStringLiteral("highlightEnabled")), QStringLiteral("searchable"))
+    };
+    return group;
+}
+
+StylePropertyGroup ComboBoxStyleProperties::treeSearchInput() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Search input");
+    group.properties = {
+        P::when(P::field(QStringLiteral("searchBackgroundNormal"), QStringLiteral("Background normal")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchBackgroundHover"), QStringLiteral("Background hover")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchBackgroundFocus"), QStringLiteral("Background focus")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchBorderVisible"), QStringLiteral("Border visible")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("searchBorderNormal"), QStringLiteral("Border normal")), QStringLiteral("searchBorderVisible")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("searchBorderHover"), QStringLiteral("Border hover")), QStringLiteral("searchBorderVisible")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("searchBorderFocus"), QStringLiteral("Border focus")), QStringLiteral("searchBorderVisible")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("searchBorderWidth"), QStringLiteral("Border width")), QStringLiteral("searchBorderVisible")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchCornerRadius"), QStringLiteral("Corner radius")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchTextColor"), QStringLiteral("Text color")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchIconColor"), QStringLiteral("Icon color")), QStringLiteral("searchable"))
     };
     return group;
 }
@@ -349,9 +377,7 @@ StylePropertyGroup ComboBoxStyleProperties::cascader() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Columns");
     group.properties = {
-        P::field(QStringLiteral("columnWidth"), QStringLiteral("Column width")),
-        P::field(QStringLiteral("showFullPath"), QStringLiteral("Show full path")),
-        P::when(P::field(QStringLiteral("pathSeparator"), QStringLiteral("Path separator")), QStringLiteral("showFullPath"))
+        P::field(QStringLiteral("columnWidth"), QStringLiteral("Column width"))
     };
     return group;
 }

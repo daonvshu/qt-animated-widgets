@@ -37,6 +37,7 @@ SearchPopupMenu::SearchPopupMenu(QWidget* parent)
     SearchPopupMenu::setModel(defaultModel());
 
     d->m_searchEditor = new IconLineEdit(this);
+    d->m_searchEditor->setObjectName(QStringLiteral("searchEditor"));
     // Keep the native text layer transparent so it cannot cover LineEdit's animated frame.
     d->m_searchEditor->setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
     d->m_searchEditor->setLeadingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/search.svg")));

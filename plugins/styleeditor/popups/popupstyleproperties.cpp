@@ -59,15 +59,19 @@ animatedwidgets::styleeditor::StylePropertyGroup PopupStyleProperties::search() 
 
 void PopupStyleProperties::treePopupMenu(StylePropertyBuilder& builder) {
     commonPopupProperties(builder);
-    using animatedwidgets::TreePopupMenu;
-    StyleObjectProperties::method<TreePopupMenu, bool>(
-            builder, QStringLiteral("Tree"), QStringLiteral("leafOnly"), QStringLiteral("Leaf selection only"),
-            [](TreePopupMenu* widget) { return widget->leafOnly(); }, [](TreePopupMenu* widget, bool value) { widget->setLeafOnly(value); },
-            QStringLiteral("setLeafOnly(%1)"));
-    StyleObjectProperties::method<TreePopupMenu, bool>(
-            builder, QStringLiteral("Tree"), QStringLiteral("searchable"), QStringLiteral("Searchable"),
-            [](TreePopupMenu* widget) { return widget->searchable(); }, [](TreePopupMenu* widget, bool value) { widget->setSearchable(value); },
-            QStringLiteral("setSearchable(%1)"));
+    animatedwidgets::styleeditor::StylePropertyGroup treeGroup;
+    treeGroup.name = QStringLiteral("Tree");
+    treeGroup.properties = {
+        P::field(QStringLiteral("leafOnly"), QStringLiteral("Leaf selection only")),
+        P::field(QStringLiteral("searchable"), QStringLiteral("Searchable")),
+        P::when(P::field(QStringLiteral("searchPlaceholderText"), QStringLiteral("Placeholder")), QStringLiteral("searchable")),
+        P::when(P::field(QStringLiteral("searchSpacing"), QStringLiteral("Search spacing")), QStringLiteral("searchable")),
+        P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),
+        P::when(P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight matches")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")), QStringLiteral("highlightEnabled")), QStringLiteral("searchable")),
+        P::when(P::when(P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold")), QStringLiteral("highlightEnabled")), QStringLiteral("searchable"))
+    };
+    builder.addGroups({treeGroup});
 
     ScrollBarStyleBindings::add<PopupMenu>(builder, QStringLiteral("animatedwidgets--PopupMenu"));
 }

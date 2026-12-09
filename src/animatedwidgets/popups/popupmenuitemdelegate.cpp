@@ -13,6 +13,7 @@
 #include <QTextDocument>
 #include <QAbstractTextDocumentLayout>
 #include <QTextOption>
+#include <QTimer>
 #include <QWidget>
 #include <QtMath>
 
@@ -27,6 +28,7 @@ struct PopupMenuItemDelegate::Private {
     mutable int m_iconColumn = 0;
     mutable bool m_iconCacheValid = false;
     mutable bool m_hasItemIcons = false;
+    mutable bool m_sizeHintUpdatePending = false;
 };
 
 PopupMenuItemDelegate::PopupMenuItemDelegate(QObject* parent)
@@ -271,8 +273,22 @@ bool PopupMenuItemDelegate::hasItemIcons(const QModelIndex& index) const {
         auto* self = const_cast<PopupMenuItemDelegate*>(this);
         const auto invalidate = [self] {
             self->d->m_iconCacheValid = false;
-            if (self->d->m_iconModel && self->d->m_iconModel->rowCount(self->d->m_iconRoot) > 0)
-                emit self->sizeHintChanged(self->d->m_iconModel->index(0, self->d->m_iconColumn, self->d->m_iconRoot));
+            if (self->d->m_sizeHintUpdatePending)
+                return;
+            self->d->m_sizeHintUpdatePending = true;
+            QTimer::singleShot(0, self, [self] {
+                self->d->m_sizeHintUpdatePending = false;
+                if (!self->d->m_iconModel)
+                    return;
+                const QModelIndex root = self->d->m_iconRoot;
+                if (self->d->m_iconColumn < 0 || self->d->m_iconColumn >= self->d->m_iconModel->columnCount(root))
+                    return;
+                if (self->d->m_iconModel->rowCount(root) > 0) {
+                    const QModelIndex first = self->d->m_iconModel->index(0, self->d->m_iconColumn, root);
+                    if (first.isValid())
+                        emit self->sizeHintChanged(first);
+                }
+            });
         };
         d->m_iconConnections.append(connect(d->m_iconModel.data(), &QAbstractItemModel::dataChanged, self,
             [invalidate](const QModelIndex&, const QModelIndex&, const QVector<int>& roles) {

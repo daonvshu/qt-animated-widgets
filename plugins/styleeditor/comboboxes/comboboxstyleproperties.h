@@ -26,6 +26,7 @@ private:
     static animatedwidgets::styleeditor::StylePropertyGroup creation();
     static animatedwidgets::styleeditor::StylePropertyGroup hierarchy();
     static animatedwidgets::styleeditor::StylePropertyGroup treeSearch();
+    static animatedwidgets::styleeditor::StylePropertyGroup treeSearchInput();
     static animatedwidgets::styleeditor::StylePropertyGroup cascader();
     static animatedwidgets::styleeditor::StylePropertyGroup multiContent();
     static animatedwidgets::styleeditor::StylePropertyGroup multiArrow();

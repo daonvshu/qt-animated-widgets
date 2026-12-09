@@ -2,20 +2,32 @@
 
 #include "animatedwidgets/comboboxes/internal/treepopupmodel.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
+#include "animatedwidgets/popups/popupmenufiltermodel.h"
 #include "animatedwidgets/utils/treemodelutils.h"
 
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QPointer>
+#include <QTimer>
 #include <QTreeView>
+#include <QVBoxLayout>
 
 namespace animatedwidgets {
 
 struct TreePopupMenu::Private {
     QTreeView* m_treeView = nullptr;
+    QWidget* m_searchHeader = nullptr;
+    QPointer<QVBoxLayout> m_searchHeaderLayout;
     IconLineEdit* m_searchEditor = nullptr;
+    QColor m_highlightColor = QColor(QStringLiteral("#1778ff"));
     int m_popupWidth = 240;
     int m_maximumVisibleItems = 10;
+    int m_searchSpacing = 6;
     bool m_searchable = true;
+    bool m_highlightEnabled = true;
+    bool m_highlightBold = true;
+    bool m_layoutUpdatePending = false;
+    bool m_closing = false;
 };
 
 TreePopupMenu::TreePopupMenu(QWidget* parent)
@@ -31,20 +43,34 @@ TreePopupMenu::TreePopupMenu(QWidget* parent)
     setView(d->m_treeView);
 
     d->m_searchEditor = new IconLineEdit(this);
+    d->m_searchEditor->setObjectName(QStringLiteral("searchEditor"));
     d->m_searchEditor->setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
     d->m_searchEditor->setLeadingIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/search.svg")));
     d->m_searchEditor->setPlaceholderText(tr("Search items"));
     d->m_searchEditor->installEventFilter(this);
-    setTopWidget(d->m_searchEditor);
+
+    d->m_searchHeader = new QWidget(this);
+    auto* headerLayout = new QVBoxLayout(d->m_searchHeader);
+    d->m_searchHeaderLayout = headerLayout;
+    headerLayout->setContentsMargins(0, 0, 0, d->m_searchSpacing);
+    headerLayout->setSpacing(0);
+    headerLayout->addWidget(d->m_searchEditor);
+    setTopWidget(d->m_searchHeader);
+
+    connect(this, &BasePopupDlg::closeRequested, this, [this] {
+        d->m_closing = true;
+    });
     connect(d->m_searchEditor, &QLineEdit::textChanged, this, [this](const QString& text) {
+        if (d->m_closing)
+            return;
         setSearchText(text);
-        if (!text.trimmed().isEmpty())
+        if (!text.trimmed().isEmpty() && !d->m_treeView->isHidden())
             d->m_treeView->expandAll();
-        updateTreeLayout();
+        scheduleTreeLayout();
     });
 
-    connect(d->m_treeView, &QTreeView::expanded, this, &TreePopupMenu::updateTreeLayout);
-    connect(d->m_treeView, &QTreeView::collapsed, this, &TreePopupMenu::updateTreeLayout);
+    connect(d->m_treeView, &QTreeView::expanded, this, &TreePopupMenu::scheduleTreeLayout);
+    connect(d->m_treeView, &QTreeView::collapsed, this, &TreePopupMenu::scheduleTreeLayout);
     connect(d->m_treeView, &QTreeView::clicked, this, [this](const QModelIndex& index) {
         if (leafOnly() && index.flags().testFlag(Qt::ItemIsEnabled)
             && !TreeModelUtils::isLeaf(mapToSource(index)))
@@ -89,10 +115,64 @@ bool TreePopupMenu::searchable() const {
 
 void TreePopupMenu::setSearchable(bool enabled) {
     d->m_searchable = enabled;
-    d->m_searchEditor->setVisible(enabled);
+    d->m_searchHeader->setVisible(enabled);
     if (!enabled)
         d->m_searchEditor->clear();
-    updateTreeLayout();
+    scheduleTreeLayout();
+}
+
+QString TreePopupMenu::searchPlaceholderText() const {
+    return d->m_searchEditor->placeholderText();
+}
+
+void TreePopupMenu::setSearchPlaceholderText(const QString& text) {
+    d->m_searchEditor->setPlaceholderText(text);
+}
+
+int TreePopupMenu::searchSpacing() const {
+    return d->m_searchSpacing;
+}
+
+void TreePopupMenu::setSearchSpacing(int spacing) {
+    spacing = qMax(0, spacing);
+    if (d->m_searchSpacing == spacing)
+        return;
+    d->m_searchSpacing = spacing;
+    if (d->m_searchHeaderLayout) {
+        QMargins margins = d->m_searchHeaderLayout->contentsMargins();
+        margins.setBottom(spacing);
+        d->m_searchHeaderLayout->setContentsMargins(margins);
+    }
+    scheduleTreeLayout();
+}
+
+bool TreePopupMenu::highlightEnabled() const {
+    return d->m_highlightEnabled;
+}
+
+void TreePopupMenu::setHighlightEnabled(bool enabled) {
+    d->m_highlightEnabled = enabled;
+    applyHighlight();
+}
+
+QColor TreePopupMenu::highlightColor() const {
+    return d->m_highlightColor;
+}
+
+void TreePopupMenu::setHighlightColor(const QColor& color) {
+    if (!color.isValid())
+        return;
+    d->m_highlightColor = color;
+    applyHighlight();
+}
+
+bool TreePopupMenu::highlightBold() const {
+    return d->m_highlightBold;
+}
+
+void TreePopupMenu::setHighlightBold(bool bold) {
+    d->m_highlightBold = bold;
+    applyHighlight();
 }
 
 void TreePopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {
@@ -102,6 +182,7 @@ void TreePopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root,
     d->m_treeView->setTreePosition(column);
     d->m_treeView->header()->setSectionResizeMode(column, QHeaderView::Stretch);
     enableFiltering();
+    applyHighlight();
     d->m_treeView->expandToDepth(0);
     updateTreeLayout();
 }
@@ -109,10 +190,33 @@ void TreePopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root,
 void TreePopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
     d->m_popupWidth = width > 0 ? qMax(80, width) : 0;
     d->m_maximumVisibleItems = maximumVisibleItems;
+    if (d->m_closing)
+        return;
     PopupMenu::setAdaptiveHeight(d->m_popupWidth, maximumVisibleItems);
 }
 
+void TreePopupMenu::applyHighlight() {
+    if (auto* filter = qobject_cast<PopupMenuFilterModel*>(model())) {
+        filter->setHighlightEnabled(d->m_highlightEnabled);
+        filter->setHighlightColor(d->m_highlightColor);
+        filter->setHighlightBold(d->m_highlightBold);
+    }
+}
+
+void TreePopupMenu::scheduleTreeLayout() {
+    if (d->m_closing || d->m_layoutUpdatePending)
+        return;
+    d->m_layoutUpdatePending = true;
+    QTimer::singleShot(0, this, [this] {
+        d->m_layoutUpdatePending = false;
+        if (!d->m_closing)
+            updateTreeLayout();
+    });
+}
+
 void TreePopupMenu::updateTreeLayout() {
+    if (d->m_closing)
+        return;
     setAdaptiveHeight(d->m_popupWidth, d->m_maximumVisibleItems);
 }
 

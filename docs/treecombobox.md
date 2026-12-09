@@ -34,10 +34,17 @@ selection. For a hierarchical model, children belong to column-zero parent nodes
 Prefer `currentModelIndex()`, `currentModelIndexChanged` and `modelIndexActivated`
 over the inherited row-based APIs. The inherited `currentIndex()` is relative to
 the selected node's parent and cannot uniquely identify a tree node. Keep a
-`QPersistentModelIndex` when retaining a selection across model edits.
+`QPersistentModelIndex` when retaining a selection across model edits. Set
+`showFullPath` to true to display the full ancestor chain joined by `pathSeparator`
+(default `" / "`), and use `currentPathTexts()` to read the path labels.
 
 The popup includes a search field by default. Set `searchable` to false to hide
 it. Search preserves ancestors of matching descendants and expands results.
+`searchPlaceholderText`, `searchSpacing`, `emptyText`, `highlightEnabled`,
+`highlightColor`, `highlightBold`, and `searchBackground*`/`searchBorder*`/
+`searchTextColor`/`searchIconColor`/`searchCornerRadius` configure the search
+field directly on `TreeComboBox` (and `searchEditor()` exposes the underlying
+`IconLineEdit` with object name `searchEditor`).
 `maxVisibleItems` limits the number of visible tree rows used for popup height;
 expanding, collapsing and filtering update the height automatically.
 
