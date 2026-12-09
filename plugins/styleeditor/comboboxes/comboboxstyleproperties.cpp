@@ -127,6 +127,8 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
         P::inputShape(),
         P::animation(),
         multiContent(),
+        multiClearButton(),
+        multiClearButtonColors(),
         multiArrow(),
         tags(),
         tagCloseButton(),
@@ -388,9 +390,37 @@ StylePropertyGroup ComboBoxStyleProperties::multiContent() {
     group.properties = {
         P::field(QStringLiteral("placeholderText"), QStringLiteral("Placeholder")),
         P::field(QStringLiteral("searchable"), QStringLiteral("Searchable")),
-        P::field(QStringLiteral("clearButtonVisible"), QStringLiteral("Clear button visible")),
-        P::when(P::field(QStringLiteral("clearIconHint"), QStringLiteral("Tint clear icon")), QStringLiteral("clearButtonVisible")),
         P::field(QStringLiteral("tagSpacing"), QStringLiteral("Tag spacing"))
+    };
+    return group;
+}
+
+StylePropertyGroup ComboBoxStyleProperties::multiClearButton() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Clear button");
+    group.properties = {
+        P::field(QStringLiteral("clearButtonVisible"), QStringLiteral("Visible")),
+        P::when(P::icon(QStringLiteral("clearIcon"), QStringLiteral("Icon"), QStringLiteral(":/animatedwidgets/inputs/clear.svg")),
+                QStringLiteral("clearButtonVisible")),
+        P::when(P::field(QStringLiteral("clearIconSize"), QStringLiteral("Icon size")), QStringLiteral("clearButtonVisible")),
+        P::when(P::field(QStringLiteral("clearButtonSize"), QStringLiteral("Button size")), QStringLiteral("clearButtonVisible")),
+        P::when(P::field(QStringLiteral("clearIconHint"), QStringLiteral("Tint clear icon")), QStringLiteral("clearButtonVisible"))
+    };
+    return group;
+}
+
+StylePropertyGroup ComboBoxStyleProperties::multiClearButtonColors() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Clear button colors");
+    group.properties = {
+        P::when(P::when(P::field(QStringLiteral("clearButtonNormalColor"), QStringLiteral("Normal")), QStringLiteral("clearIconHint")),
+                QStringLiteral("clearButtonVisible")),
+        P::when(P::when(P::field(QStringLiteral("clearButtonHoverColor"), QStringLiteral("Hover")), QStringLiteral("clearIconHint")),
+                QStringLiteral("clearButtonVisible")),
+        P::when(P::when(P::field(QStringLiteral("clearButtonPressedColor"), QStringLiteral("Pressed")), QStringLiteral("clearIconHint")),
+                QStringLiteral("clearButtonVisible")),
+        P::when(P::field(QStringLiteral("clearButtonBackgroundHover"), QStringLiteral("Background Hover")), QStringLiteral("clearButtonVisible")),
+        P::when(P::field(QStringLiteral("clearButtonBackgroundPressed"), QStringLiteral("Background Pressed")), QStringLiteral("clearButtonVisible"))
     };
     return group;
 }
@@ -440,6 +470,7 @@ StylePropertyGroup ComboBoxStyleProperties::multiPopup() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Popup");
     group.properties = {
+        P::field(QStringLiteral("fitPopupItems"), QStringLiteral("Fit popup items")),
         P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
         P::field(QStringLiteral("maxVisibleItems"), QStringLiteral("Maximum visible items")),
         P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),

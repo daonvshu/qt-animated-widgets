@@ -29,6 +29,8 @@ private:
     static animatedwidgets::styleeditor::StylePropertyGroup treeSearchInput();
     static animatedwidgets::styleeditor::StylePropertyGroup cascader();
     static animatedwidgets::styleeditor::StylePropertyGroup multiContent();
+    static animatedwidgets::styleeditor::StylePropertyGroup multiClearButton();
+    static animatedwidgets::styleeditor::StylePropertyGroup multiClearButtonColors();
     static animatedwidgets::styleeditor::StylePropertyGroup multiArrow();
     static animatedwidgets::styleeditor::StylePropertyGroup tags();
     static animatedwidgets::styleeditor::StylePropertyGroup tagCloseButton();

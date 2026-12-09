@@ -154,10 +154,6 @@ ComboBox::ComboBox(QWidget* parent)
         if (!d->m_fitPopupItems)
             updateGeometry();
     });
-    connect(this, &QComboBox::currentTextChanged, this, [this] {
-        if (!d->m_fitPopupItems)
-            updateGeometry();
-    });
     refreshState(true);
 }
 
@@ -556,26 +552,28 @@ QSize ComboBox::sizeHint() const {
         contentWidth = qMax(contentWidth, width);
     };
 
-    const QString currentLabel = displayText();
-    const QIcon currentItemIcon = !isEditable() && currentIndex() >= 0 ? itemIcon(currentIndex()) : QIcon();
-    measure(currentLabel, currentItemIcon);
+    if (d->m_fitPopupItems) {
+        const QString currentLabel = displayText();
+        const QIcon currentItemIcon = !isEditable() && currentIndex() >= 0 ? itemIcon(currentIndex()) : QIcon();
+        measure(currentLabel, currentItemIcon);
 
-    if (currentLabel.isEmpty() && isEditable() && lineEdit())
-        measure(lineEdit()->placeholderText(), QIcon());
+        if (currentLabel.isEmpty() && isEditable() && lineEdit())
+            measure(lineEdit()->placeholderText(), QIcon());
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-    else if (currentLabel.isEmpty() && !placeholderText().isEmpty())
-        measure(placeholderText(), QIcon());
+        else if (currentLabel.isEmpty() && !placeholderText().isEmpty())
+            measure(placeholderText(), QIcon());
 #endif
 
-    if (d->m_fitPopupItems) {
         const int itemCount = qMin(count(), 256);
         for (int row = 0; row < itemCount; ++row)
             measure(itemText(row), itemIcon(row));
+    } else if (!isEditable() && currentIndex() >= 0 && !itemIcon(currentIndex()).isNull()) {
+        contentWidth = iconSize().width();
     }
 
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
     const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right()
-        + (contentWidth > 0 ? 4 : 0);
+        + (d->m_fitPopupItems && contentWidth > 0 ? 4 : 0);
     const int requiredHeight = qMax(metrics.height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
     const int height = qMax(QComboBox::sizeHint().height(), requiredHeight);
     return QSize(qMax(1, width), height);

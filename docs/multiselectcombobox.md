@@ -75,14 +75,18 @@ Configure the popup through `popupAboutToShow(PopupMenu*)`, using the same popup
 style, list style, delegate, and scrollbar APIs as other menus. Each opening
 creates a new popup; selection and query filtering live in the control's model.
 Filtering recalculates the visible popup height and displays `emptyText` (default `No results`)
-for an empty list. `popupWidth == 0` follows the control width; `maxVisibleItems == 0`
-allows all rows. `filterModel()` exposes keyword-highlight settings.
+for an empty list. `popupWidth == 0` follows the control width when `fitPopupItems` is true, or
+adapts to popup content when `fitPopupItems` is false (where `sizeHint()` also omits tag/text
+widths); `maxVisibleItems == 0` allows all rows. `filterModel()` exposes keyword-highlight settings.
 
-`editor()`, `arrowButton()` and `clearButton()` expose the embedded controls for
-text settings, button icons, sizes and state colors. Keep the editor transparent
-and borderless to retain the shared outer frame. The clear/arrow visibility
-switches are exposed as properties. `TagWidget` and `MultiSelectComboBox` are also
-registered in the Designer `animated-widgets` group under their short names.
+`editor()`, `arrowButton()` (`#arrowButton`) and `clearButton()` (`#clearButton`) expose the
+embedded controls for text settings, button icons, sizes and state colors. Keep the editor
+transparent and borderless to retain the shared outer frame. The clear button exposes
+`clearButtonVisible`, `clearIcon`, `clearIconSize`, `clearButtonSize`, `clearIconHint`,
+`clearButtonNormalColor`/`HoverColor`/`PressedColor`, and
+`clearButtonBackgroundHover`/`Pressed` as properties; arrow visibility, icon, size
+and tint are also exposed as properties. `TagWidget` and `MultiSelectComboBox` are registered
+in the Designer `animated-widgets` group under their short names.
 
 The gallery's ComboBoxes page includes non-searchable tags, searchable colored
 tags and a disabled multi-selection example.

@@ -42,6 +42,14 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(QSize tagCloseIconSize READ tagCloseIconSize WRITE setTagCloseIconSize)
     Q_PROPERTY(int tagCloseButtonSize READ tagCloseButtonSize WRITE setTagCloseButtonSize)
     Q_PROPERTY(bool clearButtonVisible READ clearButtonVisible WRITE setClearButtonVisible)
+    Q_PROPERTY(QIcon clearIcon READ clearIcon WRITE setClearIcon)
+    Q_PROPERTY(QSize clearIconSize READ clearIconSize WRITE setClearIconSize)
+    Q_PROPERTY(int clearButtonSize READ clearButtonSize WRITE setClearButtonSize)
+    Q_PROPERTY(QColor clearButtonNormalColor READ clearButtonNormalColor WRITE setClearButtonNormalColor)
+    Q_PROPERTY(QColor clearButtonHoverColor READ clearButtonHoverColor WRITE setClearButtonHoverColor)
+    Q_PROPERTY(QColor clearButtonPressedColor READ clearButtonPressedColor WRITE setClearButtonPressedColor)
+    Q_PROPERTY(QColor clearButtonBackgroundHover READ clearButtonBackgroundHover WRITE setClearButtonBackgroundHover)
+    Q_PROPERTY(QColor clearButtonBackgroundPressed READ clearButtonBackgroundPressed WRITE setClearButtonBackgroundPressed)
     Q_PROPERTY(bool arrowVisible READ arrowVisible WRITE setArrowVisible)
     Q_PROPERTY(QIcon arrowIcon READ arrowIcon WRITE setArrowIcon)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
@@ -51,6 +59,7 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(bool popupIconHint READ popupIconHint WRITE setPopupIconHint)
     Q_PROPERTY(QSize arrowIconSize READ arrowIconSize WRITE setArrowIconSize)
     Q_PROPERTY(int popupWidth READ popupWidth WRITE setPopupWidth)
+    Q_PROPERTY(bool fitPopupItems READ fitPopupItems WRITE setFitPopupItems)
     Q_PROPERTY(int maxVisibleItems READ maxVisibleItems WRITE setMaxVisibleItems)
     Q_PROPERTY(QString emptyText READ emptyText WRITE setEmptyText)
 
@@ -118,6 +127,23 @@ public:
     void setTagCloseButtonSize(int size);
     bool clearButtonVisible() const;
     void setClearButtonVisible(bool visible);
+    QIcon clearIcon() const;
+    void setClearIcon(const QIcon& icon);
+    QSize clearIconSize() const;
+    void setClearIconSize(const QSize& size);
+    int clearButtonSize() const;
+    void setClearButtonSize(int size);
+    QColor clearButtonNormalColor() const;
+    void setClearButtonNormalColor(const QColor& color);
+    QColor clearButtonHoverColor() const;
+    void setClearButtonHoverColor(const QColor& color);
+    QColor clearButtonPressedColor() const;
+    void setClearButtonPressedColor(const QColor& color);
+    QColor clearButtonBackgroundHover() const;
+    void setClearButtonBackgroundHover(const QColor& color);
+    QColor clearButtonBackgroundPressed() const;
+    void setClearButtonBackgroundPressed(const QColor& color);
+
     bool arrowVisible() const;
     void setArrowVisible(bool visible);
     QIcon arrowIcon() const;
@@ -137,6 +163,8 @@ public:
 
     int popupWidth() const;
     void setPopupWidth(int width);
+    bool fitPopupItems() const;
+    void setFitPopupItems(bool enabled);
     int maxVisibleItems() const;
     void setMaxVisibleItems(int count);
     QString emptyText() const;

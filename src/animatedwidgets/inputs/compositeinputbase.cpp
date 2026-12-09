@@ -98,16 +98,18 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
     d->m_middleLayout->setSpacing(0);
 
     d->m_leadingHost = makeHost();
+    d->m_leadingHost->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     d->m_leadingHost->hide();
     d->m_leadingDivider = makeDivider();
     d->m_editorHost = makeHost();
     d->m_trailingDivider = makeDivider();
     d->m_trailingHost = makeHost();
+    d->m_trailingHost->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     d->m_trailingHost->hide();
 
     d->m_middleLayout->addWidget(d->m_leadingHost);
     d->m_middleLayout->addWidget(d->m_leadingDivider);
-    d->m_middleLayout->addWidget(d->m_editorHost, 1);
+    d->m_middleLayout->addWidget(d->m_editorHost);
     d->m_middleLayout->addWidget(d->m_trailingDivider);
     d->m_middleLayout->addWidget(d->m_trailingHost);
     d->m_layout->addWidget(d->m_middleHost, 1);

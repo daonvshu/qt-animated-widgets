@@ -40,13 +40,23 @@ public:
     }
 
     QSize sizeHint() const override {
-        const int contentWidth = widget() ? widget()->sizeHint().width() : 0;
+        const int contentWidth = m_fitContent && widget() ? widget()->sizeHint().width() : 0;
         return QSize(contentWidth, QScrollArea::sizeHint().height());
     }
 
     QSize minimumSizeHint() const override {
         return QSize(0, QScrollArea::minimumSizeHint().height());
     }
+
+    void setFitContent(bool enabled) {
+        if (m_fitContent == enabled)
+            return;
+        m_fitContent = enabled;
+        updateGeometry();
+    }
+
+private:
+    bool m_fitContent = true;
 };
 
 } // namespace
@@ -99,7 +109,7 @@ struct MultiSelectComboBox::Private {
 
     DefaultPopupMenuModel* m_model = nullptr;
     PopupMenuFilterModel* m_filterModel = nullptr;
-    QScrollArea* m_scrollArea = nullptr;
+    CompactScrollArea* m_scrollArea = nullptr;
     QWidget* m_content = nullptr;
     QWidget* m_body = nullptr;
     QHBoxLayout* m_contentLayout = nullptr;
@@ -120,12 +130,14 @@ struct MultiSelectComboBox::Private {
     QString m_scrollBarStyleSheet;
     int m_contentPadding = 6;
     int m_tagSpacing = 4;
+    int m_clearButtonSize = 24;
     int m_popupWidth = 0;
     int m_maxVisibleItems = 8;
     bool m_searchable = true;
     bool m_clearButtonVisible = true;
     bool m_arrowVisible = true;
     bool m_popupIconHint = false;
+    bool m_fitPopupItems = true;
     bool m_popupLayoutPending = false;
     bool m_preediting = false;
 };
@@ -181,10 +193,12 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     d->m_contentLayout->addStretch();
 
     d->m_clearButton = new HoverIconButton(d->m_body);
+    d->m_clearButton->setObjectName(QStringLiteral("clearButton"));
     d->m_arrowButton = new HoverIconButton(d->m_body);
+    d->m_arrowButton->setObjectName(QStringLiteral("arrowButton"));
     for (auto* button : {d->m_clearButton, d->m_arrowButton}) {
         button->setFocusPolicy(Qt::NoFocus);
-        button->setFixedSize(24, 24);
+        button->setFixedSize(d->m_clearButtonSize, d->m_clearButtonSize);
         button->setIconSize(QSize(14, 14));
         button->setContentNormal(QColor(QStringLiteral("#64748b")));
         button->setContentHover(QColor(QStringLiteral("#3478f6")));
@@ -196,7 +210,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     d->m_clearButton->setAccessibleName(tr("Clear selection"));
     d->m_arrowButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg")));
     d->m_arrowButton->setAccessibleName(tr("Show options"));
-    d->m_bodyLayout->addWidget(d->m_scrollArea, 1);
+    d->m_bodyLayout->addWidget(d->m_scrollArea);
     d->m_bodyLayout->addWidget(d->m_clearButton);
     d->m_bodyLayout->addWidget(d->m_arrowButton);
     setEditorWidget(d->m_body);
@@ -556,6 +570,76 @@ void MultiSelectComboBox::setClearButtonVisible(bool visible) {
     updateContentLayout();
 }
 
+QIcon MultiSelectComboBox::clearIcon() const {
+    return d->m_clearButton->icon();
+}
+
+void MultiSelectComboBox::setClearIcon(const QIcon& icon) {
+    d->m_clearButton->setIcon(icon);
+}
+
+QSize MultiSelectComboBox::clearIconSize() const {
+    return d->m_clearButton->iconSize();
+}
+
+void MultiSelectComboBox::setClearIconSize(const QSize& size) {
+    const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
+    d->m_clearButton->setIconSize(bounded);
+}
+
+int MultiSelectComboBox::clearButtonSize() const {
+    return d->m_clearButtonSize;
+}
+
+void MultiSelectComboBox::setClearButtonSize(int size) {
+    const int bounded = qMax(1, size);
+    if (d->m_clearButtonSize == bounded)
+        return;
+    d->m_clearButtonSize = bounded;
+    d->m_clearButton->setFixedSize(bounded, bounded);
+    updateContentLayout();
+}
+
+QColor MultiSelectComboBox::clearButtonNormalColor() const {
+    return d->m_clearButton->contentNormal();
+}
+
+void MultiSelectComboBox::setClearButtonNormalColor(const QColor& color) {
+    d->m_clearButton->setContentNormal(color);
+}
+
+QColor MultiSelectComboBox::clearButtonHoverColor() const {
+    return d->m_clearButton->contentHover();
+}
+
+void MultiSelectComboBox::setClearButtonHoverColor(const QColor& color) {
+    d->m_clearButton->setContentHover(color);
+}
+
+QColor MultiSelectComboBox::clearButtonPressedColor() const {
+    return d->m_clearButton->contentPressed();
+}
+
+void MultiSelectComboBox::setClearButtonPressedColor(const QColor& color) {
+    d->m_clearButton->setContentPressed(color);
+}
+
+QColor MultiSelectComboBox::clearButtonBackgroundHover() const {
+    return d->m_clearButton->backgroundHover();
+}
+
+void MultiSelectComboBox::setClearButtonBackgroundHover(const QColor& color) {
+    d->m_clearButton->setBackgroundHover(color);
+}
+
+QColor MultiSelectComboBox::clearButtonBackgroundPressed() const {
+    return d->m_clearButton->backgroundPressed();
+}
+
+void MultiSelectComboBox::setClearButtonBackgroundPressed(const QColor& color) {
+    d->m_clearButton->setBackgroundPressed(color);
+}
+
 bool MultiSelectComboBox::arrowVisible() const {
     return d->m_arrowVisible;
 }
@@ -590,6 +674,19 @@ int MultiSelectComboBox::popupWidth() const {
 
 void MultiSelectComboBox::setPopupWidth(int width) {
     d->m_popupWidth = qMax(0, width);
+    schedulePopupLayout();
+}
+
+bool MultiSelectComboBox::fitPopupItems() const {
+    return d->m_fitPopupItems;
+}
+
+void MultiSelectComboBox::setFitPopupItems(bool enabled) {
+    if (d->m_fitPopupItems == enabled)
+        return;
+    d->m_fitPopupItems = enabled;
+    d->m_scrollArea->setFitContent(enabled);
+    updateGeometry();
     schedulePopupLayout();
 }
 
@@ -864,7 +961,8 @@ void MultiSelectComboBox::updatePopupLayout() {
     d->m_popup->view()->setVisible(!empty);
     if (d->m_emptyLabel)
         d->m_emptyLabel->setVisible(empty);
-    d->m_popup->setAdaptiveHeight(d->m_popupWidth > 0 ? d->m_popupWidth : width(), d->m_maxVisibleItems);
+    const int popupWidth = d->m_popupWidth > 0 ? d->m_popupWidth : (d->m_fitPopupItems ? width() : 0);
+    d->m_popup->setAdaptiveHeight(popupWidth, d->m_maxVisibleItems);
 }
 
 void MultiSelectComboBox::movePopupSelection(int direction) {
