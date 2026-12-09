@@ -19,6 +19,7 @@ struct CascaderColumnView::Private {
     int m_columnWidth = 180;
 
     bool m_rebuilding = false;
+    bool m_destroying = false;
 };
 
 CascaderColumnView::CascaderColumnView(QWidget* parent)
@@ -31,15 +32,19 @@ CascaderColumnView::CascaderColumnView(QWidget* parent)
 }
 
 CascaderColumnView::~CascaderColumnView() {
+    d->m_destroying = true;
     for (const auto& connection : d->m_modelConnections)
         disconnect(connection);
+    d->m_modelConnections.clear();
     for (const auto& column : d->m_columns) {
         if (column) {
             disconnect(column, nullptr, this, nullptr);
             if (column->selectionModel())
                 disconnect(column->selectionModel(), nullptr, this, nullptr);
+            column->setModel(nullptr);
         }
     }
+    d->m_columns.clear();
 }
 
 void CascaderColumnView::setModel(QAbstractItemModel* model) {
@@ -51,6 +56,7 @@ void CascaderColumnView::setModel(QAbstractItemModel* model) {
             disconnect(column, nullptr, this, nullptr);
             if (column->selectionModel())
                 disconnect(column->selectionModel(), nullptr, this, nullptr);
+            column->setModel(nullptr);
             column->hide();
             column->deleteLater();
         }
@@ -64,8 +70,10 @@ void CascaderColumnView::setModel(QAbstractItemModel* model) {
         d->m_modelConnections.append(connect(model, &QAbstractItemModel::modelReset, this, &CascaderColumnView::rebuildColumns));
         d->m_modelConnections.append(connect(model, &QAbstractItemModel::layoutChanged, this, &CascaderColumnView::rebuildColumns));
         d->m_modelConnections.append(connect(model, &QAbstractItemModel::dataChanged, this, &CascaderColumnView::rebuildColumns));
+        rebuildColumns();
+    } else if (!d->m_destroying) {
+        layoutColumns();
     }
-    rebuildColumns();
 }
 
 void CascaderColumnView::setRootIndex(const QModelIndex& index) {
@@ -96,8 +104,24 @@ QList<QListView*> CascaderColumnView::columns() const {
 }
 
 void CascaderColumnView::rebuildColumns() {
-    if (d->m_rebuilding)
+    if (d->m_rebuilding || d->m_destroying)
         return;
+    if (!model()) {
+        for (const auto& column : d->m_columns) {
+            if (column) {
+                disconnect(column, nullptr, this, nullptr);
+                if (column->selectionModel())
+                    disconnect(column->selectionModel(), nullptr, this, nullptr);
+                column->setModel(nullptr);
+                column->hide();
+                column->deleteLater();
+            }
+        }
+        d->m_columns.clear();
+        layoutColumns();
+        return;
+    }
+
     d->m_rebuilding = true;
     const auto roots = columnRoots();
     const auto path = TreeModelUtils::path(currentIndex(), rootIndex());
@@ -106,7 +130,9 @@ void CascaderColumnView::rebuildColumns() {
         auto* column = d->m_columns.takeLast().data();
         if (column) {
             disconnect(column, nullptr, this, nullptr);
-            disconnect(column->selectionModel(), nullptr, this, nullptr);
+            if (column->selectionModel())
+                disconnect(column->selectionModel(), nullptr, this, nullptr);
+            column->setModel(nullptr);
             column->hide();
             column->deleteLater();
         }
@@ -202,6 +228,8 @@ void CascaderColumnView::scrollTo(const QModelIndex& index, ScrollHint hint) {
 
 void CascaderColumnView::currentChanged(const QModelIndex& current, const QModelIndex& previous) {
     QAbstractItemView::currentChanged(current, previous);
+    if (d->m_destroying || !model())
+        return;
     rebuildColumns();
     scrollTo(current);
 }

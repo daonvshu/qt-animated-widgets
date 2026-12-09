@@ -59,8 +59,10 @@ CascaderPopupMenu::CascaderPopupMenu(QWidget* parent)
 }
 
 CascaderPopupMenu::~CascaderPopupMenu() {
-    // Child views can reset while QWidget destroys their source models.
+    d->m_closing = true;
+    // Detach the model before QObject destroys child models ahead of child views.
     disconnect(d->m_columns, nullptr, this, nullptr);
+    PopupMenu::setModel(nullptr);
 }
 
 CascaderColumnView* CascaderPopupMenu::columnView() const {

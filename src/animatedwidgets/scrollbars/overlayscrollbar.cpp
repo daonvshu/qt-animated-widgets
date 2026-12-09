@@ -289,11 +289,12 @@ void OverlayScrollBar::setBoundsProvider(BoundsProvider boundsProvider) {
 }
 
 void OverlayScrollBar::updateGeometry() {
-    d->syncAxis(d->m_vertical);
-    d->syncAxis(d->m_horizontal);
-
     const bool areaReady = d->m_area && d->m_host && !d->m_area->isHidden()
         && d->m_area->width() > 0 && d->m_area->height() > 0;
+    if (areaReady) {
+        d->syncAxis(d->m_vertical);
+        d->syncAxis(d->m_horizontal);
+    }
     const QRect viewportRect = areaReady ? d->viewportRectInHost() : QRect();
     const QRect bounds = !areaReady ? QRect()
         : d->m_boundsProvider ? d->m_boundsProvider()
