@@ -111,6 +111,7 @@ struct MultiSelectComboBox::Private {
     QList<TagWidget*> m_tags;
     QPointer<PopupMenu> m_popup;
     QPointer<QLabel> m_emptyLabel;
+    QString m_emptyText = MultiSelectComboBox::tr("No results");
     TagStyle m_tagStyle;
     TagStyleFactory m_tagStyleFactory;
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
@@ -601,6 +602,18 @@ void MultiSelectComboBox::setMaxVisibleItems(int count) {
     schedulePopupLayout();
 }
 
+QString MultiSelectComboBox::emptyText() const {
+    return d->m_emptyText;
+}
+
+void MultiSelectComboBox::setEmptyText(const QString& text) {
+    d->m_emptyText = text;
+    if (d->m_emptyLabel) {
+        d->m_emptyLabel->setText(text);
+        schedulePopupLayout();
+    }
+}
+
 DefaultPopupMenuStyle MultiSelectComboBox::popupStyle() const {
     return d->m_popupStyle.value_or(DefaultPopupMenuStyle{});
 }
@@ -626,6 +639,11 @@ void MultiSelectComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& sty
     if (d->m_popup) {
         d->m_popup->setListStyle(new DefaultPopupMenuListStyle(style));
         d->m_popup->setIconHint(d->m_popupIconHint);
+    }
+    if (d->m_emptyLabel) {
+        QPalette pal = d->m_emptyLabel->palette();
+        pal.setColor(QPalette::WindowText, style.itemDisabledText);
+        d->m_emptyLabel->setPalette(pal);
     }
 }
 
@@ -787,9 +805,15 @@ void MultiSelectComboBox::showPopup() {
     if (!d->m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_scrollBarStyleSheet);
 
-    d->m_emptyLabel = new QLabel(tr("No results"), popup);
+    d->m_emptyLabel = new QLabel(d->m_emptyText, popup);
+    d->m_emptyLabel->setObjectName(QStringLiteral("emptyLabel"));
     d->m_emptyLabel->setAlignment(Qt::AlignCenter);
     d->m_emptyLabel->setMinimumHeight(64);
+    if (const auto* listStyle = dynamic_cast<const DefaultPopupMenuListStyle*>(popup->listStyle())) {
+        QPalette pal = d->m_emptyLabel->palette();
+        pal.setColor(QPalette::WindowText, listStyle->itemDisabledText);
+        d->m_emptyLabel->setPalette(pal);
+    }
     popup->setBottomWidget(d->m_emptyLabel);
     auto* dismiss = new PopupDismissFilter(popup, this);
     connect(dismiss, &PopupDismissFilter::dismissRequested, this, &MultiSelectComboBox::hidePopup);

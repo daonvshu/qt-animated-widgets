@@ -301,6 +301,7 @@ StylePropertyGroup ComboBoxStyleProperties::search() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Search");
     group.properties = {
+        P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),
         P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight matches")),
         P::when(P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")), QStringLiteral("highlightEnabled")),
         P::when(P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold")), QStringLiteral("highlightEnabled"))
@@ -315,7 +316,13 @@ StylePropertyGroup ComboBoxStyleProperties::creation() {
         P::field(QStringLiteral("creationEnabled"), QStringLiteral("Allow creation")),
         P::when(P::field(QStringLiteral("createText"), QStringLiteral("Action text")), QStringLiteral("creationEnabled")),
         P::when(P::field(QStringLiteral("minimumCreateLength"), QStringLiteral("Minimum length")), QStringLiteral("creationEnabled")),
-        P::when(P::enumeration(QStringLiteral("creationCaseSensitivity"), QStringLiteral("Case sensitivity"), QStringLiteral("Qt")), QStringLiteral("creationEnabled"))
+        P::when(P::enumeration(QStringLiteral("creationCaseSensitivity"), QStringLiteral("Case sensitivity"), QStringLiteral("Qt")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonContentNormal"), QStringLiteral("Button text")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonContentHover"), QStringLiteral("Button hover text")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonContentPressed"), QStringLiteral("Button pressed text")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonBackgroundHover"), QStringLiteral("Button hover background")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonBackgroundPressed"), QStringLiteral("Button pressed background")), QStringLiteral("creationEnabled")),
+        P::when(P::field(QStringLiteral("createButtonCornerRadius"), QStringLiteral("Button corner radius")), QStringLiteral("creationEnabled"))
     };
     return group;
 }
@@ -409,6 +416,7 @@ StylePropertyGroup ComboBoxStyleProperties::multiPopup() {
     group.properties = {
         P::field(QStringLiteral("popupWidth"), QStringLiteral("Width (0 = automatic)")),
         P::field(QStringLiteral("maxVisibleItems"), QStringLiteral("Maximum visible items")),
+        P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),
         P::field(QStringLiteral("popupIconHint"), QStringLiteral("Tint popup icons")),
         P::field(QStringLiteral("popupScrollBarStyleSheet"), QStringLiteral("Scrollbar stylesheet"))
     };

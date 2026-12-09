@@ -3,11 +3,14 @@
 #include "animatedwidgets/buttons/hoverbutton.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/comboboxes/internal/combocreationutils.h"
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 
 #include <QAbstractItemView>
 #include <QAbstractItemModel>
 #include <QKeyEvent>
 #include <QLineEdit>
+
+#include <optional>
 
 namespace animatedwidgets {
 
@@ -20,8 +23,15 @@ struct CreatableComboBox::Private {
     QPointer<HoverButton> m_createButton;
     QList<QMetaObject::Connection> m_modelConnections;
     QString m_createText;
+    QColor m_createButtonContentNormal = QColor(QStringLiteral("#1778ff"));
+    QColor m_createButtonContentHover;
+    QColor m_createButtonContentPressed;
+    std::optional<QColor> m_createButtonBackgroundHover;
+    QColor m_createButtonBackgroundPressed;
+    QColor m_appliedCreateButtonHoverBackground;
     Qt::CaseSensitivity m_creationCaseSensitivity = Qt::CaseInsensitive;
     int m_minimumCreateLength = 1;
+    int m_createButtonCornerRadius = 6;
     bool m_creationEnabled = true;
     bool m_creationSelected = false;
 };
@@ -75,6 +85,60 @@ int CreatableComboBox::minimumCreateLength() const {
 void CreatableComboBox::setMinimumCreateLength(int length) {
     d->m_minimumCreateLength = qMax(1, length);
     updateCreationEntry();
+}
+
+QColor CreatableComboBox::createButtonContentNormal() const {
+    return d->m_createButtonContentNormal;
+}
+
+void CreatableComboBox::setCreateButtonContentNormal(const QColor& color) {
+    d->m_createButtonContentNormal = color;
+    applyCreateButtonStyle();
+}
+
+QColor CreatableComboBox::createButtonContentHover() const {
+    return d->m_createButtonContentHover;
+}
+
+void CreatableComboBox::setCreateButtonContentHover(const QColor& color) {
+    d->m_createButtonContentHover = color;
+    applyCreateButtonStyle();
+}
+
+QColor CreatableComboBox::createButtonContentPressed() const {
+    return d->m_createButtonContentPressed;
+}
+
+void CreatableComboBox::setCreateButtonContentPressed(const QColor& color) {
+    d->m_createButtonContentPressed = color;
+    applyCreateButtonStyle();
+}
+
+QColor CreatableComboBox::createButtonBackgroundHover() const {
+    return d->m_createButtonBackgroundHover.value_or(QColor(QStringLiteral("#f2f3f5")));
+}
+
+void CreatableComboBox::setCreateButtonBackgroundHover(const QColor& color) {
+    d->m_createButtonBackgroundHover = color;
+    applyCreateButtonStyle();
+}
+
+QColor CreatableComboBox::createButtonBackgroundPressed() const {
+    return d->m_createButtonBackgroundPressed;
+}
+
+void CreatableComboBox::setCreateButtonBackgroundPressed(const QColor& color) {
+    d->m_createButtonBackgroundPressed = color;
+    applyCreateButtonStyle();
+}
+
+int CreatableComboBox::createButtonCornerRadius() const {
+    return d->m_createButtonCornerRadius;
+}
+
+void CreatableComboBox::setCreateButtonCornerRadius(int radius) {
+    d->m_createButtonCornerRadius = qMax(0, radius);
+    applyCreateButtonStyle();
 }
 
 QString CreatableComboBox::creationCandidate() const {
@@ -133,15 +197,14 @@ void CreatableComboBox::requestCreation() {
 ComboListPopup* CreatableComboBox::createPopup() {
     auto* popup = new ComboListPopup(this);
     auto* button = new HoverButton(popup);
+    button->setObjectName(QStringLiteral("createButton"));
     button->setFocusPolicy(Qt::NoFocus);
     button->setCheckable(true);
     button->setMinimumHeight(34);
-    button->setContentNormal(QColor(QStringLiteral("#1778ff")));
-    button->setBackgroundHover(QColor(QStringLiteral("#f2f3f5")));
-    button->setBackgroundChecked(QColor(QStringLiteral("#e3f3ff")));
 
     popup->setBottomWidget(button);
     d->m_createButton = button;
+    applyCreateButtonStyle(popup);
     connect(button, &QPushButton::clicked, this, &CreatableComboBox::requestCreation);
     return popup;
 }
@@ -152,6 +215,16 @@ bool CreatableComboBox::canShowPopup() const {
 
 void CreatableComboBox::configurePopup(ComboListPopup* popup) {
     SearchComboBox::configurePopup(popup);
+    if (d->m_createButton) {
+        if (const auto* listStyle = dynamic_cast<const DefaultPopupMenuListStyle*>(popup->listStyle())) {
+            if (!d->m_createButtonBackgroundHover.has_value()
+                && d->m_createButton->backgroundHover() == d->m_appliedCreateButtonHoverBackground) {
+                d->m_appliedCreateButtonHoverBackground = listStyle->itemHoverBackground;
+                d->m_createButton->setBackgroundHover(listStyle->itemHoverBackground);
+                d->m_createButton->setBackgroundChecked(listStyle->itemHoverBackground);
+            }
+        }
+    }
     disconnectCreationModel();
 
     auto* source = model();
@@ -174,6 +247,27 @@ void CreatableComboBox::popupClosed() {
     d->m_createButton = nullptr;
     d->m_creationSelected = false;
     SearchComboBox::popupClosed();
+}
+
+void CreatableComboBox::applyCreateButtonStyle(const ComboListPopup* popup) {
+    if (!d->m_createButton)
+        return;
+
+    const ComboListPopup* activePopup = popup ? popup : currentPopup();
+    const auto* listStyle = activePopup ? dynamic_cast<const DefaultPopupMenuListStyle*>(activePopup->listStyle()) : nullptr;
+    const QColor hoverBackground = d->m_createButtonBackgroundHover.has_value()
+        ? *d->m_createButtonBackgroundHover
+        : (listStyle ? listStyle->itemHoverBackground : QColor(QStringLiteral("#f2f3f5")));
+
+    d->m_appliedCreateButtonHoverBackground = hoverBackground;
+    d->m_createButton->setContentNormal(d->m_createButtonContentNormal);
+    d->m_createButton->setContentHover(d->m_createButtonContentHover);
+    d->m_createButton->setContentPressed(d->m_createButtonContentPressed);
+    d->m_createButton->setContentChecked(d->m_createButtonContentHover);
+    d->m_createButton->setBackgroundHover(hoverBackground);
+    d->m_createButton->setBackgroundPressed(d->m_createButtonBackgroundPressed);
+    d->m_createButton->setBackgroundChecked(hoverBackground);
+    d->m_createButton->setCornerRadius(d->m_createButtonCornerRadius);
 }
 
 void CreatableComboBox::updateCreationEntry() {

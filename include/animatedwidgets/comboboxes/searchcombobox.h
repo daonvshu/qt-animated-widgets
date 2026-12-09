@@ -13,6 +13,7 @@ class SearchComboBox : public ComboBox {
     Q_PROPERTY(bool highlightEnabled READ highlightEnabled WRITE setHighlightEnabled)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor)
     Q_PROPERTY(bool highlightBold READ highlightBold WRITE setHighlightBold)
+    Q_PROPERTY(QString emptyText READ emptyText WRITE setEmptyText)
 
 public:
     explicit SearchComboBox(QWidget* parent = nullptr);
@@ -24,6 +25,9 @@ public:
     void setHighlightColor(const QColor& color);
     bool highlightBold() const;
     void setHighlightBold(bool bold);
+
+    QString emptyText() const;
+    void setEmptyText(const QString& text);
 
     QWidget* emptyWidget() const;
     // Takes ownership; nullptr restores the default empty-state label.

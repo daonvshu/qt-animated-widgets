@@ -49,6 +49,7 @@ animatedwidgets::styleeditor::StylePropertyGroup PopupStyleProperties::search() 
     group.properties = {
         P::field(QStringLiteral("searchText"), QStringLiteral("Search text")),
         P::field(QStringLiteral("searchSpacing"), QStringLiteral("Search spacing")),
+        P::field(QStringLiteral("emptyText"), QStringLiteral("Empty text")),
         P::field(QStringLiteral("highlightEnabled"), QStringLiteral("Highlight matches")),
         P::when(P::field(QStringLiteral("highlightColor"), QStringLiteral("Highlight color")), QStringLiteral("highlightEnabled")),
         P::when(P::field(QStringLiteral("highlightBold"), QStringLiteral("Highlight bold")), QStringLiteral("highlightEnabled"))

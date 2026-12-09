@@ -301,8 +301,11 @@ the query and restores the currently selected item's text. Confirming a result a
 the query. Temporary text is not inserted into the model.
 
 `setEmptyWidget(widget)` takes ownership of a custom empty-result widget and reuses it between
-popup openings. The default is a centered `No results` label; nullptr restores this default.
-`emptyWidget()` returns the custom widget, or nullptr when using the built-in label.
+popup openings (also inherited by `CreatableComboBox`). The default is a centered `No results` label
+whose text can be changed with `emptyText` / `setEmptyText()`; passing `nullptr` to `setEmptyWidget()`
+restores this default. `emptyWidget()` returns the custom widget, or nullptr when using the
+built-in label. `CreatableComboBox` also exposes `createButtonContentNormal/Hover/Pressed`,
+`createButtonBackgroundHover/Pressed`, and `createButtonCornerRadius` for styling its creation button.
 
 ## Fixed widgets
 
@@ -350,7 +353,8 @@ An empty result replaces the list with the empty widget and retains the search e
 Updates are deferred to the next event-loop iteration so filtering can finish before measuring.
 `setPopupSize()` switches back to a fixed size and disables automatic height updates.
 
-`emptyWidget()` returns the empty-state widget, initially a centered `No results` label.
+`emptyWidget()` returns the empty-state widget, initially a centered `No results` label whose text
+can be changed with `emptyText` / `setEmptyText()`.
 `setEmptyWidget(widget)` replaces it and takes ownership; the previous widget is deleted later.
 Pass a QLabel with a pixmap for an image, or any custom QWidget for a richer empty state.
 Passing nullptr removes the empty-state content. Groups/separators alone count as an empty list.

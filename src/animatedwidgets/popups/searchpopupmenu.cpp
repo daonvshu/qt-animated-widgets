@@ -1,4 +1,5 @@
 #include "animatedwidgets/popups/searchpopupmenu.h"
+#include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
@@ -6,6 +7,7 @@
 #include "animatedwidgets/inputs/iconlineedit.h"
 
 #include <QAbstractItemView>
+#include <QEvent>
 #include <QKeyEvent>
 #include <QVBoxLayout>
 #include <QTimer>
@@ -19,6 +21,8 @@ struct SearchPopupMenu::Private {
     QPointer<QVBoxLayout> m_searchHeaderLayout;
     PopupMenuFilterModel* m_filterModel = nullptr;
     QPointer<QWidget> m_emptyWidget;
+    QPointer<QLabel> m_defaultEmptyLabel;
+    QString m_emptyText = SearchPopupMenu::tr("No results");
     int m_searchSpacing = 8;
     int m_adaptiveWidth = 0;
     int m_maximumVisibleItems = 0;
@@ -46,10 +50,13 @@ SearchPopupMenu::SearchPopupMenu(QWidget* parent)
     setTopWidget(header);
     setFocusProxy(d->m_searchEditor);
 
-    auto* emptyLabel = new QLabel(tr("No results"), this);
+    auto* emptyLabel = new QLabel(d->m_emptyText, this);
+    emptyLabel->setObjectName(QStringLiteral("emptyLabel"));
     emptyLabel->setAlignment(Qt::AlignCenter);
     emptyLabel->setMinimumHeight(64);
+    d->m_defaultEmptyLabel = emptyLabel;
     setEmptyWidget(emptyLabel);
+    updateDefaultEmptyLabelStyle();
 
     connect(d->m_filterModel, &QAbstractItemModel::rowsInserted, this, &SearchPopupMenu::scheduleAdaptiveHeight);
     connect(d->m_filterModel, &QAbstractItemModel::rowsRemoved, this, &SearchPopupMenu::scheduleAdaptiveHeight);
@@ -139,6 +146,18 @@ void SearchPopupMenu::scheduleAdaptiveHeight() {
     });
 }
 
+QString SearchPopupMenu::emptyText() const {
+    return d->m_emptyText;
+}
+
+void SearchPopupMenu::setEmptyText(const QString& text) {
+    d->m_emptyText = text;
+    if (d->m_defaultEmptyLabel) {
+        d->m_defaultEmptyLabel->setText(text);
+        scheduleAdaptiveHeight();
+    }
+}
+
 QWidget* SearchPopupMenu::emptyWidget() const {
     return d->m_emptyWidget;
 }
@@ -149,6 +168,8 @@ void SearchPopupMenu::setEmptyWidget(QWidget* widget) {
         return;
 
     if (d->m_emptyWidget) {
+        if (d->m_emptyWidget == d->m_defaultEmptyLabel)
+            d->m_defaultEmptyLabel = nullptr;
         layout()->removeWidget(d->m_emptyWidget);
         d->m_emptyWidget->hide();
         d->m_emptyWidget->deleteLater();
@@ -156,11 +177,23 @@ void SearchPopupMenu::setEmptyWidget(QWidget* widget) {
     d->m_emptyWidget = widget;
     if (widget) {
         widget->setParent(this);
+        widget->ensurePolished();
         auto* boxLayout = qobject_cast<QVBoxLayout*>(layout());
         boxLayout->insertWidget(boxLayout->indexOf(view()), widget, 1);
     }
     updateEmptyState();
     scheduleAdaptiveHeight();
+}
+
+void SearchPopupMenu::updateDefaultEmptyLabelStyle() {
+    if (!d->m_defaultEmptyLabel)
+        return;
+    const auto* style = dynamic_cast<const DefaultPopupMenuListStyle*>(listStyle());
+    if (!style)
+        return;
+    QPalette pal = d->m_defaultEmptyLabel->palette();
+    pal.setColor(QPalette::WindowText, style->itemDisabledText);
+    d->m_defaultEmptyLabel->setPalette(pal);
 }
 
 void SearchPopupMenu::updateEmptyState() {
@@ -182,8 +215,11 @@ void SearchPopupMenu::updateEmptyState() {
 
     if (view())
         view()->setVisible(hasItems);
-    if (d->m_emptyWidget)
+    if (d->m_emptyWidget) {
+        if (!hasItems)
+            updateDefaultEmptyLabelStyle();
         d->m_emptyWidget->setVisible(!hasItems);
+    }
 }
 
 void SearchPopupMenu::setSearchText(const QString& text) {
@@ -253,6 +289,13 @@ bool SearchPopupMenu::eventFilter(QObject* watched, QEvent* event) {
         }
     }
     return PopupMenu::eventFilter(watched, event);
+}
+
+bool SearchPopupMenu::event(QEvent* event) {
+    const bool handled = PopupMenu::event(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::Polish)
+        updateDefaultEmptyLabelStyle();
+    return handled;
 }
 
 bool SearchPopupMenu::includeListInAdaptiveHeight() const {

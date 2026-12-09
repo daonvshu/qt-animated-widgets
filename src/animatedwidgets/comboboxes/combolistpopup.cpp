@@ -6,6 +6,7 @@
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
 
 #include <QAbstractItemModel>
+#include <QEvent>
 #include <QListView>
 #include <QLayout>
 #include <QLabel>
@@ -18,6 +19,8 @@ struct ComboListPopup::Private {
     ComboPopupModel* m_popupModel = nullptr;
     PopupMenuFilterModel* m_filterModel = nullptr;
     QPointer<QWidget> m_emptyWidget;
+    QPointer<QLabel> m_defaultEmptyLabel;
+    QString m_emptyText = ComboListPopup::tr("No results");
     QPersistentModelIndex m_root;
     int m_column = 0;
     int m_visibleRows = 0;
@@ -120,10 +123,13 @@ PopupMenuFilterModel* ComboListPopup::enableFiltering() {
     d->m_filterModel->setSourceModel(d->m_popupModel);
     setModel(d->m_filterModel);
     view()->setRootIndex(mapFromSource(d->m_root));
-    auto* label = new QLabel(tr("No results"), this);
+    auto* label = new QLabel(d->m_emptyText, this);
+    label->setObjectName(QStringLiteral("emptyLabel"));
     label->setAlignment(Qt::AlignCenter);
     label->setMinimumHeight(64);
+    d->m_defaultEmptyLabel = label;
     setEmptyWidget(label);
+    updateDefaultEmptyLabelStyle();
 
     connect(d->m_filterModel, &QAbstractItemModel::rowsInserted, this, &ComboListPopup::scheduleFilteredLayout);
     connect(d->m_filterModel, &QAbstractItemModel::rowsRemoved, this, &ComboListPopup::scheduleFilteredLayout);
@@ -184,12 +190,15 @@ void ComboListPopup::setEmptyWidget(QWidget* widget) {
         || widget == topWidget() || widget == bottomWidget() || widget->isAncestorOf(this))
         return;
     if (d->m_emptyWidget) {
+        if (d->m_emptyWidget == d->m_defaultEmptyLabel)
+            d->m_defaultEmptyLabel = nullptr;
         layout()->removeWidget(d->m_emptyWidget);
         d->m_emptyWidget->hide();
         d->m_emptyWidget->deleteLater();
     }
     d->m_emptyWidget = widget;
     widget->setParent(this);
+    widget->ensurePolished();
     auto* box = qobject_cast<QVBoxLayout*>(layout());
     box->insertWidget(box->indexOf(view()), widget, 1);
     updateFilteredLayout();
@@ -198,9 +207,35 @@ void ComboListPopup::setEmptyWidget(QWidget* widget) {
 void ComboListPopup::releaseEmptyWidget() {
     if (!d->m_emptyWidget)
         return;
+    if (d->m_emptyWidget == d->m_defaultEmptyLabel)
+        d->m_defaultEmptyLabel = nullptr;
     layout()->removeWidget(d->m_emptyWidget);
     d->m_emptyWidget->hide();
     d->m_emptyWidget = nullptr;
+}
+
+QString ComboListPopup::emptyText() const {
+    return d->m_emptyText;
+}
+
+void ComboListPopup::setEmptyText(const QString& text) {
+    d->m_emptyText = text;
+    if (d->m_defaultEmptyLabel) {
+        d->m_defaultEmptyLabel->setText(text);
+        if (!d->m_defaultEmptyLabel->isHidden())
+            updateFilteredLayout();
+    }
+}
+
+void ComboListPopup::updateDefaultEmptyLabelStyle() {
+    if (!d->m_defaultEmptyLabel)
+        return;
+    const auto* style = dynamic_cast<const DefaultPopupMenuListStyle*>(listStyle());
+    if (!style)
+        return;
+    QPalette pal = d->m_defaultEmptyLabel->palette();
+    pal.setColor(QPalette::WindowText, style->itemDisabledText);
+    d->m_defaultEmptyLabel->setPalette(pal);
 }
 
 bool ComboListPopup::includeListInAdaptiveHeight() const {
@@ -232,9 +267,19 @@ void ComboListPopup::updateFilteredLayout() {
         }
     }
     view()->setVisible(hasOptions);
-    if (d->m_emptyWidget)
+    if (d->m_emptyWidget) {
+        if (!hasOptions)
+            updateDefaultEmptyLabelStyle();
         d->m_emptyWidget->setVisible(!hasOptions);
+    }
     setAdaptiveHeight(d->m_width, d->m_visibleRows);
+}
+
+bool ComboListPopup::event(QEvent* event) {
+    const bool handled = PopupMenu::event(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::Polish)
+        updateDefaultEmptyLabelStyle();
+    return handled;
 }
 
 void ComboListPopup::showEvent(QShowEvent* event) {

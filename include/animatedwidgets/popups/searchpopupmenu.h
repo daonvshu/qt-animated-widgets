@@ -17,6 +17,7 @@ class SearchPopupMenu : public PopupMenu {
     Q_PROPERTY(bool highlightEnabled READ highlightEnabled WRITE setHighlightEnabled)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor)
     Q_PROPERTY(bool highlightBold READ highlightBold WRITE setHighlightBold)
+    Q_PROPERTY(QString emptyText READ emptyText WRITE setEmptyText)
 
 public:
     explicit SearchPopupMenu(QWidget* parent = nullptr);
@@ -30,6 +31,9 @@ public:
 
     void setPopupSize(const QSize& size) override;
     void setAdaptiveHeight(int width, int maximumVisibleItems = 0) override;
+
+    QString emptyText() const;
+    void setEmptyText(const QString& text);
 
     QWidget* emptyWidget() const;
     // Takes ownership; replacing or clearing the empty widget deletes the previous widget.
@@ -55,9 +59,11 @@ signals:
     void sourceItemTriggered(const QModelIndex& index);
 
 protected:
+    bool event(QEvent* event) override;
     bool includeListInAdaptiveHeight() const override;
 
 private:
+    void updateDefaultEmptyLabelStyle();
     void scheduleAdaptiveHeight();
     void updateEmptyState();
     struct Private;

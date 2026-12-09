@@ -52,6 +52,7 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(QSize arrowIconSize READ arrowIconSize WRITE setArrowIconSize)
     Q_PROPERTY(int popupWidth READ popupWidth WRITE setPopupWidth)
     Q_PROPERTY(int maxVisibleItems READ maxVisibleItems WRITE setMaxVisibleItems)
+    Q_PROPERTY(QString emptyText READ emptyText WRITE setEmptyText)
 
     Q_PROPERTY(QString popupScrollBarStyleSheet READ popupScrollBarStyleSheet WRITE setPopupScrollBarStyleSheet)
 
@@ -138,6 +139,8 @@ public:
     void setPopupWidth(int width);
     int maxVisibleItems() const;
     void setMaxVisibleItems(int count);
+    QString emptyText() const;
+    void setEmptyText(const QString& text);
     DefaultPopupMenuStyle popupStyle() const;
     void setPopupStyle(const DefaultPopupMenuStyle& style);
     DefaultPopupMenuListStyle popupListStyle() const;

@@ -74,8 +74,8 @@ settings in Designer. The complete `TagStyle` also includes `disabledContent`.
 Configure the popup through `popupAboutToShow(PopupMenu*)`, using the same popup
 style, list style, delegate, and scrollbar APIs as other menus. Each opening
 creates a new popup; selection and query filtering live in the control's model.
-Filtering recalculates the visible popup height and displays `No results` for an
-empty list. `popupWidth == 0` follows the control width; `maxVisibleItems == 0`
+Filtering recalculates the visible popup height and displays `emptyText` (default `No results`)
+for an empty list. `popupWidth == 0` follows the control width; `maxVisibleItems == 0`
 allows all rows. `filterModel()` exposes keyword-highlight settings.
 
 `editor()`, `arrowButton()` and `clearButton()` expose the embedded controls for

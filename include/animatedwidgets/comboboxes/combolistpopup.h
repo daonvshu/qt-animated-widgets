@@ -14,6 +14,7 @@ class PopupMenuFilterModel;
 
 class ComboListPopup : public PopupMenu {
     Q_OBJECT
+    Q_PROPERTY(QString emptyText READ emptyText WRITE setEmptyText)
 
 public:
     explicit ComboListPopup(QWidget* parent = nullptr);
@@ -28,6 +29,8 @@ public:
     QWidget* emptyWidget() const;
     void setEmptyWidget(QWidget* widget);
     void releaseEmptyWidget();
+    QString emptyText() const;
+    void setEmptyText(const QString& text);
 
 signals:
     void itemChosen(int row);
@@ -35,6 +38,7 @@ signals:
 
 protected:
     ComboListPopup(ComboPopupModel* model, QWidget* parent);
+    bool event(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     bool includeListInAdaptiveHeight() const override;
     ComboPopupModel* selectionModel() const;
@@ -42,7 +46,7 @@ protected:
     QModelIndex mapFromSource(const QModelIndex& index) const;
 
 private:
-
+    void updateDefaultEmptyLabelStyle();
     void updateFilteredLayout();
     void scheduleFilteredLayout();
     struct Private;

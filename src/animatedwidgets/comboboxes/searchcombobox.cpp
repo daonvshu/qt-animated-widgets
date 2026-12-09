@@ -15,6 +15,7 @@ struct SearchComboBox::Private {
     QPointer<QLineEdit> m_searchEditor;
     QPointer<ComboListPopup> m_searchPopup;
     QPointer<QWidget> m_emptyWidget;
+    QString m_emptyText = SearchComboBox::tr("No results");
     QString m_query;
     QColor m_highlightColor = QColor(QStringLiteral("#1778ff"));
     bool m_highlightEnabled = true;
@@ -75,6 +76,16 @@ bool SearchComboBox::highlightBold() const {
 void SearchComboBox::setHighlightBold(bool bold) {
     d->m_highlightBold = bold;
     applyHighlight();
+}
+
+QString SearchComboBox::emptyText() const {
+    return d->m_emptyText;
+}
+
+void SearchComboBox::setEmptyText(const QString& text) {
+    d->m_emptyText = text;
+    if (d->m_searchPopup)
+        d->m_searchPopup->setEmptyText(text);
 }
 
 QWidget* SearchComboBox::emptyWidget() const {
@@ -204,6 +215,7 @@ void SearchComboBox::syncSearchEditor() {
 void SearchComboBox::configurePopup(ComboListPopup* popup) {
     ComboBox::configurePopup(popup);
     d->m_searchPopup = popup;
+    popup->setEmptyText(d->m_emptyText);
     popup->enableFiltering();
     if (d->m_emptyWidget)
         popup->setEmptyWidget(d->m_emptyWidget);
