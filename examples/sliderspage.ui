@@ -2,247 +2,527 @@
 <ui version="4.0">
  <class>SlidersPage</class>
  <widget class="QWidget" name="SlidersPage">
-  <layout class="QVBoxLayout" name="slidersPageLayout">
-   <property name="spacing">
-    <number>16</number>
-   </property>
+  <layout class="QVBoxLayout" name="slidersRootLayout">
    <property name="leftMargin">
-    <number>20</number>
+    <number>0</number>
    </property>
    <property name="topMargin">
-    <number>16</number>
+    <number>0</number>
    </property>
    <property name="rightMargin">
-    <number>20</number>
+    <number>0</number>
    </property>
    <property name="bottomMargin">
-    <number>16</number>
+    <number>0</number>
    </property>
    <item>
-    <layout class="QHBoxLayout" name="sliderSettingsLayout">
-     <item>
-      <widget class="QLabel" name="sliderTargetLabel">
-       <property name="text">
-        <string>Value</string>
+    <widget class="QScrollArea" name="slidersScrollArea">
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="slidersScrollContent">
+      <layout class="QVBoxLayout" name="slidersPageLayout">
+       <property name="spacing">
+        <number>14</number>
        </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="sliderTargetSpin">
-       <property name="maximum">
-        <number>100</number>
+       <property name="leftMargin">
+        <number>20</number>
        </property>
-       <property name="value">
-        <number>35</number>
+       <property name="topMargin">
+        <number>16</number>
        </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="sliderAnimationCheck">
-       <property name="text">
-        <string>Animate</string>
+       <property name="rightMargin">
+        <number>20</number>
        </property>
-       <property name="checked">
-        <bool>true</bool>
+       <property name="bottomMargin">
+        <number>20</number>
        </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="sliderDurationLabel">
-       <property name="text">
-        <string>Duration (ms)</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="sliderDurationSpin">
-       <property name="maximum">
-        <number>2000</number>
-       </property>
-       <property name="singleStep">
-        <number>25</number>
-       </property>
-       <property name="value">
-        <number>220</number>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="sliderCurveLabel">
-       <property name="text">
-        <string>Easing</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QComboBox" name="sliderCurveCombo">
        <item>
-        <property name="text">
-         <string>Out cubic</string>
-        </property>
+        <layout class="QHBoxLayout" name="sliderSettingsLayout">
+         <item>
+          <widget class="QLabel" name="sliderTargetLabel">
+           <property name="text">
+            <string>Value</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QSpinBox" name="sliderTargetSpin">
+           <property name="maximum">
+            <number>100</number>
+           </property>
+           <property name="value">
+            <number>35</number>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="sliderAnimationCheck">
+           <property name="text">
+            <string>Animate</string>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="sliderDurationLabel">
+           <property name="text">
+            <string>Duration (ms)</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QSpinBox" name="sliderDurationSpin">
+           <property name="maximum">
+            <number>2000</number>
+           </property>
+           <property name="singleStep">
+            <number>25</number>
+           </property>
+           <property name="value">
+            <number>300</number>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="sliderCurveLabel">
+           <property name="text">
+            <string>Easing</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="sliderCurveCombo">
+           <item>
+            <property name="text">
+             <string>Out cubic</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Linear</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>In-out cubic</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Out quart</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+         <item>
+          <spacer name="sliderSettingsSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
        </item>
        <item>
-        <property name="text">
-         <string>Linear</string>
-        </property>
+        <widget class="QLabel" name="sliderNativeLabel">
+         <property name="text">
+          <string>Classic native slider (Slider)</string>
+         </property>
+        </widget>
        </item>
        <item>
-        <property name="text">
-         <string>In-out cubic</string>
-        </property>
+        <widget class="aw::Slider" name="sliderNative">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>35</number>
+         </property>
+        </widget>
        </item>
        <item>
-        <property name="text">
-         <string>Out quart</string>
-        </property>
+        <widget class="QLabel" name="sliderHorizontalLabel">
+         <property name="text">
+          <string>Basic horizontal slider (Slider2)</string>
+         </property>
+        </widget>
        </item>
-      </widget>
-     </item>
-     <item>
-      <spacer name="sliderSettingsSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QLabel" name="sliderHorizontalLabel">
-     <property name="text">
-      <string>Horizontal</string>
-     </property>
+       <item>
+        <widget class="aw::Slider2" name="sliderHorizontal">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>35</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderReverseLabel">
+         <property name="text">
+          <string>Reverse axis</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderReverse">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>35</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderDotsLabel">
+         <property name="text">
+          <string>Step dots</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderDots">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="singleStep">
+          <number>10</number>
+         </property>
+         <property name="value">
+          <number>40</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderMarksLabel">
+         <property name="text">
+          <string>Marks with custom labels and colors</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderMarks">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>37</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderMarksOnlyLabel">
+         <property name="text">
+          <string>Snap to marks only</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderMarksOnly">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>26</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderStartPointLabel">
+         <property name="text">
+          <string>Custom start point (-50 to 50, origin 0)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderStartPoint">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="minimum">
+          <number>-50</number>
+         </property>
+         <property name="maximum">
+          <number>50</number>
+         </property>
+         <property name="value">
+          <number>-20</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderTooltipLabel">
+         <property name="text">
+          <string>Custom tooltip formatter</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderTooltip">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>60</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderIconsLabel">
+         <property name="text">
+          <string>Start and end icons with labels</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderIcons">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>55</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderCustomStyleLabel">
+         <property name="text">
+          <string>Custom rounded-rect style</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderCustomStyle">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>70</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderDisabledLabel">
+         <property name="text">
+          <string>Disabled</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderDisabled">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>65</number>
+         </property>
+         <property name="enabled">
+          <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="rangeDualLabel">
+         <property name="text">
+          <string>Range slider (dual handles)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeDual">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="rangeMultiLabel">
+         <property name="text">
+          <string>Multi-handle range slider (4 nodes, swap crossing)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeMulti">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="rangeDraggableLabel">
+         <property name="text">
+          <string>Draggable track range</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeDraggable">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="rangeDisabledHandleLabel">
+         <property name="text">
+          <string>Disabled middle handle as fixed barrier</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeDisabledHandle">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="rangeEditableHeaderLayout">
+         <item>
+          <widget class="QLabel" name="rangeEditableLabel">
+           <property name="text">
+            <string>Editable handles (double-click rail to add, Delete/Backspace to remove)</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="rangeEditableStatus">
+           <property name="text">
+            <string />
+           </property>
+           <property name="alignment">
+            <set>Qt::AlignRight|Qt::AlignVCenter</set>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeEditable">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="sliderVerticalLabel">
+         <property name="text">
+          <string>Vertical sliders</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="sliderVerticalLayout">
+         <property name="spacing">
+          <number>32</number>
+         </property>
+         <item>
+          <widget class="aw::Slider2" name="sliderVertical">
+           <property name="minimumSize">
+            <size>
+             <width>72</width>
+             <height>180</height>
+            </size>
+           </property>
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+           <property name="maximum">
+            <number>100</number>
+           </property>
+           <property name="value">
+            <number>35</number>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::RangeSlider" name="rangeVertical">
+           <property name="minimumSize">
+            <size>
+             <width>72</width>
+             <height>180</height>
+            </size>
+           </property>
+           <property name="orientation">
+            <enum>Qt::Vertical</enum>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="sliderVerticalSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <spacer name="slidersContentSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>24</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
     </widget>
-   </item>
-   <item>
-    <widget class="aw::Slider" name="sliderHorizontal">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="maximum">
-      <number>100</number>
-     </property>
-     <property name="value">
-      <number>35</number>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="sliderTicksLabel">
-     <property name="text">
-      <string>Ticks</string>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="aw::Slider" name="sliderTicks">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="maximum">
-      <number>100</number>
-     </property>
-     <property name="value">
-      <number>35</number>
-     </property>
-     <property name="tickPosition">
-      <enum>QSlider::TicksBelow</enum>
-     </property>
-     <property name="tickInterval">
-      <number>10</number>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="sliderDisabledLabel">
-     <property name="text">
-      <string>Disabled</string>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="aw::Slider" name="sliderDisabled">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="maximum">
-      <number>100</number>
-     </property>
-     <property name="value">
-      <number>65</number>
-     </property>
-     <property name="enabled">
-      <bool>false</bool>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="sliderVerticalLabel">
-     <property name="text">
-      <string>Vertical</string>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="sliderVerticalLayout">
-     <item>
-      <widget class="aw::Slider" name="sliderVertical">
-       <property name="minimumSize">
-        <size>
-         <width>40</width>
-         <height>150</height>
-        </size>
-       </property>
-       <property name="maximumSize">
-        <size>
-         <width>40</width>
-         <height>16777215</height>
-        </size>
-       </property>
-       <property name="orientation">
-        <enum>Qt::Vertical</enum>
-       </property>
-       <property name="maximum">
-        <number>100</number>
-       </property>
-       <property name="value">
-        <number>35</number>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="sliderVerticalSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <spacer name="slidersContentSpacer">
-     <property name="orientation">
-      <enum>Qt::Vertical</enum>
-     </property>
-     <property name="sizeHint" stdset="0">
-      <size>
-       <width>20</width>
-       <height>40</height>
-      </size>
-     </property>
-    </spacer>
    </item>
   </layout>
  </widget>
@@ -251,6 +531,16 @@
    <class>aw::Slider</class>
    <extends>QSlider</extends>
    <header>animatedwidgets/sliders/slider.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::Slider2</class>
+   <extends>QSlider</extends>
+   <header>animatedwidgets/sliders/slider2.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::RangeSlider</class>
+   <extends>QWidget</extends>
+   <header>animatedwidgets/sliders/rangeslider.h</header>
   </customwidget>
  </customwidgets>
  <connections />

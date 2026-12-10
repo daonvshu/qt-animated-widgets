@@ -38,7 +38,7 @@ ProgressBar::ProgressBar(QWidget* parent)
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
     d->m_realValue = value();
-    d->m_valueTransition.setDuration(450);
+    d->m_valueTransition.setDuration(300);
     d->m_valueTransition.setEasingCurve(QEasingCurve::OutCubic);
     d->m_valueTransition.setTarget(d->m_realValue, true);
     connect(&d->m_valueTransition, &ValueTransition::valueChanged, this, [this] { update(); });

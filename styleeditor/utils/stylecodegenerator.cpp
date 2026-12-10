@@ -199,6 +199,12 @@ QString StyleCodeGenerator::formatStyleSheetValue(const StyleProperty& property,
         return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
     case StylePropertyType::Real:
         return qIsFinite(value.toDouble()) ? StyleCodeExpressions::real(value.toDouble()) : QString();
+    case StylePropertyType::Enum: {
+        if (!property.codeExpression)
+            return {};
+        const QString key = property.codeExpression(value).section(QStringLiteral("::"), -1);
+        return key.isEmpty() ? QString() : QStringLiteral("\"%1\"").arg(key);
+    }
     default:
         return {};
     }
@@ -244,7 +250,7 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
         bool valid = false;
         if (meta.isEnumType())
             meta.enumerator().keyToValue(key.constData(), &valid);
-        return valid ? QString::fromLatin1(key) : QString();
+        return valid ? QStringLiteral("\"%1\"").arg(QString::fromLatin1(key)) : QString();
     }
     default:
         return {};

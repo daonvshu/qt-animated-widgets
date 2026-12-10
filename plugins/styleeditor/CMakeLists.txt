@@ -8,6 +8,7 @@ set(style_plugin_shared_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/styleobjectproperties.h
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/popupstylebindings.h
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/scrollbarstylebindings.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils/sliderstylebindings.h
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepreviewdata.h
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepreviewdata.cpp
 )

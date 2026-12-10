@@ -13,6 +13,11 @@ add_executable(tstvaluetransition tstvaluetransition.cpp)
 target_link_libraries(tstvaluetransition PRIVATE AnimatedWidgets::Core Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstvaluetransition COMMAND tstvaluetransition)
 
+add_executable(tstsliders tstsliders.cpp)
+target_link_libraries(tstsliders PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstsliders PRIVATE "${PROJECT_SOURCE_DIR}/src")
+add_test(NAME tstsliders COMMAND tstsliders)
+
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)
 target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")

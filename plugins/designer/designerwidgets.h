@@ -32,7 +32,9 @@
 #include "animatedwidgets/labels/marqueelabel.h"
 #include "animatedwidgets/labels/multilinelabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
+#include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider.h"
+#include "animatedwidgets/sliders/slider2.h"
 #include "animatedwidgets/switches/switch.h"
 
 namespace aw {
@@ -126,6 +128,16 @@ class Slider : public animatedwidgets::Slider {
     Q_OBJECT
 public:
     using animatedwidgets::Slider::Slider;
+};
+class Slider2 : public animatedwidgets::Slider2 {
+    Q_OBJECT
+public:
+    using animatedwidgets::Slider2::Slider2;
+};
+class RangeSlider : public animatedwidgets::RangeSlider {
+    Q_OBJECT
+public:
+    using animatedwidgets::RangeSlider::RangeSlider;
 };
 class LineEdit : public animatedwidgets::LineEdit {
     Q_OBJECT

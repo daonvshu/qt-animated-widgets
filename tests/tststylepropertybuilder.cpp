@@ -962,6 +962,27 @@ void StylePropertyBuilderTest::mixedCodePrefersStyleSheet() {
     item.styleSheet = QStringLiteral("padding: 4px;");
     QCOMPARE(StyleCodeGenerator::generatePreview(item, {}, &object).styleSheet,
         QStringLiteral("StylePropertyTestObject {\n    padding: 4px;\n}"));
+
+    StyleProperty enumStyleProp;
+    enumStyleProp.name = QStringLiteral("sliderStyle.handle.shape");
+    enumStyleProp.type = StylePropertyType::Enum;
+    enumStyleProp.styleSheetProperty = QStringLiteral("handleShape");
+    enumStyleProp.value = QStringLiteral("RoundedRect");
+    enumStyleProp.defaultValue = QStringLiteral("Circle");
+    enumStyleProp.apply = [](const QVariant&) {};
+    enumStyleProp.codeExpression = [](const QVariant& value) {
+        return QStringLiteral("animatedwidgets::SliderHandleShape::") + value.toString();
+    };
+    enumStyleProp.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    auto style = widget->sliderStyle();\n    style.handle.shape = animatedwidgets::SliderHandleShape::%1;\n    widget->setSliderStyle(style);\n}\n")
+            .arg(value.toString());
+    };
+    item.styleSheet.clear();
+    item.properties = {enumStyleProp};
+    const StyleCodePreview enumCode = StyleCodeGenerator::generatePreview(item, {}, &object);
+    QCOMPARE(enumCode.styleSheet, QStringLiteral("StylePropertyTestObject {\n    qproperty-handleShape: \"RoundedRect\";\n}"));
+    QVERIFY(!enumCode.mixedCpp.contains(QStringLiteral("style.handle.shape")));
+    QVERIFY(enumCode.cpp.contains(QStringLiteral("style.handle.shape = animatedwidgets::SliderHandleShape::RoundedRect;")));
 }
 
 QTEST_APPLESS_MAIN(StylePropertyBuilderTest)

@@ -1,0 +1,1774 @@
+#include "animatedwidgets/sliders/slider2.h"
+#include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/sliders/internal/slidermath.h"
+#include "animatedwidgets/sliders/internal/sliderpainter.h"
+#include "animatedwidgets/sliders/internal/slidertooltip.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
+
+#include <QEvent>
+#include <QFocusEvent>
+#include <QHideEvent>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QMoveEvent>
+#include <QPainter>
+#include <QPointer>
+#include <QResizeEvent>
+#include <QShowEvent>
+#include <QStyle>
+#include <QStyleOptionSlider>
+#include <QWheelEvent>
+
+#include <cmath>
+#include <utility>
+
+namespace animatedwidgets {
+
+struct Slider2::Private {
+    explicit Private(Slider2* owner)
+        : m_position(owner)
+        , m_railColor(owner)
+        , m_trackColor(owner)
+        , m_handleFillColor(owner)
+        , m_handleBorderColor(owner)
+        , m_handleIconColor(owner)
+        , m_handleSize(owner)
+    {
+    }
+
+    ValueTransition m_position;
+    ValueTransition m_railColor;
+    ValueTransition m_trackColor;
+    ValueTransition m_handleFillColor;
+    ValueTransition m_handleBorderColor;
+    ValueTransition m_handleIconColor;
+    ValueTransition m_handleSize;
+
+    SliderStyle m_style;
+    QVector<SliderMark> m_rawMarks;
+    QVector<SliderMark> m_sortedMarks;
+    SliderTooltipFormatter m_tooltipFormatter;
+    QPointer<SliderTooltipPopup> m_tooltip;
+    QPointer<QWidget> m_watchedWindow;
+    SliderLayout m_layout;
+
+    bool m_animationEnabled = true;
+    bool m_included = true;
+    bool m_showDots = false;
+    bool m_snapToMarksOnly = false;
+    bool m_hasStartPoint = false;
+    int m_startPoint = 0;
+
+    bool m_pointerInput = false;
+    bool m_draggingFree = false;
+    bool m_hovered = false;
+    bool m_handleHovered = false;
+    bool m_suppressValueSnap = false;
+    bool m_suppressPositionSync = false;
+    int m_lastMinimum = 0;
+    int m_lastMaximum = 99;
+};
+
+Slider2::Slider2(QWidget* parent)
+    : QSlider(parent)
+    , d(new Private(this))
+{
+    initialize();
+}
+
+Slider2::Slider2(Qt::Orientation orientation, QWidget* parent)
+    : QSlider(orientation, parent)
+    , d(new Private(this))
+{
+    initialize();
+}
+
+Slider2::~Slider2() {
+    detachWindowFilter();
+    if (d->m_tooltip)
+        d->m_tooltip->hideTooltip();
+}
+
+void Slider2::initialize() {
+    setMouseTracking(true);
+    setAttribute(Qt::WA_Hover, true);
+    setFocusPolicy(Qt::StrongFocus);
+
+    d->m_lastMinimum = minimum();
+    d->m_lastMaximum = maximum();
+
+    d->m_position.setDuration(300);
+    d->m_position.setEasingCurve(QEasingCurve::OutCubic);
+    d->m_position.setTarget(double(value()), true);
+
+    ColorTransitionUtils::configure(d->m_railColor);
+    ColorTransitionUtils::configure(d->m_trackColor);
+    ColorTransitionUtils::configure(d->m_handleFillColor);
+    ColorTransitionUtils::configure(d->m_handleBorderColor);
+    ColorTransitionUtils::configure(d->m_handleIconColor);
+    d->m_handleSize.setEasingCurve(QEasingCurve::OutCubic);
+
+    const auto onStateAnim = [this] {
+        update();
+        if (d->m_tooltip && d->m_tooltip->isVisible())
+            updateTooltip();
+    };
+    connect(&d->m_position, &ValueTransition::valueChanged, this, onStateAnim);
+    connect(&d->m_railColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_trackColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_handleFillColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_handleBorderColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_handleIconColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_handleSize, &ValueTransition::valueChanged, this, onStateAnim);
+
+    connect(this, &QSlider::valueChanged, this, [this](int currentValue) {
+        if (!d->m_suppressValueSnap && d->m_snapToMarksOnly) {
+            const int snapped = SliderMath::snapValue(currentValue, minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+            if (snapped != currentValue) {
+                d->m_suppressValueSnap = true;
+                setValue(snapped);
+                d->m_suppressValueSnap = false;
+                return;
+            }
+        }
+        const bool rangeChanged = d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum();
+        d->m_lastMinimum = minimum();
+        d->m_lastMaximum = maximum();
+        if (!d->m_draggingFree && !d->m_suppressPositionSync)
+            d->m_position.setTarget(double(currentValue), rangeChanged || !d->m_animationEnabled || d->m_pointerInput || isSliderDown());
+        updateTooltip();
+    });
+    connect(this, &QSlider::sliderMoved, this, [this](int position) {
+        if (isSliderDown() && !d->m_draggingFree && !d->m_suppressPositionSync) {
+            d->m_position.setTarget(double(position), true);
+            updateTooltip();
+        }
+    });
+
+    updateLayoutCache();
+    refreshStateTargets(true);
+}
+
+bool Slider2::animationEnabled() const {
+    return d->m_animationEnabled;
+}
+
+void Slider2::setAnimationEnabled(bool enabled) {
+    if (d->m_animationEnabled == enabled)
+        return;
+    d->m_animationEnabled = enabled;
+    if (!enabled) {
+        d->m_position.setTarget(double(sliderPosition()), true);
+        refreshStateTargets(true);
+    }
+}
+
+int Slider2::animationDuration() const {
+    return d->m_position.duration();
+}
+
+void Slider2::setAnimationDuration(int duration) {
+    d->m_position.setDuration(qMax(0, duration));
+    if (duration <= 0)
+        d->m_position.setTarget(double(sliderPosition()), true);
+}
+
+QEasingCurve::Type Slider2::animationEasingCurve() const {
+    return d->m_position.easingCurve().type();
+}
+
+void Slider2::setAnimationEasingCurve(QEasingCurve::Type type) {
+    d->m_position.setEasingCurve(QEasingCurve(type));
+}
+
+bool Slider2::isIncluded() const {
+    return d->m_included;
+}
+
+void Slider2::setIncluded(bool included) {
+    if (d->m_included == included)
+        return;
+    d->m_included = included;
+    update();
+}
+
+bool Slider2::showDots() const {
+    return d->m_showDots;
+}
+
+void Slider2::setShowDots(bool show) {
+    if (d->m_showDots == show)
+        return;
+    d->m_showDots = show;
+    update();
+}
+
+bool Slider2::snapToMarksOnly() const {
+    return d->m_snapToMarksOnly;
+}
+
+void Slider2::setSnapToMarksOnly(bool enabled) {
+    if (d->m_snapToMarksOnly == enabled)
+        return;
+    d->m_snapToMarksOnly = enabled;
+    if (enabled) {
+        const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+        if (snapped != value())
+            setValue(snapped);
+    }
+    update();
+}
+
+bool Slider2::hasStartPoint() const {
+    return d->m_hasStartPoint;
+}
+
+void Slider2::setHasStartPoint(bool enabled) {
+    if (d->m_hasStartPoint == enabled)
+        return;
+    d->m_hasStartPoint = enabled;
+    update();
+}
+
+int Slider2::startPoint() const {
+    return d->m_startPoint;
+}
+
+void Slider2::setStartPoint(int point) {
+    if (d->m_startPoint == point)
+        return;
+    d->m_startPoint = point;
+    if (d->m_hasStartPoint)
+        update();
+}
+
+void Slider2::clearStartPoint() {
+    if (!d->m_hasStartPoint)
+        return;
+    d->m_hasStartPoint = false;
+    update();
+}
+
+bool Slider2::isReverse() const {
+    return invertedAppearance();
+}
+
+void Slider2::setReverse(bool reverse) {
+    if (invertedAppearance() == reverse && invertedControls() == reverse)
+        return;
+    setInvertedAppearance(reverse);
+    setInvertedControls(reverse);
+    updateLayoutCache();
+    update();
+    updateTooltip();
+}
+
+QVector<SliderMark> Slider2::marks() const {
+    return d->m_sortedMarks;
+}
+
+void Slider2::setMarks(const QVector<SliderMark>& marks) {
+    d->m_rawMarks = marks;
+    rebuildMarks();
+    if (d->m_snapToMarksOnly) {
+        const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+        if (snapped != value())
+            setValue(snapped);
+    }
+    updateLayoutCache();
+    updateGeometry();
+    update();
+}
+
+void Slider2::clearMarks() {
+    if (d->m_rawMarks.isEmpty() && d->m_sortedMarks.isEmpty())
+        return;
+    d->m_rawMarks.clear();
+    d->m_sortedMarks.clear();
+    updateLayoutCache();
+    updateGeometry();
+    update();
+}
+
+const SliderStyle& Slider2::sliderStyle() const {
+    return d->m_style;
+}
+
+void Slider2::setSliderStyle(const SliderStyle& style) {
+    d->m_style = style;
+    applyStyleUpdate(true);
+}
+
+int Slider2::stateAnimationDuration() const {
+    return d->m_style.stateAnimationDuration;
+}
+
+void Slider2::setStateAnimationDuration(int duration) {
+    if (d->m_style.stateAnimationDuration == duration)
+        return;
+    d->m_style.stateAnimationDuration = duration;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::railNormal() const {
+    return d->m_style.rail.normal;
+}
+
+void Slider2::setRailNormal(const QColor& color) {
+    if (d->m_style.rail.normal == color)
+        return;
+    d->m_style.rail.normal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::railHover() const {
+    return d->m_style.rail.hover;
+}
+
+void Slider2::setRailHover(const QColor& color) {
+    if (d->m_style.rail.hover == color)
+        return;
+    d->m_style.rail.hover = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::railDisabled() const {
+    return d->m_style.rail.disabled;
+}
+
+void Slider2::setRailDisabled(const QColor& color) {
+    if (d->m_style.rail.disabled == color)
+        return;
+    d->m_style.rail.disabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::railThickness() const {
+    return d->m_style.rail.thickness;
+}
+
+void Slider2::setRailThickness(int thickness) {
+    if (d->m_style.rail.thickness == thickness)
+        return;
+    d->m_style.rail.thickness = thickness;
+    applyStyleUpdate(true);
+}
+
+int Slider2::railCornerRadius() const {
+    return d->m_style.rail.cornerRadius;
+}
+
+void Slider2::setRailCornerRadius(int radius) {
+    if (d->m_style.rail.cornerRadius == radius)
+        return;
+    d->m_style.rail.cornerRadius = radius;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::trackNormal() const {
+    return d->m_style.track.normal;
+}
+
+void Slider2::setTrackNormal(const QColor& color) {
+    if (d->m_style.track.normal == color)
+        return;
+    d->m_style.track.normal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::trackHover() const {
+    return d->m_style.track.hover;
+}
+
+void Slider2::setTrackHover(const QColor& color) {
+    if (d->m_style.track.hover == color)
+        return;
+    d->m_style.track.hover = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::trackPressed() const {
+    return d->m_style.track.pressed;
+}
+
+void Slider2::setTrackPressed(const QColor& color) {
+    if (d->m_style.track.pressed == color)
+        return;
+    d->m_style.track.pressed = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::trackDisabled() const {
+    return d->m_style.track.disabled;
+}
+
+void Slider2::setTrackDisabled(const QColor& color) {
+    if (d->m_style.track.disabled == color)
+        return;
+    d->m_style.track.disabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::trackThickness() const {
+    return d->m_style.track.thickness;
+}
+
+void Slider2::setTrackThickness(int thickness) {
+    if (d->m_style.track.thickness == thickness)
+        return;
+    d->m_style.track.thickness = thickness;
+    applyStyleUpdate(true);
+}
+
+int Slider2::trackCornerRadius() const {
+    return d->m_style.track.cornerRadius;
+}
+
+void Slider2::setTrackCornerRadius(int radius) {
+    if (d->m_style.track.cornerRadius == radius)
+        return;
+    d->m_style.track.cornerRadius = radius;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleNormal() const {
+    return d->m_style.handle.normal;
+}
+
+void Slider2::setHandleNormal(const QColor& color) {
+    if (d->m_style.handle.normal == color)
+        return;
+    d->m_style.handle.normal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleHover() const {
+    return d->m_style.handle.hover;
+}
+
+void Slider2::setHandleHover(const QColor& color) {
+    if (d->m_style.handle.hover == color)
+        return;
+    d->m_style.handle.hover = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handlePressed() const {
+    return d->m_style.handle.pressed;
+}
+
+void Slider2::setHandlePressed(const QColor& color) {
+    if (d->m_style.handle.pressed == color)
+        return;
+    d->m_style.handle.pressed = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleDisabled() const {
+    return d->m_style.handle.disabled;
+}
+
+void Slider2::setHandleDisabled(const QColor& color) {
+    if (d->m_style.handle.disabled == color)
+        return;
+    d->m_style.handle.disabled = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleBorderNormal() const {
+    return d->m_style.handle.borderNormal;
+}
+
+void Slider2::setHandleBorderNormal(const QColor& color) {
+    if (d->m_style.handle.borderNormal == color)
+        return;
+    d->m_style.handle.borderNormal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleBorderHover() const {
+    return d->m_style.handle.borderHover;
+}
+
+void Slider2::setHandleBorderHover(const QColor& color) {
+    if (d->m_style.handle.borderHover == color)
+        return;
+    d->m_style.handle.borderHover = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleBorderPressed() const {
+    return d->m_style.handle.borderPressed;
+}
+
+void Slider2::setHandleBorderPressed(const QColor& color) {
+    if (d->m_style.handle.borderPressed == color)
+        return;
+    d->m_style.handle.borderPressed = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleBorderDisabled() const {
+    return d->m_style.handle.borderDisabled;
+}
+
+void Slider2::setHandleBorderDisabled(const QColor& color) {
+    if (d->m_style.handle.borderDisabled == color)
+        return;
+    d->m_style.handle.borderDisabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::handleBorderWidth() const {
+    return d->m_style.handle.borderWidth;
+}
+
+void Slider2::setHandleBorderWidth(int width) {
+    if (d->m_style.handle.borderWidth == width)
+        return;
+    d->m_style.handle.borderWidth = width;
+    applyStyleUpdate(true);
+}
+
+QColor Slider2::handleFocusRingColor() const {
+    return d->m_style.handle.focusRingColor;
+}
+
+void Slider2::setHandleFocusRingColor(const QColor& color) {
+    if (d->m_style.handle.focusRingColor == color)
+        return;
+    d->m_style.handle.focusRingColor = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::handleFocusRingWidth() const {
+    return d->m_style.handle.focusRingWidth;
+}
+
+void Slider2::setHandleFocusRingWidth(int width) {
+    if (d->m_style.handle.focusRingWidth == width)
+        return;
+    d->m_style.handle.focusRingWidth = width;
+    applyStyleUpdate(true);
+}
+
+int Slider2::handleNormalSize() const {
+    return d->m_style.handle.normalSize;
+}
+
+void Slider2::setHandleNormalSize(int size) {
+    if (d->m_style.handle.normalSize == size)
+        return;
+    d->m_style.handle.normalSize = size;
+    applyStyleUpdate(true);
+}
+
+int Slider2::handleHoverSize() const {
+    return d->m_style.handle.hoverSize;
+}
+
+void Slider2::setHandleHoverSize(int size) {
+    if (d->m_style.handle.hoverSize == size)
+        return;
+    d->m_style.handle.hoverSize = size;
+    applyStyleUpdate(true);
+}
+
+int Slider2::handlePressedSize() const {
+    return d->m_style.handle.pressedSize;
+}
+
+void Slider2::setHandlePressedSize(int size) {
+    if (d->m_style.handle.pressedSize == size)
+        return;
+    d->m_style.handle.pressedSize = size;
+    applyStyleUpdate(true);
+}
+
+SliderHandleShape Slider2::handleShape() const {
+    return d->m_style.handle.shape;
+}
+
+void Slider2::setHandleShape(SliderHandleShape shape) {
+    if (int(shape) < int(SliderHandleShape::Circle) || int(shape) > int(SliderHandleShape::None))
+        return;
+    if (d->m_style.handle.shape == shape)
+        return;
+    d->m_style.handle.shape = shape;
+    applyStyleUpdate(true);
+}
+
+int Slider2::handleCornerRadius() const {
+    return d->m_style.handle.cornerRadius;
+}
+
+void Slider2::setHandleCornerRadius(int radius) {
+    if (d->m_style.handle.cornerRadius == radius)
+        return;
+    d->m_style.handle.cornerRadius = radius;
+    applyStyleUpdate(false);
+}
+
+QIcon Slider2::handleIcon() const {
+    return d->m_style.handle.icon;
+}
+
+void Slider2::setHandleIcon(const QIcon& icon) {
+    d->m_style.handle.icon = icon;
+    applyStyleUpdate(true);
+}
+
+QSize Slider2::handleIconSize() const {
+    return d->m_style.handle.iconSize;
+}
+
+void Slider2::setHandleIconSize(const QSize& size) {
+    if (d->m_style.handle.iconSize == size)
+        return;
+    d->m_style.handle.iconSize = size;
+    applyStyleUpdate(true);
+}
+
+bool Slider2::handleIconHint() const {
+    return d->m_style.handle.iconHint;
+}
+
+void Slider2::setHandleIconHint(bool enabled) {
+    if (d->m_style.handle.iconHint == enabled)
+        return;
+    d->m_style.handle.iconHint = enabled;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleIconNormal() const {
+    return d->m_style.handle.iconNormal;
+}
+
+void Slider2::setHandleIconNormal(const QColor& color) {
+    if (d->m_style.handle.iconNormal == color)
+        return;
+    d->m_style.handle.iconNormal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleIconHover() const {
+    return d->m_style.handle.iconHover;
+}
+
+void Slider2::setHandleIconHover(const QColor& color) {
+    if (d->m_style.handle.iconHover == color)
+        return;
+    d->m_style.handle.iconHover = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleIconPressed() const {
+    return d->m_style.handle.iconPressed;
+}
+
+void Slider2::setHandleIconPressed(const QColor& color) {
+    if (d->m_style.handle.iconPressed == color)
+        return;
+    d->m_style.handle.iconPressed = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::handleIconDisabled() const {
+    return d->m_style.handle.iconDisabled;
+}
+
+void Slider2::setHandleIconDisabled(const QColor& color) {
+    if (d->m_style.handle.iconDisabled == color)
+        return;
+    d->m_style.handle.iconDisabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::handleHitRadius() const {
+    return d->m_style.handle.hitRadius;
+}
+
+void Slider2::setHandleHitRadius(int radius) {
+    if (d->m_style.handle.hitRadius == radius)
+        return;
+    d->m_style.handle.hitRadius = radius;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotNormal() const {
+    return d->m_style.mark.dotNormal;
+}
+
+void Slider2::setMarkDotNormal(const QColor& color) {
+    if (d->m_style.mark.dotNormal == color)
+        return;
+    d->m_style.mark.dotNormal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotActive() const {
+    return d->m_style.mark.dotActive;
+}
+
+void Slider2::setMarkDotActive(const QColor& color) {
+    if (d->m_style.mark.dotActive == color)
+        return;
+    d->m_style.mark.dotActive = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotDisabled() const {
+    return d->m_style.mark.dotDisabled;
+}
+
+void Slider2::setMarkDotDisabled(const QColor& color) {
+    if (d->m_style.mark.dotDisabled == color)
+        return;
+    d->m_style.mark.dotDisabled = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotBorderNormal() const {
+    return d->m_style.mark.dotBorderNormal;
+}
+
+void Slider2::setMarkDotBorderNormal(const QColor& color) {
+    if (d->m_style.mark.dotBorderNormal == color)
+        return;
+    d->m_style.mark.dotBorderNormal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotBorderActive() const {
+    return d->m_style.mark.dotBorderActive;
+}
+
+void Slider2::setMarkDotBorderActive(const QColor& color) {
+    if (d->m_style.mark.dotBorderActive == color)
+        return;
+    d->m_style.mark.dotBorderActive = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDotBorderDisabled() const {
+    return d->m_style.mark.dotBorderDisabled;
+}
+
+void Slider2::setMarkDotBorderDisabled(const QColor& color) {
+    if (d->m_style.mark.dotBorderDisabled == color)
+        return;
+    d->m_style.mark.dotBorderDisabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::markDotSize() const {
+    return d->m_style.mark.dotSize;
+}
+
+void Slider2::setMarkDotSize(int size) {
+    if (d->m_style.mark.dotSize == size)
+        return;
+    d->m_style.mark.dotSize = size;
+    applyStyleUpdate(true);
+}
+
+int Slider2::markDotBorderWidth() const {
+    return d->m_style.mark.dotBorderWidth;
+}
+
+void Slider2::setMarkDotBorderWidth(int width) {
+    if (d->m_style.mark.dotBorderWidth == width)
+        return;
+    d->m_style.mark.dotBorderWidth = width;
+    applyStyleUpdate(true);
+}
+
+QColor Slider2::markLabelColor() const {
+    return d->m_style.mark.labelColor;
+}
+
+void Slider2::setMarkLabelColor(const QColor& color) {
+    if (d->m_style.mark.labelColor == color)
+        return;
+    d->m_style.mark.labelColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markActiveLabelColor() const {
+    return d->m_style.mark.activeLabelColor;
+}
+
+void Slider2::setMarkActiveLabelColor(const QColor& color) {
+    if (d->m_style.mark.activeLabelColor == color)
+        return;
+    d->m_style.mark.activeLabelColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::markDisabledLabelColor() const {
+    return d->m_style.mark.disabledLabelColor;
+}
+
+void Slider2::setMarkDisabledLabelColor(const QColor& color) {
+    if (d->m_style.mark.disabledLabelColor == color)
+        return;
+    d->m_style.mark.disabledLabelColor = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::markLabelSpacing() const {
+    return d->m_style.mark.labelSpacing;
+}
+
+void Slider2::setMarkLabelSpacing(int spacing) {
+    if (d->m_style.mark.labelSpacing == spacing)
+        return;
+    d->m_style.mark.labelSpacing = spacing;
+    applyStyleUpdate(true);
+}
+
+QColor Slider2::tickNormal() const {
+    return d->m_style.tick.normal;
+}
+
+void Slider2::setTickNormal(const QColor& color) {
+    if (d->m_style.tick.normal == color)
+        return;
+    d->m_style.tick.normal = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::tickDisabled() const {
+    return d->m_style.tick.disabled;
+}
+
+void Slider2::setTickDisabled(const QColor& color) {
+    if (d->m_style.tick.disabled == color)
+        return;
+    d->m_style.tick.disabled = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tickWidth() const {
+    return d->m_style.tick.width;
+}
+
+void Slider2::setTickWidth(int width) {
+    if (d->m_style.tick.width == width)
+        return;
+    d->m_style.tick.width = width;
+    applyStyleUpdate(true);
+}
+
+int Slider2::tickHeight() const {
+    return d->m_style.tick.height;
+}
+
+void Slider2::setTickHeight(int height) {
+    if (d->m_style.tick.height == height)
+        return;
+    d->m_style.tick.height = height;
+    applyStyleUpdate(true);
+}
+
+int Slider2::tickSpacing() const {
+    return d->m_style.tick.spacing;
+}
+
+void Slider2::setTickSpacing(int spacing) {
+    if (d->m_style.tick.spacing == spacing)
+        return;
+    d->m_style.tick.spacing = spacing;
+    applyStyleUpdate(true);
+}
+
+SliderTooltipTrigger Slider2::tooltipTrigger() const {
+    return d->m_style.tooltip.trigger;
+}
+
+void Slider2::setTooltipTrigger(SliderTooltipTrigger trigger) {
+    if (int(trigger) < int(SliderTooltipTrigger::Never) || int(trigger) > int(SliderTooltipTrigger::Always))
+        return;
+    if (d->m_style.tooltip.trigger == trigger)
+        return;
+    d->m_style.tooltip.trigger = trigger;
+    applyStyleUpdate(false);
+}
+
+SliderTooltipPlacement Slider2::tooltipPlacement() const {
+    return d->m_style.tooltip.placement;
+}
+
+void Slider2::setTooltipPlacement(SliderTooltipPlacement placement) {
+    if (int(placement) < int(SliderTooltipPlacement::Auto) || int(placement) > int(SliderTooltipPlacement::Right))
+        return;
+    if (d->m_style.tooltip.placement == placement)
+        return;
+    d->m_style.tooltip.placement = placement;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::tooltipBackground() const {
+    return d->m_style.tooltip.background;
+}
+
+void Slider2::setTooltipBackground(const QColor& color) {
+    if (d->m_style.tooltip.background == color)
+        return;
+    d->m_style.tooltip.background = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::tooltipTextColor() const {
+    return d->m_style.tooltip.textColor;
+}
+
+void Slider2::setTooltipTextColor(const QColor& color) {
+    if (d->m_style.tooltip.textColor == color)
+        return;
+    d->m_style.tooltip.textColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::tooltipBorderColor() const {
+    return d->m_style.tooltip.borderColor;
+}
+
+void Slider2::setTooltipBorderColor(const QColor& color) {
+    if (d->m_style.tooltip.borderColor == color)
+        return;
+    d->m_style.tooltip.borderColor = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipBorderWidth() const {
+    return d->m_style.tooltip.borderWidth;
+}
+
+void Slider2::setTooltipBorderWidth(int width) {
+    if (d->m_style.tooltip.borderWidth == width)
+        return;
+    d->m_style.tooltip.borderWidth = width;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipCornerRadius() const {
+    return d->m_style.tooltip.cornerRadius;
+}
+
+void Slider2::setTooltipCornerRadius(int radius) {
+    if (d->m_style.tooltip.cornerRadius == radius)
+        return;
+    d->m_style.tooltip.cornerRadius = radius;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipPaddingLeft() const {
+    return d->m_style.tooltip.padding.left();
+}
+
+void Slider2::setTooltipPaddingLeft(int padding) {
+    if (d->m_style.tooltip.padding.left() == padding)
+        return;
+    d->m_style.tooltip.padding.setLeft(padding);
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipPaddingTop() const {
+    return d->m_style.tooltip.padding.top();
+}
+
+void Slider2::setTooltipPaddingTop(int padding) {
+    if (d->m_style.tooltip.padding.top() == padding)
+        return;
+    d->m_style.tooltip.padding.setTop(padding);
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipPaddingRight() const {
+    return d->m_style.tooltip.padding.right();
+}
+
+void Slider2::setTooltipPaddingRight(int padding) {
+    if (d->m_style.tooltip.padding.right() == padding)
+        return;
+    d->m_style.tooltip.padding.setRight(padding);
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipPaddingBottom() const {
+    return d->m_style.tooltip.padding.bottom();
+}
+
+void Slider2::setTooltipPaddingBottom(int padding) {
+    if (d->m_style.tooltip.padding.bottom() == padding)
+        return;
+    d->m_style.tooltip.padding.setBottom(padding);
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::tooltipShadowColor() const {
+    return d->m_style.tooltip.shadowColor;
+}
+
+void Slider2::setTooltipShadowColor(const QColor& color) {
+    if (d->m_style.tooltip.shadowColor == color)
+        return;
+    d->m_style.tooltip.shadowColor = color;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipShadowRadius() const {
+    return d->m_style.tooltip.shadowRadius;
+}
+
+void Slider2::setTooltipShadowRadius(int radius) {
+    if (d->m_style.tooltip.shadowRadius == radius)
+        return;
+    d->m_style.tooltip.shadowRadius = radius;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipOffset() const {
+    return d->m_style.tooltip.offset;
+}
+
+void Slider2::setTooltipOffset(int offset) {
+    if (d->m_style.tooltip.offset == offset)
+        return;
+    d->m_style.tooltip.offset = offset;
+    applyStyleUpdate(false);
+}
+
+int Slider2::tooltipArrowSize() const {
+    return d->m_style.tooltip.arrowSize;
+}
+
+void Slider2::setTooltipArrowSize(int size) {
+    if (d->m_style.tooltip.arrowSize == size)
+        return;
+    d->m_style.tooltip.arrowSize = size;
+    applyStyleUpdate(false);
+}
+
+QIcon Slider2::decorationStartIcon() const {
+    return d->m_style.decoration.startIcon;
+}
+
+void Slider2::setDecorationStartIcon(const QIcon& icon) {
+    d->m_style.decoration.startIcon = icon;
+    applyStyleUpdate(true);
+}
+
+QIcon Slider2::decorationEndIcon() const {
+    return d->m_style.decoration.endIcon;
+}
+
+void Slider2::setDecorationEndIcon(const QIcon& icon) {
+    d->m_style.decoration.endIcon = icon;
+    applyStyleUpdate(true);
+}
+
+QSize Slider2::decorationIconSize() const {
+    return d->m_style.decoration.iconSize;
+}
+
+void Slider2::setDecorationIconSize(const QSize& size) {
+    if (d->m_style.decoration.iconSize == size)
+        return;
+    d->m_style.decoration.iconSize = size;
+    applyStyleUpdate(true);
+}
+
+int Slider2::decorationSpacing() const {
+    return d->m_style.decoration.spacing;
+}
+
+void Slider2::setDecorationSpacing(int spacing) {
+    if (d->m_style.decoration.spacing == spacing)
+        return;
+    d->m_style.decoration.spacing = spacing;
+    applyStyleUpdate(true);
+}
+
+int Slider2::decorationIconTextSpacing() const {
+    return d->m_style.decoration.iconTextSpacing;
+}
+
+void Slider2::setDecorationIconTextSpacing(int spacing) {
+    if (d->m_style.decoration.iconTextSpacing == spacing)
+        return;
+    d->m_style.decoration.iconTextSpacing = spacing;
+    applyStyleUpdate(true);
+}
+
+QColor Slider2::decorationIconColor() const {
+    return d->m_style.decoration.iconColor;
+}
+
+void Slider2::setDecorationIconColor(const QColor& color) {
+    if (d->m_style.decoration.iconColor == color)
+        return;
+    d->m_style.decoration.iconColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::decorationActiveIconColor() const {
+    return d->m_style.decoration.activeIconColor;
+}
+
+void Slider2::setDecorationActiveIconColor(const QColor& color) {
+    if (d->m_style.decoration.activeIconColor == color)
+        return;
+    d->m_style.decoration.activeIconColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::decorationDisabledIconColor() const {
+    return d->m_style.decoration.disabledIconColor;
+}
+
+void Slider2::setDecorationDisabledIconColor(const QColor& color) {
+    if (d->m_style.decoration.disabledIconColor == color)
+        return;
+    d->m_style.decoration.disabledIconColor = color;
+    applyStyleUpdate(false);
+}
+
+bool Slider2::decorationIconHint() const {
+    return d->m_style.decoration.iconHint;
+}
+
+void Slider2::setDecorationIconHint(bool enabled) {
+    if (d->m_style.decoration.iconHint == enabled)
+        return;
+    d->m_style.decoration.iconHint = enabled;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::decorationTextColor() const {
+    return d->m_style.decoration.textColor;
+}
+
+void Slider2::setDecorationTextColor(const QColor& color) {
+    if (d->m_style.decoration.textColor == color)
+        return;
+    d->m_style.decoration.textColor = color;
+    applyStyleUpdate(false);
+}
+
+QColor Slider2::decorationDisabledTextColor() const {
+    return d->m_style.decoration.disabledTextColor;
+}
+
+void Slider2::setDecorationDisabledTextColor(const QColor& color) {
+    if (d->m_style.decoration.disabledTextColor == color)
+        return;
+    d->m_style.decoration.disabledTextColor = color;
+    applyStyleUpdate(false);
+}
+
+SliderTooltipFormatter Slider2::tooltipFormatter() const {
+    return d->m_tooltipFormatter;
+}
+
+void Slider2::setTooltipFormatter(SliderTooltipFormatter formatter) {
+    d->m_tooltipFormatter = std::move(formatter);
+    updateTooltip();
+}
+
+QSize Slider2::sizeHint() const {
+    return SliderPainter::computeSizeHint(orientation(), d->m_sortedMarks, d->m_style, font(),
+                                          SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
+                                          SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+}
+
+QSize Slider2::minimumSizeHint() const {
+    return SliderPainter::computeMinimumSizeHint(orientation(), d->m_sortedMarks, d->m_style, font(),
+                                                 SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
+                                                 SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+}
+
+void Slider2::rebuildMarks() {
+    d->m_sortedMarks = SliderMath::normalizeMarks(d->m_rawMarks, minimum(), maximum());
+}
+
+void Slider2::updateLayoutCache() {
+    d->m_layout = SliderPainter::computeLayout(rect(), orientation(), invertedAppearance(), d->m_sortedMarks, d->m_style, font(),
+                                               SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
+                                               SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+}
+
+void Slider2::applyStyleUpdate(bool relayout) {
+    if (relayout) {
+        updateLayoutCache();
+        updateGeometry();
+    }
+    refreshStateTargets(true);
+    update();
+    updateTooltip();
+}
+
+void Slider2::refreshStateTargets(bool immediate) {
+    const int duration = d->m_animationEnabled ? qMax(0, d->m_style.stateAnimationDuration) : 0;
+    const bool instant = immediate || !d->m_animationEnabled || duration <= 0 || !isVisible();
+
+    for (auto* transition : {&d->m_railColor, &d->m_trackColor, &d->m_handleFillColor, &d->m_handleBorderColor, &d->m_handleIconColor, &d->m_handleSize})
+        transition->setDuration(duration);
+
+    const bool enabled = isEnabled();
+    const bool pressed = enabled && isSliderDown();
+    const bool hovered = enabled && (d->m_hovered || d->m_handleHovered);
+    const bool handleHovered = enabled && d->m_handleHovered;
+
+    const QColor railTarget = !enabled ? d->m_style.rail.disabled : (hovered ? d->m_style.rail.hover : d->m_style.rail.normal);
+    const QColor trackTarget = !enabled ? d->m_style.track.disabled
+                                        : (pressed ? d->m_style.track.pressed : (hovered ? d->m_style.track.hover : d->m_style.track.normal));
+    const QColor handleFill = !enabled ? d->m_style.handle.disabled
+                                       : (pressed ? d->m_style.handle.pressed : (handleHovered ? d->m_style.handle.hover : d->m_style.handle.normal));
+    const QColor handleBorder = !enabled ? d->m_style.handle.borderDisabled
+                                         : (pressed ? d->m_style.handle.borderPressed
+                                                    : (handleHovered ? d->m_style.handle.borderHover : d->m_style.handle.borderNormal));
+    const QColor rawIconColor = !enabled ? d->m_style.handle.iconDisabled
+                                         : (pressed ? d->m_style.handle.iconPressed
+                                                    : (handleHovered ? d->m_style.handle.iconHover : d->m_style.handle.iconNormal));
+    const QColor handleIcon = rawIconColor.isValid() ? rawIconColor : handleBorder;
+    const double handleSize = !enabled ? double(d->m_style.handle.normalSize)
+                                       : (pressed ? double(d->m_style.handle.pressedSize)
+                                                  : (handleHovered ? double(d->m_style.handle.hoverSize) : double(d->m_style.handle.normalSize)));
+
+    ColorTransitionUtils::setTarget(d->m_railColor, railTarget, instant);
+    ColorTransitionUtils::setTarget(d->m_trackColor, trackTarget, instant);
+    ColorTransitionUtils::setTarget(d->m_handleFillColor, handleFill, instant);
+    ColorTransitionUtils::setTarget(d->m_handleBorderColor, handleBorder, instant);
+    ColorTransitionUtils::setTarget(d->m_handleIconColor, handleIcon, instant);
+    d->m_handleSize.setTarget(handleSize, instant);
+}
+
+void Slider2::updateTooltip(bool forceHide) {
+    const SliderTooltipTrigger trigger = d->m_style.tooltip.trigger;
+    bool shouldShow = false;
+    if (!forceHide && isVisible() && isEnabled() && trigger != SliderTooltipTrigger::Never) {
+        switch (trigger) {
+            case SliderTooltipTrigger::Never:
+                shouldShow = false;
+                break;
+            case SliderTooltipTrigger::OnHover:
+                shouldShow = d->m_handleHovered || isSliderDown();
+                break;
+            case SliderTooltipTrigger::OnDrag:
+                shouldShow = isSliderDown();
+                break;
+            case SliderTooltipTrigger::Always:
+                shouldShow = true;
+                break;
+        }
+    }
+
+    if (!shouldShow) {
+        if (d->m_tooltip)
+            d->m_tooltip->hideTooltip();
+        return;
+    }
+
+    const int displayValue = d->m_draggingFree
+        ? SliderMath::snapValue(qRound(animatedPosition()), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly)
+        : (isSliderDown() ? sliderPosition() : value());
+    const QString text = formatTooltip(displayValue);
+    if (text.isEmpty()) {
+        if (d->m_tooltip)
+            d->m_tooltip->hideTooltip();
+        return;
+    }
+
+    if (!d->m_tooltip)
+        d->m_tooltip = new SliderTooltipPopup(this);
+
+    const double posValue = animatedPosition();
+    const QPointF center = handleCenterPoint(posValue);
+    const qreal size = d->m_handleSize.current().isValid() ? d->m_handleSize.current().toDouble() : double(d->m_style.handle.normalSize);
+    QSizeF anchorSize(size, size);
+    if (d->m_style.handle.shape == SliderHandleShape::None && !d->m_style.handle.icon.isNull()) {
+        const qreal scale = d->m_style.handle.normalSize > 0 ? (size / qreal(d->m_style.handle.normalSize)) : 1.0;
+        anchorSize = QSizeF(qMax(1, d->m_style.handle.iconSize.width()) * scale,
+                            qMax(1, d->m_style.handle.iconSize.height()) * scale);
+    }
+    d->m_tooltip->showForAnchor(this, mapToGlobal(center.toPoint()), anchorSize, orientation(), text, d->m_style.tooltip);
+}
+
+void Slider2::attachWindowFilter() {
+    QWidget* top = window();
+    if (top == this || top == d->m_watchedWindow)
+        return;
+    detachWindowFilter();
+    if (top) {
+        d->m_watchedWindow = top;
+        top->installEventFilter(this);
+    }
+}
+
+void Slider2::detachWindowFilter() {
+    if (d->m_watchedWindow) {
+        d->m_watchedWindow->removeEventFilter(this);
+        d->m_watchedWindow = nullptr;
+    }
+}
+
+int Slider2::valueForPoint(const QPointF& pos) const {
+    const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
+    const double raw = SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                                     invertedAppearance(), orientation());
+    return SliderMath::snapValue(qRound(raw), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+}
+
+bool Slider2::hitTestHandle(const QPointF& pos) const {
+    const QPointF center = handleCenterPoint(animatedPosition());
+    const qreal size = d->m_handleSize.current().isValid() ? d->m_handleSize.current().toDouble() : double(d->m_style.handle.normalSize);
+    qreal visualHalf = size / 2.0;
+    if (d->m_style.handle.shape == SliderHandleShape::None && !d->m_style.handle.icon.isNull()) {
+        const qreal scale = d->m_style.handle.normalSize > 0 ? (size / qreal(d->m_style.handle.normalSize)) : 1.0;
+        visualHalf = qMax(qMax(1, d->m_style.handle.iconSize.width()), qMax(1, d->m_style.handle.iconSize.height())) * scale / 2.0;
+    }
+    const qreal radius = qMax(visualHalf + 2.0, qreal(d->m_style.handle.hitRadius));
+    const qreal dx = pos.x() - center.x();
+    const qreal dy = pos.y() - center.y();
+    return (dx * dx + dy * dy) <= (radius * radius);
+}
+
+QPointF Slider2::handleCenterPoint(double value) const {
+    const qreal coord = SliderMath::valueToCoordinate(value, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                                      invertedAppearance(), orientation());
+    return orientation() == Qt::Horizontal ? QPointF(coord, d->m_layout.crossCenter) : QPointF(d->m_layout.crossCenter, coord);
+}
+
+QVector<QPair<double, double>> Slider2::activeValueRanges(double currentPos) const {
+    if (!d->m_included)
+        return {{currentPos, currentPos}};
+    const double anchor = d->m_hasStartPoint ? double(qBound(minimum(), d->m_startPoint, maximum())) : double(minimum());
+    return {{qMin(anchor, currentPos), qMax(anchor, currentPos)}};
+}
+
+bool Slider2::event(QEvent* event) {
+    switch (event->type()) {
+        case QEvent::HoverEnter:
+        case QEvent::Enter:
+            d->m_hovered = true;
+            refreshStateTargets();
+            break;
+        case QEvent::HoverLeave:
+        case QEvent::Leave:
+            d->m_hovered = false;
+            d->m_handleHovered = false;
+            refreshStateTargets();
+            updateTooltip();
+            break;
+        case QEvent::EnabledChange:
+            if (!isEnabled()) {
+                d->m_hovered = false;
+                d->m_handleHovered = false;
+                d->m_pointerInput = false;
+                d->m_draggingFree = false;
+                setSliderDown(false);
+                updateTooltip(true);
+            }
+            refreshStateTargets(true);
+            update();
+            break;
+        case QEvent::FontChange:
+        case QEvent::StyleChange:
+        case QEvent::LayoutDirectionChange:
+            updateLayoutCache();
+            updateGeometry();
+            update();
+            updateTooltip();
+            break;
+        case QEvent::ParentChange:
+            attachWindowFilter();
+            break;
+        default:
+            break;
+    }
+    return QSlider::event(event);
+}
+
+bool Slider2::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == d->m_watchedWindow) {
+        if (event->type() == QEvent::Move || event->type() == QEvent::Resize)
+            updateTooltip();
+        else if (event->type() == QEvent::Hide || event->type() == QEvent::WindowDeactivate)
+            updateTooltip(true);
+    }
+    return QSlider::eventFilter(watched, event);
+}
+
+void Slider2::paintEvent(QPaintEvent*) {
+    if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum()) {
+        d->m_lastMinimum = minimum();
+        d->m_lastMaximum = maximum();
+        rebuildMarks();
+        d->m_position.setTarget(double(sliderPosition()), true);
+    }
+
+    updateLayoutCache();
+
+    QStyleOptionSlider option;
+    initStyleOption(&option);
+    const QStyleOptionSlider original = option;
+    option.tickPosition = QSlider::NoTicks;
+    option.subControls = QStyle::SC_SliderGroove | QStyle::SC_SliderHandle;
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    drawSlider(painter, option);
+    if (original.tickPosition != QSlider::NoTicks) {
+        QStyleOptionSlider ticks = original;
+        ticks.subControls = QStyle::SC_SliderTickmarks;
+        drawTicks(painter, ticks);
+    }
+}
+
+void Slider2::drawSlider(QPainter& painter, const QStyleOptionSlider&) {
+    const double posValue = animatedPosition();
+    const qreal handleCoord = SliderMath::valueToCoordinate(posValue, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                                            invertedAppearance(), orientation());
+
+    drawDecorations(painter);
+    drawRail(painter, d->m_layout.railRect);
+
+    if (d->m_included) {
+        const double anchor = d->m_hasStartPoint ? double(qBound(minimum(), d->m_startPoint, maximum())) : double(minimum());
+        const qreal anchorCoord = SliderMath::valueToCoordinate(anchor, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                                                invertedAppearance(), orientation());
+        const QRectF trackRect = SliderPainter::trackRectForRange(d->m_layout, orientation(), anchorCoord, handleCoord, d->m_style.track.thickness);
+        drawTrack(painter, trackRect);
+    }
+
+    drawMarks(painter);
+
+    const qreal handleSize = d->m_handleSize.current().isValid() ? d->m_handleSize.current().toDouble() : double(d->m_style.handle.normalSize);
+    const QRectF handleRect = SliderPainter::handleRectAt(d->m_layout, orientation(), handleCoord, handleSize);
+    drawHandle(painter, handleRect, d->m_handleHovered, isSliderDown(), hasFocus());
+}
+
+void Slider2::drawTicks(QPainter& painter, const QStyleOptionSlider& option) {
+    const int interval = tickInterval() > 0 ? tickInterval() : qMax(1, pageStep());
+    SliderPainter::drawTicks(painter, d->m_layout, orientation(), invertedAppearance(), minimum(), maximum(),
+                             interval, option.tickPosition, isEnabled(), d->m_style);
+}
+
+void Slider2::drawRail(QPainter& painter, const QRectF& railRect) {
+    const QColor color = d->m_railColor.current().isValid() ? d->m_railColor.current().value<QColor>() : d->m_style.rail.normal;
+    SliderPainter::drawRail(painter, railRect, color, d->m_style.rail.cornerRadius);
+}
+
+void Slider2::drawTrack(QPainter& painter, const QRectF& trackRect) {
+    const QColor color = d->m_trackColor.current().isValid() ? d->m_trackColor.current().value<QColor>() : d->m_style.track.normal;
+    SliderPainter::drawTrack(painter, trackRect, color, d->m_style.track.cornerRadius);
+}
+
+void Slider2::drawMarks(QPainter& painter) {
+    if (!d->m_showDots && d->m_sortedMarks.isEmpty())
+        return;
+    SliderPainter::drawDotsAndMarks(painter, d->m_layout, rect(), orientation(), invertedAppearance(), minimum(), maximum(), singleStep(),
+                                    d->m_showDots, d->m_sortedMarks, activeValueRanges(animatedPosition()), isEnabled(), d->m_style, font());
+}
+
+void Slider2::drawHandle(QPainter& painter, const QRectF& handleRect, bool, bool, bool focused) {
+    const QColor fill = d->m_handleFillColor.current().isValid() ? d->m_handleFillColor.current().value<QColor>() : d->m_style.handle.normal;
+    const QColor border = d->m_handleBorderColor.current().isValid() ? d->m_handleBorderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
+    const QColor iconColor = d->m_handleIconColor.current().isValid() ? d->m_handleIconColor.current().value<QColor>() : border;
+    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, fill, border, iconColor, focused, isEnabled());
+}
+
+void Slider2::drawDecorations(QPainter& painter) {
+    const double posValue = animatedPosition();
+    const double mid = (double(minimum()) + double(maximum())) / 2.0;
+    const bool startActive = posValue <= mid;
+    const bool endActive = posValue >= mid;
+    SliderPainter::drawDecorations(painter, d->m_layout, startActive, endActive, isEnabled(), d->m_style, font());
+}
+
+QString Slider2::formatTooltip(int value) const {
+    if (d->m_tooltipFormatter)
+        return d->m_tooltipFormatter(value, 0);
+    return QString::number(value);
+}
+
+double Slider2::animatedPosition() const {
+    if (d->m_draggingFree || d->m_position.isRunning())
+        return d->m_position.current().toDouble();
+    return double(sliderPosition());
+}
+
+void Slider2::mousePressEvent(QMouseEvent* event) {
+    if (!isEnabled() || event->button() != Qt::LeftButton) {
+        QSlider::mousePressEvent(event);
+        return;
+    }
+
+    event->accept();
+    setFocus(Qt::MouseFocusReason);
+    updateLayoutCache();
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF pos = event->position();
+#else
+    const QPointF pos = event->localPos();
+#endif
+
+    d->m_pointerInput = true;
+    d->m_draggingFree = true;
+    d->m_handleHovered = true;
+    const bool onHandle = hitTestHandle(pos);
+    const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
+    const double rawValue = onHandle
+        ? animatedPosition()
+        : SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                        invertedAppearance(), orientation());
+
+    setSliderDown(true);
+    d->m_position.setTarget(rawValue, true);
+
+    const bool discreteSnap = d->m_snapToMarksOnly || singleStep() > 1;
+    if (!onHandle && !discreteSnap) {
+        const int rounded = qBound(minimum(), qRound(rawValue), maximum());
+        d->m_suppressPositionSync = true;
+        setSliderPosition(rounded);
+        if (hasTracking())
+            setValue(rounded);
+        d->m_suppressPositionSync = false;
+    }
+
+    refreshStateTargets();
+    update();
+    updateTooltip();
+}
+
+void Slider2::mouseMoveEvent(QMouseEvent* event) {
+    if (!isEnabled()) {
+        QSlider::mouseMoveEvent(event);
+        return;
+    }
+
+    updateLayoutCache();
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF pos = event->position();
+#else
+    const QPointF pos = event->localPos();
+#endif
+
+    if (isSliderDown() && (event->buttons() & Qt::LeftButton)) {
+        event->accept();
+        const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
+        const double rawValue = SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
+                                                              invertedAppearance(), orientation());
+        d->m_draggingFree = true;
+        d->m_position.setTarget(rawValue, true);
+
+        const bool discreteSnap = d->m_snapToMarksOnly || singleStep() > 1;
+        if (!discreteSnap) {
+            const int rounded = qBound(minimum(), qRound(rawValue), maximum());
+            if (rounded != sliderPosition()) {
+                d->m_suppressPositionSync = true;
+                setSliderPosition(rounded);
+                if (hasTracking())
+                    setValue(rounded);
+                d->m_suppressPositionSync = false;
+            }
+        }
+
+        update();
+        updateTooltip();
+        return;
+    }
+
+    const bool nowHandleHovered = hitTestHandle(pos);
+    if (d->m_handleHovered != nowHandleHovered) {
+        d->m_handleHovered = nowHandleHovered;
+        setCursor(nowHandleHovered ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        refreshStateTargets();
+        updateTooltip();
+    }
+}
+
+void Slider2::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() != Qt::LeftButton || !isSliderDown()) {
+        QSlider::mouseReleaseEvent(event);
+        return;
+    }
+
+    event->accept();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF pos = event->position();
+#else
+    const QPointF pos = event->localPos();
+#endif
+
+    const double dropValue = d->m_position.current().isValid() ? d->m_position.current().toDouble() : double(sliderPosition());
+    const int snappedTarget = SliderMath::snapValue(qRound(dropValue), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+
+    d->m_draggingFree = false;
+    d->m_pointerInput = false;
+    d->m_suppressPositionSync = true;
+    setSliderDown(false);
+    setSliderPosition(snappedTarget);
+    setValue(snappedTarget);
+    d->m_suppressPositionSync = false;
+
+    const bool immediate = !d->m_animationEnabled || d->m_position.duration() <= 0;
+    d->m_position.setTarget(double(snappedTarget), immediate);
+
+    d->m_handleHovered = hitTestHandle(pos);
+    setCursor(d->m_handleHovered ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    refreshStateTargets();
+    update();
+    updateTooltip();
+}
+
+void Slider2::keyPressEvent(QKeyEvent* event) {
+    if (!isEnabled()) {
+        QSlider::keyPressEvent(event);
+        return;
+    }
+
+    const bool reverse = invertedAppearance();
+    int deltaSteps = 0;
+    bool usePageStep = false;
+    bool jumpToEnd = false;
+    int endValue = value();
+
+    switch (event->key()) {
+        case Qt::Key_Left:
+            deltaSteps = (orientation() == Qt::Horizontal && reverse) ? 1 : -1;
+            break;
+        case Qt::Key_Right:
+            deltaSteps = (orientation() == Qt::Horizontal && reverse) ? -1 : 1;
+            break;
+        case Qt::Key_Up:
+            deltaSteps = (orientation() == Qt::Vertical && reverse) ? -1 : 1;
+            break;
+        case Qt::Key_Down:
+            deltaSteps = (orientation() == Qt::Vertical && reverse) ? 1 : -1;
+            break;
+        case Qt::Key_PageUp:
+            deltaSteps = reverse ? -1 : 1;
+            usePageStep = true;
+            break;
+        case Qt::Key_PageDown:
+            deltaSteps = reverse ? 1 : -1;
+            usePageStep = true;
+            break;
+        case Qt::Key_Home:
+            jumpToEnd = true;
+            endValue = minimum();
+            break;
+        case Qt::Key_End:
+            jumpToEnd = true;
+            endValue = maximum();
+            break;
+        default:
+            QSlider::keyPressEvent(event);
+            return;
+    }
+
+    event->accept();
+    int target = value();
+    if (jumpToEnd) {
+        target = endValue;
+    } else if (d->m_snapToMarksOnly) {
+        target = SliderMath::stepValue(value(), deltaSteps, minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+    } else if (usePageStep) {
+        const qint64 raw = qBound(qint64(minimum()), qint64(value()) + qint64(deltaSteps) * qMax(1, pageStep()), qint64(maximum()));
+        target = SliderMath::snapValue(static_cast<int>(raw), minimum(), maximum(), singleStep(), d->m_sortedMarks, false);
+    } else {
+        target = SliderMath::stepValue(value(), deltaSteps, minimum(), maximum(), singleStep(), d->m_sortedMarks, false);
+    }
+
+    if (target != value())
+        setValue(target);
+}
+
+void Slider2::wheelEvent(QWheelEvent* event) {
+    if (!isEnabled()) {
+        event->ignore();
+        return;
+    }
+    const QPoint delta = event->angleDelta();
+    const int raw = delta.y() != 0 ? delta.y() : delta.x();
+    if (raw == 0) {
+        event->ignore();
+        return;
+    }
+    const int sign = (raw > 0 ? 1 : -1) * (invertedAppearance() ? -1 : 1);
+    const int target = SliderMath::stepValue(value(), sign, minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+    if (target != value())
+        setValue(target);
+    event->accept();
+}
+
+void Slider2::resizeEvent(QResizeEvent* event) {
+    QSlider::resizeEvent(event);
+    updateLayoutCache();
+    updateTooltip();
+}
+
+void Slider2::moveEvent(QMoveEvent* event) {
+    QSlider::moveEvent(event);
+    updateTooltip();
+}
+
+void Slider2::showEvent(QShowEvent* event) {
+    QSlider::showEvent(event);
+    attachWindowFilter();
+    updateLayoutCache();
+    refreshStateTargets(true);
+    updateTooltip();
+}
+
+void Slider2::hideEvent(QHideEvent* event) {
+    QSlider::hideEvent(event);
+    d->m_position.setTarget(double(sliderPosition()), true);
+    refreshStateTargets(true);
+    updateTooltip(true);
+}
+
+void Slider2::focusInEvent(QFocusEvent* event) {
+    QSlider::focusInEvent(event);
+    update();
+}
+
+void Slider2::focusOutEvent(QFocusEvent* event) {
+    QSlider::focusOutEvent(event);
+    update();
+}
+
+void Slider2::sliderChange(SliderChange change) {
+    QSlider::sliderChange(change);
+    if (change == SliderRangeChange) {
+        d->m_lastMinimum = minimum();
+        d->m_lastMaximum = maximum();
+        rebuildMarks();
+        if (d->m_snapToMarksOnly) {
+            const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+            if (snapped != value()) {
+                d->m_suppressValueSnap = true;
+                setValue(snapped);
+                d->m_suppressValueSnap = false;
+            }
+        }
+        d->m_position.setTarget(double(sliderPosition()), true);
+        updateLayoutCache();
+        updateGeometry();
+        updateTooltip();
+    } else if (change == SliderOrientationChange) {
+        updateLayoutCache();
+        updateGeometry();
+        updateTooltip();
+    } else if (change == SliderValueChange) {
+        updateTooltip();
+    }
+}
+
+} // namespace animatedwidgets

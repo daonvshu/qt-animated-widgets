@@ -14,6 +14,10 @@ add_library(animatedwidgetsdesigner MODULE
     progressbars/progressbarplugin.cpp
     sliders/sliderplugin.h
     sliders/sliderplugin.cpp
+    sliders/slider2plugin.h
+    sliders/slider2plugin.cpp
+    sliders/rangesliderplugin.h
+    sliders/rangesliderplugin.cpp
     inputs/inputplugin.h
     inputs/inputplugin.cpp
     labels/labelplugin.h

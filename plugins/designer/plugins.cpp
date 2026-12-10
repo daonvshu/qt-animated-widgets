@@ -6,6 +6,8 @@
 #include "inputs/inputplugin.h"
 #include "labels/labelplugin.h"
 #include "progressbars/progressbarplugin.h"
+#include "sliders/rangesliderplugin.h"
+#include "sliders/slider2plugin.h"
 #include "sliders/sliderplugin.h"
 #include "switches/switchplugin.h"
 #include "tags/tagplugin.h"
@@ -19,6 +21,8 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new SwitchPlugin(this));
     m_widgets.append(new ProgressBarPlugin(this));
     m_widgets.append(new SliderPlugin(this));
+    m_widgets.append(new Slider2Plugin(this));
+    m_widgets.append(new RangeSliderPlugin(this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Icon, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::ClickableIcon, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Multiline, this));

@@ -40,7 +40,7 @@ Slider::~Slider() = default;
 void Slider::initializeAnimation() {
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
-    d->m_position.setDuration(220);
+    d->m_position.setDuration(300);
     d->m_position.setEasingCurve(QEasingCurve::OutCubic);
     d->m_position.setTarget(double(value()), true);
     connect(&d->m_position, &ValueTransition::valueChanged, this, [this] { update(); });

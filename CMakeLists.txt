@@ -207,8 +207,19 @@ add_library(AnimatedWidgetsWidgets
     src/animatedwidgets/switches/switch.cpp
     include/animatedwidgets/progressbars/progressbar.h
     src/animatedwidgets/progressbars/progressbar.cpp
+    include/animatedwidgets/sliders/sliderstyle.h
     include/animatedwidgets/sliders/slider.h
     src/animatedwidgets/sliders/slider.cpp
+    include/animatedwidgets/sliders/slider2.h
+    src/animatedwidgets/sliders/slider2.cpp
+    include/animatedwidgets/sliders/rangeslider.h
+    src/animatedwidgets/sliders/rangeslider.cpp
+    src/animatedwidgets/sliders/internal/slidermath.h
+    src/animatedwidgets/sliders/internal/slidermath.cpp
+    src/animatedwidgets/sliders/internal/sliderpainter.h
+    src/animatedwidgets/sliders/internal/sliderpainter.cpp
+    src/animatedwidgets/sliders/internal/slidertooltip.h
+    src/animatedwidgets/sliders/internal/slidertooltip.cpp
     include/animatedwidgets/scrollbars/scrollbarstyle.h
     include/animatedwidgets/scrollbars/scrollbar.h
     src/animatedwidgets/scrollbars/scrollbar.cpp
