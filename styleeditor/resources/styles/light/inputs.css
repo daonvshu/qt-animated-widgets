@@ -42,21 +42,19 @@ animatedwidgets--PlainTextEdit {
     qproperty-textColor: #172033;
 }
 
-#ColorPickerDialog QSlider#alphaSlider::groove:horizontal {
-    background: #e5e6eb;
-}
-
-#ColorPickerDialog QSlider#alphaSlider::sub-page:horizontal {
-    background: #1557f0;
-}
-
-#ColorPickerDialog QSlider#alphaSlider::handle:horizontal {
-    background: #feffff;
-    border-color: #1557f0;
-}
-
-#ColorPickerDialog QSlider#alphaSlider::handle:horizontal:hover {
-    border-color: #4080ff;
+#ColorPickerDialog animatedwidgets--Slider2#alphaSlider {
+    qproperty-railNormal: #e5e6eb;
+    qproperty-railHover: #d7dde8;
+    qproperty-trackNormal: #1557f0;
+    qproperty-trackHover: #4080ff;
+    qproperty-trackPressed: #1046c6;
+    qproperty-handleNormal: #feffff;
+    qproperty-handleHover: #feffff;
+    qproperty-handlePressed: #feffff;
+    qproperty-handleBorderNormal: #1557f0;
+    qproperty-handleBorderHover: #4080ff;
+    qproperty-handleBorderPressed: #1046c6;
+    qproperty-handleFocusRingColor: rgba(21, 87, 240, 56);
 }
 
 #ColorPickerDialog animatedwidgets--LineEdit[colorPickerControl="true"] {

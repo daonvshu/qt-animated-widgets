@@ -205,8 +205,11 @@ add_library(AnimatedWidgetsWidgets
     include/animatedwidgets/buttons/variantbuttons.h
     include/animatedwidgets/switches/switch.h
     src/animatedwidgets/switches/switch.cpp
+    include/animatedwidgets/progressbars/progressbarstyle.h
     include/animatedwidgets/progressbars/progressbar.h
     src/animatedwidgets/progressbars/progressbar.cpp
+    include/animatedwidgets/progressbars/progressbar2.h
+    src/animatedwidgets/progressbars/progressbar2.cpp
     include/animatedwidgets/sliders/sliderstyle.h
     include/animatedwidgets/sliders/slider.h
     src/animatedwidgets/sliders/slider.cpp

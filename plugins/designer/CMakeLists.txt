@@ -12,6 +12,8 @@ add_library(animatedwidgetsdesigner MODULE
     switches/switchplugin.cpp
     progressbars/progressbarplugin.h
     progressbars/progressbarplugin.cpp
+    progressbars/progressbar2plugin.h
+    progressbars/progressbar2plugin.cpp
     sliders/sliderplugin.h
     sliders/sliderplugin.cpp
     sliders/slider2plugin.h

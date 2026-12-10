@@ -229,8 +229,8 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
 
     // Keep Qt's built-in state and data setters (such as range, value and checked) in C++.
     if (!QByteArray(meta.enclosingMetaObject()->className()).startsWith("animatedwidgets::")
-        || property.name == QStringLiteral("realValue") || property.name == QStringLiteral("hasError")
-        || property.name == QStringLiteral("passwordVisible")) {
+        || property.name == QStringLiteral("realValue") || property.name == QStringLiteral("secondaryValue")
+        || property.name == QStringLiteral("hasError") || property.name == QStringLiteral("passwordVisible")) {
         return {};
     }
     switch (property.type) {

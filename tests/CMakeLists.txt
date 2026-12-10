@@ -18,6 +18,11 @@ target_link_libraries(tstsliders PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION
 target_include_directories(tstsliders PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstsliders COMMAND tstsliders)
 
+add_executable(tstprogressbars tstprogressbars.cpp)
+target_link_libraries(tstprogressbars PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstprogressbars PRIVATE "${PROJECT_SOURCE_DIR}/src")
+add_test(NAME tstprogressbars COMMAND tstprogressbars)
+
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)
 target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")

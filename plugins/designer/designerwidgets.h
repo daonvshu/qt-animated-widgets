@@ -32,6 +32,7 @@
 #include "animatedwidgets/labels/marqueelabel.h"
 #include "animatedwidgets/labels/multilinelabel.h"
 #include "animatedwidgets/progressbars/progressbar.h"
+#include "animatedwidgets/progressbars/progressbar2.h"
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider.h"
 #include "animatedwidgets/sliders/slider2.h"
@@ -123,6 +124,11 @@ class ProgressBar : public animatedwidgets::ProgressBar {
     Q_OBJECT
 public:
     using animatedwidgets::ProgressBar::ProgressBar;
+};
+class ProgressBar2 : public animatedwidgets::ProgressBar2 {
+    Q_OBJECT
+public:
+    using animatedwidgets::ProgressBar2::ProgressBar2;
 };
 class Slider : public animatedwidgets::Slider {
     Q_OBJECT

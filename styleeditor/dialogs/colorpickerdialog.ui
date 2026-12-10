@@ -37,21 +37,16 @@
     border: none;
 }
 
-#ColorPickerDialog QSlider#alphaSlider::groove:horizontal {
-    height: 4px;
-    border-radius: 2px;
-}
-
-#ColorPickerDialog QSlider#alphaSlider::sub-page:horizontal {
-    border-radius: 2px;
-}
-
-#ColorPickerDialog QSlider#alphaSlider::handle:horizontal {
-    width: 12px;
-    margin: -5px 0;
-    border-width: 1px;
-    border-style: solid;
-    border-radius: 7px;
+#ColorPickerDialog animatedwidgets--Slider2#alphaSlider {
+    qproperty-railThickness: 4;
+    qproperty-railCornerRadius: 2;
+    qproperty-trackThickness: 4;
+    qproperty-trackCornerRadius: 2;
+    qproperty-handleNormalSize: 13;
+    qproperty-handleHoverSize: 15;
+    qproperty-handlePressedSize: 15;
+    qproperty-handleBorderWidth: 2;
+    qproperty-tooltipTrigger: &quot;Never&quot;;
 }
 
 #ColorPickerDialog animatedwidgets--LineEdit[colorPickerControl=&quot;true&quot;] {
@@ -90,13 +85,15 @@
 #ColorPickerDialog animatedwidgets--IconLineEdit#alphaValueEdit {
     border: none;
     padding: 0px;
-    min-width: 0px;
     font-size: 12px;
     qproperty-borderVisible: true;
     qproperty-borderWidth: 1;
     qproperty-cornerRadius: 4;
-    qproperty-contentPadding: 2;
+    qproperty-contentPadding: 6;
     qproperty-trailingIconHint: true;
+    qproperty-trailingIconBackgroundHover: transparent;
+    qproperty-trailingIconBackgroundPressed: transparent;
+    qproperty-trailingIconBackgroundDisabled: transparent;
 }
 
 #ColorPickerDialog animatedwidgets--HoverIconButton#btn_screen {
@@ -457,14 +454,34 @@
      </item>
      <item>
       <widget class="aw::HoverIconButton" name="btn_screen">
-       <property name="minimumSize"><size><width>32</width><height>32</height></size></property>
-       <property name="maximumSize"><size><width>32</width><height>32</height></size></property>
-       <property name="toolTip"><string>Pick a color from the screen</string></property>
-       <property name="accessibleName"><string>Screen color picker</string></property>
-       <property name="icon">
-        <iconset resource="../resources/styleeditor.qrc"><normaloff>:/styleeditor/icons/eyedropper.svg</normaloff>:/styleeditor/icons/eyedropper.svg</iconset>
+       <property name="minimumSize">
+        <size>
+         <width>32</width>
+         <height>32</height>
+        </size>
        </property>
-       <property name="iconSize"><size><width>18</width><height>18</height></size></property>
+       <property name="maximumSize">
+        <size>
+         <width>32</width>
+         <height>32</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Pick a color from the screen</string>
+       </property>
+       <property name="accessibleName">
+        <string>Screen color picker</string>
+       </property>
+       <property name="icon">
+        <iconset resource="../resources/styleeditor.qrc">
+         <normaloff>:/styleeditor/icons/eyedropper.svg</normaloff>:/styleeditor/icons/eyedropper.svg</iconset>
+       </property>
+       <property name="iconSize">
+        <size>
+         <width>18</width>
+         <height>18</height>
+        </size>
+       </property>
       </widget>
      </item>
     </layout>
@@ -472,7 +489,7 @@
    <item>
     <layout class="QHBoxLayout" name="alphaLayout" stretch="0,1,0">
      <property name="spacing">
-      <number>8</number>
+      <number>4</number>
      </property>
      <property name="leftMargin">
       <number>16</number>
@@ -491,7 +508,7 @@
       </widget>
      </item>
      <item>
-      <widget class="aw::Slider" name="alphaSlider">
+      <widget class="aw::Slider2" name="alphaSlider">
        <property name="minimumSize">
         <size>
          <width>0</width>
@@ -522,22 +539,28 @@
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
        </property>
-       <property name="animationEnabled">
-        <bool>false</bool>
+       <property name="animationEnabled" stdset="0">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
      <item>
       <widget class="aw::IconLineEdit" name="alphaValueEdit">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
        <property name="minimumSize">
         <size>
-         <width>56</width>
+         <width>62</width>
          <height>32</height>
         </size>
        </property>
        <property name="maximumSize">
         <size>
-         <width>56</width>
+         <width>62</width>
          <height>32</height>
         </size>
        </property>
@@ -550,6 +573,9 @@
        <property name="text">
         <string>255</string>
        </property>
+       <property name="alignment">
+        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+       </property>
        <property name="trailingIcon">
         <iconset>
          <normaloff>:/animatedwidgets/comboboxes/dropdown.svg</normaloff>:/animatedwidgets/comboboxes/dropdown.svg</iconset>
@@ -561,10 +587,7 @@
         </size>
        </property>
        <property name="iconSpacing">
-        <number>4</number>
-       </property>
-       <property name="alignment">
-        <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+        <number>2</number>
        </property>
       </widget>
      </item>
@@ -686,19 +709,9 @@
    <header>animatedwidgets/buttons/filledbutton.h</header>
   </customwidget>
   <customwidget>
-   <class>aw::IconLineEdit</class>
-   <extends>QLineEdit</extends>
-   <header>animatedwidgets/inputs/iconlineedit.h</header>
-  </customwidget>
-  <customwidget>
    <class>aw::HoverIconButton</class>
    <extends>QPushButton</extends>
    <header>animatedwidgets/buttons/hovericonbutton.h</header>
-  </customwidget>
-  <customwidget>
-   <class>aw::Slider</class>
-   <extends>QSlider</extends>
-   <header>animatedwidgets/sliders/slider.h</header>
   </customwidget>
   <customwidget>
    <class>aw::LineEdit</class>
@@ -706,9 +719,19 @@
    <header>animatedwidgets/inputs/lineedit.h</header>
   </customwidget>
   <customwidget>
+   <class>aw::IconLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>animatedwidgets/inputs/iconlineedit.h</header>
+  </customwidget>
+  <customwidget>
    <class>aw::ComboBox</class>
    <extends>QComboBox</extends>
    <header>animatedwidgets/comboboxes/combobox.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::Slider2</class>
+   <extends>QSlider</extends>
+   <header>animatedwidgets/sliders/slider2.h</header>
   </customwidget>
   <customwidget>
    <class>VSColorPicker</class>
