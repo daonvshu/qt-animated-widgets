@@ -57,6 +57,7 @@ signals:
     void realValueChanged(double value);
 
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     virtual void drawProgressBar(QPainter& painter, const QStyleOptionProgressBar& option);
     double animatedValue() const;
@@ -64,6 +65,7 @@ protected:
 private:
     void synchronizeRange();
     QString displayText(double displayedValue) const;
+    void scheduleStyleUpdate();
     void updateStyleSheet();
     struct Private;
     QScopedPointer<Private> d;

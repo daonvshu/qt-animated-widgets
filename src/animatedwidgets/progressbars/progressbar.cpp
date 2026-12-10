@@ -1,20 +1,17 @@
 #include "animatedwidgets/progressbars/progressbar.h"
 #include "animatedwidgets/core/valuetransition.h"
 
+#include <QEvent>
 #include <QPainter>
 #include <QStyle>
 #include <QStyleOptionProgressBar>
+#include <QTimer>
 
 #include <cmath>
 
 namespace animatedwidgets {
 
 struct ProgressBar::Private {
-    explicit Private(ProgressBar* owner)
-        : m_valueTransition(owner)
-    {
-    }
-
     ValueTransition m_valueTransition;
     bool m_animationEnabled = true;
     bool m_settingRealValue = false;
@@ -28,13 +25,17 @@ struct ProgressBar::Private {
     QColor m_textColor;
     int m_borderWidth = 1;
     int m_cornerRadius = -1;
+    QString m_customStyleSheet;
     QString m_generatedStyleSheet;
+    bool m_styleUpdatePending = false;
+    bool m_updatingStyleSheet = false;
 };
 
 ProgressBar::ProgressBar(QWidget* parent)
     : QProgressBar(parent)
-    , d(new Private(this))
+    , d(new Private)
 {
+    d->m_valueTransition.setParent(this);
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
     d->m_realValue = value();
@@ -121,8 +122,10 @@ QColor ProgressBar::trackColor() const {
 }
 
 void ProgressBar::setTrackColor(const QColor& color) {
+    if (d->m_trackColor == color)
+        return;
     d->m_trackColor = color;
-    updateStyleSheet();
+    scheduleStyleUpdate();
 }
 
 QColor ProgressBar::progressColor() const {
@@ -130,8 +133,10 @@ QColor ProgressBar::progressColor() const {
 }
 
 void ProgressBar::setProgressColor(const QColor& color) {
+    if (d->m_progressColor == color)
+        return;
     d->m_progressColor = color;
-    updateStyleSheet();
+    scheduleStyleUpdate();
 }
 
 QColor ProgressBar::border() const {
@@ -139,8 +144,10 @@ QColor ProgressBar::border() const {
 }
 
 void ProgressBar::setBorder(const QColor& color) {
+    if (d->m_borderColor == color)
+        return;
     d->m_borderColor = color;
-    updateStyleSheet();
+    scheduleStyleUpdate();
 }
 
 QColor ProgressBar::textColor() const {
@@ -148,8 +155,10 @@ QColor ProgressBar::textColor() const {
 }
 
 void ProgressBar::setTextColor(const QColor& color) {
+    if (d->m_textColor == color)
+        return;
     d->m_textColor = color;
-    updateStyleSheet();
+    scheduleStyleUpdate();
 }
 
 int ProgressBar::borderWidth() const {
@@ -157,8 +166,11 @@ int ProgressBar::borderWidth() const {
 }
 
 void ProgressBar::setBorderWidth(int width) {
-    d->m_borderWidth = qMax(0, width);
-    updateStyleSheet();
+    const int clamped = qMax(0, width);
+    if (d->m_borderWidth == clamped)
+        return;
+    d->m_borderWidth = clamped;
+    scheduleStyleUpdate();
 }
 
 int ProgressBar::cornerRadius() const {
@@ -166,41 +178,74 @@ int ProgressBar::cornerRadius() const {
 }
 
 void ProgressBar::setCornerRadius(int radius) {
-    d->m_cornerRadius = qMax(-1, radius);
-    updateStyleSheet();
+    const int clamped = qMax(-1, radius);
+    if (d->m_cornerRadius == clamped)
+        return;
+    d->m_cornerRadius = clamped;
+    scheduleStyleUpdate();
+}
+
+bool ProgressBar::event(QEvent* event) {
+    const bool handled = QProgressBar::event(event);
+    if ((event->type() == QEvent::StyleChange || event->type() == QEvent::Polish) && d && !d->m_updatingStyleSheet) {
+        QString incoming = styleSheet();
+        if (!d->m_generatedStyleSheet.isEmpty() && incoming.endsWith(d->m_generatedStyleSheet))
+            incoming.chop(d->m_generatedStyleSheet.size());
+        if (incoming != d->m_customStyleSheet) {
+            d->m_customStyleSheet = incoming;
+            scheduleStyleUpdate();
+        }
+    }
+    return handled;
+}
+
+void ProgressBar::scheduleStyleUpdate() {
+    if (d->m_styleUpdatePending)
+        return;
+    // Qt writes qproperties during polish. Defer rebuilding the generated stylesheet until polish finishes.
+    d->m_styleUpdatePending = true;
+    QTimer::singleShot(0, this, [this] {
+        d->m_styleUpdatePending = false;
+        updateStyleSheet();
+    });
 }
 
 void ProgressBar::updateStyleSheet() {
-    QString base = styleSheet();
-    if (!d->m_generatedStyleSheet.isEmpty() && base.endsWith(d->m_generatedStyleSheet)) {
-        base.chop(d->m_generatedStyleSheet.size());
-    }
+    const auto cssColor = [](const QColor& color) {
+        if (color.alpha() == 255)
+            return color.name();
+        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(color.red()).arg(color.green()).arg(color.blue()).arg(color.alpha());
+    };
 
     QString track;
     if (d->m_trackColor.isValid())
-        track += QStringLiteral("background-color: %1;").arg(d->m_trackColor.name(QColor::HexArgb));
+        track += QStringLiteral("background-color: %1;").arg(cssColor(d->m_trackColor));
     if (d->m_textColor.isValid())
-        track += QStringLiteral("color: %1;").arg(d->m_textColor.name(QColor::HexArgb));
-    if (d->m_borderColor.isValid()) {
-        track += QStringLiteral("border: %1px solid %2;").arg(d->m_borderWidth).arg(d->m_borderColor.name(QColor::HexArgb));
-    }
+        track += QStringLiteral("color: %1;").arg(cssColor(d->m_textColor));
+    if (d->m_borderColor.isValid())
+        track += QStringLiteral("border: %1px solid %2;").arg(d->m_borderWidth).arg(cssColor(d->m_borderColor));
     if (d->m_cornerRadius >= 0)
         track += QStringLiteral("border-radius: %1px;").arg(d->m_cornerRadius);
 
     QString chunk;
     if (d->m_progressColor.isValid())
-        chunk += QStringLiteral("background-color: %1;").arg(d->m_progressColor.name(QColor::HexArgb));
-    if (d->m_cornerRadius >= 0)
-        chunk += QStringLiteral("border-radius: %1px;").arg(d->m_cornerRadius);
+        chunk += QStringLiteral("background-color: %1;").arg(cssColor(d->m_progressColor));
+    if (d->m_cornerRadius >= 0) {
+        const int innerRadius = d->m_borderColor.isValid() ? qMax(0, d->m_cornerRadius - d->m_borderWidth) : d->m_cornerRadius;
+        chunk += QStringLiteral("border-radius: %1px;").arg(innerRadius);
+    }
 
     d->m_generatedStyleSheet.clear();
     if (!track.isEmpty())
-        d->m_generatedStyleSheet += QStringLiteral("\nProgressBar {%1}").arg(track);
+        d->m_generatedStyleSheet += QStringLiteral("\nanimatedwidgets--ProgressBar {%1}").arg(track);
     if (!chunk.isEmpty())
-        d->m_generatedStyleSheet += QStringLiteral("\nProgressBar::chunk {%1}").arg(chunk);
-    const QString combined = base + d->m_generatedStyleSheet;
-    if (styleSheet() != combined)
+        d->m_generatedStyleSheet += QStringLiteral("\nanimatedwidgets--ProgressBar::chunk {%1}").arg(chunk);
+    const QString combined = d->m_customStyleSheet + d->m_generatedStyleSheet;
+    if (styleSheet() != combined) {
+        d->m_updatingStyleSheet = true;
         setStyleSheet(combined);
+        d->m_updatingStyleSheet = false;
+    }
 }
 
 void ProgressBar::synchronizeRange() {

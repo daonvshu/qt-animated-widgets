@@ -224,13 +224,6 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
 #endif
         return {};
 
-    // The progress bar's appearance setters rebuild its own style sheet.
-    if (widget.inherits("animatedwidgets::ProgressBar")
-        && (property.type == StylePropertyType::Color || property.name == QStringLiteral("borderWidth")
-            || property.name == QStringLiteral("cornerRadius"))) {
-        return {};
-    }
-
     if (property.type == StylePropertyType::Color || property.type == StylePropertyType::Size || property.type == StylePropertyType::Icon)
         return formatStyleSheetValue(property, value);
 
