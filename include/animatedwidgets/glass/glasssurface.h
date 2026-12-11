@@ -90,6 +90,12 @@ public:
     QWidget* backdropOwner() const;
     void setBackdropOwner(QWidget* owner);
 
+    bool isDesktopCaptureEnabled() const;
+    void setDesktopCaptureEnabled(bool enabled);
+    bool preparePopupBackdrop(const QRect& sweptGlobalRect = {});
+    void setPopupDesktopBackdrop(const QImage& image, const QRect& globalRect);
+    void clearPopupDesktopBackdrop();
+
     void setTargetRectProvider(std::function<QRectF()> provider);
     void setRefreshInterval(int milliseconds);
 

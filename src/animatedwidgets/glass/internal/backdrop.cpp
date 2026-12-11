@@ -3,12 +3,16 @@
 #include "animatedwidgets/glass/glasssurface.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QPainter>
+#include <QPixmap>
 #include <QRegion>
 #include <QScopedValueRollback>
+#include <QScreen>
 #include <QtMath>
 
 #include <algorithm>
+#include <cstring>
 
 namespace animatedwidgets::glassdetail {
 namespace {
@@ -27,6 +31,40 @@ BackdropFrame emptyFrame(const QRect& rect, qreal dpr) {
     image.setDevicePixelRatio(dpr);
     image.fill(Qt::transparent);
     return {image, rect, {}};
+}
+
+void extendCoveredEdges(QImage& image, const QRect& frameGlobalRect, const QRect& coveredGlobalRect) {
+    if (image.isNull() || coveredGlobalRect.isEmpty() || coveredGlobalRect.contains(frameGlobalRect))
+        return;
+
+    const int width = image.width();
+    const int height = image.height();
+    if (width <= 0 || height <= 0)
+        return;
+
+    const qreal dpr = qMax<qreal>(1.0, image.devicePixelRatio());
+    const QRect local = coveredGlobalRect.translated(-frameGlobalRect.topLeft());
+    const int left = qBound(0, qCeil(local.left() * dpr), width - 1);
+    const int top = qBound(0, qCeil(local.top() * dpr), height - 1);
+    const int right = qBound(left, qFloor((local.right() + 1) * dpr) - 1, width - 1);
+    const int bottom = qBound(top, qFloor((local.bottom() + 1) * dpr) - 1, height - 1);
+
+    for (int y = top; y <= bottom; ++y) {
+        auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+        if (left > 0)
+            std::fill_n(row, left, row[left]);
+        if (right + 1 < width)
+            std::fill_n(row + right + 1, width - right - 1, row[right]);
+    }
+
+    const auto rowBytes = static_cast<size_t>(width) * sizeof(QRgb);
+    const auto* topRow = image.constScanLine(top);
+    for (int y = 0; y < top; ++y)
+        std::memcpy(image.scanLine(y), topRow, rowBytes);
+
+    const auto* bottomRow = image.constScanLine(bottom);
+    for (int y = bottom + 1; y < height; ++y)
+        std::memcpy(image.scanLine(y), bottomRow, rowBytes);
 }
 
 void renderTree(QWidget& widget, const QWidget& target, const QPoint& offset,
@@ -108,6 +146,41 @@ bool BackdropUtils::isRenderingBackdrop() {
 
 bool BackdropUtils::stacksBelowTarget(QWidget& widget, QWidget& target) {
     return widget.window() != target.window() || stacksBelow(stackingPath(widget), stackingPath(target));
+}
+
+QImage BackdropUtils::captureDesktopRegion(const QRect& globalRect, qreal devicePixelRatio) {
+    if (globalRect.isEmpty())
+        return {};
+
+    const qreal dpr = qMax<qreal>(1.0, devicePixelRatio);
+    QImage canvas(QSize(qMax(1, qCeil(globalRect.width() * dpr)),
+                        qMax(1, qCeil(globalRect.height() * dpr))),
+                  QImage::Format_ARGB32_Premultiplied);
+    if (canvas.isNull())
+        return {};
+    canvas.setDevicePixelRatio(dpr);
+    canvas.fill(Qt::transparent);
+
+    bool capturedAny = false;
+    QPainter painter(&canvas);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    for (QScreen* screen : QGuiApplication::screens()) {
+        if (!screen)
+            continue;
+        const QRect screenBounds = screen->geometry();
+        const QRect overlap = globalRect.intersected(screenBounds);
+        if (overlap.isEmpty())
+            continue;
+        const QRect local = overlap.translated(-screenBounds.topLeft());
+        const QPixmap grabbed = screen->grabWindow(0, local.x(), local.y(), local.width(), local.height());
+        if (grabbed.isNull())
+            continue;
+        const QRectF dest(overlap.translated(-globalRect.topLeft()));
+        const QRectF src(QPointF(0.0, 0.0), QSizeF(grabbed.size()));
+        painter.drawPixmap(dest, grabbed, src);
+        capturedAny = true;
+    }
+    return capturedAny ? canvas : QImage();
 }
 
 WidgetBackdrop::WidgetBackdrop(QWidget* source)
@@ -196,12 +269,61 @@ BackdropFrame WidgetBackdrop::capture(const BackdropRequest& request) {
 BackdropFrame WindowBackdrop::capture(const BackdropRequest& request) {
     QWidget* window = request.target.window();
     if (window == &request.target) {
-        // Top-level popups sample from the owner window positioned behind them.
+        if (request.globalRect.isEmpty())
+            return {{}, {}, QCoreApplication::translate("GlassBackdrop", "A non-empty capture region is required.")};
+
+        // Top-level popups sample from the owner window when inside it, composite a pre-show
+        // desktop snapshot when extending beyond it, and fall back gracefully if capture fails.
         QWidget* externalHost = request.hostWindow;
-        if (!externalHost || externalHost == &request.target || !externalHost->isVisible() || externalHost->isMinimized())
-            return {{}, {}, QCoreApplication::translate("GlassBackdrop", "A visible host window is required.")};
-        QScopedValueRollback<bool> renderGuard(renderingBackdrop, true);
-        return renderRegion(*externalHost, request, false);
+        const bool hostVisible = externalHost && externalHost != &request.target
+            && externalHost->isVisible() && !externalHost->isMinimized();
+        const QRect hostBounds = hostVisible ? globalRect(*externalHost) : QRect();
+        if (hostVisible && hostBounds.contains(request.globalRect)) {
+            QScopedValueRollback<bool> renderGuard(renderingBackdrop, true);
+            return renderRegion(*externalHost, request, false);
+        }
+
+        const QRect desktopOverlap = !request.desktopBackdrop.isNull()
+            ? request.desktopBackdropRect.intersected(request.globalRect)
+            : QRect();
+        const QRect hostOverlap = hostVisible ? hostBounds.intersected(request.globalRect) : QRect();
+
+        auto frame = emptyFrame(request.globalRect, request.devicePixelRatio);
+        if (frame.image.isNull())
+            return frame;
+
+        if (!desktopOverlap.isEmpty()) {
+            const qreal snapDpr = qMax<qreal>(1.0, request.desktopBackdrop.devicePixelRatio());
+            const QRect srcLogical = desktopOverlap.translated(-request.desktopBackdropRect.topLeft());
+            const QRectF srcPixels(srcLogical.x() * snapDpr, srcLogical.y() * snapDpr,
+                                   srcLogical.width() * snapDpr, srcLogical.height() * snapDpr);
+            QPainter painter(&frame.image);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            painter.drawImage(QRectF(desktopOverlap.translated(-request.globalRect.topLeft())),
+                              request.desktopBackdrop, srcPixels);
+            painter.end();
+            extendCoveredEdges(frame.image, request.globalRect, desktopOverlap);
+        }
+
+        if (!hostOverlap.isEmpty()) {
+            QScopedValueRollback<bool> renderGuard(renderingBackdrop, true);
+            QPainter painter(&frame.image);
+            renderTree(*externalHost, request.target,
+                       hostBounds.topLeft() - request.globalRect.topLeft(),
+                       hostOverlap.translated(-request.globalRect.topLeft()),
+                       painter, true, false);
+            painter.end();
+            if (desktopOverlap.isEmpty())
+                extendCoveredEdges(frame.image, request.globalRect, hostOverlap);
+        } else if (desktopOverlap.isEmpty()) {
+            QColor fallback = hostVisible
+                ? externalHost->palette().color(QPalette::Window)
+                : request.target.palette().color(QPalette::Window);
+            fallback.setAlpha(255);
+            frame.image.fill(fallback);
+        }
+
+        return frame;
     }
 
     if (GlassSurface::isActiveGlassSubtree(window) || !window->isVisible() || window->isMinimized())

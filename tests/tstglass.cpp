@@ -16,8 +16,10 @@
 #include "animatedwidgets/tags/tagwidget.h"
 
 #include <QColor>
+#include <QGuiApplication>
 #include <QImage>
 #include <QPainter>
+#include <QScreen>
 #include <QStyle>
 #include <QtMath>
 #include <QtTest>
@@ -89,6 +91,8 @@ private slots:
     void refreshBackdropNowCapturesOnce();
     void autoFilledChildrenAppearInBackdrop();
     void hostToPopupGlassInheritance();
+    void popupPlacementKeepsInsideHostWindow();
+    void popupOverflowDesktopCompositeAndFallback();
 };
 
 void GlassTest::blurAlgorithmsAndColorAdjustment() {
@@ -479,6 +483,118 @@ void GlassTest::hostToPopupGlassInheritance() {
         QCOMPARE(searchPopup->glassStyle(), hostStyle);
         QCOMPARE(searchPopup->glassBackdropOwner(), static_cast<QWidget*>(&searchEdit));
     }
+}
+
+void GlassTest::popupPlacementKeepsInsideHostWindow() {
+    SolidColorWidget hostWindow(QColor(QStringLiteral("#224466")));
+    const QRect avail = QGuiApplication::primaryScreen()
+        ? QGuiApplication::primaryScreen()->availableGeometry()
+        : QRect(0, 0, 1280, 720);
+    hostWindow.setGeometry(avail.left() + 80, avail.top() + 80, 420, 320);
+
+    SolidColorWidget anchor(Qt::white, &hostWindow);
+    anchor.setGeometry(320, 260, 80, 30);
+
+    hostWindow.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&hostWindow));
+
+    const QRect hostBounds(hostWindow.mapToGlobal(QPoint()), hostWindow.size());
+    const QRect anchorBounds(anchor.mapToGlobal(QPoint()), anchor.size());
+
+    BasePopupDlg popup(&hostWindow);
+    popup.setAttribute(Qt::WA_DeleteOnClose, false);
+    popup.setPopupAnimation(nullptr);
+    popup.setShadowVisible(false);
+    popup.resizeContent(160, 120);
+    QVERIFY(popup.keepInsideHostWindow());
+
+    // Request downward & left-aligned near bottom-right: Plan C should flip upward and right-align inside host.
+    popup.moveToTargetBottom(&anchor, Qt::AlignLeft, 2);
+    popup.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&popup));
+    const QRect fittedGeometry = popup.geometry();
+    QVERIFY(hostBounds.contains(fittedGeometry));
+    QVERIFY(fittedGeometry.bottom() <= anchorBounds.top());
+    QVERIFY(fittedGeometry.right() <= anchorBounds.right() + 1);
+    popup.hide();
+
+    // Disabling keepInsideHostWindow allows overflowing below the host window while staying on screen.
+    popup.setKeepInsideHostWindow(false);
+    popup.moveToTargetBottom(&anchor, Qt::AlignLeft, 2);
+    popup.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&popup));
+    const QRect overflowGeometry = popup.geometry();
+    QVERIFY(overflowGeometry.top() >= anchorBounds.bottom());
+    QVERIFY(overflowGeometry.bottom() > hostBounds.bottom());
+    popup.hide();
+}
+
+void GlassTest::popupOverflowDesktopCompositeAndFallback() {
+    SolidColorWidget hostWindow(Qt::red);
+    const QRect avail = QGuiApplication::primaryScreen()
+        ? QGuiApplication::primaryScreen()->availableGeometry()
+        : QRect(0, 0, 1280, 720);
+    hostWindow.setGeometry(avail.left() + 100, avail.top() + 100, 240, 120);
+
+    hostWindow.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&hostWindow));
+
+    const QRect hostBounds(hostWindow.mapToGlobal(QPoint()), hostWindow.size());
+
+    BasePopupDlg popup(&hostWindow);
+    popup.setAttribute(Qt::WA_DeleteOnClose, false);
+    popup.setPopupAnimation(nullptr);
+    popup.setShadowVisible(false);
+    popup.setKeepInsideHostWindow(false);
+    popup.resizeContent(160, 160);
+    popup.setGlassBackdropOwner(&hostWindow);
+    popup.setGlassBlurRadius(0.0);
+    popup.setGlassSaturation(1.0);
+    popup.setGlassRealtime(false);
+    popup.setGlassEnabled(true);
+
+    // 1. Inside host window: preparePopupBackdrop should detect full containment and skip desktop capture.
+    const QRect insideRect(hostBounds.left() + 20, hostBounds.top() + 10, 100, 60);
+    QVERIFY(!popup.glassSurface()->preparePopupBackdrop(insideRect));
+
+    // 2. Partial overflow below host window: top half inside red host, bottom half outside.
+    popup.moveTo(QPoint(hostBounds.left() + 40, hostBounds.top() + 40), Qt::TopEdge, Qt::AlignLeft);
+    popup.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&popup));
+
+    const QRect popupGlobal(popup.mapToGlobal(QPoint()), popup.size());
+    const QPoint insideSample(popupGlobal.center().x(), hostBounds.bottom() - 20);
+    const QPoint outsideSample(popupGlobal.center().x(), hostBounds.bottom() + 40);
+    const auto frame = [&popup] {
+        return BackdropFrame{popup.glassSurface()->rawBackdrop(), popup.glassSurface()->backdropGlobalRect(), {}};
+    };
+
+    // Plan A compositing: desktop snapshot (green) outside host + live host (red) inside host.
+    const qreal dpr = popup.devicePixelRatioF();
+    QImage desktopSnap(QSize(qCeil(popupGlobal.width() * dpr), qCeil(popupGlobal.height() * dpr)),
+                       QImage::Format_ARGB32_Premultiplied);
+    desktopSnap.setDevicePixelRatio(dpr);
+    desktopSnap.fill(Qt::green);
+    popup.glassSurface()->setPopupDesktopBackdrop(desktopSnap, popupGlobal);
+    popup.glassSurface()->refreshBackdropNow();
+    QCOMPARE(sampleFrame(frame(), insideSample), QColor(Qt::red));
+    QCOMPARE(sampleFrame(frame(), outsideSample), QColor(Qt::green));
+
+    // Plan D partial fallback (desktop capture disabled): host edge extends cleanly into overflow area.
+    popup.glassSurface()->setDesktopCaptureEnabled(false);
+    popup.glassSurface()->refreshBackdropNow();
+    QCOMPARE(sampleFrame(frame(), insideSample), QColor(Qt::red));
+    QCOMPARE(sampleFrame(frame(), outsideSample), QColor(Qt::red));
+
+    // Plan D full overflow fallback (completely outside host, desktop capture disabled): opaque palette fill.
+    popup.move(hostBounds.left() + 40, hostBounds.bottom() + 20);
+    popup.glassSurface()->refreshBackdropNow();
+    const QPoint fullOutsideSample = popup.mapToGlobal(popup.rect().center());
+    QVERIFY(!popup.glassSurface()->rawBackdrop().isNull());
+    QVERIFY(popup.glassSurface()->status() != GlassSurface::Status::Failed);
+    QCOMPARE(sampleFrame(frame(), fullOutsideSample).alpha(), 255);
+
+    popup.hide();
 }
 
 QTEST_MAIN(GlassTest)

@@ -11,6 +11,7 @@ class PopupAnimation;
 
 class BasePopupDlg : public ShadowWidget {
     Q_OBJECT
+    Q_PROPERTY(bool keepInsideHostWindow READ keepInsideHostWindow WRITE setKeepInsideHostWindow)
 
 public:
     explicit BasePopupDlg(QWidget* parent = nullptr);
@@ -27,6 +28,10 @@ public:
     void moveToTargetRight(const QRect& targetRectGlobal, Qt::Alignment posAlign = Qt::AlignTop, int xOffset = 4);
     PopupAnimation* popupAnimation() const;
     void setPopupAnimation(PopupAnimation* animation);
+    bool keepInsideHostWindow() const;
+    void setKeepInsideHostWindow(bool enabled);
+
+    void setVisible(bool visible) override;
 
 signals:
     void closeRequested();
@@ -45,10 +50,13 @@ private:
     void startHideAnimation();
     void finishClose(int generation);
     void placePopup();
+    QRect hostWindowRectForPlacement(const QRect& screenRect) const;
+    void resolveEdgeAndAlign(const QRect& bounds, bool bodyOnly, Qt::Edge& edgeAlign, Qt::Alignment& posAlign) const;
     void moveToTarget(const QWidget* target, Qt::Edge edgeAlign, Qt::Alignment posAlign, const QPoint& offset);
     void moveToTargetRect(const QRect& rect, Qt::Edge edge, Qt::Alignment alignment, const QPoint& offset);
     QPoint calcAnchorPoint(Qt::Edge edge, Qt::Alignment alignment) const;
     QRect calcPopupRect(Qt::Edge edge, Qt::Alignment alignment) const;
+    QRect bodyRectForPopupRect(const QRect& popupRect) const;
     struct Private;
     QScopedPointer<Private> d;
 };

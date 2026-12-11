@@ -23,6 +23,12 @@ void PopupStyleProperties::commonPopupProperties(StylePropertyBuilder& builder) 
             builder, QStringLiteral("Behavior"), QStringLiteral("autoClose"), QStringLiteral("Close on activation"),
             [](PopupMenu* widget) { return widget->autoClose(); }, [](PopupMenu* widget, bool value) { widget->setAutoClose(value); },
             QStringLiteral("setAutoClose(%1)"));
+    animatedwidgets::styleeditor::StylePropertyGroup behaviorGroup;
+    behaviorGroup.name = QStringLiteral("Behavior");
+    behaviorGroup.properties = {
+        P::field(QStringLiteral("keepInsideHostWindow"), QStringLiteral("Keep inside host window"))
+    };
+    builder.addGroups({behaviorGroup});
     StyleObjectProperties::method<PopupMenu, QString>(
             builder, QStringLiteral("List"), QStringLiteral("scrollBarStyleSheet"), QStringLiteral("Scrollbar stylesheet"),
             [](PopupMenu* widget) { return widget->scrollBarStyleSheet(); },

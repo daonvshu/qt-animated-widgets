@@ -7,6 +7,10 @@ PopupAnimation::PopupAnimation(QObject* parent)
 {
 }
 
+QRect PopupAnimation::startGeometry(const QWidget*, Qt::Edge, const QRect& target) const {
+    return target;
+}
+
 void PopupAnimation::prepareShow(QWidget*, Qt::Edge, const QRect&) {
 }
 

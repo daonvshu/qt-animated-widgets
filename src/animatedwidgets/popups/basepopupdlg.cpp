@@ -21,6 +21,11 @@ struct BasePopupDlg::Private {
     QRect m_anchorRect;
     QPoint m_initPos;
     QPoint m_anchorOffset;
+    QPointer<QWidget> m_anchorTarget;
+    Qt::Edge m_requestedEdge = Qt::TopEdge;
+    Qt::Alignment m_requestedAlign = Qt::AlignHCenter;
+    bool m_keepInsideHostWindow = true;
+    bool m_placedBeforeShow = false;
     bool m_hasPlacementRequest = false;
     bool m_hasAnchorRect = false;
     bool m_closing = false;
@@ -47,9 +52,12 @@ BasePopupDlg::~BasePopupDlg() {
 }
 
 void BasePopupDlg::moveTo(const QPoint& pos, Qt::Edge edgeAlign, Qt::Alignment posAlign) {
+    d->m_anchorTarget = nullptr;
     d->m_initPos = pos;
     d->m_hasPlacementRequest = true;
     d->m_hasAnchorRect = false;
+    d->m_requestedEdge = edgeAlign;
+    d->m_requestedAlign = posAlign;
     arrowEdgeAlign = edgeAlign;
     arrowPosAlign = posAlign;
 }
@@ -73,22 +81,27 @@ void BasePopupDlg::moveToTargetRight(const QWidget* target, Qt::Alignment posAli
 void BasePopupDlg::moveToTarget(const QWidget* target, Qt::Edge edgeAlign, Qt::Alignment posAlign, const QPoint& offset) {
     if (!target)
         return;
+    d->m_anchorTarget = const_cast<QWidget*>(target);
     moveToTargetRect(QRect(target->mapToGlobal(QPoint()), target->size()), edgeAlign, posAlign, offset);
 }
 
 void BasePopupDlg::moveToTargetBottom(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
+    d->m_anchorTarget = nullptr;
     moveToTargetRect(rect, Qt::TopEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetTop(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
+    d->m_anchorTarget = nullptr;
     moveToTargetRect(rect, Qt::BottomEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetLeft(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
+    d->m_anchorTarget = nullptr;
     moveToTargetRect(rect, Qt::RightEdge, posAlign, QPoint(xOffset, 0));
 }
 
 void BasePopupDlg::moveToTargetRight(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
+    d->m_anchorTarget = nullptr;
     moveToTargetRect(rect, Qt::LeftEdge, posAlign, QPoint(xOffset, 0));
 }
 
@@ -99,6 +112,8 @@ void BasePopupDlg::moveToTargetRect(const QRect& rect, Qt::Edge edge, Qt::Alignm
     d->m_anchorOffset = offset;
     d->m_hasPlacementRequest = true;
     d->m_hasAnchorRect = true;
+    d->m_requestedEdge = edge;
+    d->m_requestedAlign = alignment;
     arrowEdgeAlign = edge;
     arrowPosAlign = alignment;
     d->m_initPos = calcAnchorPoint(arrowEdgeAlign, arrowPosAlign);
@@ -120,6 +135,39 @@ void BasePopupDlg::setPopupAnimation(PopupAnimation* animation) {
         d->m_animation->setParent(this);
     if (d->m_closing && d->m_hideAnimationStarted)
         startHideAnimation();
+}
+
+bool BasePopupDlg::keepInsideHostWindow() const {
+    return d->m_keepInsideHostWindow;
+}
+
+void BasePopupDlg::setKeepInsideHostWindow(bool enabled) {
+    if (d->m_keepInsideHostWindow == enabled)
+        return;
+    d->m_keepInsideHostWindow = enabled;
+    updatePopupPlacement();
+}
+
+void BasePopupDlg::setVisible(bool visible) {
+    if (visible && !isVisible()) {
+        ensureShadowSizeExpanded();
+        placePopup();
+        d->m_placedBeforeShow = true;
+        if (isGlassEnabled()) {
+            const QRect targetGeometry = geometry();
+            const QRect startGeometry = d->m_animation
+                ? d->m_animation->startGeometry(this, arrowEdgeAlign, targetGeometry)
+                : targetGeometry;
+            const QRect sweptBody = bodyRectForPopupRect(targetGeometry).united(bodyRectForPopupRect(startGeometry));
+            // Capture before the native window becomes visible so screen capture never includes this popup.
+            glassSurface()->preparePopupBackdrop(sweptBody);
+        }
+    } else if (!visible) {
+        d->m_placedBeforeShow = false;
+        if (glassSurface())
+            glassSurface()->clearPopupDesktopBackdrop();
+    }
+    ShadowWidget::setVisible(visible);
 }
 
 void BasePopupDlg::startHideAnimation() {
@@ -181,9 +229,16 @@ QRect BasePopupDlg::calcPopupRect(Qt::Edge edge, Qt::Alignment alignment) const 
     return QRect(QPoint(x, y), size());
 }
 
+QRect BasePopupDlg::bodyRectForPopupRect(const QRect& popupRect) const {
+    const QMargins margins = shadowMargins();
+    return popupRect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
+}
+
 QRect BasePopupDlg::screenAvailableRectForPlacement() const {
     QScreen* screen = d->m_hasPlacementRequest
-        ? QGuiApplication::screenAt(calcAnchorPoint(arrowEdgeAlign, arrowPosAlign)) : nullptr;
+        ? QGuiApplication::screenAt(calcAnchorPoint(d->m_requestedEdge, d->m_requestedAlign)) : nullptr;
+    if (!screen && d->m_anchorTarget)
+        screen = d->m_anchorTarget->screen();
     if (!screen && parentWidget())
         screen = parentWidget()->screen();
     if (!screen)
@@ -191,82 +246,136 @@ QRect BasePopupDlg::screenAvailableRectForPlacement() const {
     return screen ? screen->availableGeometry() : QRect();
 }
 
-void BasePopupDlg::placePopup() {
-    if (d->m_hasPlacementRequest) {
-        auto edgeAlign = arrowEdgeAlign;
-        auto posAlign = arrowPosAlign;
-        const QRect screenRect = screenAvailableRectForPlacement();
-        auto popupRect = calcPopupRect(edgeAlign, posAlign);
+QRect BasePopupDlg::hostWindowRectForPlacement(const QRect& screenRect) const {
+    const auto resolveHost = [this](QWidget* probe) -> QWidget* {
+        while (probe) {
+            QWidget* candidate = probe->window();
+            if (candidate && candidate != this) {
+                if (!candidate->windowFlags().testFlag(Qt::Popup) && !candidate->windowFlags().testFlag(Qt::Tool))
+                    return candidate;
+                if (!candidate->parentWidget())
+                    return candidate;
+                probe = candidate->parentWidget();
+                continue;
+            }
+            probe = probe->parentWidget();
+        }
+        return nullptr;
+    };
 
-        if (edgeAlign == Qt::TopEdge || edgeAlign == Qt::BottomEdge) {
-            const bool overflowDown = popupRect.bottom() > screenRect.bottom();
-            const bool overflowUp = popupRect.top() < screenRect.top();
-            if ((edgeAlign == Qt::TopEdge && overflowDown) || (edgeAlign == Qt::BottomEdge && overflowUp)) {
-                const auto flippedEdge = edgeAlign == Qt::TopEdge ? Qt::BottomEdge : Qt::TopEdge;
-                const auto flippedRect = calcPopupRect(flippedEdge, posAlign);
-                if (flippedRect.bottom() <= screenRect.bottom() && flippedRect.top() >= screenRect.top()) {
-                    edgeAlign = flippedEdge;
-                    popupRect = flippedRect;
-                } else {
-                    const int belowSpace = qMax(0, screenRect.bottom() - calcAnchorPoint(Qt::TopEdge, posAlign).y());
-                    const int aboveSpace = qMax(0, calcAnchorPoint(Qt::BottomEdge, posAlign).y() - screenRect.top());
+    QWidget* host = resolveHost(glassBackdropOwner());
+    if (!host)
+        host = resolveHost(d->m_anchorTarget);
+    if (!host)
+        host = resolveHost(parentWidget());
+    if (!host || host == this || !host->isVisible() || host->isMinimized() || host->size().isEmpty())
+        return {};
+
+    const QRect hostRect(host->mapToGlobal(QPoint()), host->size());
+    return screenRect.isEmpty() ? hostRect : hostRect.intersected(screenRect);
+}
+
+void BasePopupDlg::resolveEdgeAndAlign(const QRect& bounds, bool bodyOnly, Qt::Edge& edgeAlign, Qt::Alignment& posAlign) const {
+    if (bounds.isEmpty())
+        return;
+
+    const auto rectFor = [this, bodyOnly](Qt::Edge edge, Qt::Alignment alignment) {
+        const QRect popupRect = calcPopupRect(edge, alignment);
+        return bodyOnly ? bodyRectForPopupRect(popupRect) : popupRect;
+    };
+    const auto fitsHorizontally = [&bounds](const QRect& rect) {
+        return rect.left() >= bounds.left() && rect.right() <= bounds.right();
+    };
+    const auto fitsVertically = [&bounds](const QRect& rect) {
+        return rect.top() >= bounds.top() && rect.bottom() <= bounds.bottom();
+    };
+
+    auto rect = rectFor(edgeAlign, posAlign);
+    if (edgeAlign == Qt::TopEdge || edgeAlign == Qt::BottomEdge) {
+        const bool overflowDown = rect.bottom() > bounds.bottom();
+        const bool overflowUp = rect.top() < bounds.top();
+        if ((edgeAlign == Qt::TopEdge && overflowDown) || (edgeAlign == Qt::BottomEdge && overflowUp)) {
+            const auto flippedEdge = edgeAlign == Qt::TopEdge ? Qt::BottomEdge : Qt::TopEdge;
+            const auto flippedRect = rectFor(flippedEdge, posAlign);
+            if (fitsVertically(flippedRect)) {
+                edgeAlign = flippedEdge;
+                rect = flippedRect;
+            } else if (!bodyOnly) {
+                const int belowSpace = qMax(0, bounds.bottom() - calcAnchorPoint(Qt::TopEdge, posAlign).y());
+                const int aboveSpace = qMax(0, calcAnchorPoint(Qt::BottomEdge, posAlign).y() - bounds.top());
+                if (aboveSpace != belowSpace) {
                     edgeAlign = aboveSpace > belowSpace ? Qt::BottomEdge : Qt::TopEdge;
-                    popupRect = calcPopupRect(edgeAlign, posAlign);
-                }
-            }
-
-            if (popupRect.right() > screenRect.right()) {
-                const auto altRect = calcPopupRect(edgeAlign, Qt::AlignRight);
-                if (altRect.right() <= screenRect.right() && altRect.left() >= screenRect.left()) {
-                    posAlign = Qt::AlignRight;
-                    popupRect = altRect;
-                }
-            } else if (popupRect.left() < screenRect.left()) {
-                const auto altRect = calcPopupRect(edgeAlign, Qt::AlignLeft);
-                if (altRect.right() <= screenRect.right() && altRect.left() >= screenRect.left()) {
-                    posAlign = Qt::AlignLeft;
-                    popupRect = altRect;
-                }
-            }
-        } else {
-            const bool overflowRight = popupRect.right() > screenRect.right();
-            const bool overflowLeft = popupRect.left() < screenRect.left();
-            if ((edgeAlign == Qt::LeftEdge && overflowRight) || (edgeAlign == Qt::RightEdge && overflowLeft)) {
-                const auto flippedEdge = edgeAlign == Qt::LeftEdge ? Qt::RightEdge : Qt::LeftEdge;
-                const auto flippedRect = calcPopupRect(flippedEdge, posAlign);
-                if (flippedRect.right() <= screenRect.right() && flippedRect.left() >= screenRect.left()) {
-                    edgeAlign = flippedEdge;
-                    popupRect = flippedRect;
-                } else {
-                    const int rightSpace = qMax(0, screenRect.right() - calcAnchorPoint(Qt::LeftEdge, posAlign).x());
-                    const int leftSpace = qMax(0, calcAnchorPoint(Qt::RightEdge, posAlign).x() - screenRect.left());
-                    edgeAlign = leftSpace > rightSpace ? Qt::RightEdge : Qt::LeftEdge;
-                    popupRect = calcPopupRect(edgeAlign, posAlign);
-                }
-            }
-
-            if (popupRect.bottom() > screenRect.bottom()) {
-                const auto altRect = calcPopupRect(edgeAlign, Qt::AlignBottom);
-                if (altRect.bottom() <= screenRect.bottom() && altRect.top() >= screenRect.top()) {
-                    posAlign = Qt::AlignBottom;
-                    popupRect = altRect;
-                }
-            } else if (popupRect.top() < screenRect.top()) {
-                const auto altRect = calcPopupRect(edgeAlign, Qt::AlignTop);
-                if (altRect.bottom() <= screenRect.bottom() && altRect.top() >= screenRect.top()) {
-                    posAlign = Qt::AlignTop;
-                    popupRect = altRect;
+                    rect = rectFor(edgeAlign, posAlign);
                 }
             }
         }
 
-        const int targetX = popupRect.width() <= screenRect.width()
-                ? qBound(screenRect.left(), popupRect.x(), screenRect.right() - popupRect.width() + 1) : screenRect.left();
-        const int targetY = popupRect.height() <= screenRect.height()
-                ? qBound(screenRect.top(), popupRect.y(), screenRect.bottom() - popupRect.height() + 1) : screenRect.top();
+        if (!fitsHorizontally(rect)) {
+            const Qt::Alignment preferred = rect.right() > bounds.right() ? Qt::AlignRight : Qt::AlignLeft;
+            if (fitsHorizontally(rectFor(edgeAlign, preferred)))
+                posAlign = preferred;
+        }
+        return;
+    }
+
+    const bool overflowRight = rect.right() > bounds.right();
+    const bool overflowLeft = rect.left() < bounds.left();
+    if ((edgeAlign == Qt::LeftEdge && overflowRight) || (edgeAlign == Qt::RightEdge && overflowLeft)) {
+        const auto flippedEdge = edgeAlign == Qt::LeftEdge ? Qt::RightEdge : Qt::LeftEdge;
+        const auto flippedRect = rectFor(flippedEdge, posAlign);
+        if (fitsHorizontally(flippedRect)) {
+            edgeAlign = flippedEdge;
+            rect = flippedRect;
+        } else if (!bodyOnly) {
+            const int rightSpace = qMax(0, bounds.right() - calcAnchorPoint(Qt::LeftEdge, posAlign).x());
+            const int leftSpace = qMax(0, calcAnchorPoint(Qt::RightEdge, posAlign).x() - bounds.left());
+            if (leftSpace != rightSpace) {
+                edgeAlign = leftSpace > rightSpace ? Qt::RightEdge : Qt::LeftEdge;
+                rect = rectFor(edgeAlign, posAlign);
+            }
+        }
+    }
+
+    if (!fitsVertically(rect)) {
+        const Qt::Alignment preferred = rect.bottom() > bounds.bottom() ? Qt::AlignBottom : Qt::AlignTop;
+        if (fitsVertically(rectFor(edgeAlign, preferred)))
+            posAlign = preferred;
+    }
+}
+
+void BasePopupDlg::placePopup() {
+    if (d->m_hasPlacementRequest) {
+        auto edgeAlign = d->m_requestedEdge;
+        auto posAlign = d->m_requestedAlign;
+        const QRect screenRect = screenAvailableRectForPlacement();
+        const auto screenPosition = [&screenRect](const QRect& rect) {
+            const int x = rect.width() <= screenRect.width()
+                ? qBound(screenRect.left(), rect.x(), screenRect.right() - rect.width() + 1) : screenRect.left();
+            const int y = rect.height() <= screenRect.height()
+                ? qBound(screenRect.top(), rect.y(), screenRect.bottom() - rect.height() + 1) : screenRect.top();
+            return QPoint(x, y);
+        };
+
+        const QRect hostRect = d->m_keepInsideHostWindow ? hostWindowRectForPlacement(screenRect) : QRect();
+        if (hostRect.isEmpty()) {
+            resolveEdgeAndAlign(screenRect, false, edgeAlign, posAlign);
+        } else {
+            auto candidateEdge = edgeAlign;
+            auto candidateAlign = posAlign;
+            resolveEdgeAndAlign(hostRect, true, candidateEdge, candidateAlign);
+
+            const QRect candidate = calcPopupRect(candidateEdge, candidateAlign);
+            const QRect onScreen(screenPosition(candidate), candidate.size());
+            if (hostRect.contains(bodyRectForPopupRect(candidate))
+                && hostRect.contains(bodyRectForPopupRect(onScreen))) {
+                edgeAlign = candidateEdge;
+                posAlign = candidateAlign;
+            }
+        }
+
         arrowEdgeAlign = edgeAlign;
         arrowPosAlign = posAlign;
-        move(targetX, targetY);
+        move(screenPosition(calcPopupRect(edgeAlign, posAlign)));
     } else {
         QScreen* screen = qApp->activeWindow() && qApp->activeWindow()->windowHandle()
                 ? qApp->activeWindow()->windowHandle()->screen() : QGuiApplication::primaryScreen();
@@ -292,7 +401,9 @@ void BasePopupDlg::stopShowAnimation() {
 }
 
 void BasePopupDlg::showEvent(QShowEvent* event) {
-    placePopup();
+    if (!d->m_placedBeforeShow)
+        placePopup();
+    d->m_placedBeforeShow = false;
     const int generation = ++d->m_showGeneration;
     const QRect targetGeometry = geometry();
     const Qt::Edge targetEdge = arrowEdgeAlign;

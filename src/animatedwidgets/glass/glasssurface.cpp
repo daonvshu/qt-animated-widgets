@@ -190,6 +190,8 @@ struct GlassSurface::Private {
         m_blurred = {};
         m_display = {};
         m_frameRect = {};
+        m_desktopBackdrop = {};
+        m_desktopBackdropRect = {};
         m_status = Status::Idle;
         m_message.clear();
         if (m_target)
@@ -376,7 +378,8 @@ struct GlassSurface::Private {
                 }
                 stage.start();
                 QWidget* hostWindow = resolveHostWindow();
-                auto frame = captureFrame({*m_target, captureBounds(), m_target->devicePixelRatioF(), hostWindow});
+                auto frame = captureFrame({*m_target, captureBounds(), m_target->devicePixelRatioF(),
+                                           hostWindow, m_desktopBackdrop, m_desktopBackdropRect});
                 m_stats.lastCaptureNs = stage.nsecsElapsed();
                 ++m_stats.captures;
                 m_message = std::move(frame.error);
@@ -452,6 +455,9 @@ struct GlassSurface::Private {
     QImage m_blurred;
     QImage m_display;
     QRect m_frameRect;
+    QImage m_desktopBackdrop;
+    QRect m_desktopBackdropRect;
+    bool m_desktopCaptureEnabled = true;
 
     Status m_status = Status::Idle;
     QString m_message;
@@ -732,6 +738,80 @@ void GlassSurface::setBackdropOwner(QWidget* owner) {
         d->watchBackdrop();
         refreshBackdrop();
     }
+}
+
+bool GlassSurface::isDesktopCaptureEnabled() const {
+    return d->m_desktopCaptureEnabled;
+}
+
+void GlassSurface::setDesktopCaptureEnabled(bool enabled) {
+    if (d->m_desktopCaptureEnabled == enabled)
+        return;
+    d->m_desktopCaptureEnabled = enabled;
+    if (!enabled)
+        clearPopupDesktopBackdrop();
+}
+
+bool GlassSurface::preparePopupBackdrop(const QRect& sweptGlobalRect) {
+    if (!d->m_target || !d->m_target->isWindow()) {
+        clearPopupDesktopBackdrop();
+        return false;
+    }
+
+    const int padding = d->capturePadding();
+    const QRect captureArea = sweptGlobalRect.isEmpty()
+        ? d->captureBounds()
+        : sweptGlobalRect.adjusted(-padding, -padding, padding, padding);
+    if (captureArea.isEmpty()) {
+        clearPopupDesktopBackdrop();
+        return false;
+    }
+
+    QWidget* hostWindow = d->resolveHostWindow();
+    if (hostWindow && hostWindow != d->m_target && hostWindow->isVisible() && !hostWindow->isMinimized()) {
+        const QRect hostBounds(hostWindow->mapToGlobal(QPoint()), hostWindow->size());
+        if (hostBounds.contains(captureArea)) {
+            clearPopupDesktopBackdrop();
+            return false;
+        }
+    }
+
+    if (!d->m_desktopCaptureEnabled) {
+        clearPopupDesktopBackdrop();
+        return false;
+    }
+
+    const QImage snapshot = glassdetail::BackdropUtils::captureDesktopRegion(captureArea, d->m_target->devicePixelRatioF());
+    if (snapshot.isNull()) {
+        clearPopupDesktopBackdrop();
+        return false;
+    }
+
+    d->m_desktopBackdrop = snapshot;
+    d->m_desktopBackdropRect = captureArea;
+    if (d->m_active && d->m_mode == GlassStyle::BackdropMode::Window)
+        refreshBackdrop();
+    return true;
+}
+
+void GlassSurface::setPopupDesktopBackdrop(const QImage& image, const QRect& globalRect) {
+    if (image.isNull() || globalRect.isEmpty()) {
+        clearPopupDesktopBackdrop();
+        return;
+    }
+    d->m_desktopBackdrop = image;
+    d->m_desktopBackdropRect = globalRect;
+    if (d->m_active && d->m_mode == GlassStyle::BackdropMode::Window)
+        refreshBackdrop();
+}
+
+void GlassSurface::clearPopupDesktopBackdrop() {
+    if (d->m_desktopBackdrop.isNull() && d->m_desktopBackdropRect.isEmpty())
+        return;
+    d->m_desktopBackdrop = {};
+    d->m_desktopBackdropRect = {};
+    if (d->m_active && d->m_mode == GlassStyle::BackdropMode::Window)
+        refreshBackdrop();
 }
 
 void GlassSurface::setTargetRectProvider(std::function<QRectF()> provider) {

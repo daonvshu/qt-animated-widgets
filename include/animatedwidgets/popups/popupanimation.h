@@ -16,6 +16,7 @@ public:
     explicit PopupAnimation(QObject* parent = nullptr);
     ~PopupAnimation() override = default;
 
+    virtual QRect startGeometry(const QWidget* popup, Qt::Edge edge, const QRect& target) const;
     virtual void prepareShow(QWidget* popup, Qt::Edge edge, const QRect& target);
     virtual void show(QWidget* popup, Qt::Edge edge, const QRect& target, std::function<void()> finished) = 0;
     virtual void hide(QWidget* popup, Qt::Edge edge, std::function<void()> finished) = 0;

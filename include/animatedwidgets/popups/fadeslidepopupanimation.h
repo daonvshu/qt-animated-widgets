@@ -14,6 +14,7 @@ public:
     explicit FadeSlidePopupAnimation(QObject* parent = nullptr);
     ~FadeSlidePopupAnimation() override;
 
+    QRect startGeometry(const QWidget* popup, Qt::Edge edge, const QRect& target) const override;
     void prepareShow(QWidget* popup, Qt::Edge edge, const QRect& target) override;
     void show(QWidget* popup, Qt::Edge edge, const QRect& target, std::function<void()> finished) override;
     void hide(QWidget* popup, Qt::Edge edge, std::function<void()> finished) override;

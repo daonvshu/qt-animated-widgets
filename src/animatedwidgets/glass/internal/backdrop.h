@@ -14,6 +14,8 @@ struct BackdropRequest {
     QRect globalRect;
     qreal devicePixelRatio = 1.0;
     QWidget* hostWindow = nullptr;
+    QImage desktopBackdrop;
+    QRect desktopBackdropRect;
 };
 
 struct BackdropFrame {
@@ -69,6 +71,7 @@ class BackdropUtils final {
 public:
     static bool isRenderingBackdrop();
     static bool stacksBelowTarget(QWidget& widget, QWidget& target);
+    static QImage captureDesktopRegion(const QRect& globalRect, qreal devicePixelRatio);
 };
 
 } // namespace animatedwidgets::glassdetail

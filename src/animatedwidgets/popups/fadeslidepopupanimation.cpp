@@ -74,12 +74,14 @@ QPoint FadeSlidePopupAnimation::slideOffset(Qt::Edge edge, int distance) {
     return QPoint(0, distance);
 }
 
+QRect FadeSlidePopupAnimation::startGeometry(const QWidget*, Qt::Edge edge, const QRect& target) const {
+    return target.translated(slideOffset(edge, d->m_slideDistance));
+}
+
 void FadeSlidePopupAnimation::prepareShow(QWidget* popup, Qt::Edge edge, const QRect& target) {
     stop();
 
-    QRect start = target;
-    start.translate(slideOffset(edge, d->m_slideDistance));
-    popup->setGeometry(start);
+    popup->setGeometry(startGeometry(popup, edge, target));
     popup->setWindowOpacity(0.0);
 }
 
