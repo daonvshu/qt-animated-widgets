@@ -1,9 +1,12 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
 #include <QStyleOptionButton>
+
+#include <memory>
 
 namespace animatedwidgets {
 
@@ -12,12 +15,14 @@ struct AnimatedButtonBase::Private {
         : m_backgroundTransition(owner)
         , m_borderTransition(owner)
         , m_contentTransition(owner)
+        , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
 
     ValueTransition m_backgroundTransition;
     ValueTransition m_borderTransition;
     ValueTransition m_contentTransition;
+    std::unique_ptr<GlassSurface> m_glass;
     int m_animationDuration = 300;
     int m_darkerStep = 15;
     bool m_animateContentColor = false;
@@ -80,6 +85,102 @@ void AnimatedButtonBase::setIconHint(bool enabled) {
         return;
     d->m_iconHint = enabled;
     update();
+}
+
+GlassStyle AnimatedButtonBase::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void AnimatedButtonBase::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+}
+
+bool AnimatedButtonBase::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void AnimatedButtonBase::setGlassEnabled(bool enabled) {
+    d->m_glass->setEnabled(enabled);
+}
+
+double AnimatedButtonBase::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void AnimatedButtonBase::setGlassBlurRadius(double radius) {
+    d->m_glass->setBlurRadius(radius);
+}
+
+double AnimatedButtonBase::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void AnimatedButtonBase::setGlassDownsampleRatio(double ratio) {
+    d->m_glass->setDownsampleRatio(ratio);
+}
+
+QColor AnimatedButtonBase::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void AnimatedButtonBase::setGlassTint(const QColor& color) {
+    d->m_glass->setTint(color);
+}
+
+double AnimatedButtonBase::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void AnimatedButtonBase::setGlassSaturation(double saturation) {
+    d->m_glass->setSaturation(saturation);
+}
+
+double AnimatedButtonBase::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void AnimatedButtonBase::setGlassBrightness(double brightness) {
+    d->m_glass->setBrightness(brightness);
+}
+
+double AnimatedButtonBase::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void AnimatedButtonBase::setGlassHue(double degrees) {
+    d->m_glass->setHueDegrees(degrees);
+}
+
+bool AnimatedButtonBase::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void AnimatedButtonBase::setGlassEdgeHighlight(bool enabled) {
+    d->m_glass->setEdgeHighlight(enabled);
+}
+
+QColor AnimatedButtonBase::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void AnimatedButtonBase::setGlassEdgeHighlightColor(const QColor& color) {
+    d->m_glass->setEdgeHighlightColor(color);
+}
+
+bool AnimatedButtonBase::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void AnimatedButtonBase::setGlassRealtime(bool realtime) {
+    d->m_glass->setRealtime(realtime);
+}
+
+GlassSurface* AnimatedButtonBase::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void AnimatedButtonBase::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
 }
 
 ButtonState AnimatedButtonBase::buttonState() const {

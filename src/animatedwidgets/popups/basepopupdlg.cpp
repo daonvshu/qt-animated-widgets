@@ -1,4 +1,5 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include <QPointer>
 
 #include "animatedwidgets/popups/fadeslidepopupanimation.h"
@@ -298,6 +299,8 @@ void BasePopupDlg::showEvent(QShowEvent* event) {
     if (d->m_animation)
         d->m_animation->prepareShow(this, targetEdge, targetGeometry);
     ShadowWidget::showEvent(event);
+    if (isGlassEnabled())
+        glassSurface()->refreshBackdropNow();
     QTimer::singleShot(0, this, [this, targetEdge, targetGeometry, generation] {
         if (isVisible() && !d->m_closing && d->m_animation && generation == d->m_showGeneration)
             d->m_animation->show(this, targetEdge, targetGeometry, [] {});

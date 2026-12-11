@@ -1,10 +1,13 @@
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
 #include <QEvent>
 #include <QFontMetrics>
 #include <QPainter>
+
+#include <memory>
 
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
@@ -16,11 +19,13 @@ struct LineEdit::Private {
     explicit Private(LineEdit* owner)
         : m_borderTransition(owner)
         , m_backgroundTransition(owner)
+        , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
 
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;
+    std::unique_ptr<GlassSurface> m_glass;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
@@ -244,6 +249,122 @@ void LineEdit::setAnimationDuration(int duration) {
         refreshInputState(true);
 }
 
+GlassStyle LineEdit::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void LineEdit::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+}
+
+bool LineEdit::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void LineEdit::setGlassEnabled(bool enabled) {
+    GlassStyle style = glassStyle();
+    style.enabled = enabled;
+    setGlassStyle(style);
+}
+
+double LineEdit::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void LineEdit::setGlassBlurRadius(double radius) {
+    GlassStyle style = glassStyle();
+    style.blurRadius = radius;
+    setGlassStyle(style);
+}
+
+double LineEdit::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void LineEdit::setGlassDownsampleRatio(double ratio) {
+    GlassStyle style = glassStyle();
+    style.downsampleRatio = ratio;
+    setGlassStyle(style);
+}
+
+QColor LineEdit::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void LineEdit::setGlassTint(const QColor& color) {
+    GlassStyle style = glassStyle();
+    style.tint = color;
+    setGlassStyle(style);
+}
+
+double LineEdit::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void LineEdit::setGlassSaturation(double saturation) {
+    GlassStyle style = glassStyle();
+    style.saturation = saturation;
+    setGlassStyle(style);
+}
+
+double LineEdit::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void LineEdit::setGlassBrightness(double brightness) {
+    GlassStyle style = glassStyle();
+    style.brightness = brightness;
+    setGlassStyle(style);
+}
+
+double LineEdit::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void LineEdit::setGlassHue(double degrees) {
+    GlassStyle style = glassStyle();
+    style.hueDegrees = degrees;
+    setGlassStyle(style);
+}
+
+bool LineEdit::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void LineEdit::setGlassEdgeHighlight(bool enabled) {
+    GlassStyle style = glassStyle();
+    style.edgeHighlight = enabled;
+    setGlassStyle(style);
+}
+
+QColor LineEdit::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void LineEdit::setGlassEdgeHighlightColor(const QColor& color) {
+    GlassStyle style = glassStyle();
+    style.edgeHighlightColor = color;
+    setGlassStyle(style);
+}
+
+bool LineEdit::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void LineEdit::setGlassRealtime(bool realtime) {
+    GlassStyle style = glassStyle();
+    style.realtime = realtime;
+    setGlassStyle(style);
+}
+
+GlassSurface* LineEdit::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void LineEdit::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
+}
+
 QSize LineEdit::sizeHint() const {
     const QString content = !text().isEmpty() ? displayText() : placeholderText();
     const int textWidth = content.isEmpty() ? 0 : QFontMetrics(font()).horizontalAdvance(content);
@@ -332,10 +453,14 @@ void LineEdit::paintEvent(QPaintEvent* event) {
 
 void LineEdit::drawFrame(QPainter& painter, const QRectF& rect) {
     painter.setRenderHint(QPainter::Antialiasing);
+    if (d->m_glass && d->m_glass->isEnabled())
+        d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
     painter.setBrush(animatedBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    if (d->m_glass && d->m_glass->isEnabled())
+        d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, d->m_borderVisible && d->m_borderWidth > 0 ? d->m_borderWidth : 1.0);
 }
 
 QColor LineEdit::animatedBorderColor() const {

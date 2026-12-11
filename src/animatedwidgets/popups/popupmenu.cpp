@@ -725,6 +725,14 @@ void PopupMenu::setScrollBarStyleSheet(const QString& styleSheet) {
     refreshScrollBarStyles();
 }
 
+void PopupMenu::setGlassStyle(const GlassStyle& style) {
+    BasePopupDlg::setGlassStyle(style);
+    for (const auto& submenu : d->m_submenus) {
+        if (submenu)
+            submenu->setGlassStyle(style);
+    }
+}
+
 QAbstractItemModel* PopupMenu::model() const {
     return d->m_view ? d->m_view->model() : nullptr;
 }
@@ -1007,6 +1015,10 @@ void PopupMenu::hideEvent(QHideEvent* event) {
     BasePopupDlg::hideEvent(event);
 }
 
+qreal PopupMenu::glassEdgeHighlightBorderWidth() const {
+    return popupBorderVisible() && popupBorderWidth() > 0 ? qreal(popupBorderWidth()) : 1.0;
+}
+
 bool PopupMenu::includeListInAdaptiveHeight() const {
     return true;
 }
@@ -1189,6 +1201,8 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
     if (!submenu) {
         submenu = new PopupMenu(this);
         submenu->d->m_parentMenu = this;
+        submenu->setGlassBackdropOwner(rootMenu()->glassBackdropOwner() ? rootMenu()->glassBackdropOwner() : parentWidget());
+        submenu->setGlassStyle(glassStyle());
         submenu->applyScrollBarStyle();
         submenu->setPopupAnimation(nullptr);
         if (rootMenu()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus)) {

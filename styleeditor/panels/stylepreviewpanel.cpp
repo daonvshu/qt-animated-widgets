@@ -11,11 +11,16 @@
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
+#include <QDir>
 #include <QEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QScopedValueRollback>
 #include <QShowEvent>
 #include <QSignalBlocker>
+#include <QStandardPaths>
 #include <QWindow>
 
 StylePreviewPanel::StylePreviewPanel(QWidget* parent)
@@ -56,6 +61,14 @@ void StylePreviewPanel::createLayout() {
         const QSignalBlocker blocker(ui.previewBoundsSwitch);
         ui.previewBoundsSwitch->setChecked(m_boundsVisible);
     }
+
+    const QString savedBackgroundImage = StyleEditorSettings::previewBackgroundImage();
+    if (!savedBackgroundImage.isEmpty()) {
+        const QFileInfo info(savedBackgroundImage);
+        if (info.exists() && info.isFile() && QImageReader(savedBackgroundImage).canRead())
+            m_backgroundImagePath = savedBackgroundImage;
+    }
+
     updateLayoutModeControls();
 
     m_client = new StylePreviewClient(this);
@@ -121,6 +134,7 @@ void StylePreviewPanel::setPreview(const StyleEditorItem* item, const StyleResou
         showStatus(QStringLiteral("Select a widget style to preview."), false);
     }
     updateBackground();
+    updateBackgroundImageControls();
     updateBoundsControls();
     requestPreview();
 }
@@ -157,6 +171,7 @@ void StylePreviewPanel::requestPreview() {
     snapshot.insert(QStringLiteral("item"), m_itemData);
     snapshot.insert(QStringLiteral("state"), ui.stateCombo->currentIndex());
     snapshot.insert(QStringLiteral("background"), m_background.isValid() ? m_background.name(QColor::HexArgb) : QString());
+    snapshot.insert(QStringLiteral("backgroundImage"), m_backgroundImagePath);
     snapshot.insert(QStringLiteral("themeBackground"), m_themeBackground.isValid() ? m_themeBackground.name(QColor::HexArgb) : QString());
     snapshot.insert(QStringLiteral("boundsVisible"), m_boundsVisible);
     snapshot.insert(QStringLiteral("boundsColor"), resolvedBoundsColor().name(QColor::HexArgb));
@@ -279,6 +294,25 @@ void StylePreviewPanel::updateBackground() {
     updateBoundsControls();
 }
 
+void StylePreviewPanel::updateBackgroundImageControls() {
+    if (!m_layoutReady)
+        return;
+
+    const bool hasItem = !m_itemData.isEmpty();
+    const bool hasImage = !m_backgroundImagePath.isEmpty();
+    {
+        const QSignalBlocker blocker(ui.previewBackgroundImageButton);
+        ui.previewBackgroundImageButton->setChecked(hasImage);
+    }
+    ui.previewBackgroundImageButton->setEnabled(hasItem);
+    ui.previewBackgroundImageButton->setToolTip(
+        hasImage ? QStringLiteral("Preview background image: %1\nClick to choose another image.")
+                       .arg(QFileInfo(m_backgroundImagePath).fileName())
+                 : QStringLiteral("Choose a background image for the preview area."));
+    ui.previewBackgroundImageClearButton->setVisible(hasImage);
+    ui.previewBackgroundImageClearButton->setEnabled(hasItem && hasImage);
+}
+
 QColor StylePreviewPanel::resolvedBoundsColor() const {
     if (m_boundsColor.isValid())
         return m_boundsColor;
@@ -326,6 +360,22 @@ void StylePreviewPanel::setPreviewBackground(const QColor& color) {
         return;
     m_background = color;
     updateBackground();
+    requestPreview();
+}
+
+QString StylePreviewPanel::previewBackgroundImage() const {
+    return m_backgroundImagePath;
+}
+
+void StylePreviewPanel::setPreviewBackgroundImage(const QString& filePath) {
+    const QString normalized = filePath.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
+    if (m_backgroundImagePath == normalized) {
+        updateBackgroundImageControls();
+        return;
+    }
+    m_backgroundImagePath = normalized;
+    StyleEditorSettings::setPreviewBackgroundImage(m_backgroundImagePath);
+    updateBackgroundImageControls();
     requestPreview();
 }
 
@@ -474,6 +524,34 @@ void StylePreviewPanel::on_previewBackgroundButton_clicked() {
         emit backgroundEdited(m_background);
     });
     emit dialogRequested(popup);
+}
+
+void StylePreviewPanel::on_previewBackgroundImageButton_clicked() {
+    if (m_itemData.isEmpty()) {
+        updateBackgroundImageControls();
+        return;
+    }
+
+    const QString initialDir = !m_backgroundImagePath.isEmpty()
+        ? QFileInfo(m_backgroundImagePath).absolutePath()
+        : QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        QStringLiteral("Choose preview background image"),
+        initialDir,
+        QStringLiteral("Images (*.png *.jpg *.jpeg *.bmp *.webp *.gif *.svg);;All files (*.*)"));
+
+    if (filePath.isEmpty() || !QImageReader(filePath).canRead()) {
+        updateBackgroundImageControls();
+        return;
+    }
+    setPreviewBackgroundImage(filePath);
+}
+
+void StylePreviewPanel::on_previewBackgroundImageClearButton_clicked() {
+    if (m_backgroundImagePath.isEmpty())
+        return;
+    setPreviewBackgroundImage(QString());
 }
 
 void StylePreviewPanel::on_previewBoundsSwitch_toggled(bool checked) {

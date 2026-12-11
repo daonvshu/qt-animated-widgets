@@ -24,6 +24,8 @@ public:
     static void setPreviewBoundsColor(const QColor& color);
     static StylePreviewLayoutMode previewLayoutMode();
     static void setPreviewLayoutMode(StylePreviewLayoutMode mode);
+    static QString previewBackgroundImage();
+    static void setPreviewBackgroundImage(const QString& filePath);
 
 private:
     static QSettings& store();

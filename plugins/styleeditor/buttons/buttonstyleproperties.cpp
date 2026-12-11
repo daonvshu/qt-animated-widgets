@@ -1,8 +1,11 @@
 #include "buttonstyleproperties.h"
 
+#include "../utils/stylepluginproperties.h"
+
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
 using animatedwidgets::styleeditor::StylePropertyOptions;
+using P = StylePluginProperties;
 
 void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
     builder.addGroups({
@@ -12,7 +15,8 @@ void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout()
+        textLayout(),
+        P::glass()
     });
 }
 
@@ -24,7 +28,8 @@ void ButtonStyleProperties::outline(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout()
+        textLayout(),
+        P::glass()
     });
 }
 
@@ -37,7 +42,8 @@ void ButtonStyleProperties::bordered(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout()
+        textLayout(),
+        P::glass()
     });
 }
 
@@ -49,7 +55,8 @@ void ButtonStyleProperties::hover(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout()
+        textLayout(),
+        P::glass()
     });
 }
 
@@ -61,7 +68,8 @@ void ButtonStyleProperties::filledIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape()
+        iconShape(),
+        P::glass()
     });
 }
 
@@ -73,7 +81,8 @@ void ButtonStyleProperties::outlineIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape()
+        iconShape(),
+        P::glass()
     });
 }
 
@@ -86,7 +95,8 @@ void ButtonStyleProperties::borderedIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape()
+        iconShape(),
+        P::glass()
     });
 }
 
@@ -98,7 +108,8 @@ void ButtonStyleProperties::hoverIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape()
+        iconShape(),
+        P::glass()
     });
 }
 

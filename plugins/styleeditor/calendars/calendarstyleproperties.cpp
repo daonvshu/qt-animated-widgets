@@ -42,6 +42,7 @@ void CalendarStyleProperties::calendarDateSelectPopup(StylePropertyBuilder& buil
     navigation<animatedwidgets::CalendarDateSelectPopup>(builder);
     dateCells<animatedwidgets::CalendarDateSelectPopup>(builder);
     popup<animatedwidgets::CalendarDateSelectPopup>(builder);
+    builder.addGroups({StylePluginProperties::glass()});
 }
 
 void CalendarStyleProperties::calendarDateTimeSelectPopup(StylePropertyBuilder& builder) {
@@ -50,6 +51,7 @@ void CalendarStyleProperties::calendarDateTimeSelectPopup(StylePropertyBuilder& 
     dateCells<animatedwidgets::CalendarDateTimeSelectPopup>(builder);
     timeCells<animatedwidgets::CalendarDateTimeSelectPopup>(builder);
     popup<animatedwidgets::CalendarDateTimeSelectPopup>(builder);
+    builder.addGroups({StylePluginProperties::glass()});
 }
 
 void CalendarStyleProperties::calendarDateRangeSelectPopup(StylePropertyBuilder& builder) {
@@ -57,16 +59,19 @@ void CalendarStyleProperties::calendarDateRangeSelectPopup(StylePropertyBuilder&
     navigation<animatedwidgets::CalendarDateRangeSelectPopup>(builder);
     dateCells<animatedwidgets::CalendarDateRangeSelectPopup>(builder);
     popup<animatedwidgets::CalendarDateRangeSelectPopup>(builder);
+    builder.addGroups({StylePluginProperties::glass()});
 }
 
 void CalendarStyleProperties::calendarMonthSelectPopup(StylePropertyBuilder& builder) {
     appearance<animatedwidgets::CalendarMonthSelectPopup>(builder);
     navigation<animatedwidgets::CalendarMonthSelectPopup>(builder);
     popup<animatedwidgets::CalendarMonthSelectPopup>(builder);
+    builder.addGroups({StylePluginProperties::glass()});
 }
 
 void CalendarStyleProperties::calendarYearSelectPopup(StylePropertyBuilder& builder) {
     appearance<animatedwidgets::CalendarYearSelectPopup>(builder);
     navigation<animatedwidgets::CalendarYearSelectPopup>(builder);
     popup<animatedwidgets::CalendarYearSelectPopup>(builder);
+    builder.addGroups({StylePluginProperties::glass()});
 }

@@ -1,4 +1,5 @@
 #include "animatedwidgets/inputs/internal/spinboxappearance.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
 #include <QAbstractSpinBox>
@@ -17,6 +18,7 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     : m_owner(owner)
     , m_borderTransition(owner)
     , m_backgroundTransition(owner)
+    , m_glass(std::make_unique<GlassSurface>(owner))
 {
     QSizePolicy policy = owner->sizePolicy();
     policy.setHorizontalPolicy(QSizePolicy::Preferred);
@@ -29,6 +31,8 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     }
     refresh(true);
 }
+
+SpinBoxAppearance::~SpinBoxAppearance() = default;
 
 void SpinBoxAppearance::setEditor(QLineEdit* editor) {
     m_editor = editor;
@@ -60,10 +64,14 @@ void SpinBoxAppearance::handleEvent(QEvent* event) {
 
 void SpinBoxAppearance::paint(QPainter& painter, const QRectF& rect) const {
     painter.setRenderHint(QPainter::Antialiasing);
+    if (m_glass && m_glass->isEnabled())
+        m_glass->paintBackdrop(painter, rect, m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
     painter.setBrush(currentBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    if (m_glass && m_glass->isEnabled())
+        m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
 }
 
 QColor SpinBoxAppearance::currentBorderColor() const {
@@ -250,6 +258,22 @@ void SpinBoxAppearance::setAnimationDuration(int duration) {
     m_backgroundTransition.setDuration(m_animationDuration);
     if (m_animationDuration == 0)
         refresh(true);
+}
+
+GlassStyle SpinBoxAppearance::glassStyle() const {
+    return m_glass->glassStyle();
+}
+
+void SpinBoxAppearance::setGlassStyle(const GlassStyle& style) {
+    m_glass->setGlassStyle(style);
+}
+
+GlassSurface* SpinBoxAppearance::glassSurface() const {
+    return m_glass.get();
+}
+
+void SpinBoxAppearance::refreshGlassBackdrop() {
+    m_glass->refreshBackdrop();
 }
 
 QColor SpinBoxAppearance::targetBorderColor() const {

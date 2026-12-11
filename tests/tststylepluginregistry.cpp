@@ -26,7 +26,8 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
                                          {QStringLiteral("animatedwidgets.sliders"), 3},    {QStringLiteral("animatedwidgets.inputs"), 13},
                                          {QStringLiteral("animatedwidgets.scrollbars"), 2},
                                          {QStringLiteral("animatedwidgets.comboboxes"), 7}, {QStringLiteral("animatedwidgets.tags"), 1},
-                                         {QStringLiteral("animatedwidgets.calendars"), 9},  {QStringLiteral("animatedwidgets.popups"), 4}};
+                                         {QStringLiteral("animatedwidgets.calendars"), 9},  {QStringLiteral("animatedwidgets.popups"), 4},
+                                         {QStringLiteral("animatedwidgets.containers"), 1}};
     QSet<QString> loaded;
     QSet<QString> typeIds;
     const QDir directory(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
@@ -61,7 +62,8 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
         }
     }
     QCOMPARE(int(loaded.size()), int(expected.size()));
-    QCOMPARE(int(typeIds.size()), 56);
+    QCOMPARE(int(typeIds.size()), 57);
+    QVERIFY(typeIds.contains(QStringLiteral("cardbox")));
     QVERIFY(typeIds.contains(QStringLiteral("progressbar")));
     QVERIFY(typeIds.contains(QStringLiteral("progressbar2")));
     QVERIFY(typeIds.contains(QStringLiteral("slider")));
@@ -79,7 +81,7 @@ void StylePluginRegistryTest::displayOrder() {
     StylePluginRegistry registry;
     registry.load(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
     const auto& types = registry.widgetTypes();
-    QCOMPARE(int(types.size()), 56);
+    QCOMPARE(int(types.size()), 57);
     const QList<QPair<QString, double>> expected = {
         {QStringLiteral("Buttons"), 100.0},
         {QStringLiteral("Labels"), 150.0},
@@ -92,7 +94,8 @@ void StylePluginRegistryTest::displayOrder() {
         {QStringLiteral("Progress bars"), 700.0},
         {QStringLiteral("Tags"), 800.0},
         {QStringLiteral("Calendars"), 900.0},
-        {QStringLiteral("Popups"), 1000.0}
+        {QStringLiteral("Popups"), 1000.0},
+        {QStringLiteral("Containers"), 1100.0}
     };
     int categoryIndex = -1;
     QString category;

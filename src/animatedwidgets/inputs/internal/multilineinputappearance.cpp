@@ -1,5 +1,6 @@
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
@@ -22,8 +23,11 @@ namespace animatedwidgets {
 MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(int)> applyMargin)
     : m_owner(owner)
     , m_applyMargin(std::move(applyMargin))
+    , m_glass(std::make_unique<GlassSurface>(owner))
 {
 }
+
+MultilineInputAppearance::~MultilineInputAppearance() = default;
 
 void MultilineInputAppearance::initialize() {
     m_owner->setFrameShape(QFrame::NoFrame);
@@ -372,6 +376,27 @@ void MultilineInputAppearance::setScrollBarStyle(const ScrollBarStyle& style) {
     updateScrollBarStyles();
 }
 
+GlassStyle MultilineInputAppearance::glassStyle() const {
+    return m_glass->glassStyle();
+}
+
+void MultilineInputAppearance::setGlassStyle(const GlassStyle& style) {
+    m_glass->setGlassStyle(style);
+    if (m_owner) {
+        m_owner->update();
+        if (m_owner->viewport())
+            m_owner->viewport()->update();
+    }
+}
+
+GlassSurface* MultilineInputAppearance::glassSurface() const {
+    return m_glass.get();
+}
+
+void MultilineInputAppearance::refreshGlassBackdrop() {
+    m_glass->refreshBackdrop();
+}
+
 QColor MultilineInputAppearance::targetBorderColor() const {
     if (!m_owner->isEnabled())
         return m_disabledBorderColor;
@@ -447,14 +472,22 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
 void MultilineInputAppearance::paintFrame(QPainter& painter, const QRectF& rect) const {
     // Paint the scroll area's frame and corner as one surface without reserving a corner widget.
     painter.setRenderHint(QPainter::Antialiasing);
+    if (m_glass && m_glass->isEnabled())
+        m_glass->paintBackdrop(painter, rect, m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
     painter.setBrush(currentBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    if (m_glass && m_glass->isEnabled())
+        m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
 }
 
 void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
-    painter.fillRect(rect, currentBackgroundColor());
+    const QColor background = currentBackgroundColor();
+    // Skip re-filling the viewport when translucent or glass-backed so the frame surface is not double-tinted.
+    if ((m_glass && m_glass->isEnabled()) || background.alpha() < 255)
+        return;
+    painter.fillRect(rect, background);
 }
 
 QColor MultilineInputAppearance::currentBorderColor() const {

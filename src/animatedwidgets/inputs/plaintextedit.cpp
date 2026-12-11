@@ -326,6 +326,122 @@ void PlainTextEdit::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
+GlassStyle PlainTextEdit::glassStyle() const {
+    return d->m_appearance.glassStyle();
+}
+
+void PlainTextEdit::setGlassStyle(const GlassStyle& style) {
+    d->m_appearance.setGlassStyle(style);
+}
+
+bool PlainTextEdit::isGlassEnabled() const {
+    return glassStyle().enabled;
+}
+
+void PlainTextEdit::setGlassEnabled(bool enabled) {
+    auto style = glassStyle();
+    style.enabled = enabled;
+    setGlassStyle(style);
+}
+
+double PlainTextEdit::glassBlurRadius() const {
+    return glassStyle().blurRadius;
+}
+
+void PlainTextEdit::setGlassBlurRadius(double radius) {
+    auto style = glassStyle();
+    style.blurRadius = radius;
+    setGlassStyle(style);
+}
+
+double PlainTextEdit::glassDownsampleRatio() const {
+    return glassStyle().downsampleRatio;
+}
+
+void PlainTextEdit::setGlassDownsampleRatio(double ratio) {
+    auto style = glassStyle();
+    style.downsampleRatio = ratio;
+    setGlassStyle(style);
+}
+
+QColor PlainTextEdit::glassTint() const {
+    return glassStyle().tint;
+}
+
+void PlainTextEdit::setGlassTint(const QColor& color) {
+    auto style = glassStyle();
+    style.tint = color;
+    setGlassStyle(style);
+}
+
+double PlainTextEdit::glassSaturation() const {
+    return glassStyle().saturation;
+}
+
+void PlainTextEdit::setGlassSaturation(double saturation) {
+    auto style = glassStyle();
+    style.saturation = saturation;
+    setGlassStyle(style);
+}
+
+double PlainTextEdit::glassBrightness() const {
+    return glassStyle().brightness;
+}
+
+void PlainTextEdit::setGlassBrightness(double brightness) {
+    auto style = glassStyle();
+    style.brightness = brightness;
+    setGlassStyle(style);
+}
+
+double PlainTextEdit::glassHue() const {
+    return glassStyle().hueDegrees;
+}
+
+void PlainTextEdit::setGlassHue(double degrees) {
+    auto style = glassStyle();
+    style.hueDegrees = degrees;
+    setGlassStyle(style);
+}
+
+bool PlainTextEdit::glassEdgeHighlight() const {
+    return glassStyle().edgeHighlight;
+}
+
+void PlainTextEdit::setGlassEdgeHighlight(bool enabled) {
+    auto style = glassStyle();
+    style.edgeHighlight = enabled;
+    setGlassStyle(style);
+}
+
+QColor PlainTextEdit::glassEdgeHighlightColor() const {
+    return glassStyle().edgeHighlightColor;
+}
+
+void PlainTextEdit::setGlassEdgeHighlightColor(const QColor& color) {
+    auto style = glassStyle();
+    style.edgeHighlightColor = color;
+    setGlassStyle(style);
+}
+
+bool PlainTextEdit::isGlassRealtime() const {
+    return glassStyle().realtime;
+}
+
+void PlainTextEdit::setGlassRealtime(bool realtime) {
+    auto style = glassStyle();
+    style.realtime = realtime;
+    setGlassStyle(style);
+}
+
+GlassSurface* PlainTextEdit::glassSurface() const {
+    return d->m_appearance.glassSurface();
+}
+
+void PlainTextEdit::refreshGlassBackdrop() {
+    d->m_appearance.refreshGlassBackdrop();
+}
+
 QSize PlainTextEdit::sizeHint() const {
     return d->m_appearance.sizeHint(QPlainTextEdit::sizeHint(), toPlainText(), placeholderText());
 }

@@ -298,7 +298,7 @@ void HoverButton::paintEvent(QPaintEvent*) {
 }
 
 void HoverButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
+    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, glassSurface()});
 }
 
 void HoverButton::drawContent(QPainter& painter, const QRectF& contentRect) {

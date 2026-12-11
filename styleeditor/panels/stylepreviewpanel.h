@@ -23,6 +23,9 @@ public:
     QColor previewBackground() const;
     void setPreviewBackground(const QColor& color);
 
+    QString previewBackgroundImage() const;
+    void setPreviewBackgroundImage(const QString& filePath);
+
     void setThemeBackground(const QColor& color);
 
 signals:
@@ -49,6 +52,8 @@ private slots:
     void on_previewMaxWidthAutoButton_toggled(bool checked);
     void on_previewMaxHeightAutoButton_toggled(bool checked);
     void on_previewBackgroundButton_clicked();
+    void on_previewBackgroundImageButton_clicked();
+    void on_previewBackgroundImageClearButton_clicked();
     void on_previewBoundsSwitch_toggled(bool checked);
     void on_previewBoundsColorButton_clicked();
     void on_stateCombo_currentIndexChanged(int index);
@@ -61,6 +66,7 @@ private:
     void updateSize();
     void updateLayoutModeControls();
     void updateBackground();
+    void updateBackgroundImageControls();
     void updateBoundsControls();
     QColor resolvedBoundsColor() const;
     void applySizeInput();
@@ -83,6 +89,7 @@ private:
     StylePreviewSettings m_settings;
     StylePreviewLayoutMode m_layoutMode = StylePreviewLayoutMode::Fixed;
     QColor m_background;
+    QString m_backgroundImagePath;
     QColor m_themeBackground;
     QColor m_boundsColor;
     QSize m_suggestedSize;

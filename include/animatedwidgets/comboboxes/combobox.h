@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
@@ -16,6 +17,7 @@ class QPainter;
 namespace animatedwidgets {
 
 class ComboListPopup;
+class GlassSurface;
 
 class ComboBox : public QComboBox {
     Q_OBJECT
@@ -50,6 +52,16 @@ class ComboBox : public QComboBox {
     Q_PROPERTY(bool popupOnEdit READ popupOnEdit WRITE setPopupOnEdit)
 
     Q_PROPERTY(QString popupScrollBarStyleSheet READ popupScrollBarStyleSheet WRITE setPopupScrollBarStyleSheet)
+    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
+    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
+    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
+    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
+    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
+    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
+    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
+    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
+    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
+    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     explicit ComboBox(QWidget* parent = nullptr);
@@ -133,6 +145,31 @@ public:
     void setPopupScrollBarStyle(const ScrollBarStyle& style);
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
+
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

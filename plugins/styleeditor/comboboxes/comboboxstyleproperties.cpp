@@ -34,6 +34,7 @@ void ComboBoxStyleProperties::comboBox(StylePropertyBuilder& builder) {
         arrow(),
         P::animation(),
         editing(),
+        P::glass(),
         popup()
     });
 
@@ -54,6 +55,7 @@ void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
         arrow(),
         P::animation(),
         search(),
+        P::glass(),
         popup()
     });
 
@@ -67,7 +69,7 @@ void ComboBoxStyleProperties::creatableComboBox(StylePropertyBuilder& builder) {
     });
     addComboBoxPreviewItems(builder);
     builder.addGroups(
-            {P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), P::animation(), search(), creation(), popup()});
+            {P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), P::animation(), search(), creation(), P::glass(), popup()});
 
     PopupStyleBindings::add<animatedwidgets::CreatableComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::CreatableComboBox>(builder);
@@ -88,6 +90,7 @@ void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
         hierarchy(),
         treeSearch(),
         treeSearchInput(),
+        P::glass(),
         popup()
     });
 
@@ -109,6 +112,7 @@ void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
         P::animation(),
         hierarchy(),
         cascader(),
+        P::glass(),
         popup()
     });
 
@@ -132,6 +136,7 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
         multiArrow(),
         tags(),
         tagCloseButton(),
+        P::glass(),
         multiPopup()
     });
 
@@ -141,7 +146,7 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
 
 void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
     builder.addGroups(
-            {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::animation(), P::compositeLayout(), editing(), compositeContent()});
+            {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::animation(), P::compositeLayout(), editing(), compositeContent(), P::glass()});
     addCompositePreviewItems(builder);
 
     auto* widget = qobject_cast<CompositeComboBox*>(builder.object());

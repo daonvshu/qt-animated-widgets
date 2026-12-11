@@ -3,6 +3,7 @@
 #include "../../plugins/styleeditor/buttons/buttonstyleplugin.h"
 #include "../../plugins/styleeditor/calendars/calendarstyleplugin.h"
 #include "../../plugins/styleeditor/comboboxes/comboboxstyleplugin.h"
+#include "../../plugins/styleeditor/containers/containerstyleplugin.h"
 #include "../../plugins/styleeditor/inputs/inputstyleplugin.h"
 #include "../../plugins/styleeditor/labels/labelstyleplugin.h"
 #include "../../plugins/styleeditor/popups/popupstyleplugin.h"
@@ -21,6 +22,7 @@ const StyleEditorWidgetType* StylePreviewCatalog::findType(const QString& id) {
         result.append(ButtonStylePlugin().widgetTypes());
         result.append(CalendarStylePlugin().widgetTypes());
         result.append(ComboBoxStylePlugin().widgetTypes());
+        result.append(ContainerStylePlugin().widgetTypes());
         result.append(InputStylePlugin().widgetTypes());
         result.append(LabelStylePlugin().widgetTypes());
         result.append(PopupStylePlugin().widgetTypes());

@@ -17,6 +17,8 @@ class QWidget;
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
 struct ButtonSurfaceOptions {
     QColor background;
     QColor border;
@@ -25,6 +27,7 @@ struct ButtonSurfaceOptions {
     bool drawBackground = false;
     bool drawBorder = false;
     bool circle = false;
+    const GlassSurface* glass = nullptr;
 };
 
 class ButtonPainter final {

@@ -1,4 +1,5 @@
 #include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
@@ -10,9 +11,16 @@
 #include <QPainter>
 #include <QResizeEvent>
 
+#include <memory>
+
 namespace animatedwidgets {
 
 struct TagWidget::Private {
+    explicit Private(TagWidget* owner)
+        : m_glass(std::make_unique<GlassSurface>(owner))
+    {
+    }
+
     IconSpin m_iconSpin;
     double m_iconRotation = 0.0;
     bool m_iconVisible = true;
@@ -21,11 +29,12 @@ struct TagWidget::Private {
     QString m_text;
     QIcon m_icon;
     HoverIconButton* m_closeButton = nullptr;
+    std::unique_ptr<GlassSurface> m_glass;
 };
 
 TagWidget::TagWidget(QWidget* parent)
     : QWidget(parent)
-    , d(new Private)
+    , d(new Private(this))
 {
     WidgetResources::initializeInputs();
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -244,6 +253,102 @@ void TagWidget::setCloseButtonVisible(bool visible) {
     applyStyle();
 }
 
+GlassStyle TagWidget::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void TagWidget::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+}
+
+bool TagWidget::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void TagWidget::setGlassEnabled(bool enabled) {
+    d->m_glass->setEnabled(enabled);
+}
+
+double TagWidget::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void TagWidget::setGlassBlurRadius(double radius) {
+    d->m_glass->setBlurRadius(radius);
+}
+
+double TagWidget::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void TagWidget::setGlassDownsampleRatio(double ratio) {
+    d->m_glass->setDownsampleRatio(ratio);
+}
+
+QColor TagWidget::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void TagWidget::setGlassTint(const QColor& color) {
+    d->m_glass->setTint(color);
+}
+
+double TagWidget::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void TagWidget::setGlassSaturation(double saturation) {
+    d->m_glass->setSaturation(saturation);
+}
+
+double TagWidget::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void TagWidget::setGlassBrightness(double brightness) {
+    d->m_glass->setBrightness(brightness);
+}
+
+double TagWidget::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void TagWidget::setGlassHue(double degrees) {
+    d->m_glass->setHueDegrees(degrees);
+}
+
+bool TagWidget::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void TagWidget::setGlassEdgeHighlight(bool enabled) {
+    d->m_glass->setEdgeHighlight(enabled);
+}
+
+QColor TagWidget::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void TagWidget::setGlassEdgeHighlightColor(const QColor& color) {
+    d->m_glass->setEdgeHighlightColor(color);
+}
+
+bool TagWidget::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void TagWidget::setGlassRealtime(bool realtime) {
+    d->m_glass->setRealtime(realtime);
+}
+
+GlassSurface* TagWidget::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void TagWidget::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
+}
+
 QSize TagWidget::sizeHint() const {
     ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), d->m_style.content, d->m_style.iconSpacing};
     options.iconVisible = d->m_iconVisible;
@@ -313,7 +418,7 @@ void TagWidget::paintEvent(QPaintEvent*) {
 
 void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false});
+                               {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false, glassSurface()});
 }
 
 void TagWidget::drawContent(QPainter& painter, const QRectF& contentRect) {

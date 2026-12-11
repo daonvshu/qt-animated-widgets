@@ -1,9 +1,12 @@
 #pragma once
 
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glassstyle.h"
 
 #include <QColor>
 #include <QSize>
+
+#include <memory>
 
 class QAbstractSpinBox;
 class QEvent;
@@ -12,9 +15,12 @@ class QPainter;
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
 class SpinBoxAppearance {
 public:
     explicit SpinBoxAppearance(QAbstractSpinBox* owner);
+    ~SpinBoxAppearance();
 
     void setEditor(QLineEdit* editor);
     void handleEvent(QEvent* event);
@@ -66,6 +72,11 @@ public:
     int animationDuration() const;
     void setAnimationDuration(int duration);
 
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
+
 private:
     QColor targetBorderColor() const;
     QColor targetBackgroundColor() const;
@@ -77,6 +88,7 @@ private:
     QLineEdit* m_editor = nullptr;
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;
+    std::unique_ptr<GlassSurface> m_glass;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

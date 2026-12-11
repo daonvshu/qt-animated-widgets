@@ -28,6 +28,8 @@ add_library(animatedwidgetsdesigner MODULE
     comboboxes/comboboxplugin.cpp
     tags/tagplugin.h
     tags/tagplugin.cpp
+    containers/cardboxplugin.h
+    containers/cardboxplugin.cpp
 )
 target_compile_definitions(animatedwidgetsdesigner PRIVATE ANIMATEDWIDGETS_DESIGNER_PLUGIN)
 target_link_libraries(animatedwidgetsdesigner PRIVATE

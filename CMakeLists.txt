@@ -67,6 +67,15 @@ target_link_libraries(AnimatedWidgetsStyleEditorApi INTERFACE
 
 add_library(AnimatedWidgetsWidgets
     include/animatedwidgets/namespacealias.h
+    include/animatedwidgets/glass/glassstyle.h
+    include/animatedwidgets/glass/glasssurface.h
+    src/animatedwidgets/glass/glasssurface.cpp
+    src/animatedwidgets/glass/internal/backdrop.h
+    src/animatedwidgets/glass/internal/backdrop.cpp
+    src/animatedwidgets/glass/internal/blurprocessor.h
+    src/animatedwidgets/glass/internal/blurprocessor.cpp
+    include/animatedwidgets/containers/cardbox.h
+    src/animatedwidgets/containers/cardbox.cpp
     include/animatedwidgets/labels/labelbase.h
     src/animatedwidgets/labels/labelbase.cpp
     include/animatedwidgets/labels/iconlabel.h
@@ -307,6 +316,40 @@ target_link_libraries(AnimatedWidgetsWidgets PUBLIC
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Svg
 )
+
+set(animatedwidgets_glass_avx2_option "")
+if(MSVC)
+    set(animatedwidgets_glass_avx2_option /arch:AVX2)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    set(animatedwidgets_glass_avx2_option -mavx2)
+endif()
+if(animatedwidgets_glass_avx2_option)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state()
+    string(APPEND CMAKE_REQUIRED_FLAGS " ${animatedwidgets_glass_avx2_option}")
+    check_cxx_source_compiles([=[
+        #include <immintrin.h>
+        #ifndef __AVX2__
+        #error AVX2 code generation is required
+        #endif
+        int main(int argc, char**) {
+            const __m256i pixels = _mm256_set1_epi32(argc);
+            return _mm256_extract_epi32(_mm256_mullo_epi32(pixels, pixels), 0);
+        }
+    ]=] ANIMATEDWIDGETS_GLASS_CAN_COMPILE_AVX2)
+    cmake_pop_check_state()
+endif()
+if(animatedwidgets_glass_avx2_option AND ANIMATEDWIDGETS_GLASS_CAN_COMPILE_AVX2)
+    target_sources(AnimatedWidgetsWidgets PRIVATE
+        src/animatedwidgets/glass/internal/gaussianavx2.h
+        src/animatedwidgets/glass/internal/gaussianavx2.cpp
+    )
+    set_source_files_properties(src/animatedwidgets/glass/internal/gaussianavx2.cpp
+        PROPERTIES COMPILE_OPTIONS ${animatedwidgets_glass_avx2_option}
+    )
+    target_compile_definitions(AnimatedWidgetsWidgets PUBLIC ANIMATEDWIDGETS_GLASS_HAS_AVX2)
+endif()
 
 set(ANIMATEDWIDGETS_HAS_SMOOTHSCROLLBAR OFF)
 if(TARGET SmoothScrollbar::SmoothScrollbar)

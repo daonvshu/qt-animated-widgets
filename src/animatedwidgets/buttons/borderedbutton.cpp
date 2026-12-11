@@ -379,7 +379,7 @@ void BorderedButton::paintEvent(QPaintEvent*) {
 
 void BorderedButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, false});
+                               ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, false, glassSurface()});
 }
 
 void BorderedButton::drawContent(QPainter& painter, const QRectF& contentRect) {

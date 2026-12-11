@@ -325,6 +325,122 @@ void TextBrowser::setScrollBarIdleOpacity(double value) {
     setScrollBarStyle(style);
 }
 
+GlassStyle TextBrowser::glassStyle() const {
+    return d->m_appearance.glassStyle();
+}
+
+void TextBrowser::setGlassStyle(const GlassStyle& style) {
+    d->m_appearance.setGlassStyle(style);
+}
+
+bool TextBrowser::isGlassEnabled() const {
+    return glassStyle().enabled;
+}
+
+void TextBrowser::setGlassEnabled(bool enabled) {
+    auto style = glassStyle();
+    style.enabled = enabled;
+    setGlassStyle(style);
+}
+
+double TextBrowser::glassBlurRadius() const {
+    return glassStyle().blurRadius;
+}
+
+void TextBrowser::setGlassBlurRadius(double radius) {
+    auto style = glassStyle();
+    style.blurRadius = radius;
+    setGlassStyle(style);
+}
+
+double TextBrowser::glassDownsampleRatio() const {
+    return glassStyle().downsampleRatio;
+}
+
+void TextBrowser::setGlassDownsampleRatio(double ratio) {
+    auto style = glassStyle();
+    style.downsampleRatio = ratio;
+    setGlassStyle(style);
+}
+
+QColor TextBrowser::glassTint() const {
+    return glassStyle().tint;
+}
+
+void TextBrowser::setGlassTint(const QColor& color) {
+    auto style = glassStyle();
+    style.tint = color;
+    setGlassStyle(style);
+}
+
+double TextBrowser::glassSaturation() const {
+    return glassStyle().saturation;
+}
+
+void TextBrowser::setGlassSaturation(double saturation) {
+    auto style = glassStyle();
+    style.saturation = saturation;
+    setGlassStyle(style);
+}
+
+double TextBrowser::glassBrightness() const {
+    return glassStyle().brightness;
+}
+
+void TextBrowser::setGlassBrightness(double brightness) {
+    auto style = glassStyle();
+    style.brightness = brightness;
+    setGlassStyle(style);
+}
+
+double TextBrowser::glassHue() const {
+    return glassStyle().hueDegrees;
+}
+
+void TextBrowser::setGlassHue(double degrees) {
+    auto style = glassStyle();
+    style.hueDegrees = degrees;
+    setGlassStyle(style);
+}
+
+bool TextBrowser::glassEdgeHighlight() const {
+    return glassStyle().edgeHighlight;
+}
+
+void TextBrowser::setGlassEdgeHighlight(bool enabled) {
+    auto style = glassStyle();
+    style.edgeHighlight = enabled;
+    setGlassStyle(style);
+}
+
+QColor TextBrowser::glassEdgeHighlightColor() const {
+    return glassStyle().edgeHighlightColor;
+}
+
+void TextBrowser::setGlassEdgeHighlightColor(const QColor& color) {
+    auto style = glassStyle();
+    style.edgeHighlightColor = color;
+    setGlassStyle(style);
+}
+
+bool TextBrowser::isGlassRealtime() const {
+    return glassStyle().realtime;
+}
+
+void TextBrowser::setGlassRealtime(bool realtime) {
+    auto style = glassStyle();
+    style.realtime = realtime;
+    setGlassStyle(style);
+}
+
+GlassSurface* TextBrowser::glassSurface() const {
+    return d->m_appearance.glassSurface();
+}
+
+void TextBrowser::refreshGlassBackdrop() {
+    d->m_appearance.refreshGlassBackdrop();
+}
+
 QSize TextBrowser::sizeHint() const {
     return d->m_appearance.sizeHint(QTextBrowser::sizeHint(), toPlainText(), placeholderText());
 }

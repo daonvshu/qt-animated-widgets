@@ -3,6 +3,7 @@
 #include "buttons/variantbuttonplugin.h"
 #include "calendars/calendarplugin.h"
 #include "comboboxes/comboboxplugin.h"
+#include "containers/cardboxplugin.h"
 #include "inputs/inputplugin.h"
 #include "labels/labelplugin.h"
 #include "progressbars/progressbar2plugin.h"
@@ -36,6 +37,7 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
         m_widgets.append(new ComboBoxPlugin(kind, this));
     }
     m_widgets.append(new TagPlugin(this));
+    m_widgets.append(new CardBoxPlugin(this));
     for (int kind = 0; kind < 4; ++kind)
         m_widgets.append(new CalendarPlugin(kind, this));
 }

@@ -764,6 +764,12 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
         d->m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
+void MultiSelectComboBox::setGlassStyle(const GlassStyle& style) {
+    CompositeInputBase::setGlassStyle(style);
+    if (d->m_popup)
+        d->m_popup->setGlassStyle(style);
+}
+
 bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::InputMethod && watched == d->m_editor)
         d->m_preediting = !static_cast<QInputMethodEvent*>(event)->preeditString().isEmpty();
@@ -901,6 +907,8 @@ void MultiSelectComboBox::showPopup() {
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_scrollBarStyleSheet);
+    popup->setGlassBackdropOwner(this);
+    popup->setGlassStyle(glassStyle());
 
     d->m_emptyLabel = new QLabel(d->m_emptyText, popup);
     d->m_emptyLabel->setObjectName(QStringLiteral("emptyLabel"));

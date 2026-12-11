@@ -1,23 +1,71 @@
 #pragma once
 
-#include <QScopedPointer>
+#include "animatedwidgets/glass/glassstyle.h"
+
 #include <QColor>
 #include <QImage>
 #include <QMargins>
 #include <QPainterPath>
+#include <QPoint>
+#include <QScopedPointer>
 #include <QWidget>
 
 class QPainter;
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
 class ShadowWidget : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
+    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
+    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
+    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
+    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
+    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
+    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
+    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
+    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
+    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
+
 public:
     explicit ShadowWidget(QWidget* parent = nullptr);
     ~ShadowWidget() override;
 
     void setShadowColor(const QColor& color);
     void setShadowRadius(int radius);
+    bool isShadowVisible() const;
+    void setShadowVisible(bool visible);
+    QPoint shadowOffset() const;
+    void setShadowOffset(const QPoint& offset);
+
+    GlassStyle glassStyle() const;
+    virtual void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
+    GlassSurface* glassSurface() const;
+    QWidget* glassBackdropOwner() const;
+    void setGlassBackdropOwner(QWidget* owner);
+    void refreshGlassBackdrop();
 
     void showArrow(bool show = true);
     void resizeContent(int width, int height);
@@ -30,6 +78,9 @@ protected:
     void setAutoExpandShadowSize(bool enabled);
     void setAutoAdjustShadowPosition(bool enabled);
     void ensureShadowSizeExpanded();
+    void updateShadowLayoutMargins();
+    virtual QMargins effectiveContentsMargins() const;
+    virtual qreal glassEdgeHighlightBorderWidth() const;
 
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;

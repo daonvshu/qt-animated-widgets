@@ -170,6 +170,8 @@ public:
     QString scrollBarStyleSheet() const;
     void setScrollBarStyleSheet(const QString& styleSheet);
 
+    void setGlassStyle(const GlassStyle& style) override;
+
     QAbstractItemModel* model() const;
     virtual void setModel(QAbstractItemModel* model);
     DefaultPopupMenuModel* defaultModel() const;
@@ -196,6 +198,7 @@ signals:
 
 protected:
     void hideEvent(QHideEvent* event) override;
+    qreal glassEdgeHighlightBorderWidth() const override;
     virtual bool includeListInAdaptiveHeight() const;
     virtual void applyScrollBarStyle();
     void applyScrollBarStyleTo(QAbstractItemView& view) const;

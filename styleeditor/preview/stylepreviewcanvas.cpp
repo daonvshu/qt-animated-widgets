@@ -1,6 +1,9 @@
 #include "stylepreviewcanvas.h"
 
+#include "animatedwidgets/glass/glasssurface.h"
+
 #include <QEvent>
+#include <QFileInfo>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
@@ -130,6 +133,22 @@ void StylePreviewCanvas::setBackground(const QColor& color, const QColor& themeC
     m_background = color;
     m_themeBackground = themeColor;
     update();
+    animatedwidgets::GlassSurface::refreshWindowBackdrops(this);
+}
+
+void StylePreviewCanvas::setBackgroundImage(const QString& filePath) {
+    const QDateTime modified = filePath.isEmpty() ? QDateTime() : QFileInfo(filePath).lastModified();
+    if (m_backgroundImagePath == filePath && m_backgroundImageModified == modified)
+        return;
+
+    m_backgroundImagePath = filePath;
+    m_backgroundImageModified = modified;
+    m_backgroundPixmap = filePath.isEmpty() ? QPixmap() : QPixmap(filePath);
+    m_scaledBackgroundPixmap = {};
+    m_scaledBackgroundSize = {};
+    m_scaledBackgroundDpr = 0.0;
+    update();
+    animatedwidgets::GlassSurface::refreshWindowBackdrops(this);
 }
 
 void StylePreviewCanvas::setBoundsOverlay(bool visible, const QColor& color) {
@@ -189,28 +208,70 @@ void StylePreviewCanvas::updateBoundsOverlay() {
         m_boundsOverlay->raise();
 }
 
+void StylePreviewCanvas::updateScaledBackgroundPixmap() {
+    const qreal dpr = devicePixelRatioF();
+    const QSize targetSize(qMax(1, qRound(width() * dpr)), qMax(1, qRound(height() * dpr)));
+    if (m_backgroundPixmap.isNull() || width() <= 0 || height() <= 0) {
+        m_scaledBackgroundPixmap = {};
+        m_scaledBackgroundSize = {};
+        m_scaledBackgroundDpr = 0.0;
+        return;
+    }
+    if (!m_scaledBackgroundPixmap.isNull()
+        && m_scaledBackgroundSize == targetSize
+        && qFuzzyCompare(m_scaledBackgroundDpr, dpr)) {
+        return;
+    }
+
+    const QSizeF sourceSize(m_backgroundPixmap.size());
+    const qreal scale = qMax(targetSize.width() / sourceSize.width(),
+                             targetSize.height() / sourceSize.height());
+    const QSizeF drawSize(sourceSize.width() * scale, sourceSize.height() * scale);
+    const QRectF targetRect((targetSize.width() - drawSize.width()) / 2.0,
+                            (targetSize.height() - drawSize.height()) / 2.0,
+                            drawSize.width(),
+                            drawSize.height());
+
+    QPixmap result(targetSize);
+    result.fill(Qt::transparent);
+    {
+        QPainter pixmapPainter(&result);
+        pixmapPainter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        pixmapPainter.drawPixmap(targetRect, m_backgroundPixmap, QRectF(QPointF(0.0, 0.0), sourceSize));
+    }
+    result.setDevicePixelRatio(dpr);
+    m_scaledBackgroundPixmap = std::move(result);
+    m_scaledBackgroundSize = targetSize;
+    m_scaledBackgroundDpr = dpr;
+}
+
 void StylePreviewCanvas::paintEvent(QPaintEvent* event) {
     QPainter painter(this);
     const QRect dirty = event->rect();
     if (m_background.isValid() && m_background.alpha() == 255) {
         painter.fillRect(QRectF(dirty), m_background);
-        return;
+    } else {
+        QColor base = m_themeBackground.isValid() ? m_themeBackground : palette().color(QPalette::Window);
+        base.setAlpha(255);
+        painter.fillRect(QRectF(dirty), base);
+
+        constexpr int tileSize = 12;
+        const QColor alternate = base.lightness() < 128 ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 20);
+        const int firstColumn = dirty.left() / tileSize;
+        const int lastColumn = dirty.right() / tileSize;
+        const int lastRow = dirty.bottom() / tileSize;
+        for (int row = dirty.top() / tileSize; row <= lastRow; ++row) {
+            for (int column = firstColumn + (row + firstColumn) % 2; column <= lastColumn; column += 2)
+                painter.fillRect(QRectF(column * tileSize, row * tileSize, tileSize, tileSize), alternate);
+        }
+
+        if (m_background.isValid())
+            painter.fillRect(QRectF(dirty), m_background);
     }
 
-    QColor base = m_themeBackground.isValid() ? m_themeBackground : palette().color(QPalette::Window);
-    base.setAlpha(255);
-    painter.fillRect(QRectF(dirty), base);
-
-    constexpr int tileSize = 12;
-    const QColor alternate = base.lightness() < 128 ? QColor(255, 255, 255, 24) : QColor(0, 0, 0, 20);
-    const int firstColumn = dirty.left() / tileSize;
-    const int lastColumn = dirty.right() / tileSize;
-    const int lastRow = dirty.bottom() / tileSize;
-    for (int row = dirty.top() / tileSize; row <= lastRow; ++row) {
-        for (int column = firstColumn + (row + firstColumn) % 2; column <= lastColumn; column += 2)
-            painter.fillRect(QRectF(column * tileSize, row * tileSize, tileSize, tileSize), alternate);
+    if (!m_backgroundPixmap.isNull()) {
+        updateScaledBackgroundPixmap();
+        if (!m_scaledBackgroundPixmap.isNull())
+            painter.drawPixmap(0, 0, m_scaledBackgroundPixmap);
     }
-
-    if (m_background.isValid())
-        painter.fillRect(QRectF(dirty), m_background);
 }

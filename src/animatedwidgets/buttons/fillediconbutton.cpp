@@ -217,7 +217,7 @@ void FilledIconButton::paintEvent(QPaintEvent*) {
 
 void FilledIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle});
+                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface()});
 }
 
 void FilledIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

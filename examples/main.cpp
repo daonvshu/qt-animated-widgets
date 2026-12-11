@@ -1,6 +1,7 @@
 #include "buttonspage.h"
 #include "calendarspage.h"
 #include "comboboxespage.h"
+#include "glasspage.h"
 #include "inputspage.h"
 #include "labelspage.h"
 #include "popupmenuspage.h"
@@ -48,6 +49,7 @@ int main(int argc, char* argv[]) {
     addPage(new ComboBoxesPage(&gallery), QObject::tr("Combo Boxes"));
     addPage(new CalendarsPage(&gallery), QObject::tr("Calendars"));
     addPage(new PopupMenusPage(&gallery), QObject::tr("Popup Menus"));
+    addPage(new GlassPage(&gallery), QObject::tr("Glass & Cards"));
 
     QObject::connect(ui.tabs, &QTabBar::currentChanged, ui.stack, &QStackedWidget::setCurrentIndex);
     ui.stack->setCurrentIndex(ui.tabs->currentIndex());

@@ -1,4 +1,5 @@
 #include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -119,6 +120,9 @@ QRectF ButtonPainter::checkableHitRect(const QRectF& bounds, const QSize& indica
 
 void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options) {
     painter.setRenderHint(QPainter::Antialiasing, true);
+    if (options.glass && options.glass->isEnabled())
+        options.glass->paintBackdrop(painter, rect, options.cornerRadius, options.circle);
+
     const auto border = PaintUtils::borderStroke(painter, rect, options.border, options.drawBorder ? options.borderWidth : 0.0);
     painter.setPen(border.pen);
     painter.setBrush(options.drawBackground ? QBrush(options.background) : QBrush(Qt::NoBrush));
@@ -128,6 +132,11 @@ void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const But
     } else {
         painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
     }
+
+    if (options.glass && options.glass->isEnabled())
+        options.glass->paintEdgeHighlight(painter, rect, options.cornerRadius,
+                                          options.drawBorder && options.borderWidth > 0.0 ? options.borderWidth : 1.0,
+                                          options.circle);
 }
 
 void ButtonPainter::drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options) {

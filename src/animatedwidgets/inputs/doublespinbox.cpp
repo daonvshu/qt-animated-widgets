@@ -361,6 +361,122 @@ void DoubleSpinBox::setAnimationDuration(int duration) {
     d->m_downButton->setAnimationDuration(animationDuration());
 }
 
+GlassStyle DoubleSpinBox::glassStyle() const {
+    return d->appearance.glassStyle();
+}
+
+void DoubleSpinBox::setGlassStyle(const GlassStyle& style) {
+    d->appearance.setGlassStyle(style);
+}
+
+bool DoubleSpinBox::isGlassEnabled() const {
+    return glassStyle().enabled;
+}
+
+void DoubleSpinBox::setGlassEnabled(bool enabled) {
+    auto style = glassStyle();
+    style.enabled = enabled;
+    setGlassStyle(style);
+}
+
+double DoubleSpinBox::glassBlurRadius() const {
+    return glassStyle().blurRadius;
+}
+
+void DoubleSpinBox::setGlassBlurRadius(double radius) {
+    auto style = glassStyle();
+    style.blurRadius = radius;
+    setGlassStyle(style);
+}
+
+double DoubleSpinBox::glassDownsampleRatio() const {
+    return glassStyle().downsampleRatio;
+}
+
+void DoubleSpinBox::setGlassDownsampleRatio(double ratio) {
+    auto style = glassStyle();
+    style.downsampleRatio = ratio;
+    setGlassStyle(style);
+}
+
+QColor DoubleSpinBox::glassTint() const {
+    return glassStyle().tint;
+}
+
+void DoubleSpinBox::setGlassTint(const QColor& color) {
+    auto style = glassStyle();
+    style.tint = color;
+    setGlassStyle(style);
+}
+
+double DoubleSpinBox::glassSaturation() const {
+    return glassStyle().saturation;
+}
+
+void DoubleSpinBox::setGlassSaturation(double saturation) {
+    auto style = glassStyle();
+    style.saturation = saturation;
+    setGlassStyle(style);
+}
+
+double DoubleSpinBox::glassBrightness() const {
+    return glassStyle().brightness;
+}
+
+void DoubleSpinBox::setGlassBrightness(double brightness) {
+    auto style = glassStyle();
+    style.brightness = brightness;
+    setGlassStyle(style);
+}
+
+double DoubleSpinBox::glassHue() const {
+    return glassStyle().hueDegrees;
+}
+
+void DoubleSpinBox::setGlassHue(double degrees) {
+    auto style = glassStyle();
+    style.hueDegrees = degrees;
+    setGlassStyle(style);
+}
+
+bool DoubleSpinBox::glassEdgeHighlight() const {
+    return glassStyle().edgeHighlight;
+}
+
+void DoubleSpinBox::setGlassEdgeHighlight(bool enabled) {
+    auto style = glassStyle();
+    style.edgeHighlight = enabled;
+    setGlassStyle(style);
+}
+
+QColor DoubleSpinBox::glassEdgeHighlightColor() const {
+    return glassStyle().edgeHighlightColor;
+}
+
+void DoubleSpinBox::setGlassEdgeHighlightColor(const QColor& color) {
+    auto style = glassStyle();
+    style.edgeHighlightColor = color;
+    setGlassStyle(style);
+}
+
+bool DoubleSpinBox::isGlassRealtime() const {
+    return glassStyle().realtime;
+}
+
+void DoubleSpinBox::setGlassRealtime(bool realtime) {
+    auto style = glassStyle();
+    style.realtime = realtime;
+    setGlassStyle(style);
+}
+
+GlassSurface* DoubleSpinBox::glassSurface() const {
+    return d->appearance.glassSurface();
+}
+
+void DoubleSpinBox::refreshGlassBackdrop() {
+    d->appearance.refreshGlassBackdrop();
+}
+
 QSize DoubleSpinBox::sizeHint() const {
     const int stepButtonsHeight = d->m_stepButtonsVisible ? 2 * d->m_stepButtonSize.height() + d->m_stepButtonSpacing + stepButtonsVerticalClearance : 0;
     return d->appearance.sizeHintWithControls(QDoubleSpinBox::sizeHint(), stepButtonsHeight);

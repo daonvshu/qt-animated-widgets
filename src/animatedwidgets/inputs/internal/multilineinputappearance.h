@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QColor>
@@ -9,6 +10,7 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
 
 class QAbstractScrollArea;
 class QEvent;
@@ -20,9 +22,12 @@ class QWidget;
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
 class MultilineInputAppearance {
 public:
     explicit MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(int)> applyMargin);
+    ~MultilineInputAppearance();
 
     void initialize();
     void handleEvent(QEvent* event);
@@ -77,6 +82,11 @@ public:
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
 
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
+
 private:
     void initializeScrollBars();
     void updateScrollBarStyles();
@@ -98,6 +108,7 @@ private:
 
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;
+    std::unique_ptr<GlassSurface> m_glass;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

@@ -137,6 +137,25 @@ StylePropertyGroup StylePluginProperties::valueAnimation() {
     return group;
 }
 
+StylePropertyGroup StylePluginProperties::glass() {
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Glass");
+    const QString enabled = QStringLiteral("glassEnabled");
+    group.properties = {
+        field(enabled, QStringLiteral("Enabled")),
+        when(field(QStringLiteral("glassBlurRadius"), QStringLiteral("Blur radius")), enabled),
+        when(field(QStringLiteral("glassDownsampleRatio"), QStringLiteral("Downsample ratio")), enabled),
+        when(field(QStringLiteral("glassTint"), QStringLiteral("Tint")), enabled),
+        when(field(QStringLiteral("glassSaturation"), QStringLiteral("Saturation")), enabled),
+        when(field(QStringLiteral("glassBrightness"), QStringLiteral("Brightness")), enabled),
+        when(field(QStringLiteral("glassHue"), QStringLiteral("Hue (°)")), enabled),
+        when(field(QStringLiteral("glassEdgeHighlight"), QStringLiteral("Edge highlight")), enabled),
+        when(when(field(QStringLiteral("glassEdgeHighlightColor"), QStringLiteral("Edge highlight color")), QStringLiteral("glassEdgeHighlight")), enabled),
+        when(field(QStringLiteral("glassRealtime"), QStringLiteral("Realtime")), enabled)
+    };
+    return group;
+}
+
 StylePropertyGroup StylePluginProperties::iconButtonColors(const QString& prefix, const QString& title, const QString& hintProperty) {
     StylePropertyGroup group;
     group.name = title;

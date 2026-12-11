@@ -1,0 +1,380 @@
+#include "animatedwidgets/buttons/filledbutton.h"
+#include "animatedwidgets/comboboxes/combobox.h"
+#include "animatedwidgets/comboboxes/combolistpopup.h"
+#include "animatedwidgets/comboboxes/compositecombobox.h"
+#include "animatedwidgets/comboboxes/multiselectcombobox.h"
+#include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/glass/internal/backdrop.h"
+#include "animatedwidgets/glass/internal/blurprocessor.h"
+#include "animatedwidgets/inputs/lineedit.h"
+#include "animatedwidgets/inputs/plaintextedit.h"
+#include "animatedwidgets/inputs/searchlineedit.h"
+#include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/tags/tagwidget.h"
+
+#include <QColor>
+#include <QImage>
+#include <QPainter>
+#include <QStyle>
+#include <QtMath>
+#include <QtTest>
+
+using namespace animatedwidgets;
+using namespace animatedwidgets::glassdetail;
+
+namespace {
+
+class SolidColorWidget final : public QWidget {
+public:
+    explicit SolidColorWidget(QColor color, QWidget* parent = nullptr)
+        : QWidget(parent)
+        , m_color(color)
+    {
+        setAttribute(Qt::WA_OpaquePaintEvent);
+    }
+
+    void setColor(const QColor& color) {
+        m_color = color;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), m_color);
+    }
+
+private:
+    QColor m_color;
+};
+
+QImage makeBlurInput(const QSize& size, qreal dpr) {
+    QImage input(size, QImage::Format_ARGB32_Premultiplied);
+    input.setDevicePixelRatio(dpr);
+    for (int y = 0; y < input.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(input.scanLine(y));
+        for (int x = 0; x < input.width(); ++x) {
+            line[x] = qPremultiply(qRgba((x * 23 + y) % 256, (y * 33 + x) % 256,
+                                         (73 * (x + y)) % 256, (x * 31 + y * 17) % 256));
+        }
+    }
+    return input;
+}
+
+QColor sampleFrame(const BackdropFrame& frame, const QPoint& globalPoint) {
+    const QPoint offset = globalPoint - frame.globalRect.topLeft();
+    const qreal dpr = frame.image.devicePixelRatio();
+    const QPoint pixel(qFloor((offset.x() + 0.5) * dpr), qFloor((offset.y() + 0.5) * dpr));
+    if (!frame.image.rect().contains(pixel))
+        return {};
+    return frame.image.pixelColor(pixel);
+}
+
+} // namespace
+
+class GlassTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void blurAlgorithmsAndColorAdjustment();
+    void disabledByDefaultOnAllWidgets();
+    void cardBoxShadowAndGlassProperties();
+    void qssGlassPropertiesApplyCleanly();
+    void cardBoxWindowCaptureAndInvalidation();
+    void windowBackdropRefreshUpdatesNonRealtimeGlass();
+    void hostToPopupGlassInheritance();
+};
+
+void GlassTest::blurAlgorithmsAndColorAdjustment() {
+    CpuGaussianBlur blur;
+    QImage flat(24, 24, QImage::Format_ARGB32_Premultiplied);
+    flat.setDevicePixelRatio(1.5);
+    flat.fill(qRgba(70, 40, 20, 130));
+
+    QCOMPARE(blur.process(flat, {0.0, 0.5}), flat);
+    QCOMPARE(blur.process(flat, {12.0, 1.0, GlassStyle::BlurAlgorithm::OptimizedGaussian}), flat);
+
+    const QImage input = makeBlurInput(QSize(41, 25), 1.5);
+    const QImage reference = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::OriginalGaussian});
+    const QImage optimized = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::OptimizedGaussian});
+    QCOMPARE(optimized, reference);
+    QCOMPARE(optimized.devicePixelRatio(), 1.5);
+
+#ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2
+    const QImage simd = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::SimdGaussian});
+    QCOMPARE(simd, optimized);
+    QCOMPARE(simd.devicePixelRatio(), optimized.devicePixelRatio());
+#endif
+
+    const QImage boxed = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::BoxGaussian});
+    QCOMPARE(boxed.size(), input.size());
+    QCOMPARE(boxed.devicePixelRatio(), 1.5);
+    for (int y = 0; y < boxed.height(); ++y) {
+        for (int x = 0; x < boxed.width(); ++x) {
+            const QRgb pixel = boxed.pixel(x, y);
+            QVERIFY(qRed(pixel) <= qAlpha(pixel));
+            QVERIFY(qGreen(pixel) <= qAlpha(pixel));
+            QVERIFY(qBlue(pixel) <= qAlpha(pixel));
+        }
+    }
+
+    const QRgb gray = GlassColorProcessor::adjustColor(flat, 0.0, 1.0, 0.0).pixel(3, 3);
+    QCOMPARE(qRed(gray), qGreen(gray));
+    QCOMPARE(qRed(gray), qBlue(gray));
+    QCOMPARE(qAlpha(gray), 130);
+}
+
+void GlassTest::disabledByDefaultOnAllWidgets() {
+    CardBox card;
+    FilledButton button;
+    LineEdit lineEdit;
+    PlainTextEdit plainText;
+    SpinBox spinBox;
+    ComboBox comboBox;
+    MultiSelectComboBox multiCombo;
+    TagWidget tag;
+    PopupMenu popup;
+
+    QVERIFY(!card.isGlassEnabled());
+    QCOMPARE(card.glassBlurRadius(), 12.0);
+    QVERIFY(!card.glassEdgeHighlight());
+    QVERIFY(!button.isGlassEnabled());
+    QVERIFY(!button.glassEdgeHighlight());
+    QVERIFY(!lineEdit.isGlassEnabled());
+    QVERIFY(!plainText.isGlassEnabled());
+    QVERIFY(!spinBox.isGlassEnabled());
+    QVERIFY(!comboBox.isGlassEnabled());
+    QVERIFY(!multiCombo.isGlassEnabled());
+    QVERIFY(!tag.isGlassEnabled());
+    QVERIFY(!popup.isGlassEnabled());
+
+    QVERIFY(!GlassSurface::isActiveGlassWidget(&card));
+    QVERIFY(!GlassSurface::isActiveGlassWidget(&button));
+    QVERIFY(!GlassSurface::isActiveGlassWidget(&comboBox));
+}
+
+void GlassTest::cardBoxShadowAndGlassProperties() {
+    CardBox card;
+    QVERIFY(card.isShadowVisible());
+    QCOMPARE(card.shadowRadius(), 14);
+    QCOMPARE(card.shadowOffset(), QPoint(0, 4));
+    QCOMPARE(card.cornerRadius(), 12);
+    QCOMPARE(card.contentPadding(), 16);
+
+    card.setShadowRadius(10);
+    card.setShadowOffsetX(3);
+    card.setShadowOffsetY(5);
+    QCOMPARE(card.shadowOffset(), QPoint(3, 5));
+
+    const QMargins withShadow = card.contentsMargins();
+    QVERIFY(withShadow.left() > card.contentPadding());
+    QVERIFY(withShadow.bottom() > withShadow.top());
+
+    card.setShadowVisible(false);
+    const QMargins withoutShadow = card.contentsMargins();
+    const int expectedInset = card.contentPadding() + card.borderWidth();
+    QCOMPARE(withoutShadow, QMargins(expectedInset, expectedInset, expectedInset, expectedInset));
+
+    card.setBackgroundColor(QColor(255, 255, 255, 110));
+    QCOMPARE(card.backgroundColor(), QColor(255, 255, 255, 110));
+
+    card.setGlassEnabled(true);
+    card.setGlassBlurRadius(18.0);
+    card.setGlassSaturation(1.35);
+    card.setGlassBrightness(0.95);
+    card.setGlassHue(15.0);
+    card.setGlassTint(QColor(255, 255, 255, 40));
+    QVERIFY(card.isGlassEnabled());
+    QVERIFY(GlassSurface::isActiveGlassWidget(&card));
+    QCOMPARE(card.glassBlurRadius(), 18.0);
+    QCOMPARE(card.glassSaturation(), 1.35);
+    QCOMPARE(card.glassBrightness(), 0.95);
+    QCOMPARE(card.glassHue(), 15.0);
+    QCOMPARE(card.glassTint(), QColor(255, 255, 255, 40));
+
+    card.setGlassEnabled(false);
+    QVERIFY(!GlassSurface::isActiveGlassWidget(&card));
+}
+
+void GlassTest::qssGlassPropertiesApplyCleanly() {
+    FilledButton button;
+    button.setStyleSheet(QStringLiteral(
+        "animatedwidgets--FilledButton {"
+        "    qproperty-glassEnabled: true;"
+        "    qproperty-glassBlurRadius: 16;"
+        "    qproperty-glassSaturation: 1.4;"
+        "    qproperty-glassEdgeHighlight: true;"
+        "}"));
+    button.ensurePolished();
+
+    QVERIFY(button.isGlassEnabled());
+    QCOMPARE(button.glassBlurRadius(), 16.0);
+    QCOMPARE(button.glassSaturation(), 1.4);
+    QCOMPARE(button.glassEdgeHighlight(), true);
+
+    CardBox card;
+    card.setStyleSheet(QStringLiteral(
+        "animatedwidgets--CardBox {"
+        "    qproperty-glassEnabled: true;"
+        "    qproperty-glassBlurRadius: 20;"
+        "    qproperty-shadowVisible: false;"
+        "    qproperty-cornerRadius: 16;"
+        "}"));
+    card.ensurePolished();
+
+    QVERIFY(card.isGlassEnabled());
+    QCOMPARE(card.glassBlurRadius(), 20.0);
+    QVERIFY(!card.isShadowVisible());
+    QCOMPARE(card.cornerRadius(), 16);
+}
+
+void GlassTest::cardBoxWindowCaptureAndInvalidation() {
+    SolidColorWidget window(Qt::red);
+    window.resize(320, 240);
+
+    SolidColorWidget lower(Qt::green, &window);
+    lower.setGeometry(40, 40, 200, 140);
+
+    CardBox card(&window);
+    card.setGeometry(60, 50, 160, 110);
+    card.setShadowVisible(false);
+    card.setBackgroundColor(QColor(255, 255, 255, 64));
+    card.setGlassBlurRadius(0.0);
+    card.setGlassSaturation(1.0);
+    card.setGlassEnabled(true);
+
+    SolidColorWidget cardChild(Qt::magenta, &card);
+    cardChild.setGeometry(20, 20, 40, 30);
+
+    SolidColorWidget upper(Qt::yellow, &window);
+    upper.setGeometry(100, 80, 60, 60);
+
+    window.show();
+    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+
+    const BackdropFrame captured{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+    QVERIFY(!captured.image.isNull());
+    const QPoint sampleGlobal = window.mapToGlobal(QPoint(120, 100));
+    // Must capture the lower green sibling, excluding card's own magenta child and upper yellow sibling.
+    QCOMPARE(sampleFrame(captured, sampleGlobal), QColor(Qt::green));
+
+    const int beforeCaptures = card.glassSurface()->stats().captures;
+    lower.setColor(Qt::blue);
+    QVERIFY(QTest::qWaitFor([&] {
+        if (card.glassSurface()->stats().captures <= beforeCaptures)
+            return false;
+        const BackdropFrame updated{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+        return sampleFrame(updated, sampleGlobal) == QColor(Qt::blue);
+    }, 1500));
+}
+
+void GlassTest::windowBackdropRefreshUpdatesNonRealtimeGlass() {
+    SolidColorWidget window(Qt::red);
+    window.resize(260, 180);
+
+    CardBox card(&window);
+    card.setGeometry(40, 30, 140, 90);
+    card.setShadowVisible(false);
+    card.setGlassBlurRadius(0.0);
+    card.setGlassSaturation(1.0);
+    card.setGlassRealtime(false);
+    card.setGlassEnabled(true);
+
+    window.show();
+    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+
+    const QPoint sampleGlobal = window.mapToGlobal(QPoint(100, 70));
+    const BackdropFrame initial{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+    QCOMPARE(sampleFrame(initial, sampleGlobal), QColor(Qt::red));
+
+    const int beforeCaptures = card.glassSurface()->stats().captures;
+    window.setColor(Qt::cyan);
+    GlassSurface::refreshWindowBackdrops(&window);
+    QVERIFY(QTest::qWaitFor([&] {
+        if (card.glassSurface()->stats().captures <= beforeCaptures)
+            return false;
+        const BackdropFrame updated{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+        return sampleFrame(updated, sampleGlobal) == QColor(Qt::cyan);
+    }, 1500));
+}
+
+void GlassTest::hostToPopupGlassInheritance() {
+    SolidColorWidget hostWindow(QColor(QStringLiteral("#3366cc")));
+    hostWindow.resize(420, 360);
+
+    GlassStyle hostStyle;
+    hostStyle.enabled = true;
+    hostStyle.blurRadius = 18.0;
+    hostStyle.saturation = 1.3;
+    hostStyle.brightness = 0.92;
+    hostStyle.hueDegrees = 12.0;
+    hostStyle.tint = QColor(255, 255, 255, 48);
+
+    ComboBox combo(&hostWindow);
+    combo.setGeometry(30, 30, 180, 34);
+    combo.addItems({QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")});
+    combo.setGlassStyle(hostStyle);
+
+    CompositeComboBox compositeCombo(&hostWindow);
+    compositeCombo.setGeometry(220, 30, 180, 34);
+    compositeCombo.editor()->addItems({QStringLiteral("One"), QStringLiteral("Two")});
+    compositeCombo.setGlassStyle(hostStyle);
+
+    MultiSelectComboBox multiCombo(&hostWindow);
+    multiCombo.setGeometry(30, 80, 180, 34);
+    multiCombo.setStrings({QStringLiteral("Tag A"), QStringLiteral("Tag B")});
+    multiCombo.setGlassStyle(hostStyle);
+
+    SearchLineEdit searchEdit(&hostWindow);
+    searchEdit.setGeometry(220, 80, 180, 34);
+    searchEdit.setGlassStyle(hostStyle);
+
+    hostWindow.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&hostWindow));
+
+    QPointer<PopupMenu> comboPopup;
+    connect(&combo, &ComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { comboPopup = popup; });
+    combo.showPopup();
+    QVERIFY(comboPopup != nullptr);
+    QCOMPARE(comboPopup->glassStyle(), hostStyle);
+    QCOMPARE(comboPopup->glassBackdropOwner(), static_cast<QWidget*>(&combo));
+    QVERIFY(!comboPopup->glassSurface()->rawBackdrop().isNull());
+
+    combo.setGlassBlurRadius(10.0);
+    QCOMPARE(comboPopup->glassBlurRadius(), 10.0);
+    combo.hidePopup();
+
+    QPointer<PopupMenu> compositePopup;
+    connect(&compositeCombo, &CompositeComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { compositePopup = popup; });
+    QVERIFY(!compositeCombo.editor()->isGlassEnabled());
+    compositeCombo.editor()->showPopup();
+    QVERIFY(compositePopup != nullptr);
+    QCOMPARE(compositePopup->glassStyle(), hostStyle);
+    QCOMPARE(compositePopup->glassBackdropOwner(), static_cast<QWidget*>(&compositeCombo));
+    compositeCombo.editor()->hidePopup();
+
+    QPointer<PopupMenu> multiPopup;
+    connect(&multiCombo, &MultiSelectComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { multiPopup = popup; });
+    multiCombo.showPopup();
+    QVERIFY(multiPopup != nullptr);
+    QCOMPARE(multiPopup->glassStyle(), hostStyle);
+    QCOMPARE(multiPopup->glassBackdropOwner(), static_cast<QWidget*>(&multiCombo));
+    multiCombo.hidePopup();
+
+    QPointer<PopupMenu> searchPopup;
+    connect(&searchEdit, &SearchLineEdit::popupAboutToShow, this, [&](PopupMenu* popup) { searchPopup = popup; });
+    searchEdit.setFocus();
+    QCoreApplication::processEvents();
+    searchEdit.setSuggestions({QStringLiteral("Apple"), QStringLiteral("Apricot")});
+    if (searchPopup) {
+        QCOMPARE(searchPopup->glassStyle(), hostStyle);
+        QCOMPARE(searchPopup->glassBackdropOwner(), static_cast<QWidget*>(&searchEdit));
+    }
+}
+
+QTEST_MAIN(GlassTest)
+
+#include "tstglass.moc"

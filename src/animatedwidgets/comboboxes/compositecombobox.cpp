@@ -2,10 +2,13 @@
 
 #include "animatedwidgets/comboboxes/combobox.h"
 
+#include <QPointer>
+
 namespace animatedwidgets {
 
 struct CompositeComboBox::Private {
     ComboBox* m_editor = nullptr;
+    QPointer<PopupMenu> m_activePopup;
 };
 
 CompositeComboBox::CompositeComboBox(QWidget* parent)
@@ -28,7 +31,14 @@ CompositeComboBox::CompositeComboBox(QWidget* parent)
 
     connect(d->m_editor, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &CompositeComboBox::currentIndexChanged);
     connect(d->m_editor, &QComboBox::currentTextChanged, this, &CompositeComboBox::currentTextChanged);
-    connect(d->m_editor, &ComboBox::popupAboutToShow, this, &CompositeComboBox::popupAboutToShow);
+    connect(d->m_editor, &ComboBox::popupAboutToShow, this, [this](PopupMenu* popup) {
+        d->m_activePopup = popup;
+        if (popup) {
+            popup->setGlassBackdropOwner(this);
+            popup->setGlassStyle(glassStyle());
+        }
+        emit popupAboutToShow(popup);
+    });
     connect(d->m_editor, &ComboBox::hasErrorChanged, this, &CompositeInputBase::setHasError);
     connect(this, &CompositeInputBase::hasErrorChanged, d->m_editor, &ComboBox::setHasError);
 }
@@ -152,6 +162,12 @@ QString CompositeComboBox::popupScrollBarStyleSheet() const {
 
 void CompositeComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
     d->m_editor->setPopupScrollBarStyleSheet(styleSheet);
+}
+
+void CompositeComboBox::setGlassStyle(const GlassStyle& style) {
+    CompositeInputBase::setGlassStyle(style);
+    if (d->m_activePopup)
+        d->m_activePopup->setGlassStyle(style);
 }
 
 } // namespace animatedwidgets

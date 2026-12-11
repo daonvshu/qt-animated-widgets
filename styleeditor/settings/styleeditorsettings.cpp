@@ -110,3 +110,15 @@ void StyleEditorSettings::setPreviewLayoutMode(StylePreviewLayoutMode mode) {
     store().setValue(QStringLiteral("preview/layoutMode"),
                      mode == StylePreviewLayoutMode::Layout ? QStringLiteral("layout") : QStringLiteral("fixed"));
 }
+
+QString StyleEditorSettings::previewBackgroundImage() {
+    return normalizedPath(store().value(QStringLiteral("preview/backgroundImage")).toString());
+}
+
+void StyleEditorSettings::setPreviewBackgroundImage(const QString& filePath) {
+    const QString normalized = normalizedPath(filePath);
+    if (normalized.isEmpty())
+        store().remove(QStringLiteral("preview/backgroundImage"));
+    else
+        store().setValue(QStringLiteral("preview/backgroundImage"), normalized);
+}

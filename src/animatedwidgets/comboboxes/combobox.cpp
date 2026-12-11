@@ -1,9 +1,11 @@
 #include "animatedwidgets/comboboxes/combobox.h"
+#include <memory>
 #include <optional>
 #include <QPointer>
 #include <QCompleter>
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
@@ -33,6 +35,7 @@ struct ComboBox::Private {
     explicit Private(ComboBox* owner)
         : m_borderTransition(owner)
         , m_backgroundTransition(owner)
+        , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
 
@@ -83,6 +86,7 @@ struct ComboBox::Private {
 
     ValueTransition m_borderTransition;
     ValueTransition m_backgroundTransition;
+    std::unique_ptr<GlassSurface> m_glass;
     QPointer<QLineEdit> m_editor;
     QPointer<ComboListPopup> m_popup;
     QPointer<QCompleter> m_inlineCompleter;
@@ -534,6 +538,124 @@ void ComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
         d->m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
+GlassStyle ComboBox::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void ComboBox::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+    if (d->m_popup)
+        d->m_popup->setGlassStyle(style);
+}
+
+bool ComboBox::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void ComboBox::setGlassEnabled(bool enabled) {
+    GlassStyle style = glassStyle();
+    style.enabled = enabled;
+    setGlassStyle(style);
+}
+
+double ComboBox::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void ComboBox::setGlassBlurRadius(double radius) {
+    GlassStyle style = glassStyle();
+    style.blurRadius = radius;
+    setGlassStyle(style);
+}
+
+double ComboBox::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void ComboBox::setGlassDownsampleRatio(double ratio) {
+    GlassStyle style = glassStyle();
+    style.downsampleRatio = ratio;
+    setGlassStyle(style);
+}
+
+QColor ComboBox::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void ComboBox::setGlassTint(const QColor& color) {
+    GlassStyle style = glassStyle();
+    style.tint = color;
+    setGlassStyle(style);
+}
+
+double ComboBox::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void ComboBox::setGlassSaturation(double saturation) {
+    GlassStyle style = glassStyle();
+    style.saturation = saturation;
+    setGlassStyle(style);
+}
+
+double ComboBox::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void ComboBox::setGlassBrightness(double brightness) {
+    GlassStyle style = glassStyle();
+    style.brightness = brightness;
+    setGlassStyle(style);
+}
+
+double ComboBox::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void ComboBox::setGlassHue(double degrees) {
+    GlassStyle style = glassStyle();
+    style.hueDegrees = degrees;
+    setGlassStyle(style);
+}
+
+bool ComboBox::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void ComboBox::setGlassEdgeHighlight(bool enabled) {
+    GlassStyle style = glassStyle();
+    style.edgeHighlight = enabled;
+    setGlassStyle(style);
+}
+
+QColor ComboBox::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void ComboBox::setGlassEdgeHighlightColor(const QColor& color) {
+    GlassStyle style = glassStyle();
+    style.edgeHighlightColor = color;
+    setGlassStyle(style);
+}
+
+bool ComboBox::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void ComboBox::setGlassRealtime(bool realtime) {
+    GlassStyle style = glassStyle();
+    style.realtime = realtime;
+    setGlassStyle(style);
+}
+
+GlassSurface* ComboBox::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void ComboBox::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
+}
+
 void ComboBox::setArrowVisible(bool visible) {
     d->m_arrowVisible = visible;
     updateEditorMargins();
@@ -653,6 +775,8 @@ void ComboBox::showPopup() {
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_popupScrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
+    popup->setGlassBackdropOwner(this);
+    popup->setGlassStyle(glassStyle());
 
     connect(popup, &ComboListPopup::modelIndexChosen, this, [this](const QModelIndex& index) {
         QPointer<ComboBox> guard(this);
@@ -921,10 +1045,14 @@ void ComboBox::paintEvent(QPaintEvent*) {
 
 void ComboBox::drawFrame(QPainter& painter, const QRectF& rect) {
     painter.setRenderHint(QPainter::Antialiasing);
+    if (d->m_glass && d->m_glass->isEnabled())
+        d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
     painter.setBrush(animatedBackgroundColor());
     painter.setPen(border.pen);
     painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    if (d->m_glass && d->m_glass->isEnabled())
+        d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, d->m_borderVisible && d->m_borderWidth > 0 ? d->m_borderWidth : 1.0);
 }
 
 void ComboBox::drawArrow(QPainter& painter, const QRectF& arrowRect) {

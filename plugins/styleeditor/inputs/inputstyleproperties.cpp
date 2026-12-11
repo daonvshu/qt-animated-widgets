@@ -32,7 +32,8 @@ void InputStyleProperties::lineEdit(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         lineContent(),
-        P::textColors()
+        P::textColors(),
+        P::glass()
     });
 }
 
@@ -47,7 +48,8 @@ void InputStyleProperties::iconLineEdit(StylePropertyBuilder& builder) {
         P::textColors(),
         iconLayout(),
         P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
-        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint"))
+        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
+        P::glass()
     });
 }
 
@@ -63,7 +65,8 @@ void InputStyleProperties::passwordLineEdit(StylePropertyBuilder& builder) {
         password(),
         passwordIconLayout(),
         P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
-        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint"))
+        P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
+        P::glass()
     });
 }
 
@@ -80,7 +83,8 @@ void InputStyleProperties::searchLineEdit(StylePropertyBuilder& builder) {
         P::iconButtonColors(QStringLiteral("leadingIcon"), QStringLiteral("Leading icon colors"), QStringLiteral("leadingIconHint")),
         P::iconButtonColors(QStringLiteral("trailingIcon"), QStringLiteral("Trailing icon colors"), QStringLiteral("trailingIconHint")),
         search(),
-        suggestionPopup()
+        suggestionPopup(),
+        P::glass()
     });
 
     PopupStyleBindings::add<animatedwidgets::SearchLineEdit>(builder);
@@ -129,7 +133,8 @@ void InputStyleProperties::plainTextEdit(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         multilineContent(),
-        P::textColors()
+        P::textColors(),
+        P::glass()
     });
 
     ScrollBarStyleBindings::add<animatedwidgets::PlainTextEdit>(builder);
@@ -143,7 +148,8 @@ void InputStyleProperties::textEdit(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         richTextContent(),
-        richTextColors()
+        richTextColors(),
+        P::glass()
     });
 
     ScrollBarStyleBindings::add<animatedwidgets::TextEdit>(builder);
@@ -157,7 +163,8 @@ void InputStyleProperties::textBrowser(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         multilineContent(),
-        richTextColors()
+        richTextColors(),
+        P::glass()
     });
 
     ScrollBarStyleBindings::add<animatedwidgets::TextBrowser>(builder);
@@ -173,7 +180,8 @@ void InputStyleProperties::spinBox(StylePropertyBuilder& builder) {
         numberContent(),
         P::textColors(),
         stepButtons(),
-        P::iconButtonColors(QStringLiteral("stepButton"), QStringLiteral("Step button colors"))
+        P::iconButtonColors(QStringLiteral("stepButton"), QStringLiteral("Step button colors")),
+        P::glass()
     });
 }
 
@@ -188,7 +196,8 @@ void InputStyleProperties::doubleSpinBox(StylePropertyBuilder& builder) {
         P::textColors(),
         stepButtons(),
         P::iconButtonColors(QStringLiteral("stepButton"), QStringLiteral("Step button colors")),
-        decimals()
+        decimals(),
+        P::glass()
     });
 }
 
@@ -200,7 +209,8 @@ void InputStyleProperties::compositeLineEdit(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         P::compositeLayout(),
-        compositeLineContent()
+        compositeLineContent(),
+        P::glass()
     });
 
     auto* widget = qobject_cast<CompositeLineEdit*>(builder.object());
@@ -222,7 +232,8 @@ void InputStyleProperties::compositePlainTextEdit(StylePropertyBuilder& builder)
         P::animation(),
         P::compositeLayout(),
         multilineContent(),
-        P::textColors()
+        P::textColors(),
+        P::glass()
     });
 
     ScrollBarStyleBindings::add<animatedwidgets::CompositePlainTextEdit>(builder);
@@ -236,7 +247,8 @@ void InputStyleProperties::compositeSpinBox(StylePropertyBuilder& builder) {
         P::inputShape(),
         P::animation(),
         P::compositeLayout(),
-        compositeNumberContent()
+        compositeNumberContent(),
+        P::glass()
     });
 
     auto* widget = qobject_cast<CompositeSpinBox*>(builder.object());
@@ -256,7 +268,8 @@ void InputStyleProperties::compositeDoubleSpinBox(StylePropertyBuilder& builder)
         P::animation(),
         P::compositeLayout(),
         compositeNumberContent(),
-        decimals()
+        decimals(),
+        P::glass()
     });
 
     auto* widget = qobject_cast<CompositeDoubleSpinBox*>(builder.object());

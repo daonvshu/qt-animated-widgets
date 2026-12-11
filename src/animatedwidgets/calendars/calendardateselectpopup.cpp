@@ -79,6 +79,8 @@ void CalendarDateSelectPopup::setSelectedDate(const QDate& date) const {
 void CalendarDateSelectPopup::showYearSelector() {
     auto popup = new CalendarYearSelectPopup(this);
     popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setGlassBackdropOwner(glassBackdropOwner() ? glassBackdropOwner() : parentWidget());
+    popup->setGlassStyle(glassStyle());
     popup->setCurrentYear(d->dateSelector->currentDisplayDate().year());
     popup->moveToTargetBottom(d->dateSelector->yearTarget(), Qt::AlignLeft, 0);
     popup->show();
@@ -90,6 +92,8 @@ void CalendarDateSelectPopup::showYearSelector() {
 void CalendarDateSelectPopup::showMonthSelector() {
     auto popup = new CalendarMonthSelectPopup(this);
     popup->setCalendarStyle(d->m_calendarStyle);
+    popup->setGlassBackdropOwner(glassBackdropOwner() ? glassBackdropOwner() : parentWidget());
+    popup->setGlassStyle(glassStyle());
     popup->setCurrentDate(d->dateSelector->currentDisplayDate());
     popup->moveToTargetBottom(d->dateSelector->monthTarget(), Qt::AlignLeft, 0);
     popup->show();

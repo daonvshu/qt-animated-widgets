@@ -27,7 +27,9 @@ animatedwidgets--Switch {
 StylePreviewPanel animatedwidgets--BorderedIconButton#previewWidthAutoButton,
 StylePreviewPanel animatedwidgets--BorderedIconButton#previewHeightAutoButton,
 StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxWidthAutoButton,
-StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton {
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewMaxHeightAutoButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewBackgroundImageButton,
+StylePreviewPanel animatedwidgets--BorderedIconButton#previewBackgroundImageClearButton {
     qproperty-backgroundNormal: #ffffff;
     qproperty-backgroundHover: #f5f7fb;
     qproperty-backgroundPressed: #e5e9ff;

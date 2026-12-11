@@ -20,6 +20,9 @@ add_executable(animatedwidgets-gallery
     popupmenuspage.cpp
     popupmenuspage.h
     popupmenuspage.ui
+    glasspage.cpp
+    glasspage.h
+    glasspage.ui
     progresspage.cpp
     progresspage.h
     progresspage.ui

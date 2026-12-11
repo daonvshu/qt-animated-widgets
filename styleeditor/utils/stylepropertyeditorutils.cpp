@@ -82,6 +82,9 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(StylePro
             if (field == QStringLiteral("idleOpacity") || field == QStringLiteral("edgeScale")) {
                 spin->setRange(0.0, 1.0);
                 spin->setSingleStep(0.1);
+            } else if (field == QStringLiteral("glassSaturation") || field == QStringLiteral("glassBrightness")) {
+                spin->setRange(0.0, 3.0);
+                spin->setSingleStep(0.05);
             } else {
                 spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
                 spin->setSingleStep(1.0);

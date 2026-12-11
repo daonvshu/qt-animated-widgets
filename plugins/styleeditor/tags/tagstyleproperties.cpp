@@ -11,7 +11,8 @@ void TagStyleProperties::tagWidget(StylePropertyBuilder& builder) {
         content(),
         colors(),
         shape(),
-        closeButton()
+        closeButton(),
+        P::glass()
     });
 }
 

@@ -32,6 +32,7 @@ void PopupStyleProperties::commonPopupProperties(StylePropertyBuilder& builder) 
     list(builder);
     fontsAndMargins(builder);
     checkAlignment(builder);
+    builder.addGroups({P::glass()});
 }
 
 void PopupStyleProperties::searchPopupMenu(StylePropertyBuilder& builder) {

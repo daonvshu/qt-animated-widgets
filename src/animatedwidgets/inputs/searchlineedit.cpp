@@ -309,6 +309,12 @@ void SearchLineEdit::setPopupScrollBarStyleSheet(const QString& styleSheet) {
         d->popup->setScrollBarStyleSheet(styleSheet);
 }
 
+void SearchLineEdit::setGlassStyle(const GlassStyle& style) {
+    IconLineEdit::setGlassStyle(style);
+    if (d->popup)
+        d->popup->setGlassStyle(style);
+}
+
 void SearchLineEdit::ensurePopup() {
     // 提示层关闭后会自行销毁，这里按需重建
     if (d->popup && !d->popup->isVisible()) {
@@ -330,6 +336,8 @@ void SearchLineEdit::ensurePopup() {
         d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_popupScrollBarStyleSheet.isNull())
         d->popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
+    d->popup->setGlassBackdropOwner(this);
+    d->popup->setGlassStyle(glassStyle());
 
     d->suggestionModel = new QStandardItemModel(d->popup);
     d->popup->setModel(d->suggestionModel);

@@ -23,6 +23,11 @@ target_link_libraries(tstprogressbars PRIVATE AnimatedWidgets::Widgets Qt${QT_VE
 target_include_directories(tstprogressbars PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstprogressbars COMMAND tstprogressbars)
 
+add_executable(tstglass tstglass.cpp)
+target_link_libraries(tstglass PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstglass PRIVATE "${PROJECT_SOURCE_DIR}/src")
+add_test(NAME tstglass COMMAND tstglass)
+
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)
 target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")

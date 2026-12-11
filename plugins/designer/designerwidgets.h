@@ -13,6 +13,7 @@
 #include "animatedwidgets/comboboxes/creatablecombobox.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
+#include "animatedwidgets/containers/cardbox.h"
 #include "animatedwidgets/tags/tagwidget.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
@@ -257,6 +258,12 @@ class TagWidget : public animatedwidgets::TagWidget {
     Q_OBJECT
 public:
     using animatedwidgets::TagWidget::TagWidget;
+};
+
+class CardBox : public animatedwidgets::CardBox {
+    Q_OBJECT
+public:
+    using animatedwidgets::CardBox::CardBox;
 };
 
 class IconLabel : public animatedwidgets::IconLabel {

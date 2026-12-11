@@ -318,7 +318,7 @@ void OutlineButton::paintEvent(QPaintEvent*) {
 
 void OutlineButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false});
+                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false, glassSurface()});
 }
 
 void OutlineButton::drawContent(QPainter& painter, const QRectF& contentRect) {

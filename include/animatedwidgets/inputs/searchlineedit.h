@@ -75,6 +75,8 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
+    void setGlassStyle(const GlassStyle& style) override;
+
 signals:
     // 用户选中候选项后发出，文本已经写入输入框
     void suggestionActivated(const QString& suggestion);
