@@ -41,8 +41,11 @@ void renderTree(QWidget& widget, const QWidget& target, const QPoint& offset,
         return;
 
     const QRegion sourceRegion = clip.translated(-offset);
-    const auto flags = root ? QWidget::RenderFlags(QWidget::DrawWindowBackground)
-                            : QWidget::RenderFlags();
+    const bool drawBackground = root
+        || widget.autoFillBackground()
+        || widget.testAttribute(Qt::WA_StyledBackground);
+    const auto flags = drawBackground ? QWidget::RenderFlags(QWidget::DrawWindowBackground)
+                                      : QWidget::RenderFlags();
     widget.render(&painter, clip.boundingRect().topLeft(), sourceRegion, flags);
 
     const auto children = widget.children();

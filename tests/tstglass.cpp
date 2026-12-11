@@ -85,6 +85,9 @@ private slots:
     void qssGlassPropertiesApplyCleanly();
     void cardBoxWindowCaptureAndInvalidation();
     void windowBackdropRefreshUpdatesNonRealtimeGlass();
+    void captureBoundsFollowBlurRadius();
+    void refreshBackdropNowCapturesOnce();
+    void autoFilledChildrenAppearInBackdrop();
     void hostToPopupGlassInheritance();
 };
 
@@ -299,6 +302,109 @@ void GlassTest::windowBackdropRefreshUpdatesNonRealtimeGlass() {
         const BackdropFrame updated{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
         return sampleFrame(updated, sampleGlobal) == QColor(Qt::cyan);
     }, 1500));
+}
+
+void GlassTest::captureBoundsFollowBlurRadius() {
+    SolidColorWidget window(Qt::red);
+    window.resize(400, 300);
+
+    CardBox card(&window);
+    card.setGeometry(140, 130, 120, 40);
+    card.setShadowVisible(false);
+    card.setGlassDownsampleRatio(0.5);
+    card.setGlassBlurRadius(4.0);
+    card.setGlassEnabled(true);
+
+    window.show();
+    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+
+    const QRect cardGlobal(card.mapToGlobal(QPoint()), card.size());
+    const QRect small = card.glassSurface()->backdropGlobalRect();
+    QVERIFY(small.contains(cardGlobal));
+    QVERIFY(small.width() < cardGlobal.width() + 2 * GlassStyle::maxBlurRadius);
+    QVERIFY(small.width() >= cardGlobal.width() + 2 * 4);
+
+    card.setGlassBlurRadius(20.0);
+    QVERIFY(QTest::qWaitFor([&] {
+        return card.glassSurface()->backdropGlobalRect().width() >= cardGlobal.width() + 2 * 20;
+    }, 1500));
+    QVERIFY(card.glassSurface()->backdropGlobalRect().contains(small));
+
+    card.setGlassBlurRadius(0.0);
+    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->backdropGlobalRect() == cardGlobal; }, 1500));
+}
+
+void GlassTest::refreshBackdropNowCapturesOnce() {
+    SolidColorWidget window(Qt::red);
+    window.resize(260, 180);
+
+    CardBox card(&window);
+    card.setGeometry(40, 30, 140, 90);
+    card.setShadowVisible(false);
+    card.setGlassRealtime(false);
+    card.setGlassEnabled(true);
+
+    window.show();
+    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+    QTest::qWait(100);
+
+    const int before = card.glassSurface()->stats().captures;
+    card.glassSurface()->refreshBackdrop();
+    card.glassSurface()->refreshBackdropNow();
+    QCOMPARE(card.glassSurface()->stats().captures, before + 1);
+    QTest::qWait(100);
+    QCOMPARE(card.glassSurface()->stats().captures, before + 1);
+}
+
+void GlassTest::autoFilledChildrenAppearInBackdrop() {
+    SolidColorWidget window(Qt::red);
+    window.resize(320, 240);
+
+    const auto paletteWidget = [](QWidget* parent, const QColor& color, const QRect& geometry) {
+        auto* widget = new QWidget(parent);
+        QPalette palette = widget->palette();
+        palette.setColor(QPalette::Window, color);
+        widget->setPalette(palette);
+        widget->setAutoFillBackground(true);
+        widget->setGeometry(geometry);
+        return widget;
+    };
+    QWidget* outer = paletteWidget(&window, Qt::green, QRect(20, 20, 280, 200));
+    paletteWidget(outer, Qt::blue, QRect(100, 60, 80, 80));
+    auto* transparentChild = new QWidget(outer);
+    transparentChild->setGeometry(10, 10, 80, 80);
+
+    CardBox card(&window);
+    card.setGeometry(40, 40, 240, 160);
+    card.setShadowVisible(false);
+    card.setGlassBlurRadius(0.0);
+    card.setGlassSaturation(1.0);
+    card.setGlassEnabled(true);
+
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const QPoint transparentSample = window.mapToGlobal(QPoint(55, 55));
+    const QPoint outerSample = window.mapToGlobal(QPoint(60, 150));
+    const QPoint innerSample = window.mapToGlobal(QPoint(160, 120));
+    const auto frame = [&card] {
+        return BackdropFrame{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+    };
+
+    QVERIFY(QTest::qWaitFor([&] { return sampleFrame(frame(), innerSample).isValid(); }, 1500));
+    QCOMPARE(sampleFrame(frame(), transparentSample), QColor(Qt::green));
+    QCOMPARE(sampleFrame(frame(), outerSample), QColor(Qt::green));
+    QCOMPARE(sampleFrame(frame(), innerSample), QColor(Qt::blue));
+
+    const int before = card.glassSurface()->stats().captures;
+    card.glassSurface()->setSourceWidget(&window);
+    card.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Widget);
+    QVERIFY(QTest::qWaitFor([&] {
+        return card.glassSurface()->stats().captures > before && sampleFrame(frame(), innerSample).isValid();
+    }, 1500));
+    QCOMPARE(sampleFrame(frame(), transparentSample), QColor(Qt::green));
+    QCOMPARE(sampleFrame(frame(), outerSample), QColor(Qt::green));
+    QCOMPARE(sampleFrame(frame(), innerSample), QColor(Qt::blue));
 }
 
 void GlassTest::hostToPopupGlassInheritance() {

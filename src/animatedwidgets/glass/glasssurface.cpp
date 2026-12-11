@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <QWidget>
 #include <QWindow>
+#include <QtMath>
 
 #include <memory>
 #include <utility>
@@ -93,9 +94,20 @@ struct GlassSurface::Private {
         const QRectF face = targetRect();
         if (face.isEmpty())
             return {};
-        return face.toRect().translated(m_target->mapToGlobal(QPoint())).adjusted(
-            -GlassStyle::maxBlurRadius, -GlassStyle::maxBlurRadius,
-            GlassStyle::maxBlurRadius, GlassStyle::maxBlurRadius);
+        const int padding = capturePadding();
+        return face.toRect().translated(m_target->mapToGlobal(QPoint())).adjusted(-padding, -padding, padding, padding);
+    }
+
+    int capturePadding() const {
+        if (m_style.blurRadius <= 0.0 || !m_target)
+            return 0;
+        const qreal dpr = qMax<qreal>(1.0, m_target->devicePixelRatioF());
+        const qreal ratio = qBound(0.125, m_style.downsampleRatio, 1.0);
+        const qreal scale = dpr * ratio;
+        const int sampledRadius = qRound(qBound(1.0, m_style.blurRadius * scale, 256.0));
+        // Reserve one sampled pixel for down/upsample filtering and one extra for 3-pass box blur rounding.
+        const int sampledMargin = m_style.blurAlgorithm == GlassStyle::BlurAlgorithm::BoxGaussian ? 2 : 1;
+        return qCeil((sampledRadius + sampledMargin) / scale);
     }
 
     QWidget* resolveHostWindow() const {
@@ -333,12 +345,14 @@ struct GlassSurface::Private {
         if (targetRect().isEmpty())
             return;
 
+        m_workTimer.stop();
         if (std::exchange(m_watchPending, false) && watchBackdrop())
             m_capturePending = true;
         const bool paintPending = std::exchange(m_paintPending, false);
         const bool takeImage = m_imagePending && (!m_style.realtime || !m_imageCaptureClock.isValid()
             || m_imageCaptureClock.elapsed() >= m_refreshTimer.interval());
-        const bool capture = forceImmediate || std::exchange(m_capturePending, false) || paintPending || takeImage;
+        const bool capturePending = std::exchange(m_capturePending, false);
+        const bool capture = forceImmediate || capturePending || paintPending || takeImage;
         if (!capture && !m_blurPending && !m_colorPending) {
             queueProcessing();
             return;
@@ -471,6 +485,7 @@ void GlassSurface::setGlassStyle(const GlassStyle& style) {
     if (next == prev)
         return;
 
+    const int prevPadding = d->capturePadding();
     d->m_style = next;
     if (!next.enabled) {
         d->deactivate();
@@ -482,6 +497,7 @@ void GlassSurface::setGlassStyle(const GlassStyle& style) {
         return;
     }
 
+    const bool paddingChanged = d->capturePadding() != prevPadding;
     const bool blurChanged = !qFuzzyCompare(prev.blurRadius + 1.0, next.blurRadius + 1.0)
         || !qFuzzyCompare(prev.downsampleRatio + 1.0, next.downsampleRatio + 1.0)
         || prev.blurAlgorithm != next.blurAlgorithm
@@ -498,6 +514,9 @@ void GlassSurface::setGlassStyle(const GlassStyle& style) {
     }
     if (blurChanged)
         d->m_blurPending = true;
+    // The capture padding follows the blur footprint, so a changed padding requires a fresh capture.
+    if (paddingChanged)
+        d->m_capturePending = true;
     if (colorChanged)
         d->m_colorPending = true;
 
