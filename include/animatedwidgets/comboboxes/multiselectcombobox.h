@@ -7,7 +7,7 @@
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
-#include "animatedwidgets/tags/tagstyle.h"
+#include "animatedwidgets/labels/tagstyle.h"
 
 #include <QScopedPointer>
 #include <QModelIndex>

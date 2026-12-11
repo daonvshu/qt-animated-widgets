@@ -12,7 +12,6 @@
 #include "../../plugins/styleeditor/selections/selectionstyleplugin.h"
 #include "../../plugins/styleeditor/sliders/sliderstyleplugin.h"
 #include "../../plugins/styleeditor/switches/switchstyleplugin.h"
-#include "../../plugins/styleeditor/tags/tagstyleplugin.h"
 
 using animatedwidgets::styleeditor::StyleEditorWidgetType;
 
@@ -31,7 +30,6 @@ const StyleEditorWidgetType* StylePreviewCatalog::findType(const QString& id) {
         result.append(SelectionStylePlugin().widgetTypes());
         result.append(SliderStylePlugin().widgetTypes());
         result.append(SwitchStylePlugin().widgetTypes());
-        result.append(TagStylePlugin().widgetTypes());
         return result;
     }();
 

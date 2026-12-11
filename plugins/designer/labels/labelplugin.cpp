@@ -25,6 +25,18 @@ QIcon LabelPlugin::icon() const {
 
     QPainter painter(&pixmap);
     painter.setRenderHint(QPainter::Antialiasing);
+    if (m_kind == Kind::Tag) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(QStringLiteral("#e3f3ff")));
+        painter.drawRoundedRect(QRectF(1, 3, 22, 10), 2, 2);
+        painter.setPen(QPen(QColor(QStringLiteral("#3478f6")), 1.2));
+        painter.drawLine(QPointF(4, 8), QPointF(12, 8));
+        painter.drawLine(QPointF(16, 6), QPointF(20, 10));
+        painter.drawLine(QPointF(20, 6), QPointF(16, 10));
+        painter.end();
+        return QIcon(pixmap);
+    }
+
     const bool clickable = m_kind == Kind::ClickableIcon;
     const QColor color(clickable ? QStringLiteral("#3478f6") : QStringLiteral("#64748b"));
     painter.setPen(Qt::NoPen);
@@ -47,6 +59,11 @@ QIcon LabelPlugin::icon() const {
 }
 
 QString LabelPlugin::domXml() const {
+    if (m_kind == Kind::Tag) {
+        return QStringLiteral("<widget class=\"aw::TagWidget\" name=\"tagWidget\">"
+                              "<property name=\"text\"><string>Tag</string></property></widget>");
+    }
+
     QString objectName = QStringLiteral("iconLabel");
     QString text = QStringLiteral("Icon label");
     if (m_kind == Kind::ClickableIcon) {
@@ -71,6 +88,8 @@ QString LabelPlugin::group() const {
 }
 
 QString LabelPlugin::includeFile() const {
+    if (m_kind == Kind::Tag)
+        return QStringLiteral("animatedwidgets/labels/tagwidget.h");
     if (m_kind == Kind::Marquee)
         return QStringLiteral("animatedwidgets/labels/marqueelabel.h");
     if (m_kind == Kind::Multiline)
@@ -79,6 +98,8 @@ QString LabelPlugin::includeFile() const {
 }
 
 QString LabelPlugin::name() const {
+    if (m_kind == Kind::Tag)
+        return QStringLiteral("aw::TagWidget");
     if (m_kind == Kind::Marquee)
         return QStringLiteral("aw::MarqueeLabel");
     if (m_kind == Kind::Multiline)
@@ -95,6 +116,8 @@ QString LabelPlugin::whatsThis() const {
 }
 
 QWidget* LabelPlugin::createWidget(QWidget* parent) {
+    if (m_kind == Kind::Tag)
+        return new aw::TagWidget(parent);
     if (m_kind == Kind::Marquee)
         return new aw::MarqueeLabel(parent);
     if (m_kind == Kind::Multiline)

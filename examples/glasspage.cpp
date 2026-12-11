@@ -9,7 +9,7 @@
 #include "animatedwidgets/containers/cardbox.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>

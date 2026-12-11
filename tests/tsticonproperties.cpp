@@ -20,7 +20,7 @@
 #include "animatedwidgets/popups/searchpopupmenu.h"
 #include "animatedwidgets/popups/treepopupmenu.h"
 #include "animatedwidgets/switches/switch.h"
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/iconspin.h"
 

@@ -12,7 +12,6 @@
 #include "sliders/slider2plugin.h"
 #include "sliders/sliderplugin.h"
 #include "switches/switchplugin.h"
-#include "tags/tagplugin.h"
 
 AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     : QObject(parent)
@@ -30,13 +29,13 @@ AnimatedWidgetsDesignerPlugin::AnimatedWidgetsDesignerPlugin(QObject* parent)
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::ClickableIcon, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Multiline, this));
     m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Marquee, this));
+    m_widgets.append(new LabelPlugin(LabelPlugin::Kind::Tag, this));
     for (int kind = 0; kind < 13; ++kind) {
         m_widgets.append(new InputPlugin(kind, this));
     }
     for (int kind = 0; kind < 7; ++kind) {
         m_widgets.append(new ComboBoxPlugin(kind, this));
     }
-    m_widgets.append(new TagPlugin(this));
     m_widgets.append(new CardBoxPlugin(this));
     for (int kind = 0; kind < 4; ++kind)
         m_widgets.append(new CalendarPlugin(kind, this));

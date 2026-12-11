@@ -3,7 +3,7 @@
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 
-#include "animatedwidgets/tags/tagstyle.h"
+#include "animatedwidgets/labels/tagstyle.h"
 
 #include <QScopedPointer>
 #include <QWidget>

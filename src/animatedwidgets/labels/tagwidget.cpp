@@ -1,4 +1,4 @@
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/utils/iconspin.h"
 

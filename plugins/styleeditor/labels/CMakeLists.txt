@@ -4,4 +4,6 @@ animatedwidgets_add_style_plugin(labels
     labelstyleplugin.json
     labelstyleproperties.h
     labelstyleproperties.cpp
+    tagstyleproperties.h
+    tagstyleproperties.cpp
 )

@@ -8,7 +8,7 @@
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/utils/widgetresources.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 

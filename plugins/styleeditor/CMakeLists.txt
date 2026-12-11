@@ -1,5 +1,14 @@
 add_custom_target(animatedwidgetsstyleeditorplugins)
 
+set(style_plugin_output_dir "${CMAKE_BINARY_DIR}/styleeditor/plugins/styleeditor")
+
+# The registry scans the output directory, so remove the retired module from existing builds.
+set(retired_tags_plugin "${CMAKE_SHARED_MODULE_PREFIX}animatedwidgets-styleeditor-tags${CMAKE_SHARED_MODULE_SUFFIX}")
+file(REMOVE "${style_plugin_output_dir}/${retired_tags_plugin}")
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+    file(REMOVE "${style_plugin_output_dir}/${config}/${retired_tags_plugin}")
+endforeach()
+
 set(style_preview_catalog_dir "${PROJECT_SOURCE_DIR}/styleeditor/preview")
 set(style_plugin_shared_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/utils/stylepluginproperties.h
@@ -37,8 +46,8 @@ function(animatedwidgets_add_style_plugin category)
     )
     set_target_properties(${target} PROPERTIES
         OUTPUT_NAME "animatedwidgets-styleeditor-${category}"
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/styleeditor/plugins/styleeditor"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/styleeditor/plugins/styleeditor"
+        LIBRARY_OUTPUT_DIRECTORY "${style_plugin_output_dir}"
+        RUNTIME_OUTPUT_DIRECTORY "${style_plugin_output_dir}"
     )
     add_dependencies(animatedwidgetsstyleeditorplugins ${target})
 endfunction()
@@ -52,7 +61,6 @@ add_subdirectory(sliders)
 add_subdirectory(scrollbars)
 add_subdirectory(inputs)
 add_subdirectory(comboboxes)
-add_subdirectory(tags)
 add_subdirectory(calendars)
 add_subdirectory(popups)
 add_subdirectory(containers)

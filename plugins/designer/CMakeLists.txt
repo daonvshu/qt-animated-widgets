@@ -26,8 +26,6 @@ add_library(animatedwidgetsdesigner MODULE
     labels/labelplugin.cpp
     comboboxes/comboboxplugin.h
     comboboxes/comboboxplugin.cpp
-    tags/tagplugin.h
-    tags/tagplugin.cpp
     containers/cardboxplugin.h
     containers/cardboxplugin.cpp
 )

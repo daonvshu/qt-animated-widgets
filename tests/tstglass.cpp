@@ -13,7 +13,7 @@
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
 #include "animatedwidgets/popups/popupmenu.h"
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 
 #include <QColor>
 #include <QGuiApplication>

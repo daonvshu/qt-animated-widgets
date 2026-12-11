@@ -14,7 +14,7 @@
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
-#include "animatedwidgets/tags/tagwidget.h"
+#include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/compositeplaintextedit.h"

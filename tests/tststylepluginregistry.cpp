@@ -20,12 +20,12 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
     QVERIFY(StylePreviewCatalog::findType(QStringLiteral("filledbutton")));
     QVERIFY(!StylePreviewCatalog::findType(QStringLiteral("external.example")));
 
-    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 4},
+    const QMap<QString, int> expected = {{QStringLiteral("animatedwidgets.buttons"), 8},    {QStringLiteral("animatedwidgets.labels"), 5},
                                          {QStringLiteral("animatedwidgets.selections"), 2},
                                          {QStringLiteral("animatedwidgets.switches"), 1},   {QStringLiteral("animatedwidgets.progressbars"), 2},
                                          {QStringLiteral("animatedwidgets.sliders"), 3},    {QStringLiteral("animatedwidgets.inputs"), 13},
                                          {QStringLiteral("animatedwidgets.scrollbars"), 2},
-                                         {QStringLiteral("animatedwidgets.comboboxes"), 7}, {QStringLiteral("animatedwidgets.tags"), 1},
+                                         {QStringLiteral("animatedwidgets.comboboxes"), 7},
                                          {QStringLiteral("animatedwidgets.calendars"), 9},  {QStringLiteral("animatedwidgets.popups"), 4},
                                          {QStringLiteral("animatedwidgets.containers"), 1}};
     QSet<QString> loaded;
@@ -71,6 +71,7 @@ void StylePluginRegistryTest::independentPluginCatalogs() {
     QVERIFY(typeIds.contains(QStringLiteral("rangeslider")));
     QVERIFY(typeIds.contains(QStringLiteral("multilinelabel")));
     QVERIFY(typeIds.contains(QStringLiteral("marqueelabel")));
+    QVERIFY(typeIds.contains(QStringLiteral("tagwidget")));
     QVERIFY(typeIds.contains(QStringLiteral("textedit")));
     QVERIFY(typeIds.contains(QStringLiteral("textbrowser")));
     QVERIFY(typeIds.contains(QStringLiteral("verticalscrollbar")));
@@ -82,6 +83,9 @@ void StylePluginRegistryTest::displayOrder() {
     registry.load(QString::fromUtf8(STYLE_PLUGIN_DIRECTORY));
     const auto& types = registry.widgetTypes();
     QCOMPARE(int(types.size()), 57);
+    const auto* tag = registry.findType(QStringLiteral("tagwidget"));
+    QVERIFY(tag);
+    QCOMPARE(tag->category, QStringLiteral("Labels"));
     const QList<QPair<QString, double>> expected = {
         {QStringLiteral("Buttons"), 100.0},
         {QStringLiteral("Labels"), 150.0},
@@ -92,7 +96,6 @@ void StylePluginRegistryTest::displayOrder() {
         {QStringLiteral("Sliders"), 600.0},
         {QStringLiteral("Scrollbars"), 650.0},
         {QStringLiteral("Progress bars"), 700.0},
-        {QStringLiteral("Tags"), 800.0},
         {QStringLiteral("Calendars"), 900.0},
         {QStringLiteral("Popups"), 1000.0},
         {QStringLiteral("Containers"), 1100.0}

@@ -1,12 +1,14 @@
 #include "labelstyleplugin.h"
 
 #include "labelstyleproperties.h"
+#include "tagstyleproperties.h"
 #include "../utils/styleplugintypeutils.h"
 
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/labels/iconlabel.h"
 #include "animatedwidgets/labels/marqueelabel.h"
 #include "animatedwidgets/labels/multilinelabel.h"
+#include "animatedwidgets/labels/tagwidget.h"
 
 #include <QDynamicPropertyChangeEvent>
 
@@ -95,6 +97,15 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
     marqueeLabel.suggestedSize = QSize(220, 36);
     marqueeLabel.defineProperties = &LabelStyleProperties::marqueeLabel;
 
+    StyleWidgetTypeOptions tagWidget;
+    tagWidget.id = QStringLiteral("tagwidget");
+    tagWidget.name = QStringLiteral("Tag Widget");
+    tagWidget.category = category;
+    tagWidget.categoryOrder = categoryOrder;
+    tagWidget.order = 500.0;
+    tagWidget.suggestedSize = QSize(130, 32);
+    tagWidget.defineProperties = &TagStyleProperties::tagWidget;
+
     auto clickableType = StylePluginTypeUtils::create<animatedwidgets::ClickableIconLabel>(clickableIconLabel);
     clickableType.create = [](QWidget* parent) {
         auto* widget = new ClickableIconLabelPreview(parent);
@@ -112,6 +123,9 @@ QList<StyleEditorWidgetType> LabelStylePlugin::widgetTypes() const {
         }),
         StylePluginTypeUtils::create<animatedwidgets::MarqueeLabel>(marqueeLabel, [](animatedwidgets::MarqueeLabel* widget) {
             widget->setText(QStringLiteral("The coastal shuttle leaves from the visitor center every thirty minutes."));
+        }),
+        StylePluginTypeUtils::create<animatedwidgets::TagWidget>(tagWidget, [](animatedwidgets::TagWidget* widget) {
+            widget->setText(QStringLiteral("Preview"));
         })
     };
 }
