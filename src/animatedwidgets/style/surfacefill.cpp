@@ -349,11 +349,52 @@ bool parseAuroraRibbons(const QStringList& tokens, int firstIndex, QVector<Surfa
     return !ribbons.isEmpty();
 }
 
-QColor adjustStopColor(const QColor& color, int darkerFactor, qreal opacityMultiplier) {
+constexpr qreal kTranslucentThreshold = 0.92;
+
+qreal boostedAlpha(qreal alpha, qreal intensity) {
+    if (alpha <= 1e-4 || alpha >= kTranslucentThreshold || intensity <= 1e-4)
+        return alpha;
+    const qreal boost = qBound(0.06, intensity * 0.95, 0.38);
+    return qBound(0.0, alpha + (1.0 - alpha) * boost + intensity * 0.25, 1.0);
+}
+
+QColor adjustStopColor(const QColor& color, int darkerFactor, qreal opacityMultiplier,
+                       qreal fillOpacity, bool boostStopAlpha) {
     if (!color.isValid())
         return color;
-    QColor adjusted = darkerFactor == 100 ? color : color.darker(qMax(1, darkerFactor));
-    adjusted.setAlpha(qBound(0, qRound(color.alpha() * qBound(0.0, opacityMultiplier, 1.0)), 255));
+
+    const int originalAlpha = color.alpha();
+    if (originalAlpha == 0)
+        return color;
+
+    const qreal colorAlpha = color.alphaF();
+    const qreal effectiveAlpha = colorAlpha * qBound(0.0, fillOpacity, 1.0);
+    const bool interactiveState = darkerFactor > 100 && opacityMultiplier >= 1.0 - 1e-4;
+    const qreal intensity = interactiveState ? qBound(0.0, (darkerFactor - 100) / 100.0, 1.0) : 0.0;
+
+    QColor adjusted = color;
+    if (darkerFactor != 100) {
+        const qreal luma = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue();
+        if (interactiveState && luma < 40.0) {
+            // Very dark fills barely shift under darker(); lift luminance gently instead.
+            const int lift = qBound(4, qRound(intensity * 75.0), 48);
+            adjusted = QColor(qMin(255, color.red() + lift),
+                              qMin(255, color.green() + lift),
+                              qMin(255, color.blue() + lift),
+                              originalAlpha);
+        } else if (interactiveState && effectiveAlpha < kTranslucentThreshold) {
+            // Scale darkening by opacity so frosted light tints thicken cleanly instead of turning muddy gray.
+            const int scaledFactor = 100 + qRound((darkerFactor - 100) * effectiveAlpha);
+            adjusted = scaledFactor == 100 ? color : color.darker(qMax(1, scaledFactor));
+        } else {
+            adjusted = color.darker(qMax(1, darkerFactor));
+        }
+    }
+
+    int targetAlpha = qBound(0, qRound(originalAlpha * qBound(0.0, opacityMultiplier, 1.0)), 255);
+    if (interactiveState && boostStopAlpha && colorAlpha < kTranslucentThreshold)
+        targetAlpha = qBound(0, qRound(boostedAlpha(colorAlpha, intensity) * 255.0), 255);
+    adjusted.setAlpha(targetAlpha);
     return adjusted;
 }
 
@@ -722,33 +763,41 @@ SurfaceFill SurfaceFill::withGrain(qreal strength, qreal scale) const {
 SurfaceFill SurfaceFill::adjusted(int darkerFactor, qreal opacityMultiplier) const {
     SurfaceFill result = *this;
     const qreal clampedOpacity = qBound(0.0, opacityMultiplier, 1.0);
+    const bool interactiveState = darkerFactor > 100 && clampedOpacity >= 1.0 - 1e-4;
+    const qreal intensity = interactiveState ? qBound(0.0, (darkerFactor - 100) / 100.0, 1.0) : 0.0;
+    const bool boostFillOpacity = interactiveState && m_opacity > 1e-4 && m_opacity < kTranslucentThreshold;
+    const bool boostStopAlpha = interactiveState && !boostFillOpacity;
+    const qreal nextOpacity = boostFillOpacity
+        ? boostedAlpha(m_opacity, intensity)
+        : qBound(0.0, m_opacity * clampedOpacity, 1.0);
+
     switch (m_type) {
     case Type::None:
         return result;
     case Type::Solid:
-        result.m_solidColor = adjustStopColor(m_solidColor, darkerFactor, 1.0);
-        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+        result.m_solidColor = adjustStopColor(m_solidColor, darkerFactor, 1.0, m_opacity, boostStopAlpha);
+        result.m_opacity = nextOpacity;
         return result;
     case Type::MeshGradient:
         for (auto& point : result.m_meshPoints)
-            point.color = adjustStopColor(point.color, darkerFactor, 1.0);
-        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+            point.color = adjustStopColor(point.color, darkerFactor, 1.0, m_opacity, boostStopAlpha);
+        result.m_opacity = nextOpacity;
         return result;
     case Type::LinearGradient:
     case Type::RadialGradient:
     case Type::ConicalGradient:
         for (auto& stop : result.m_stops)
-            stop.second = adjustStopColor(stop.second, darkerFactor, 1.0);
-        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+            stop.second = adjustStopColor(stop.second, darkerFactor, 1.0, m_opacity, boostStopAlpha);
+        result.m_opacity = nextOpacity;
         return result;
     case Type::AuroraGradient:
-        result.m_auroraBaseColor = adjustStopColor(m_auroraBaseColor, darkerFactor, 1.0);
+        result.m_auroraBaseColor = adjustStopColor(m_auroraBaseColor, darkerFactor, 1.0, m_opacity, boostStopAlpha);
         for (auto& ribbon : result.m_auroraRibbons)
-            ribbon.color = adjustStopColor(ribbon.color, darkerFactor, 1.0);
-        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+            ribbon.color = adjustStopColor(ribbon.color, darkerFactor, 1.0, m_opacity, boostStopAlpha);
+        result.m_opacity = nextOpacity;
         return result;
     case Type::Image: {
-        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+        result.m_opacity = nextOpacity;
         if (darkerFactor > 100) {
             const int alpha = qBound(12, qRound((darkerFactor - 100) * 1.4), 96);
             result.m_imageOverlay = QColor(0, 0, 0, alpha);

@@ -733,6 +733,53 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     button.stopSheen();
     QVERIFY(!button.surfaceEffect()->isSheenRunning());
     button.hide();
+
+    // Adaptive hover/press derivation for translucent and very dark fills.
+    const SurfaceFill frostedWhite = SurfaceFill::solid(QColor(255, 255, 255, 45));
+    const SurfaceFill frostedHover = frostedWhite.adjusted(115);
+    const SurfaceFill frostedPress = frostedWhite.adjusted(130);
+    QVERIFY(frostedHover.solidColor().alpha() > frostedWhite.solidColor().alpha() + 25);
+    QVERIFY(frostedPress.solidColor().alpha() > frostedHover.solidColor().alpha() + 20);
+    QVERIFY(frostedHover.solidColor().red() >= 245);
+
+    const SurfaceFill translucentGrad = SurfaceFill::linearGradient(
+        90.0, QColor(QStringLiteral("#3478f6")), QColor(QStringLiteral("#764ba2")), 0.25);
+    const SurfaceFill gradHover = translucentGrad.adjusted(115);
+    const SurfaceFill gradPress = translucentGrad.adjusted(130);
+    QVERIFY(gradHover.opacity() > translucentGrad.opacity() + 0.10);
+    QVERIFY(gradPress.opacity() > gradHover.opacity() + 0.10);
+
+    // Alpha-fade edge stop (alpha == 0) remains fully transparent while opaque stop darkens normally.
+    const SurfaceFill alphaFade = SurfaceFill::linearGradient(
+        90.0, QColor(139, 92, 246, 255), QColor(139, 92, 246, 0));
+    const SurfaceFill alphaFadeHover = alphaFade.adjusted(115);
+    QCOMPARE(alphaFadeHover.stops().at(1).second.alpha(), 0);
+    QCOMPARE(alphaFadeHover.stops().at(0).second, QColor(139, 92, 246, 255).darker(115));
+
+    // Very dark opaque fill lifts gently instead of crushing into pure black.
+    const SurfaceFill darkSolid = SurfaceFill::solid(QColor(QStringLiteral("#141923")));
+    const SurfaceFill darkHover = darkSolid.adjusted(115);
+    QVERIFY(darkHover.solidColor().lightness() > darkSolid.solidColor().lightness());
+
+    // Disabled state (opacityMultiplier < 1) still reduces opacity rather than boosting it.
+    const SurfaceFill disabledGrad = translucentGrad.adjusted(100, 0.45);
+    QVERIFY(disabledGrad.opacity() < translucentGrad.opacity());
+
+    // Inputs and ComboBoxes with auto (empty) Hover derive an adaptive hover fill from Normal.
+    LineEdit translucentInput;
+    translucentInput.setAnimationDuration(0);
+    translucentInput.setBackgroundNormal(QColor(255, 255, 255, 50));
+    translucentInput.setBackgroundHover(QString());
+    QCOMPARE(translucentInput.backgroundHover(), QString());
+    QEvent enterEvent(QEvent::Enter);
+    QCoreApplication::sendEvent(&translucentInput, &enterEvent);
+    QImage hoverShot(80, 30, QImage::Format_ARGB32_Premultiplied);
+    hoverShot.fill(Qt::transparent);
+    translucentInput.setBorderVisible(false);
+    translucentInput.setCornerRadius(0);
+    translucentInput.resize(80, 30);
+    translucentInput.render(&hoverShot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(hoverShot.pixelColor(40, 15).alpha() > 65);
 }
 
 QTEST_MAIN(SurfaceFillTest)

@@ -66,20 +66,29 @@ void InputSurfaceFillState::setAnimationDuration(int duration) {
 }
 
 SurfaceFill InputSurfaceFillState::resolve(bool enabled, bool hasError, bool focused, bool hovered) const {
+    const SurfaceFill& normal = m_fills[indexOf(State::Normal)];
     const auto fallback = [&](State state) -> SurfaceFill {
         const SurfaceFill& candidate = m_fills[indexOf(state)];
-        return !candidate.isEmpty() ? candidate : m_fills[indexOf(State::Normal)];
+        return !candidate.isEmpty() ? candidate : normal;
     };
 
-    if (!enabled)
-        return fallback(State::Disabled);
+    if (!enabled) {
+        const SurfaceFill& disabled = m_fills[indexOf(State::Disabled)];
+        if (!disabled.isEmpty())
+            return disabled;
+        return !normal.isEmpty() ? normal.adjusted(100, 0.45) : normal;
+    }
     if (hasError)
         return fallback(State::Error);
     if (focused)
         return fallback(State::Focus);
-    if (hovered)
-        return fallback(State::Hover);
-    return m_fills[indexOf(State::Normal)];
+    if (hovered) {
+        const SurfaceFill& hover = m_fills[indexOf(State::Hover)];
+        if (!hover.isEmpty())
+            return hover;
+        return !normal.isEmpty() ? normal.adjusted(110) : normal;
+    }
+    return normal;
 }
 
 void InputSurfaceFillState::refresh(bool enabled, bool hasError, bool focused, bool hovered, bool immediate) {
