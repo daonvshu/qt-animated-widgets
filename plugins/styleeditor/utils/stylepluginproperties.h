@@ -5,6 +5,7 @@
 class StylePluginProperties {
 public:
     static animatedwidgets::styleeditor::StylePropertyOptions field(const QString& name, const QString& label);
+    static animatedwidgets::styleeditor::StylePropertyOptions surfaceFill(const QString& name, const QString& label);
     static animatedwidgets::styleeditor::StylePropertyOptions icon(const QString& name, const QString& label, const QString& resource = {});
     static animatedwidgets::styleeditor::StylePropertyOptions enumeration(const QString& name, const QString& label, const QString& scope);
     static animatedwidgets::styleeditor::StylePropertyOptions alignment(const QString& name, const QString& label);

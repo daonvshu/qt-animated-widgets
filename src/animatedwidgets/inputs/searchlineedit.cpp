@@ -32,7 +32,12 @@ struct SearchLineEdit::Private {
             if (merged.*member == defaults.*member && current->*member != defaults.*member)
                 merged.*member = current->*member;
         };
-        keepQss(&DefaultPopupMenuStyle::popupBackground);
+        if (!merged.hasPopupBackgroundFill && merged.popupBackground == defaults.popupBackground
+            && (current->hasPopupBackgroundFill || current->popupBackground != defaults.popupBackground)) {
+            merged.popupBackground = current->popupBackground;
+            merged.popupBackgroundFill = current->popupBackgroundFill;
+            merged.hasPopupBackgroundFill = current->hasPopupBackgroundFill;
+        }
         keepQss(&DefaultPopupMenuStyle::popupBorder);
         keepQss(&DefaultPopupMenuStyle::shadowColor);
         keepQss(&DefaultPopupMenuStyle::popupBorderWidth);
@@ -209,13 +214,24 @@ void SearchLineEdit::setHighlightBold(bool bold) {
     }
 }
 
-QColor SearchLineEdit::popupBackground() const {
-    return popupStyle().popupBackground;
+QString SearchLineEdit::popupBackground() const {
+    return popupStyle().popupBackgroundCss();
+}
+
+void SearchLineEdit::setPopupBackground(const QString& css) {
+    auto style = popupStyle();
+    if (!style.setPopupBackgroundCss(css))
+        return;
+    setPopupStyle(style);
 }
 
 void SearchLineEdit::setPopupBackground(const QColor& color) {
+    setPopupBackground(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+void SearchLineEdit::setPopupBackground(const SurfaceFill& fill) {
     auto style = popupStyle();
-    style.popupBackground = color;
+    style.setPopupBackgroundFillValue(fill);
     setPopupStyle(style);
 }
 

@@ -1,6 +1,8 @@
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/iconspin.h"
+#include "animatedwidgets/utils/paintutils.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/utils/buttonpainter.h"
@@ -26,6 +28,7 @@ struct TagWidget::Private {
     bool m_iconVisible = true;
 
     TagStyle m_style;
+    SurfaceFillPainter::Cache m_fillCache;
     QString m_text;
     QIcon m_icon;
     HoverIconButton* m_closeButton = nullptr;
@@ -133,15 +136,38 @@ void TagWidget::setTagStyle(const TagStyle& style) {
     d->m_style.iconSpacing = qMax(0, style.iconSpacing);
     d->m_style.closeIconSize = QSize(qMax(1, style.closeIconSize.width()), qMax(1, style.closeIconSize.height()));
     d->m_style.closeButtonSize = qMax(1, style.closeButtonSize);
+    d->m_fillCache.clear();
     applyStyle();
 }
 
-QColor TagWidget::background() const {
-    return d->m_style.background;
+QString TagWidget::background() const {
+    return d->m_style.resolvedBackgroundFill().toCssString();
+}
+
+QColor TagWidget::backgroundColor() const {
+    const SurfaceFill fill = d->m_style.resolvedBackgroundFill();
+    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+}
+
+void TagWidget::setBackground(const QString& css) {
+    bool ok = false;
+    const SurfaceFill fill = SurfaceFill::fromCssString(css, &ok);
+    if (!ok)
+        return;
+    setBackgroundFill(fill);
 }
 
 void TagWidget::setBackground(const QColor& color) {
-    d->m_style.background = color;
+    setBackgroundFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill TagWidget::backgroundFill() const {
+    return d->m_style.resolvedBackgroundFill();
+}
+
+void TagWidget::setBackgroundFill(const SurfaceFill& fill) {
+    d->m_style.setBackgroundFillValue(fill);
+    d->m_fillCache.clear();
     applyStyle();
 }
 
@@ -417,8 +443,26 @@ void TagWidget::paintEvent(QPaintEvent*) {
 }
 
 void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect,
-                               {d->m_style.background, d->m_style.border, qreal(d->m_style.borderWidth), d->m_style.cornerRadius, true, d->m_style.borderWidth > 0, false, glassSurface()});
+    if (rect.isEmpty())
+        return;
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const qreal strokeWidth = d->m_style.borderWidth > 0 ? qreal(d->m_style.borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, d->m_style.border, strokeWidth);
+    const qreal radius = qBound(0.0, qreal(d->m_style.cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
+    if (auto* glass = glassSurface(); glass && glass->isEnabled())
+        glass->paintBackdrop(painter, rect, radius);
+    const SurfaceFill fill = d->m_style.resolvedBackgroundFill();
+    if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
+        SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_fillCache);
+    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, radius, radius);
+    }
+    if (auto* glass = glassSurface(); glass && glass->isEnabled())
+        glass->paintEdgeHighlight(painter, rect, radius, strokeWidth > 0.0 ? strokeWidth : 1.0);
+    painter.restore();
 }
 
 void TagWidget::drawContent(QPainter& painter, const QRectF& contentRect) {

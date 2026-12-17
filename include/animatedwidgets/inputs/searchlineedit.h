@@ -23,7 +23,7 @@ class SearchLineEdit : public IconLineEdit {
     Q_PROPERTY(bool highlightEnabled READ highlightEnabled WRITE setHighlightEnabled)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor)
     Q_PROPERTY(bool highlightBold READ highlightBold WRITE setHighlightBold)
-    Q_PROPERTY(QColor popupBackground READ popupBackground WRITE setPopupBackground)
+    Q_PROPERTY(QString popupBackground READ popupBackground WRITE setPopupBackground)
     Q_PROPERTY(QColor popupBorder READ popupBorder WRITE setPopupBorder)
     Q_PROPERTY(QColor itemText READ itemText WRITE setItemText)
     Q_PROPERTY(QColor itemHoverBackground READ itemHoverBackground WRITE setItemHoverBackground)
@@ -54,8 +54,10 @@ public:
     bool highlightBold() const;
     void setHighlightBold(bool bold);
 
-    QColor popupBackground() const;
+    QString popupBackground() const;
+    void setPopupBackground(const QString& css);
     void setPopupBackground(const QColor& color);
+    void setPopupBackground(const SurfaceFill& fill);
     QColor popupBorder() const;
     void setPopupBorder(const QColor& color);
     QColor itemText() const;

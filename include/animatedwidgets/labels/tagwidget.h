@@ -23,7 +23,7 @@ class TagWidget : public QWidget {
     Q_PROPERTY(double iconRotation READ iconRotation WRITE setIconRotation)
     Q_PROPERTY(bool iconRotating READ iconRotating WRITE setIconRotating)
     Q_PROPERTY(double iconRotationSpeed READ iconRotationSpeed WRITE setIconRotationSpeed)
-    Q_PROPERTY(QColor background READ background WRITE setBackground)
+    Q_PROPERTY(QString background READ background WRITE setBackground)
     Q_PROPERTY(QColor border READ border WRITE setBorder)
     Q_PROPERTY(QColor content READ content WRITE setContent)
     Q_PROPERTY(QColor disabledContent READ disabledContent WRITE setDisabledContent)
@@ -69,8 +69,12 @@ public:
 
     TagStyle tagStyle() const;
     void setTagStyle(const TagStyle& style);
-    QColor background() const;
+    QString background() const;
+    QColor backgroundColor() const;
+    void setBackground(const QString& css);
     void setBackground(const QColor& color);
+    SurfaceFill backgroundFill() const;
+    void setBackgroundFill(const SurfaceFill& fill);
     QColor border() const;
     void setBorder(const QColor& color);
     QColor content() const;

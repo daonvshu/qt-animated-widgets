@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "animatedwidgets/utils/colortransitionutils.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QVBoxLayout>
@@ -20,7 +21,7 @@ namespace animatedwidgets {
 struct CompositeInputBase::Private {
     explicit Private(CompositeInputBase* owner)
         : m_borderTransition(owner)
-        , m_backgroundTransition(owner)
+        , m_backgroundFill(owner)
         , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
@@ -43,18 +44,13 @@ struct CompositeInputBase::Private {
     QPointer<QWidget> m_leadingWidget;
     QPointer<QWidget> m_trailingWidget;
     ValueTransition m_borderTransition;
-    ValueTransition m_backgroundTransition;
+    InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<GlassSurface> m_glass;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
     QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
     QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-    QColor m_normalBackgroundColor = QColor(Qt::white);
-    QColor m_hoverBackgroundColor;
-    QColor m_focusBackgroundColor = QColor(Qt::white);
-    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
-    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
     int m_borderWidth = 1;
     int m_horizontalFrameInset = 0;
     int m_cornerRadius = 6;
@@ -128,12 +124,11 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
     updateFrameMargins();
     updateDividers();
 
-    for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
-        ColorTransitionUtils::configure(*transition);
-        transition->setDuration(d->m_animationDuration);
-        transition->setEasingCurve(QEasingCurve::OutCubic);
-        connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
-    }
+    ColorTransitionUtils::configure(d->m_borderTransition);
+    d->m_borderTransition.setDuration(d->m_animationDuration);
+    d->m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&d->m_borderTransition, &ValueTransition::valueChanged, this, [this] { update(); });
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
 
     connect(&d->m_borderTransition, &ValueTransition::valueChanged, this,
             [this] { emit currentBorderColorChanged(currentBorderColor()); });
@@ -327,49 +322,99 @@ QColor CompositeInputBase::currentBorderColor() const {
     return d->m_borderTransition.current().value<QColor>();
 }
 
-QColor CompositeInputBase::backgroundNormal() const {
-    return d->m_normalBackgroundColor;
+QString CompositeInputBase::backgroundNormal() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+}
+
+void CompositeInputBase::setBackgroundNormal(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Normal, css))
+        refreshState();
 }
 
 void CompositeInputBase::setBackgroundNormal(const QColor& color) {
-    d->m_normalBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Normal, color))
+        refreshState();
 }
 
-QColor CompositeInputBase::backgroundHover() const {
-    return d->m_hoverBackgroundColor;
+void CompositeInputBase::setBackgroundNormal(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
+        refreshState();
+}
+
+QString CompositeInputBase::backgroundHover() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+}
+
+void CompositeInputBase::setBackgroundHover(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Hover, css))
+        refreshState();
 }
 
 void CompositeInputBase::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Hover, color))
+        refreshState();
 }
 
-QColor CompositeInputBase::backgroundFocus() const {
-    return d->m_focusBackgroundColor;
+void CompositeInputBase::setBackgroundHover(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
+        refreshState();
+}
+
+QString CompositeInputBase::backgroundFocus() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+}
+
+void CompositeInputBase::setBackgroundFocus(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Focus, css))
+        refreshState();
 }
 
 void CompositeInputBase::setBackgroundFocus(const QColor& color) {
-    d->m_focusBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Focus, color))
+        refreshState();
 }
 
-QColor CompositeInputBase::backgroundError() const {
-    return d->m_errorBackgroundColor;
+void CompositeInputBase::setBackgroundFocus(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
+        refreshState();
+}
+
+QString CompositeInputBase::backgroundError() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Error);
+}
+
+void CompositeInputBase::setBackgroundError(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Error, css))
+        refreshState();
 }
 
 void CompositeInputBase::setBackgroundError(const QColor& color) {
-    d->m_errorBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Error, color))
+        refreshState();
 }
 
-QColor CompositeInputBase::backgroundDisabled() const {
-    return d->m_disabledBackgroundColor;
+void CompositeInputBase::setBackgroundError(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
+        refreshState();
+}
+
+QString CompositeInputBase::backgroundDisabled() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+}
+
+void CompositeInputBase::setBackgroundDisabled(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Disabled, css))
+        refreshState();
 }
 
 void CompositeInputBase::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Disabled, color))
+        refreshState();
+}
+
+void CompositeInputBase::setBackgroundDisabled(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
+        refreshState();
 }
 
 int CompositeInputBase::borderWidth() const {
@@ -458,7 +503,7 @@ int CompositeInputBase::animationDuration() const {
 void CompositeInputBase::setAnimationDuration(int duration) {
     d->m_animationDuration = qMax(0, duration);
     d->m_borderTransition.setDuration(d->m_animationDuration);
-    d->m_backgroundTransition.setDuration(d->m_animationDuration);
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshState(true);
 }
@@ -593,21 +638,17 @@ QColor CompositeInputBase::targetBorderColor() const {
 }
 
 QColor CompositeInputBase::targetBackgroundColor() const {
-    if (!isEnabled())
-        return d->m_disabledBackgroundColor;
-    if (d->m_hasError)
-        return d->m_errorBackgroundColor;
     QWidget* focused = QApplication::focusWidget();
-    if (focused && isAncestorOf(focused))
-        return d->m_focusBackgroundColor;
-    if (d->m_hovered && d->m_hoverBackgroundColor.isValid())
-        return d->m_hoverBackgroundColor;
-    return d->m_normalBackgroundColor;
+    const bool hasChildFocus = focused && isAncestorOf(focused);
+    const SurfaceFill fill = d->m_backgroundFill.resolve(isEnabled(), d->m_hasError, hasChildFocus, d->m_hovered);
+    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
 }
 
 void CompositeInputBase::refreshState(bool immediate) {
     ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
-    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
+    QWidget* focused = QApplication::focusWidget();
+    const bool hasChildFocus = focused && isAncestorOf(focused);
+    d->m_backgroundFill.refresh(isEnabled(), d->m_hasError, hasChildFocus, d->m_hovered, immediate);
 }
 
 void CompositeInputBase::updateFrameMargins() {
@@ -673,9 +714,12 @@ void CompositeInputBase::drawFrame(QPainter& painter, const QRectF& rect) {
         d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
     const bool drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
     const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), drawBorder ? d->m_borderWidth : 0);
-    painter.setBrush(animatedBackgroundColor());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    d->m_backgroundFill.paint(painter, border.rect, d->m_cornerRadius);
+    if (border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    }
     if (d->m_glass && d->m_glass->isEnabled())
         d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, drawBorder ? d->m_borderWidth : 1.0);
 }
@@ -702,7 +746,7 @@ void CompositeInputBase::drawDividers(QPainter& painter) {
 }
 
 QColor CompositeInputBase::animatedBackgroundColor() const {
-    return d->m_backgroundTransition.current().value<QColor>();
+    return d->m_backgroundFill.currentSolidColor();
 }
 
 } // namespace animatedwidgets

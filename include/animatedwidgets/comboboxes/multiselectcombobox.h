@@ -29,7 +29,7 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY searchTextChanged)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int tagSpacing READ tagSpacing WRITE setTagSpacing)
-    Q_PROPERTY(QColor tagBackground READ tagBackground WRITE setTagBackground)
+    Q_PROPERTY(QString tagBackground READ tagBackground WRITE setTagBackground)
     Q_PROPERTY(QColor tagBorder READ tagBorder WRITE setTagBorder)
     Q_PROPERTY(QColor tagContent READ tagContent WRITE setTagContent)
     Q_PROPERTY(int tagCornerRadius READ tagCornerRadius WRITE setTagCornerRadius)
@@ -100,8 +100,10 @@ public:
     void setTagStyleFactory(TagStyleFactory factory);
     void refreshTags();
 
-    QColor tagBackground() const;
+    QString tagBackground() const;
+    void setTagBackground(const QString& css);
     void setTagBackground(const QColor& color);
+    void setTagBackground(const SurfaceFill& fill);
     QColor tagBorder() const;
     void setTagBorder(const QColor& color);
     QColor tagContent() const;

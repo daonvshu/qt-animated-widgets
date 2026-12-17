@@ -12,6 +12,8 @@
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
+#include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QAbstractItemDelegate>
@@ -20,6 +22,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QListView>
+#include <QPainter>
 #include <QTreeView>
 #include <QScrollBar>
 #include <QStyle>
@@ -48,6 +51,7 @@ struct PopupMenu::Private {
     QPointer<QAbstractItemDelegate> m_delegate;
     PopupMenuStyle* m_style = nullptr;
     PopupMenuListStyle* m_listStyle = nullptr;
+    SurfaceFillPainter::Cache m_backgroundFillCache;
     ViewFactory m_viewFactory;
     std::optional<ScrollBarStyle> m_scrollBarStyle;
     QString m_scrollBarStyleSheet;
@@ -272,18 +276,48 @@ void PopupMenu::setIconHint(bool enabled) {
     refreshStyle();
 }
 
-QColor PopupMenu::popupBackground() const {
+QString PopupMenu::popupBackground() const {
     const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
-    return style ? style->popupBackground : DefaultPopupMenuStyle{}.popupBackground;
+    return style ? style->popupBackgroundCss() : DefaultPopupMenuStyle{}.popupBackgroundCss();
 }
 
-void PopupMenu::setPopupBackground(const QColor& color) {
+QColor PopupMenu::popupBackgroundColor() const {
+    const SurfaceFill fill = popupBackgroundFill();
+    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+}
+
+void PopupMenu::setPopupBackground(const QString& css) {
     if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
         return;
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
-    if (!style || style->popupBackground == color)
+    if (!style)
         return;
-    style->popupBackground = color;
+    const SurfaceFill before = style->resolvedBackgroundFill();
+    if (!style->setPopupBackgroundCss(css))
+        return;
+    if (style->resolvedBackgroundFill() == before)
+        return;
+    d->m_backgroundFillCache.clear();
+    applyStyle();
+}
+
+void PopupMenu::setPopupBackground(const QColor& color) {
+    setPopupBackgroundFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill PopupMenu::popupBackgroundFill() const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    return style ? style->resolvedBackgroundFill() : DefaultPopupMenuStyle{}.resolvedBackgroundFill();
+}
+
+void PopupMenu::setPopupBackgroundFill(const SurfaceFill& fill) {
+    if (d->m_parentMenu || (d->m_applyingStyle && d->m_polishedFromStyleSheet))
+        return;
+    auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
+    if (!style || (style->hasPopupBackgroundFill && style->popupBackgroundFill == fill))
+        return;
+    style->setPopupBackgroundFillValue(fill);
+    d->m_backgroundFillCache.clear();
     applyStyle();
 }
 
@@ -1015,8 +1049,40 @@ void PopupMenu::hideEvent(QHideEvent* event) {
     BasePopupDlg::hideEvent(event);
 }
 
+QMargins PopupMenu::effectiveContentsMargins() const {
+    const QMargins shadow = shadowMargins();
+    if (const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle()))
+        return shadow + style->margins();
+    return shadow;
+}
+
 qreal PopupMenu::glassEdgeHighlightBorderWidth() const {
     return popupBorderVisible() && popupBorderWidth() > 0 ? qreal(popupBorderWidth()) : 1.0;
+}
+
+void PopupMenu::drawContentBackground(QPainter& painter, const QRect& contentRect) {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    if (!style) {
+        BasePopupDlg::drawContentBackground(painter, contentRect);
+        return;
+    }
+    if (contentRect.isEmpty())
+        return;
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const qreal strokeWidth = style->borderVisible ? qreal(qMax(0, style->popupBorderWidth)) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, strokeWidth);
+    const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
+    const SurfaceFill fill = style->resolvedBackgroundFill();
+    if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
+        SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_backgroundFillCache);
+    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, radius, radius);
+    }
+    painter.restore();
 }
 
 bool PopupMenu::includeListInAdaptiveHeight() const {
@@ -1053,6 +1119,8 @@ void PopupMenu::applyStyle() {
             break;
         style->applyPopup(this);
         d->m_polishedFromStyleSheet = true;
+        d->m_backgroundFillCache.clear();
+        updateShadowLayoutMargins();
         if (list) {
             list->apply(d->m_view);
             if (auto* boxLayout = qobject_cast<QVBoxLayout*>(layout()))

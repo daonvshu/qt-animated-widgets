@@ -60,12 +60,20 @@ void CompositeLineEdit::setReadOnly(bool readOnly) {
     d->m_editor->setReadOnly(readOnly);
 }
 
-QColor CompositeLineEdit::background() const {
+QString CompositeLineEdit::background() const {
     return backgroundNormal();
+}
+
+void CompositeLineEdit::setBackground(const QString& css) {
+    setBackgroundNormal(css);
 }
 
 void CompositeLineEdit::setBackground(const QColor& color) {
     setBackgroundNormal(color);
+}
+
+void CompositeLineEdit::setBackground(const SurfaceFill& fill) {
+    setBackgroundNormal(fill);
 }
 
 int CompositeLineEdit::contentPadding() const {

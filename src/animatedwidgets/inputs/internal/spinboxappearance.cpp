@@ -17,18 +17,17 @@ namespace animatedwidgets {
 SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     : m_owner(owner)
     , m_borderTransition(owner)
-    , m_backgroundTransition(owner)
+    , m_backgroundFill(owner)
     , m_glass(std::make_unique<GlassSurface>(owner))
 {
     QSizePolicy policy = owner->sizePolicy();
     policy.setHorizontalPolicy(QSizePolicy::Preferred);
     owner->setSizePolicy(policy);
-    for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
-        ColorTransitionUtils::configure(*transition);
-        transition->setDuration(m_animationDuration);
-        transition->setEasingCurve(QEasingCurve::OutCubic);
-        QObject::connect(transition, &ValueTransition::valueChanged, owner, [owner] { owner->update(); });
-    }
+    ColorTransitionUtils::configure(m_borderTransition);
+    m_borderTransition.setDuration(m_animationDuration);
+    m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    QObject::connect(&m_borderTransition, &ValueTransition::valueChanged, owner, [owner] { owner->update(); });
+    m_backgroundFill.setAnimationDuration(m_animationDuration);
     refresh(true);
 }
 
@@ -57,6 +56,10 @@ void SpinBoxAppearance::handleEvent(QEvent* event) {
         case QEvent::EnabledChange:
             refresh();
             break;
+        case QEvent::StyleChange:
+        case QEvent::Polish:
+            updateEditorPalette();
+            break;
         default:
             break;
     }
@@ -67,9 +70,12 @@ void SpinBoxAppearance::paint(QPainter& painter, const QRectF& rect) const {
     if (m_glass && m_glass->isEnabled())
         m_glass->paintBackdrop(painter, rect, m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
-    painter.setBrush(currentBackgroundColor());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    m_backgroundFill.paint(painter, border.rect, m_cornerRadius);
+    if (border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    }
     if (m_glass && m_glass->isEnabled())
         m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
 }
@@ -79,7 +85,7 @@ QColor SpinBoxAppearance::currentBorderColor() const {
 }
 
 QColor SpinBoxAppearance::currentBackgroundColor() const {
-    return m_backgroundTransition.current().value<QColor>();
+    return m_backgroundFill.currentSolidColor();
 }
 
 bool SpinBoxAppearance::hasError() const {
@@ -138,49 +144,99 @@ void SpinBoxAppearance::setBorderDisabled(const QColor& color) {
     refresh();
 }
 
-QColor SpinBoxAppearance::backgroundNormal() const {
-    return m_normalBackgroundColor;
+QString SpinBoxAppearance::backgroundNormal() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+}
+
+void SpinBoxAppearance::setBackgroundNormal(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Normal, css))
+        refresh();
 }
 
 void SpinBoxAppearance::setBackgroundNormal(const QColor& color) {
-    m_normalBackgroundColor = color;
-    refresh();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Normal, color))
+        refresh();
 }
 
-QColor SpinBoxAppearance::backgroundHover() const {
-    return m_hoverBackgroundColor;
+void SpinBoxAppearance::setBackgroundNormal(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
+        refresh();
+}
+
+QString SpinBoxAppearance::backgroundHover() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+}
+
+void SpinBoxAppearance::setBackgroundHover(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Hover, css))
+        refresh();
 }
 
 void SpinBoxAppearance::setBackgroundHover(const QColor& color) {
-    m_hoverBackgroundColor = color;
-    refresh();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Hover, color))
+        refresh();
 }
 
-QColor SpinBoxAppearance::backgroundFocus() const {
-    return m_focusBackgroundColor;
+void SpinBoxAppearance::setBackgroundHover(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
+        refresh();
+}
+
+QString SpinBoxAppearance::backgroundFocus() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+}
+
+void SpinBoxAppearance::setBackgroundFocus(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Focus, css))
+        refresh();
 }
 
 void SpinBoxAppearance::setBackgroundFocus(const QColor& color) {
-    m_focusBackgroundColor = color;
-    refresh();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Focus, color))
+        refresh();
 }
 
-QColor SpinBoxAppearance::backgroundError() const {
-    return m_errorBackgroundColor;
+void SpinBoxAppearance::setBackgroundFocus(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
+        refresh();
+}
+
+QString SpinBoxAppearance::backgroundError() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Error);
+}
+
+void SpinBoxAppearance::setBackgroundError(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Error, css))
+        refresh();
 }
 
 void SpinBoxAppearance::setBackgroundError(const QColor& color) {
-    m_errorBackgroundColor = color;
-    refresh();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Error, color))
+        refresh();
 }
 
-QColor SpinBoxAppearance::backgroundDisabled() const {
-    return m_disabledBackgroundColor;
+void SpinBoxAppearance::setBackgroundError(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
+        refresh();
+}
+
+QString SpinBoxAppearance::backgroundDisabled() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+}
+
+void SpinBoxAppearance::setBackgroundDisabled(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Disabled, css))
+        refresh();
 }
 
 void SpinBoxAppearance::setBackgroundDisabled(const QColor& color) {
-    m_disabledBackgroundColor = color;
-    refresh();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Disabled, color))
+        refresh();
+}
+
+void SpinBoxAppearance::setBackgroundDisabled(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
+        refresh();
 }
 
 QColor SpinBoxAppearance::textColor() const {
@@ -255,7 +311,7 @@ int SpinBoxAppearance::animationDuration() const {
 void SpinBoxAppearance::setAnimationDuration(int duration) {
     m_animationDuration = qMax(0, duration);
     m_borderTransition.setDuration(m_animationDuration);
-    m_backgroundTransition.setDuration(m_animationDuration);
+    m_backgroundFill.setAnimationDuration(m_animationDuration);
     if (m_animationDuration == 0)
         refresh(true);
 }
@@ -288,21 +344,10 @@ QColor SpinBoxAppearance::targetBorderColor() const {
     return m_normalBorderColor;
 }
 
-QColor SpinBoxAppearance::targetBackgroundColor() const {
-    if (!m_owner->isEnabled())
-        return m_disabledBackgroundColor;
-    if (m_hasError)
-        return m_errorBackgroundColor;
-    if (m_owner->hasFocus())
-        return m_focusBackgroundColor;
-    if (m_hovered && m_hoverBackgroundColor.isValid())
-        return m_hoverBackgroundColor;
-    return m_normalBackgroundColor;
-}
-
 void SpinBoxAppearance::refresh(bool immediate) {
     ColorTransitionUtils::setTarget(m_borderTransition, targetBorderColor(), immediate || !m_owner || !m_owner->isVisible());
-    ColorTransitionUtils::setTarget(m_backgroundTransition, targetBackgroundColor(), immediate || !m_owner || !m_owner->isVisible());
+    if (m_owner)
+        m_backgroundFill.refresh(m_owner->isEnabled(), m_hasError, m_owner->hasFocus(), m_hovered, immediate);
 }
 
 void SpinBoxAppearance::updateEditorPalette() {

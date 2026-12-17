@@ -72,7 +72,12 @@ struct MultiSelectComboBox::Private {
             if (merged.*member == defaults.*member && current->*member != defaults.*member)
                 merged.*member = current->*member;
         };
-        keepQss(&DefaultPopupMenuStyle::popupBackground);
+        if (!merged.hasPopupBackgroundFill && merged.popupBackground == defaults.popupBackground
+            && (current->hasPopupBackgroundFill || current->popupBackground != defaults.popupBackground)) {
+            merged.popupBackground = current->popupBackground;
+            merged.popupBackgroundFill = current->popupBackgroundFill;
+            merged.hasPopupBackgroundFill = current->hasPopupBackgroundFill;
+        }
         keepQss(&DefaultPopupMenuStyle::popupBorder);
         keepQss(&DefaultPopupMenuStyle::shadowColor);
         keepQss(&DefaultPopupMenuStyle::popupBorderWidth);
@@ -453,12 +458,24 @@ void MultiSelectComboBox::refreshTags() {
     updateContentLayout();
 }
 
-QColor MultiSelectComboBox::tagBackground() const {
-    return d->m_tagStyle.background;
+QString MultiSelectComboBox::tagBackground() const {
+    return d->m_tagStyle.resolvedBackgroundFill().toCssString();
+}
+
+void MultiSelectComboBox::setTagBackground(const QString& css) {
+    bool ok = false;
+    const SurfaceFill fill = SurfaceFill::fromCssString(css, &ok);
+    if (!ok)
+        return;
+    setTagBackground(fill);
 }
 
 void MultiSelectComboBox::setTagBackground(const QColor& color) {
-    d->m_tagStyle.background = color;
+    setTagBackground(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+void MultiSelectComboBox::setTagBackground(const SurfaceFill& fill) {
+    d->m_tagStyle.setBackgroundFillValue(fill);
     refreshTags();
 }
 

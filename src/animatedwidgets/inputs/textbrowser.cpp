@@ -81,44 +81,84 @@ void TextBrowser::setBorderDisabled(const QColor& color) {
     d->m_appearance.setBorderDisabled(color);
 }
 
-QColor TextBrowser::backgroundNormal() const {
+QString TextBrowser::backgroundNormal() const {
     return d->m_appearance.backgroundNormal();
+}
+
+void TextBrowser::setBackgroundNormal(const QString& css) {
+    d->m_appearance.setBackgroundNormal(css);
 }
 
 void TextBrowser::setBackgroundNormal(const QColor& color) {
     d->m_appearance.setBackgroundNormal(color);
 }
 
-QColor TextBrowser::backgroundHover() const {
+void TextBrowser::setBackgroundNormal(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundNormal(fill);
+}
+
+QString TextBrowser::backgroundHover() const {
     return d->m_appearance.backgroundHover();
+}
+
+void TextBrowser::setBackgroundHover(const QString& css) {
+    d->m_appearance.setBackgroundHover(css);
 }
 
 void TextBrowser::setBackgroundHover(const QColor& color) {
     d->m_appearance.setBackgroundHover(color);
 }
 
-QColor TextBrowser::backgroundFocus() const {
+void TextBrowser::setBackgroundHover(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundHover(fill);
+}
+
+QString TextBrowser::backgroundFocus() const {
     return d->m_appearance.backgroundFocus();
+}
+
+void TextBrowser::setBackgroundFocus(const QString& css) {
+    d->m_appearance.setBackgroundFocus(css);
 }
 
 void TextBrowser::setBackgroundFocus(const QColor& color) {
     d->m_appearance.setBackgroundFocus(color);
 }
 
-QColor TextBrowser::backgroundError() const {
+void TextBrowser::setBackgroundFocus(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFocus(fill);
+}
+
+QString TextBrowser::backgroundError() const {
     return d->m_appearance.backgroundError();
+}
+
+void TextBrowser::setBackgroundError(const QString& css) {
+    d->m_appearance.setBackgroundError(css);
 }
 
 void TextBrowser::setBackgroundError(const QColor& color) {
     d->m_appearance.setBackgroundError(color);
 }
 
-QColor TextBrowser::backgroundDisabled() const {
+void TextBrowser::setBackgroundError(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundError(fill);
+}
+
+QString TextBrowser::backgroundDisabled() const {
     return d->m_appearance.backgroundDisabled();
+}
+
+void TextBrowser::setBackgroundDisabled(const QString& css) {
+    d->m_appearance.setBackgroundDisabled(css);
 }
 
 void TextBrowser::setBackgroundDisabled(const QColor& color) {
     d->m_appearance.setBackgroundDisabled(color);
+}
+
+void TextBrowser::setBackgroundDisabled(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundDisabled(fill);
 }
 
 QColor TextBrowser::defaultTextColor() const {

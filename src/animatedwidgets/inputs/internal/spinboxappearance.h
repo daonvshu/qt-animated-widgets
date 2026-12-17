@@ -2,9 +2,11 @@
 
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
 
 #include <QColor>
 #include <QSize>
+#include <QString>
 
 #include <memory>
 
@@ -44,16 +46,26 @@ public:
     QColor borderDisabled() const;
     void setBorderDisabled(const QColor& color);
 
-    QColor backgroundNormal() const;
+    QString backgroundNormal() const;
+    void setBackgroundNormal(const QString& css);
     void setBackgroundNormal(const QColor& color);
-    QColor backgroundHover() const;
+    void setBackgroundNormal(const SurfaceFill& fill);
+    QString backgroundHover() const;
+    void setBackgroundHover(const QString& css);
     void setBackgroundHover(const QColor& color);
-    QColor backgroundFocus() const;
+    void setBackgroundHover(const SurfaceFill& fill);
+    QString backgroundFocus() const;
+    void setBackgroundFocus(const QString& css);
     void setBackgroundFocus(const QColor& color);
-    QColor backgroundError() const;
+    void setBackgroundFocus(const SurfaceFill& fill);
+    QString backgroundError() const;
+    void setBackgroundError(const QString& css);
     void setBackgroundError(const QColor& color);
-    QColor backgroundDisabled() const;
+    void setBackgroundError(const SurfaceFill& fill);
+    QString backgroundDisabled() const;
+    void setBackgroundDisabled(const QString& css);
     void setBackgroundDisabled(const QColor& color);
+    void setBackgroundDisabled(const SurfaceFill& fill);
 
     QColor textColor() const;
     void setTextColor(const QColor& color);
@@ -79,7 +91,6 @@ public:
 
 private:
     QColor targetBorderColor() const;
-    QColor targetBackgroundColor() const;
     void refresh(bool immediate = false);
     void updateEditorPalette();
     void updateEditorMargins();
@@ -87,7 +98,7 @@ private:
     QAbstractSpinBox* m_owner = nullptr;
     QLineEdit* m_editor = nullptr;
     ValueTransition m_borderTransition;
-    ValueTransition m_backgroundTransition;
+    mutable InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<GlassSurface> m_glass;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
@@ -95,12 +106,6 @@ private:
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
     QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
     QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-
-    QColor m_normalBackgroundColor = QColor(Qt::white);
-    QColor m_hoverBackgroundColor;
-    QColor m_focusBackgroundColor = QColor(Qt::white);
-    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
-    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
 
     QColor m_textColor = QColor(QStringLiteral("#20242a"));
     QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));

@@ -2,16 +2,18 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/popups/shadowwidget.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
 #include <QPoint>
 #include <QScopedPointer>
+#include <QString>
 
 namespace animatedwidgets {
 
 class CardBox : public ShadowWidget {
     Q_OBJECT
-    Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor)
+    Q_PROPERTY(QString backgroundColor READ backgroundColor WRITE setBackgroundColor)
     Q_PROPERTY(QColor borderColor READ borderColor WRITE setBorderColor)
     Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
@@ -28,8 +30,12 @@ public:
     explicit CardBox(QWidget* parent = nullptr);
     ~CardBox() override;
 
-    QColor backgroundColor() const;
+    QString backgroundColor() const;
+    QColor backgroundColorValue() const;
+    void setBackgroundColor(const QString& css);
     void setBackgroundColor(const QColor& color);
+    SurfaceFill backgroundFill() const;
+    void setBackgroundFill(const SurfaceFill& fill);
 
     QColor borderColor() const;
     void setBorderColor(const QColor& color);

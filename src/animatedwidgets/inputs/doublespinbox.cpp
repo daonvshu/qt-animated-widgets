@@ -103,44 +103,84 @@ void DoubleSpinBox::setBorderDisabled(const QColor& color) {
     d->appearance.setBorderDisabled(color);
 }
 
-QColor DoubleSpinBox::backgroundNormal() const {
+QString DoubleSpinBox::backgroundNormal() const {
     return d->appearance.backgroundNormal();
+}
+
+void DoubleSpinBox::setBackgroundNormal(const QString& css) {
+    d->appearance.setBackgroundNormal(css);
 }
 
 void DoubleSpinBox::setBackgroundNormal(const QColor& color) {
     d->appearance.setBackgroundNormal(color);
 }
 
-QColor DoubleSpinBox::backgroundHover() const {
+void DoubleSpinBox::setBackgroundNormal(const SurfaceFill& fill) {
+    d->appearance.setBackgroundNormal(fill);
+}
+
+QString DoubleSpinBox::backgroundHover() const {
     return d->appearance.backgroundHover();
+}
+
+void DoubleSpinBox::setBackgroundHover(const QString& css) {
+    d->appearance.setBackgroundHover(css);
 }
 
 void DoubleSpinBox::setBackgroundHover(const QColor& color) {
     d->appearance.setBackgroundHover(color);
 }
 
-QColor DoubleSpinBox::backgroundFocus() const {
+void DoubleSpinBox::setBackgroundHover(const SurfaceFill& fill) {
+    d->appearance.setBackgroundHover(fill);
+}
+
+QString DoubleSpinBox::backgroundFocus() const {
     return d->appearance.backgroundFocus();
+}
+
+void DoubleSpinBox::setBackgroundFocus(const QString& css) {
+    d->appearance.setBackgroundFocus(css);
 }
 
 void DoubleSpinBox::setBackgroundFocus(const QColor& color) {
     d->appearance.setBackgroundFocus(color);
 }
 
-QColor DoubleSpinBox::backgroundError() const {
+void DoubleSpinBox::setBackgroundFocus(const SurfaceFill& fill) {
+    d->appearance.setBackgroundFocus(fill);
+}
+
+QString DoubleSpinBox::backgroundError() const {
     return d->appearance.backgroundError();
+}
+
+void DoubleSpinBox::setBackgroundError(const QString& css) {
+    d->appearance.setBackgroundError(css);
 }
 
 void DoubleSpinBox::setBackgroundError(const QColor& color) {
     d->appearance.setBackgroundError(color);
 }
 
-QColor DoubleSpinBox::backgroundDisabled() const {
+void DoubleSpinBox::setBackgroundError(const SurfaceFill& fill) {
+    d->appearance.setBackgroundError(fill);
+}
+
+QString DoubleSpinBox::backgroundDisabled() const {
     return d->appearance.backgroundDisabled();
+}
+
+void DoubleSpinBox::setBackgroundDisabled(const QString& css) {
+    d->appearance.setBackgroundDisabled(css);
 }
 
 void DoubleSpinBox::setBackgroundDisabled(const QColor& color) {
     d->appearance.setBackgroundDisabled(color);
+}
+
+void DoubleSpinBox::setBackgroundDisabled(const SurfaceFill& fill) {
+    d->appearance.setBackgroundDisabled(fill);
 }
 
 QColor DoubleSpinBox::textColor() const {

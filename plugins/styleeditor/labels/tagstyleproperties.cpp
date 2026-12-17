@@ -38,7 +38,7 @@ StylePropertyGroup TagStyleProperties::colors() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Colors");
     group.properties = {
-        P::field(QStringLiteral("background"), QStringLiteral("Background")),
+        P::surfaceFill(QStringLiteral("background"), QStringLiteral("Background")),
         P::field(QStringLiteral("border"), QStringLiteral("Border")),
         P::field(QStringLiteral("content"), QStringLiteral("Content")),
         P::field(QStringLiteral("disabledContent"), QStringLiteral("Disabled content"))

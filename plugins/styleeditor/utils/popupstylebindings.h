@@ -30,7 +30,12 @@ private:
                                                member, getter, setter, getterCode, setterCode,
                                                popupSelector, QString::fromLatin1(qssProperty));
         };
-        field("popupBackground", "Background", &DefaultPopupMenuStyle::popupBackground, "popupBackground");
+        StyleObjectProperties::surfaceFill<Widget, DefaultPopupMenuStyle>(
+                builder, group, prefix + QStringLiteral("popupBackground"), QStringLiteral("Background"), getter, setter,
+                [](const DefaultPopupMenuStyle& style) { return style.popupBackgroundCss(); },
+                [](DefaultPopupMenuStyle& style, const QString& css) { style.setPopupBackgroundCss(css); },
+                getterCode, setterCode, QStringLiteral("style.setPopupBackgroundCss(%1);"),
+                popupSelector, QStringLiteral("popupBackground"));
         field("popupBorder", "Border", &DefaultPopupMenuStyle::popupBorder, "popupBorder");
         field("shadowColor", "Shadow color", &DefaultPopupMenuStyle::shadowColor, "popupShadowColor");
         field("popupBorderWidth", "Border width", &DefaultPopupMenuStyle::popupBorderWidth, "popupBorderWidth");

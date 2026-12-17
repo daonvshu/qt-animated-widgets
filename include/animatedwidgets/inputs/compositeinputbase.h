@@ -2,10 +2,12 @@
 
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
 #include <QColor>
 #include <QMargins>
+#include <QString>
 #include <QWidget>
 
 class QBoxLayout;
@@ -23,11 +25,11 @@ class CompositeInputBase : public QWidget {
     Q_PROPERTY(QColor borderFocus READ borderFocus WRITE setBorderFocus)
     Q_PROPERTY(QColor borderError READ borderError WRITE setBorderError)
     Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
-    Q_PROPERTY(QColor backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
-    Q_PROPERTY(QColor backgroundHover READ backgroundHover WRITE setBackgroundHover)
-    Q_PROPERTY(QColor backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
-    Q_PROPERTY(QColor backgroundError READ backgroundError WRITE setBackgroundError)
-    Q_PROPERTY(QColor backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
+    Q_PROPERTY(QString backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
+    Q_PROPERTY(QString backgroundHover READ backgroundHover WRITE setBackgroundHover)
+    Q_PROPERTY(QString backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
+    Q_PROPERTY(QString backgroundError READ backgroundError WRITE setBackgroundError)
+    Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
@@ -77,16 +79,26 @@ public:
     void setBorderDisabled(const QColor& color);
     QColor currentBorderColor() const;
 
-    QColor backgroundNormal() const;
+    QString backgroundNormal() const;
+    void setBackgroundNormal(const QString& css);
     void setBackgroundNormal(const QColor& color);
-    QColor backgroundHover() const;
+    void setBackgroundNormal(const SurfaceFill& fill);
+    QString backgroundHover() const;
+    void setBackgroundHover(const QString& css);
     void setBackgroundHover(const QColor& color);
-    QColor backgroundFocus() const;
+    void setBackgroundHover(const SurfaceFill& fill);
+    QString backgroundFocus() const;
+    void setBackgroundFocus(const QString& css);
     void setBackgroundFocus(const QColor& color);
-    QColor backgroundError() const;
+    void setBackgroundFocus(const SurfaceFill& fill);
+    QString backgroundError() const;
+    void setBackgroundError(const QString& css);
     void setBackgroundError(const QColor& color);
-    QColor backgroundDisabled() const;
+    void setBackgroundError(const SurfaceFill& fill);
+    QString backgroundDisabled() const;
+    void setBackgroundDisabled(const QString& css);
     void setBackgroundDisabled(const QColor& color);
+    void setBackgroundDisabled(const SurfaceFill& fill);
 
     int borderWidth() const;
     void setBorderWidth(int width);

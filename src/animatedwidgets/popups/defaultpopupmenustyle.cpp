@@ -15,11 +15,6 @@ void DefaultPopupMenuStyle::applyPopup(QWidget* popup) const {
         menu->setShadowColor(shadowColor);
     }
 
-    popup->setStyleSheet(QStringLiteral("animatedwidgets--PopupMenu { background-color: %1; border: %2px solid %3; border-radius: %4px; }")
-                              .arg(popupBackground.name(QColor::HexArgb))
-                              .arg(borderVisible ? qMax(0, popupBorderWidth) : 0)
-                              .arg(popupBorder.name(QColor::HexArgb))
-                              .arg(cornerRadius));
     popup->ensurePolished();
     popup->setAutoFillBackground(false);
     popup->setAttribute(Qt::WA_StyledBackground, false);

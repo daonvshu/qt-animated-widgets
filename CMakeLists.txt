@@ -357,6 +357,8 @@ set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/iconspin.cpp
     src/animatedwidgets/utils/inputcontextmenu.cpp
     src/animatedwidgets/utils/inputcontextmenu.h
+    src/animatedwidgets/utils/inputsurfacefillstate.cpp
+    src/animatedwidgets/utils/inputsurfacefillstate.h
     include/animatedwidgets/utils/paintutils.h
     include/animatedwidgets/utils/smoothscrolling.h
     src/animatedwidgets/utils/smoothscrolling.cpp

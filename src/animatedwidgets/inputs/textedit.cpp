@@ -84,44 +84,84 @@ void TextEdit::setBorderDisabled(const QColor& color) {
     d->m_appearance.setBorderDisabled(color);
 }
 
-QColor TextEdit::backgroundNormal() const {
+QString TextEdit::backgroundNormal() const {
     return d->m_appearance.backgroundNormal();
+}
+
+void TextEdit::setBackgroundNormal(const QString& css) {
+    d->m_appearance.setBackgroundNormal(css);
 }
 
 void TextEdit::setBackgroundNormal(const QColor& color) {
     d->m_appearance.setBackgroundNormal(color);
 }
 
-QColor TextEdit::backgroundHover() const {
+void TextEdit::setBackgroundNormal(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundNormal(fill);
+}
+
+QString TextEdit::backgroundHover() const {
     return d->m_appearance.backgroundHover();
+}
+
+void TextEdit::setBackgroundHover(const QString& css) {
+    d->m_appearance.setBackgroundHover(css);
 }
 
 void TextEdit::setBackgroundHover(const QColor& color) {
     d->m_appearance.setBackgroundHover(color);
 }
 
-QColor TextEdit::backgroundFocus() const {
+void TextEdit::setBackgroundHover(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundHover(fill);
+}
+
+QString TextEdit::backgroundFocus() const {
     return d->m_appearance.backgroundFocus();
+}
+
+void TextEdit::setBackgroundFocus(const QString& css) {
+    d->m_appearance.setBackgroundFocus(css);
 }
 
 void TextEdit::setBackgroundFocus(const QColor& color) {
     d->m_appearance.setBackgroundFocus(color);
 }
 
-QColor TextEdit::backgroundError() const {
+void TextEdit::setBackgroundFocus(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFocus(fill);
+}
+
+QString TextEdit::backgroundError() const {
     return d->m_appearance.backgroundError();
+}
+
+void TextEdit::setBackgroundError(const QString& css) {
+    d->m_appearance.setBackgroundError(css);
 }
 
 void TextEdit::setBackgroundError(const QColor& color) {
     d->m_appearance.setBackgroundError(color);
 }
 
-QColor TextEdit::backgroundDisabled() const {
+void TextEdit::setBackgroundError(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundError(fill);
+}
+
+QString TextEdit::backgroundDisabled() const {
     return d->m_appearance.backgroundDisabled();
+}
+
+void TextEdit::setBackgroundDisabled(const QString& css) {
+    d->m_appearance.setBackgroundDisabled(css);
 }
 
 void TextEdit::setBackgroundDisabled(const QColor& color) {
     d->m_appearance.setBackgroundDisabled(color);
+}
+
+void TextEdit::setBackgroundDisabled(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundDisabled(fill);
 }
 
 QColor TextEdit::defaultTextColor() const {

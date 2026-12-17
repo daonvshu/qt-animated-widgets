@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "animatedwidgets/utils/colortransitionutils.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -18,24 +19,19 @@ namespace animatedwidgets {
 struct LineEdit::Private {
     explicit Private(LineEdit* owner)
         : m_borderTransition(owner)
-        , m_backgroundTransition(owner)
+        , m_backgroundFill(owner)
         , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
 
     ValueTransition m_borderTransition;
-    ValueTransition m_backgroundTransition;
+    InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<GlassSurface> m_glass;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
     QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
     QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-    QColor m_normalBackgroundColor = QColor(Qt::white);
-    QColor m_hoverBackgroundColor;
-    QColor m_focusBackgroundColor = QColor(Qt::white);
-    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
-    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
     QColor m_textColor = QColor(QStringLiteral("#20242a"));
     QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
     int m_borderWidth = 1;
@@ -52,6 +48,7 @@ LineEdit::LineEdit(QWidget* parent)
     , d(new Private(this))
 {
     setFrame(false);
+    setAutoFillBackground(false);
     setFocusPolicy(Qt::ClickFocus);
     setAttribute(Qt::WA_Hover, true);
     QSizePolicy policy = sizePolicy();
@@ -60,12 +57,11 @@ LineEdit::LineEdit(QWidget* parent)
     LineEdit::updateContentMargins();
     InputContextMenu::install(this);
     connect(this, &QLineEdit::returnPressed, this, &QLineEdit::clearFocus, Qt::QueuedConnection);
-    for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
-        ColorTransitionUtils::configure(*transition);
-        transition->setDuration(d->m_animationDuration);
-        transition->setEasingCurve(QEasingCurve::OutCubic);
-        connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
-    }
+    ColorTransitionUtils::configure(d->m_borderTransition);
+    d->m_borderTransition.setDuration(d->m_animationDuration);
+    d->m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&d->m_borderTransition, &ValueTransition::valueChanged, this, [this] { update(); });
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     updateTextPalette();
     refreshInputState(true);
 }
@@ -129,49 +125,99 @@ void LineEdit::setBorderDisabled(const QColor& color) {
     refreshInputState();
 }
 
-QColor LineEdit::backgroundNormal() const {
-    return d->m_normalBackgroundColor;
+QString LineEdit::backgroundNormal() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+}
+
+void LineEdit::setBackgroundNormal(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Normal, css))
+        refreshInputState();
 }
 
 void LineEdit::setBackgroundNormal(const QColor& color) {
-    d->m_normalBackgroundColor = color;
-    refreshInputState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Normal, color))
+        refreshInputState();
 }
 
-QColor LineEdit::backgroundHover() const {
-    return d->m_hoverBackgroundColor;
+void LineEdit::setBackgroundNormal(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
+        refreshInputState();
+}
+
+QString LineEdit::backgroundHover() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+}
+
+void LineEdit::setBackgroundHover(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Hover, css))
+        refreshInputState();
 }
 
 void LineEdit::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackgroundColor = color;
-    refreshInputState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Hover, color))
+        refreshInputState();
 }
 
-QColor LineEdit::backgroundFocus() const {
-    return d->m_focusBackgroundColor;
+void LineEdit::setBackgroundHover(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
+        refreshInputState();
+}
+
+QString LineEdit::backgroundFocus() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+}
+
+void LineEdit::setBackgroundFocus(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Focus, css))
+        refreshInputState();
 }
 
 void LineEdit::setBackgroundFocus(const QColor& color) {
-    d->m_focusBackgroundColor = color;
-    refreshInputState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Focus, color))
+        refreshInputState();
 }
 
-QColor LineEdit::backgroundError() const {
-    return d->m_errorBackgroundColor;
+void LineEdit::setBackgroundFocus(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
+        refreshInputState();
+}
+
+QString LineEdit::backgroundError() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Error);
+}
+
+void LineEdit::setBackgroundError(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Error, css))
+        refreshInputState();
 }
 
 void LineEdit::setBackgroundError(const QColor& color) {
-    d->m_errorBackgroundColor = color;
-    refreshInputState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Error, color))
+        refreshInputState();
 }
 
-QColor LineEdit::backgroundDisabled() const {
-    return d->m_disabledBackgroundColor;
+void LineEdit::setBackgroundError(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
+        refreshInputState();
+}
+
+QString LineEdit::backgroundDisabled() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+}
+
+void LineEdit::setBackgroundDisabled(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Disabled, css))
+        refreshInputState();
 }
 
 void LineEdit::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackgroundColor = color;
-    refreshInputState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Disabled, color))
+        refreshInputState();
+}
+
+void LineEdit::setBackgroundDisabled(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
+        refreshInputState();
 }
 
 QColor LineEdit::textColor() const {
@@ -244,7 +290,7 @@ int LineEdit::animationDuration() const {
 void LineEdit::setAnimationDuration(int duration) {
     d->m_animationDuration = qMax(0, duration);
     d->m_borderTransition.setDuration(d->m_animationDuration);
-    d->m_backgroundTransition.setDuration(d->m_animationDuration);
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshInputState(true);
 }
@@ -396,20 +442,13 @@ QColor LineEdit::targetBorderColor() const {
 }
 
 QColor LineEdit::targetBackgroundColor() const {
-    if (!isEnabled())
-        return d->m_disabledBackgroundColor;
-    if (d->m_hasError)
-        return d->m_errorBackgroundColor;
-    if (hasFocus())
-        return d->m_focusBackgroundColor;
-    if (d->m_hovered && d->m_hoverBackgroundColor.isValid())
-        return d->m_hoverBackgroundColor;
-    return d->m_normalBackgroundColor;
+    const SurfaceFill fill = d->m_backgroundFill.resolve(isEnabled(), d->m_hasError, hasFocus(), d->m_hovered);
+    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
 }
 
 void LineEdit::refreshInputState(bool immediate) {
     ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
-    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
+    d->m_backgroundFill.refresh(isEnabled(), d->m_hasError, hasFocus(), d->m_hovered, immediate);
 }
 
 void LineEdit::updateTextPalette() {
@@ -438,6 +477,10 @@ bool LineEdit::event(QEvent* event) {
         case QEvent::EnabledChange:
             refreshInputState();
             break;
+        case QEvent::StyleChange:
+        case QEvent::Polish:
+            updateTextPalette();
+            break;
         default:
             break;
     }
@@ -456,9 +499,12 @@ void LineEdit::drawFrame(QPainter& painter, const QRectF& rect) {
     if (d->m_glass && d->m_glass->isEnabled())
         d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
-    painter.setBrush(animatedBackgroundColor());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    d->m_backgroundFill.paint(painter, border.rect, d->m_cornerRadius);
+    if (border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    }
     if (d->m_glass && d->m_glass->isEnabled())
         d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, d->m_borderVisible && d->m_borderWidth > 0 ? d->m_borderWidth : 1.0);
 }
@@ -468,7 +514,7 @@ QColor LineEdit::animatedBorderColor() const {
 }
 
 QColor LineEdit::animatedBackgroundColor() const {
-    return d->m_backgroundTransition.current().value<QColor>();
+    return d->m_backgroundFill.currentSolidColor();
 }
 
 } // namespace animatedwidgets

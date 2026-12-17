@@ -103,44 +103,84 @@ void SpinBox::setBorderDisabled(const QColor& color) {
     d->appearance.setBorderDisabled(color);
 }
 
-QColor SpinBox::backgroundNormal() const {
+QString SpinBox::backgroundNormal() const {
     return d->appearance.backgroundNormal();
+}
+
+void SpinBox::setBackgroundNormal(const QString& css) {
+    d->appearance.setBackgroundNormal(css);
 }
 
 void SpinBox::setBackgroundNormal(const QColor& color) {
     d->appearance.setBackgroundNormal(color);
 }
 
-QColor SpinBox::backgroundHover() const {
+void SpinBox::setBackgroundNormal(const SurfaceFill& fill) {
+    d->appearance.setBackgroundNormal(fill);
+}
+
+QString SpinBox::backgroundHover() const {
     return d->appearance.backgroundHover();
+}
+
+void SpinBox::setBackgroundHover(const QString& css) {
+    d->appearance.setBackgroundHover(css);
 }
 
 void SpinBox::setBackgroundHover(const QColor& color) {
     d->appearance.setBackgroundHover(color);
 }
 
-QColor SpinBox::backgroundFocus() const {
+void SpinBox::setBackgroundHover(const SurfaceFill& fill) {
+    d->appearance.setBackgroundHover(fill);
+}
+
+QString SpinBox::backgroundFocus() const {
     return d->appearance.backgroundFocus();
+}
+
+void SpinBox::setBackgroundFocus(const QString& css) {
+    d->appearance.setBackgroundFocus(css);
 }
 
 void SpinBox::setBackgroundFocus(const QColor& color) {
     d->appearance.setBackgroundFocus(color);
 }
 
-QColor SpinBox::backgroundError() const {
+void SpinBox::setBackgroundFocus(const SurfaceFill& fill) {
+    d->appearance.setBackgroundFocus(fill);
+}
+
+QString SpinBox::backgroundError() const {
     return d->appearance.backgroundError();
+}
+
+void SpinBox::setBackgroundError(const QString& css) {
+    d->appearance.setBackgroundError(css);
 }
 
 void SpinBox::setBackgroundError(const QColor& color) {
     d->appearance.setBackgroundError(color);
 }
 
-QColor SpinBox::backgroundDisabled() const {
+void SpinBox::setBackgroundError(const SurfaceFill& fill) {
+    d->appearance.setBackgroundError(fill);
+}
+
+QString SpinBox::backgroundDisabled() const {
     return d->appearance.backgroundDisabled();
+}
+
+void SpinBox::setBackgroundDisabled(const QString& css) {
+    d->appearance.setBackgroundDisabled(css);
 }
 
 void SpinBox::setBackgroundDisabled(const QColor& color) {
     d->appearance.setBackgroundDisabled(color);
+}
+
+void SpinBox::setBackgroundDisabled(const SurfaceFill& fill) {
+    d->appearance.setBackgroundDisabled(fill);
 }
 
 QColor SpinBox::textColor() const {

@@ -23,6 +23,13 @@ namespace animatedwidgets {
 MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(int)> applyMargin)
     : m_owner(owner)
     , m_applyMargin(std::move(applyMargin))
+    , m_backgroundFill(owner, [this] {
+        if (!m_owner)
+            return;
+        m_owner->update();
+        if (m_owner->viewport())
+            m_owner->viewport()->update();
+    })
     , m_glass(std::make_unique<GlassSurface>(owner))
 {
 }
@@ -42,15 +49,14 @@ void MultilineInputAppearance::initialize() {
 
     initializeScrollBars();
     updateContentMargins();
-    for (auto* transition : {&m_borderTransition, &m_backgroundTransition}) {
-        ColorTransitionUtils::configure(*transition);
-        transition->setDuration(m_animationDuration);
-        transition->setEasingCurve(QEasingCurve::OutCubic);
-        QObject::connect(transition, &ValueTransition::valueChanged, &m_connections, [this] {
-            m_owner->update();
-            m_owner->viewport()->update();
-        });
-    }
+    ColorTransitionUtils::configure(m_borderTransition);
+    m_borderTransition.setDuration(m_animationDuration);
+    m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    QObject::connect(&m_borderTransition, &ValueTransition::valueChanged, &m_connections, [this] {
+        m_owner->update();
+        m_owner->viewport()->update();
+    });
+    m_backgroundFill.setAnimationDuration(m_animationDuration);
 
     updateTextPalette();
     refreshInputState(true);
@@ -241,49 +247,99 @@ void MultilineInputAppearance::setBorderDisabled(const QColor& color) {
     refreshInputState();
 }
 
-QColor MultilineInputAppearance::backgroundNormal() const {
-    return m_normalBackgroundColor;
+QString MultilineInputAppearance::backgroundNormal() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+}
+
+void MultilineInputAppearance::setBackgroundNormal(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Normal, css))
+        refreshInputState();
 }
 
 void MultilineInputAppearance::setBackgroundNormal(const QColor& color) {
-    m_normalBackgroundColor = color;
-    refreshInputState();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Normal, color))
+        refreshInputState();
 }
 
-QColor MultilineInputAppearance::backgroundHover() const {
-    return m_hoverBackgroundColor;
+void MultilineInputAppearance::setBackgroundNormal(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
+        refreshInputState();
+}
+
+QString MultilineInputAppearance::backgroundHover() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+}
+
+void MultilineInputAppearance::setBackgroundHover(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Hover, css))
+        refreshInputState();
 }
 
 void MultilineInputAppearance::setBackgroundHover(const QColor& color) {
-    m_hoverBackgroundColor = color;
-    refreshInputState();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Hover, color))
+        refreshInputState();
 }
 
-QColor MultilineInputAppearance::backgroundFocus() const {
-    return m_focusBackgroundColor;
+void MultilineInputAppearance::setBackgroundHover(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
+        refreshInputState();
+}
+
+QString MultilineInputAppearance::backgroundFocus() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+}
+
+void MultilineInputAppearance::setBackgroundFocus(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Focus, css))
+        refreshInputState();
 }
 
 void MultilineInputAppearance::setBackgroundFocus(const QColor& color) {
-    m_focusBackgroundColor = color;
-    refreshInputState();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Focus, color))
+        refreshInputState();
 }
 
-QColor MultilineInputAppearance::backgroundError() const {
-    return m_errorBackgroundColor;
+void MultilineInputAppearance::setBackgroundFocus(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
+        refreshInputState();
+}
+
+QString MultilineInputAppearance::backgroundError() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Error);
+}
+
+void MultilineInputAppearance::setBackgroundError(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Error, css))
+        refreshInputState();
 }
 
 void MultilineInputAppearance::setBackgroundError(const QColor& color) {
-    m_errorBackgroundColor = color;
-    refreshInputState();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Error, color))
+        refreshInputState();
 }
 
-QColor MultilineInputAppearance::backgroundDisabled() const {
-    return m_disabledBackgroundColor;
+void MultilineInputAppearance::setBackgroundError(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
+        refreshInputState();
+}
+
+QString MultilineInputAppearance::backgroundDisabled() const {
+    return m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+}
+
+void MultilineInputAppearance::setBackgroundDisabled(const QString& css) {
+    if (m_backgroundFill.setCss(InputSurfaceFillState::State::Disabled, css))
+        refreshInputState();
 }
 
 void MultilineInputAppearance::setBackgroundDisabled(const QColor& color) {
-    m_disabledBackgroundColor = color;
-    refreshInputState();
+    if (m_backgroundFill.setColor(InputSurfaceFillState::State::Disabled, color))
+        refreshInputState();
+}
+
+void MultilineInputAppearance::setBackgroundDisabled(const SurfaceFill& fill) {
+    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
+        refreshInputState();
 }
 
 QColor MultilineInputAppearance::textColor() const {
@@ -357,7 +413,7 @@ int MultilineInputAppearance::animationDuration() const {
 void MultilineInputAppearance::setAnimationDuration(int duration) {
     m_animationDuration = qMax(0, duration);
     m_borderTransition.setDuration(m_animationDuration);
-    m_backgroundTransition.setDuration(m_animationDuration);
+    m_backgroundFill.setAnimationDuration(m_animationDuration);
     if (m_animationDuration == 0)
         refreshInputState(true);
 }
@@ -409,21 +465,9 @@ QColor MultilineInputAppearance::targetBorderColor() const {
     return m_normalBorderColor;
 }
 
-QColor MultilineInputAppearance::targetBackgroundColor() const {
-    if (!m_owner->isEnabled())
-        return m_disabledBackgroundColor;
-    if (m_hasError)
-        return m_errorBackgroundColor;
-    if (m_owner->hasFocus())
-        return m_focusBackgroundColor;
-    if (m_hovered && m_hoverBackgroundColor.isValid())
-        return m_hoverBackgroundColor;
-    return m_normalBackgroundColor;
-}
-
 void MultilineInputAppearance::refreshInputState(bool immediate) {
     ColorTransitionUtils::setTarget(m_borderTransition, targetBorderColor(), immediate || !m_owner->isVisible());
-    ColorTransitionUtils::setTarget(m_backgroundTransition, targetBackgroundColor(), immediate || !m_owner->isVisible());
+    m_backgroundFill.refresh(m_owner->isEnabled(), m_hasError, m_owner->hasFocus(), m_hovered, immediate);
 }
 
 void MultilineInputAppearance::updateTextPalette() {
@@ -459,9 +503,11 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
             updateScrollBarStyles();
             break;
         case QEvent::Polish:
+            updateTextPalette();
             syncHiddenScrollBarTheme(false);
             break;
         case QEvent::StyleChange:
+            updateTextPalette();
             scheduleHiddenScrollBarThemeSync();
             break;
         default:
@@ -475,19 +521,21 @@ void MultilineInputAppearance::paintFrame(QPainter& painter, const QRectF& rect)
     if (m_glass && m_glass->isEnabled())
         m_glass->paintBackdrop(painter, rect, m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
-    painter.setBrush(currentBackgroundColor());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    m_backgroundFill.paint(painter, border.rect, m_cornerRadius);
+    if (border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
+    }
     if (m_glass && m_glass->isEnabled())
         m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
 }
 
 void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
-    const QColor background = currentBackgroundColor();
-    // Skip re-filling the viewport when translucent or glass-backed so the frame surface is not double-tinted.
-    if ((m_glass && m_glass->isEnabled()) || background.alpha() < 255)
+    // Skip re-filling the viewport when non-solid, translucent, or glass-backed so the frame surface shows through cleanly.
+    if ((m_glass && m_glass->isEnabled()) || !m_backgroundFill.isOpaqueSolid())
         return;
-    painter.fillRect(rect, background);
+    painter.fillRect(rect, currentBackgroundColor());
 }
 
 QColor MultilineInputAppearance::currentBorderColor() const {
@@ -495,7 +543,7 @@ QColor MultilineInputAppearance::currentBorderColor() const {
 }
 
 QColor MultilineInputAppearance::currentBackgroundColor() const {
-    return m_backgroundTransition.current().value<QColor>();
+    return m_backgroundFill.currentSolidColor();
 }
 
 QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const {

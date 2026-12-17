@@ -32,6 +32,9 @@ target_link_libraries(AnimatedWidgetsPreviewCatalog PRIVATE
     AnimatedWidgets::StyleEditorApi
     AnimatedWidgets::AnimatedWidgets
 )
+if(MSVC)
+    target_compile_options(AnimatedWidgetsPreviewCatalog PRIVATE /bigobj)
+endif()
 
 function(animatedwidgets_add_style_plugin category)
     set(target "animatedwidgetsstyleeditor${category}")
@@ -45,6 +48,7 @@ function(animatedwidgets_add_style_plugin category)
         AnimatedWidgets::AnimatedWidgets
     )
     if(MSVC)
+        target_compile_options(${target} PRIVATE /bigobj)
         # Avoid MSVC incremental-link thunk/init corruption on statically-linked Qt plugin modules.
         target_link_options(${target} PRIVATE /INCREMENTAL:NO)
     endif()

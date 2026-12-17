@@ -4,6 +4,7 @@
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/popups/popupmenugroup.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
 #include <QPointer>
@@ -26,7 +27,7 @@ class PopupMenu : public BasePopupDlg {
     Q_OBJECT
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
 
-    Q_PROPERTY(QColor popupBackground READ popupBackground WRITE setPopupBackground)
+    Q_PROPERTY(QString popupBackground READ popupBackground WRITE setPopupBackground)
     Q_PROPERTY(QColor popupBorder READ popupBorder WRITE setPopupBorder)
     Q_PROPERTY(QColor popupShadowColor READ popupShadowColor WRITE setPopupShadowColor)
     Q_PROPERTY(int popupBorderWidth READ popupBorderWidth WRITE setPopupBorderWidth)
@@ -92,8 +93,12 @@ public:
     bool iconHint() const;
     virtual void setIconHint(bool enabled);
 
-    QColor popupBackground() const;
+    QString popupBackground() const;
+    QColor popupBackgroundColor() const;
+    void setPopupBackground(const QString& css);
     void setPopupBackground(const QColor& color);
+    SurfaceFill popupBackgroundFill() const;
+    void setPopupBackgroundFill(const SurfaceFill& fill);
     QColor popupBorder() const;
     void setPopupBorder(const QColor& color);
     QColor popupShadowColor() const;
@@ -198,7 +203,9 @@ signals:
 
 protected:
     void hideEvent(QHideEvent* event) override;
+    QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;
+    void drawContentBackground(QPainter& painter, const QRect& contentRect) override;
     virtual bool includeListInAdaptiveHeight() const;
     virtual void applyScrollBarStyle();
     void applyScrollBarStyleTo(QAbstractItemView& view) const;

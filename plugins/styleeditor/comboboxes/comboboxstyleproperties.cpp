@@ -446,7 +446,7 @@ StylePropertyGroup ComboBoxStyleProperties::tags() {
     StylePropertyGroup group;
     group.name = QStringLiteral("Tags");
     group.properties = {
-        P::field(QStringLiteral("tagBackground"), QStringLiteral("Background")),
+        P::surfaceFill(QStringLiteral("tagBackground"), QStringLiteral("Background")),
         P::field(QStringLiteral("tagBorder"), QStringLiteral("Border")),
         P::field(QStringLiteral("tagContent"), QStringLiteral("Content")),
         P::field(QStringLiteral("tagCornerRadius"), QStringLiteral("Corner radius")),

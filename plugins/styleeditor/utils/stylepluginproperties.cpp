@@ -16,6 +16,12 @@ StylePropertyOptions StylePluginProperties::field(const QString& name, const QSt
     return property;
 }
 
+StylePropertyOptions StylePluginProperties::surfaceFill(const QString& name, const QString& label) {
+    auto property = field(name, label);
+    property.binding = StylePropertyOptions::Binding::SurfaceFill;
+    return property;
+}
+
 StylePropertyOptions StylePluginProperties::icon(const QString& name, const QString& label, const QString& resource) {
     auto property = field(name, label);
     property.binding = StylePropertyOptions::Binding::Icon;
@@ -58,7 +64,7 @@ StylePropertyGroup StylePluginProperties::inputBackground() {
     group.name = QStringLiteral("Background");
     for (const QString& state :
          {QStringLiteral("Normal"), QStringLiteral("Hover"), QStringLiteral("Focus"), QStringLiteral("Error"), QStringLiteral("Disabled")})
-        group.properties.append(field(QStringLiteral("background") + state, state));
+        group.properties.append(surfaceFill(QStringLiteral("background") + state, state));
     return group;
 }
 

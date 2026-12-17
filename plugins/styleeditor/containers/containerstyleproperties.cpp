@@ -21,7 +21,7 @@ StylePropertyGroup ContainerStyleProperties::card() {
     group.name = QStringLiteral("Card");
     group.properties = {
         P::field(QStringLiteral("enabled"), QStringLiteral("Enabled")),
-        P::field(QStringLiteral("backgroundColor"), QStringLiteral("Background"))
+        P::surfaceFill(QStringLiteral("backgroundColor"), QStringLiteral("Background"))
     };
     return group;
 }

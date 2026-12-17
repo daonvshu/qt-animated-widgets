@@ -88,8 +88,16 @@ void PopupStyleProperties::cascaderPopupMenu(StylePropertyBuilder& builder) {
 }
 
 void PopupStyleProperties::body(StylePropertyBuilder& builder) {
-    bodyMember(builder, QStringLiteral("popupBackground"), QStringLiteral("Popup Background"), &DefaultPopupMenuStyle::popupBackground,
-               QStringLiteral("popupBackground"));
+    StyleObjectProperties::surfaceFill<PopupMenu, DefaultPopupMenuStyle>(
+            builder, QStringLiteral("Popup body"), QStringLiteral("popup.popupBackground"), QStringLiteral("Popup Background"),
+            [](PopupMenu* widget) { return *static_cast<DefaultPopupMenuStyle*>(widget->popupStyle()); },
+            [](PopupMenu* widget, const DefaultPopupMenuStyle& style) { widget->setPopupStyle(new DefaultPopupMenuStyle(style)); },
+            [](const DefaultPopupMenuStyle& style) { return style.popupBackgroundCss(); },
+            [](DefaultPopupMenuStyle& style, const QString& css) { style.setPopupBackgroundCss(css); },
+            QStringLiteral("*static_cast<animatedwidgets::DefaultPopupMenuStyle*>(widget->popupStyle())"),
+            QStringLiteral("setPopupStyle(new animatedwidgets::DefaultPopupMenuStyle(style))"),
+            QStringLiteral("style.setPopupBackgroundCss(%1);"),
+            QStringLiteral("animatedwidgets--PopupMenu"), QStringLiteral("popupBackground"));
     bodyMember(builder, QStringLiteral("popupBorder"), QStringLiteral("Popup Border"), &DefaultPopupMenuStyle::popupBorder,
                QStringLiteral("popupBorder"));
     bodyMember(builder, QStringLiteral("shadowColor"), QStringLiteral("Shadow Color"), &DefaultPopupMenuStyle::shadowColor,

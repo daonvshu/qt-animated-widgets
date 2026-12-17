@@ -3,10 +3,12 @@
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
 #include <QColor>
 #include <QPlainTextEdit>
+#include <QString>
 
 class QPainter;
 
@@ -22,11 +24,11 @@ class PlainTextEdit : public QPlainTextEdit {
     Q_PROPERTY(QColor borderFocus READ borderFocus WRITE setBorderFocus)
     Q_PROPERTY(QColor borderError READ borderError WRITE setBorderError)
     Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
-    Q_PROPERTY(QColor backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
-    Q_PROPERTY(QColor backgroundHover READ backgroundHover WRITE setBackgroundHover)
-    Q_PROPERTY(QColor backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
-    Q_PROPERTY(QColor backgroundError READ backgroundError WRITE setBackgroundError)
-    Q_PROPERTY(QColor backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
+    Q_PROPERTY(QString backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
+    Q_PROPERTY(QString backgroundHover READ backgroundHover WRITE setBackgroundHover)
+    Q_PROPERTY(QString backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
+    Q_PROPERTY(QString backgroundError READ backgroundError WRITE setBackgroundError)
+    Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
     Q_PROPERTY(QColor disabledTextColor READ disabledTextColor WRITE setDisabledTextColor)
     Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
@@ -78,16 +80,26 @@ public:
     QColor borderDisabled() const;
     void setBorderDisabled(const QColor& color);
 
-    QColor backgroundNormal() const;
+    QString backgroundNormal() const;
+    void setBackgroundNormal(const QString& css);
     void setBackgroundNormal(const QColor& color);
-    QColor backgroundHover() const;
+    void setBackgroundNormal(const SurfaceFill& fill);
+    QString backgroundHover() const;
+    void setBackgroundHover(const QString& css);
     void setBackgroundHover(const QColor& color);
-    QColor backgroundFocus() const;
+    void setBackgroundHover(const SurfaceFill& fill);
+    QString backgroundFocus() const;
+    void setBackgroundFocus(const QString& css);
     void setBackgroundFocus(const QColor& color);
-    QColor backgroundError() const;
+    void setBackgroundFocus(const SurfaceFill& fill);
+    QString backgroundError() const;
+    void setBackgroundError(const QString& css);
     void setBackgroundError(const QColor& color);
-    QColor backgroundDisabled() const;
+    void setBackgroundError(const SurfaceFill& fill);
+    QString backgroundDisabled() const;
+    void setBackgroundDisabled(const QString& css);
     void setBackgroundDisabled(const QColor& color);
+    void setBackgroundDisabled(const SurfaceFill& fill);
 
     QColor textColor() const;
     void setTextColor(const QColor& color);

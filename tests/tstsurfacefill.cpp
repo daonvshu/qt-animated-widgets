@@ -2,6 +2,16 @@
 #include "animatedwidgets/buttons/filledbutton.h"
 #include "animatedwidgets/buttons/hoverbutton.h"
 #include "animatedwidgets/buttons/outlinebutton.h"
+#include "animatedwidgets/comboboxes/combobox.h"
+#include "animatedwidgets/comboboxes/multiselectcombobox.h"
+#include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/inputs/compositelineedit.h"
+#include "animatedwidgets/inputs/lineedit.h"
+#include "animatedwidgets/inputs/plaintextedit.h"
+#include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/labels/tagwidget.h"
+#include "animatedwidgets/popups/defaultpopupmenustyle.h"
+#include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
@@ -22,6 +32,7 @@ private slots:
     void morphTransitionHandlesMeshAndRadial();
     void crossFadeHandlesReversalAndThirdState();
     void buttonIntegrationAndQssProperties();
+    void otherWidgetsSurfaceFillIntegration();
 };
 
 void SurfaceFillTest::cssRoundTrip() {
@@ -444,6 +455,124 @@ void SurfaceFillTest::buttonIntegrationAndQssProperties() {
     outlineBtn.setBackgroundNormal(QStringLiteral("conical-gradient(from 45deg at 40% 60%, #ff0000 0%, #0000ff 100%)"));
     QCOMPARE(outlineBtn.backgroundFill(ButtonState::Normal).type(), SurfaceFill::Type::ConicalGradient);
     QCOMPARE(outlineBtn.backgroundFill(ButtonState::Normal).angle(), 45.0);
+}
+
+void SurfaceFillTest::otherWidgetsSurfaceFillIntegration() {
+    const QString linearCss = QStringLiteral("linear-gradient(90deg, #ff0000 0%, #0000ff 100%)");
+    const QString meshCss = QStringLiteral("mesh-gradient(#ff0000 0% 50%, #0000ff 100% 50%)");
+
+    // CardBox renders gradient fills cleanly via QSS and API.
+    CardBox card;
+    card.setShadowVisible(false);
+    card.setBorderVisible(false);
+    card.setCornerRadius(0);
+    card.resize(120, 40);
+    card.setBackgroundColor(linearCss);
+    QCOMPARE(card.backgroundFill().type(), SurfaceFill::Type::LinearGradient);
+    QImage shot(card.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    card.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 20).red() > 200);
+    QVERIFY(shot.pixelColor(115, 20).blue() > 200);
+
+    // LineEdit, SpinBox, PlainTextEdit, CompositeLineEdit, ComboBox accept CSS gradients & legacy QColor.
+    LineEdit lineEdit;
+    lineEdit.setBorderVisible(false);
+    lineEdit.setCornerRadius(0);
+    lineEdit.setAnimationDuration(0);
+    lineEdit.resize(120, 32);
+    lineEdit.setBackgroundNormal(linearCss);
+    QCOMPARE(lineEdit.backgroundNormal(), linearCss);
+    shot = QImage(lineEdit.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    lineEdit.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 16).red() > 200);
+    QVERIFY(shot.pixelColor(115, 16).blue() > 200);
+
+    LineEdit qssLineEdit;
+    qssLineEdit.setBorderVisible(false);
+    qssLineEdit.setCornerRadius(0);
+    qssLineEdit.setAnimationDuration(0);
+    qssLineEdit.resize(120, 32);
+    qssLineEdit.setStyleSheet(QStringLiteral(
+        "animatedwidgets--LineEdit { background: transparent; qproperty-backgroundNormal: \"linear-gradient(90deg, #ff0000 0%, #0000ff 100%)\"; }"));
+    qssLineEdit.ensurePolished();
+    QCOMPARE(qssLineEdit.backgroundNormal(), linearCss);
+    shot = QImage(qssLineEdit.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    qssLineEdit.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 16).red() > 200);
+    QVERIFY(shot.pixelColor(115, 16).blue() > 200);
+
+    SpinBox spinBox;
+    spinBox.setAnimationDuration(0);
+    spinBox.setBackgroundNormal(meshCss);
+    QCOMPARE(spinBox.backgroundNormal(), meshCss);
+    spinBox.setBackgroundFocus(QStringLiteral("none"));
+    QCOMPARE(spinBox.backgroundFocus(), QString());
+
+    PlainTextEdit plainText;
+    plainText.setBorderVisible(false);
+    plainText.setCornerRadius(0);
+    plainText.setAnimationDuration(0);
+    plainText.resize(120, 48);
+    plainText.setBackgroundNormal(linearCss);
+    QCOMPARE(plainText.backgroundNormal(), linearCss);
+    shot = QImage(plainText.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    plainText.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 24).red() > 200);
+    QVERIFY(shot.pixelColor(115, 24).blue() > 200);
+
+    CompositeLineEdit composite;
+    composite.setBackground(meshCss);
+    QCOMPARE(composite.background(), meshCss);
+    QCOMPARE(composite.backgroundNormal(), meshCss);
+
+    ComboBox combo;
+    combo.setBorderVisible(false);
+    combo.setCornerRadius(0);
+    combo.setAnimationDuration(0);
+    combo.resize(120, 32);
+    combo.setBackgroundNormal(linearCss);
+    QCOMPARE(combo.backgroundNormal(), linearCss);
+    shot = QImage(combo.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    combo.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 16).red() > 200);
+    QVERIFY(shot.pixelColor(115, 16).blue() > 200);
+
+    MultiSelectComboBox multi;
+    multi.setBackgroundNormal(meshCss);
+    multi.setTagBackground(linearCss);
+    QCOMPARE(multi.backgroundNormal(), meshCss);
+    QCOMPARE(multi.tagBackground(), linearCss);
+
+    TagWidget tag;
+    tag.setCornerRadius(0);
+    tag.setBorderWidth(0);
+    tag.resize(80, 28);
+    tag.setBackground(linearCss);
+    QCOMPARE(tag.backgroundFill().type(), SurfaceFill::Type::LinearGradient);
+    shot = QImage(tag.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    tag.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 14).red() > 200);
+    QVERIFY(shot.pixelColor(75, 14).blue() > 200);
+
+    PopupMenu popup;
+    popup.setPopupShadowVisible(false);
+    popup.setPopupBorderVisible(false);
+    popup.setPopupCornerRadius(0);
+    popup.setPopupBackground(linearCss);
+    QCOMPARE(popup.popupBackground(), linearCss);
+    QCOMPARE(popup.popupBackgroundFill().type(), SurfaceFill::Type::LinearGradient);
+    popup.resize(120, 60);
+    shot = QImage(popup.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    popup.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(shot.pixelColor(4, 30).red() > 200);
+    QVERIFY(shot.pixelColor(115, 30).blue() > 200);
 }
 
 QTEST_MAIN(SurfaceFillTest)

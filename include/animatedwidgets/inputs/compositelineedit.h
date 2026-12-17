@@ -15,7 +15,7 @@ class CompositeLineEdit : public CompositeInputBase {
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(QString placeholderText READ placeholderText WRITE setPlaceholderText)
     Q_PROPERTY(bool readOnly READ isReadOnly WRITE setReadOnly)
-    Q_PROPERTY(QColor background READ background WRITE setBackground)
+    Q_PROPERTY(QString background READ background WRITE setBackground)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
     Q_PROPERTY(bool leadingIconHint READ leadingIconHint WRITE setLeadingIconHint)
@@ -42,8 +42,10 @@ public:
     bool isReadOnly() const;
     void setReadOnly(bool readOnly);
 
-    QColor background() const;
+    QString background() const;
+    void setBackground(const QString& css);
     void setBackground(const QColor& color);
+    void setBackground(const SurfaceFill& fill);
 
     int contentPadding() const;
     void setContentPadding(int padding);

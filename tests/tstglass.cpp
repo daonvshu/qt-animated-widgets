@@ -186,7 +186,7 @@ void GlassTest::cardBoxShadowAndGlassProperties() {
     QCOMPARE(withoutShadow, QMargins(expectedInset, expectedInset, expectedInset, expectedInset));
 
     card.setBackgroundColor(QColor(255, 255, 255, 110));
-    QCOMPARE(card.backgroundColor(), QColor(255, 255, 255, 110));
+    QCOMPARE(card.backgroundColorValue(), QColor(255, 255, 255, 110));
 
     card.setGlassEnabled(true);
     card.setGlassBlurRadius(18.0);

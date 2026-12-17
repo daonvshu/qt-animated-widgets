@@ -82,44 +82,84 @@ void PlainTextEdit::setBorderDisabled(const QColor& color) {
     d->m_appearance.setBorderDisabled(color);
 }
 
-QColor PlainTextEdit::backgroundNormal() const {
+QString PlainTextEdit::backgroundNormal() const {
     return d->m_appearance.backgroundNormal();
+}
+
+void PlainTextEdit::setBackgroundNormal(const QString& css) {
+    d->m_appearance.setBackgroundNormal(css);
 }
 
 void PlainTextEdit::setBackgroundNormal(const QColor& color) {
     d->m_appearance.setBackgroundNormal(color);
 }
 
-QColor PlainTextEdit::backgroundHover() const {
+void PlainTextEdit::setBackgroundNormal(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundNormal(fill);
+}
+
+QString PlainTextEdit::backgroundHover() const {
     return d->m_appearance.backgroundHover();
+}
+
+void PlainTextEdit::setBackgroundHover(const QString& css) {
+    d->m_appearance.setBackgroundHover(css);
 }
 
 void PlainTextEdit::setBackgroundHover(const QColor& color) {
     d->m_appearance.setBackgroundHover(color);
 }
 
-QColor PlainTextEdit::backgroundFocus() const {
+void PlainTextEdit::setBackgroundHover(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundHover(fill);
+}
+
+QString PlainTextEdit::backgroundFocus() const {
     return d->m_appearance.backgroundFocus();
+}
+
+void PlainTextEdit::setBackgroundFocus(const QString& css) {
+    d->m_appearance.setBackgroundFocus(css);
 }
 
 void PlainTextEdit::setBackgroundFocus(const QColor& color) {
     d->m_appearance.setBackgroundFocus(color);
 }
 
-QColor PlainTextEdit::backgroundError() const {
+void PlainTextEdit::setBackgroundFocus(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFocus(fill);
+}
+
+QString PlainTextEdit::backgroundError() const {
     return d->m_appearance.backgroundError();
+}
+
+void PlainTextEdit::setBackgroundError(const QString& css) {
+    d->m_appearance.setBackgroundError(css);
 }
 
 void PlainTextEdit::setBackgroundError(const QColor& color) {
     d->m_appearance.setBackgroundError(color);
 }
 
-QColor PlainTextEdit::backgroundDisabled() const {
+void PlainTextEdit::setBackgroundError(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundError(fill);
+}
+
+QString PlainTextEdit::backgroundDisabled() const {
     return d->m_appearance.backgroundDisabled();
+}
+
+void PlainTextEdit::setBackgroundDisabled(const QString& css) {
+    d->m_appearance.setBackgroundDisabled(css);
 }
 
 void PlainTextEdit::setBackgroundDisabled(const QColor& color) {
     d->m_appearance.setBackgroundDisabled(color);
+}
+
+void PlainTextEdit::setBackgroundDisabled(const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundDisabled(fill);
 }
 
 QColor PlainTextEdit::textColor() const {

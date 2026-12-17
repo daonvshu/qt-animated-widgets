@@ -22,6 +22,7 @@
 #include <QPainter>
 
 #include "animatedwidgets/utils/colortransitionutils.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
 #include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QSignalBlocker>
@@ -34,7 +35,7 @@ namespace animatedwidgets {
 struct ComboBox::Private {
     explicit Private(ComboBox* owner)
         : m_borderTransition(owner)
-        , m_backgroundTransition(owner)
+        , m_backgroundFill(owner)
         , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
@@ -49,7 +50,12 @@ struct ComboBox::Private {
             if (merged.*member == defaults.*member && current->*member != defaults.*member)
                 merged.*member = current->*member;
         };
-        keepQss(&DefaultPopupMenuStyle::popupBackground);
+        if (!merged.hasPopupBackgroundFill && merged.popupBackground == defaults.popupBackground
+            && (current->hasPopupBackgroundFill || current->popupBackground != defaults.popupBackground)) {
+            merged.popupBackground = current->popupBackground;
+            merged.popupBackgroundFill = current->popupBackgroundFill;
+            merged.hasPopupBackgroundFill = current->hasPopupBackgroundFill;
+        }
         keepQss(&DefaultPopupMenuStyle::popupBorder);
         keepQss(&DefaultPopupMenuStyle::shadowColor);
         keepQss(&DefaultPopupMenuStyle::popupBorderWidth);
@@ -85,7 +91,7 @@ struct ComboBox::Private {
     }
 
     ValueTransition m_borderTransition;
-    ValueTransition m_backgroundTransition;
+    InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<GlassSurface> m_glass;
     QPointer<QLineEdit> m_editor;
     QPointer<ComboListPopup> m_popup;
@@ -96,11 +102,6 @@ struct ComboBox::Private {
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
     QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
     QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-    QColor m_normalBackgroundColor = QColor(Qt::white);
-    QColor m_hoverBackgroundColor;
-    QColor m_focusBackgroundColor = QColor(Qt::white);
-    QColor m_errorBackgroundColor = QColor(QStringLiteral("#fff8f8"));
-    QColor m_disabledBackgroundColor = QColor(QStringLiteral("#f3f5f7"));
     QColor m_textColor = QColor(QStringLiteral("#20242a"));
     QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
     QIcon m_arrowIcon;
@@ -144,12 +145,11 @@ ComboBox::ComboBox(QWidget* parent)
     Q_INIT_RESOURCE(comboboxes);
     d->m_arrowIcon = QIcon(QStringLiteral(":/animatedwidgets/comboboxes/dropdown.svg"));
 
-    for (auto* transition : {&d->m_borderTransition, &d->m_backgroundTransition}) {
-        ColorTransitionUtils::configure(*transition);
-        transition->setDuration(d->m_animationDuration);
-        transition->setEasingCurve(QEasingCurve::OutCubic);
-        connect(transition, &ValueTransition::valueChanged, this, [this] { update(); });
-    }
+    ColorTransitionUtils::configure(d->m_borderTransition);
+    d->m_borderTransition.setDuration(d->m_animationDuration);
+    d->m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&d->m_borderTransition, &ValueTransition::valueChanged, this, [this] { update(); });
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* current) {
         if (old == this || current == this || (old && isAncestorOf(old)) || (current && isAncestorOf(current)))
             refreshState();
@@ -309,49 +309,99 @@ void ComboBox::setBorderDisabled(const QColor& color) {
     refreshState();
 }
 
-QColor ComboBox::backgroundNormal() const {
-    return d->m_normalBackgroundColor;
+QString ComboBox::backgroundNormal() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+}
+
+void ComboBox::setBackgroundNormal(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Normal, css))
+        refreshState();
 }
 
 void ComboBox::setBackgroundNormal(const QColor& color) {
-    d->m_normalBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Normal, color))
+        refreshState();
 }
 
-QColor ComboBox::backgroundHover() const {
-    return d->m_hoverBackgroundColor;
+void ComboBox::setBackgroundNormal(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
+        refreshState();
+}
+
+QString ComboBox::backgroundHover() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+}
+
+void ComboBox::setBackgroundHover(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Hover, css))
+        refreshState();
 }
 
 void ComboBox::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Hover, color))
+        refreshState();
 }
 
-QColor ComboBox::backgroundFocus() const {
-    return d->m_focusBackgroundColor;
+void ComboBox::setBackgroundHover(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
+        refreshState();
+}
+
+QString ComboBox::backgroundFocus() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+}
+
+void ComboBox::setBackgroundFocus(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Focus, css))
+        refreshState();
 }
 
 void ComboBox::setBackgroundFocus(const QColor& color) {
-    d->m_focusBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Focus, color))
+        refreshState();
 }
 
-QColor ComboBox::backgroundError() const {
-    return d->m_errorBackgroundColor;
+void ComboBox::setBackgroundFocus(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
+        refreshState();
+}
+
+QString ComboBox::backgroundError() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Error);
+}
+
+void ComboBox::setBackgroundError(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Error, css))
+        refreshState();
 }
 
 void ComboBox::setBackgroundError(const QColor& color) {
-    d->m_errorBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Error, color))
+        refreshState();
 }
 
-QColor ComboBox::backgroundDisabled() const {
-    return d->m_disabledBackgroundColor;
+void ComboBox::setBackgroundError(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
+        refreshState();
+}
+
+QString ComboBox::backgroundDisabled() const {
+    return d->m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+}
+
+void ComboBox::setBackgroundDisabled(const QString& css) {
+    if (d->m_backgroundFill.setCss(InputSurfaceFillState::State::Disabled, css))
+        refreshState();
 }
 
 void ComboBox::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackgroundColor = color;
-    refreshState();
+    if (d->m_backgroundFill.setColor(InputSurfaceFillState::State::Disabled, color))
+        refreshState();
+}
+
+void ComboBox::setBackgroundDisabled(const SurfaceFill& fill) {
+    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
+        refreshState();
 }
 
 QColor ComboBox::textColor() const {
@@ -423,7 +473,7 @@ int ComboBox::animationDuration() const {
 void ComboBox::setAnimationDuration(int duration) {
     d->m_animationDuration = qMax(0, duration);
     d->m_borderTransition.setDuration(d->m_animationDuration);
-    d->m_backgroundTransition.setDuration(d->m_animationDuration);
+    d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshState(true);
 }
@@ -850,21 +900,17 @@ QColor ComboBox::targetBorderColor() const {
 }
 
 QColor ComboBox::targetBackgroundColor() const {
-    if (!isEnabled())
-        return d->m_disabledBackgroundColor;
-    if (d->m_hasError)
-        return d->m_errorBackgroundColor;
     QWidget* focused = QApplication::focusWidget();
-    if (d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
-        return d->m_focusBackgroundColor;
-    if (d->m_hovered && d->m_hoverBackgroundColor.isValid())
-        return d->m_hoverBackgroundColor;
-    return d->m_normalBackgroundColor;
+    const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
+    const SurfaceFill fill = d->m_backgroundFill.resolve(isEnabled(), d->m_hasError, isFocused, d->m_hovered);
+    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
 }
 
 void ComboBox::refreshState(bool immediate) {
     ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
-    ColorTransitionUtils::setTarget(d->m_backgroundTransition, targetBackgroundColor(), immediate || !isVisible());
+    QWidget* focused = QApplication::focusWidget();
+    const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
+    d->m_backgroundFill.refresh(isEnabled(), d->m_hasError, isFocused, d->m_hovered, immediate);
 }
 
 void ComboBox::syncEditor() {
@@ -993,6 +1039,12 @@ bool ComboBox::event(QEvent* event) {
             refreshState();
             break;
         case QEvent::StyleChange:
+        case QEvent::Polish:
+            syncEditor();
+            updateEditorPalette();
+            updateEditorMargins();
+            updateGeometry();
+            break;
         case QEvent::ContentsRectChange:
             syncEditor();
             updateEditorMargins();
@@ -1048,9 +1100,12 @@ void ComboBox::drawFrame(QPainter& painter, const QRectF& rect) {
     if (d->m_glass && d->m_glass->isEnabled())
         d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
     const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
-    painter.setBrush(animatedBackgroundColor());
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    d->m_backgroundFill.paint(painter, border.rect, d->m_cornerRadius);
+    if (border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
+    }
     if (d->m_glass && d->m_glass->isEnabled())
         d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, d->m_borderVisible && d->m_borderWidth > 0 ? d->m_borderWidth : 1.0);
 }
@@ -1086,7 +1141,7 @@ QColor ComboBox::animatedBorderColor() const {
 }
 
 QColor ComboBox::animatedBackgroundColor() const {
-    return d->m_backgroundTransition.current().value<QColor>();
+    return d->m_backgroundFill.currentSolidColor();
 }
 
 ComboListPopup* ComboBox::currentPopup() const {

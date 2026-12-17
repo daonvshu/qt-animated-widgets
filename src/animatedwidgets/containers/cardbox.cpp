@@ -1,5 +1,6 @@
 #include "animatedwidgets/containers/cardbox.h"
 
+#include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/paintutils.h"
 
 #include <QLayout>
@@ -8,7 +9,8 @@
 namespace animatedwidgets {
 
 struct CardBox::Private {
-    QColor m_backgroundColor = QColor(Qt::white);
+    SurfaceFill m_backgroundFill = SurfaceFill::solid(Qt::white);
+    SurfaceFillPainter::Cache m_fillCache;
     QColor m_borderColor = QColor(QStringLiteral("#e2e6ec"));
     int m_borderWidth = 1;
     bool m_borderVisible = true;
@@ -33,14 +35,35 @@ CardBox::CardBox(QWidget* parent)
 
 CardBox::~CardBox() = default;
 
-QColor CardBox::backgroundColor() const {
-    return d->m_backgroundColor;
+QString CardBox::backgroundColor() const {
+    return d->m_backgroundFill.toCssString();
+}
+
+QColor CardBox::backgroundColorValue() const {
+    return d->m_backgroundFill.type() == SurfaceFill::Type::Solid ? d->m_backgroundFill.solidColor() : QColor();
+}
+
+void CardBox::setBackgroundColor(const QString& css) {
+    bool ok = false;
+    const SurfaceFill fill = SurfaceFill::fromCssString(css, &ok);
+    if (!ok)
+        return;
+    setBackgroundFill(fill);
 }
 
 void CardBox::setBackgroundColor(const QColor& color) {
-    if (d->m_backgroundColor == color)
+    setBackgroundFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill CardBox::backgroundFill() const {
+    return d->m_backgroundFill;
+}
+
+void CardBox::setBackgroundFill(const SurfaceFill& fill) {
+    if (d->m_backgroundFill == fill)
         return;
-    d->m_backgroundColor = color;
+    d->m_backgroundFill = fill;
+    d->m_fillCache.clear();
     update();
 }
 
@@ -182,9 +205,15 @@ void CardBox::drawContentBackground(QPainter& painter, const QRect& contentRect)
     const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
     const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, strokeWidth);
     const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    painter.setBrush(d->m_backgroundColor.isValid() && d->m_backgroundColor.alpha() > 0 ? QBrush(d->m_backgroundColor) : QBrush(Qt::NoBrush));
-    painter.setPen(border.pen);
-    painter.drawRoundedRect(border.rect, radius, radius);
+    if (!d->m_backgroundFill.isEmpty()
+        && !(d->m_backgroundFill.type() == SurfaceFill::Type::Solid && d->m_backgroundFill.solidColor().alpha() == 0)) {
+        SurfaceFillPainter::paint(painter, border.rect, d->m_backgroundFill, radius, false, &d->m_fillCache);
+    }
+    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(border.pen);
+        painter.drawRoundedRect(border.rect, radius, radius);
+    }
     painter.restore();
 }
 

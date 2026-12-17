@@ -1380,7 +1380,23 @@ void StyleSurfaceFillPopup::syncModeVisibility() {
     const bool isConical = typeIndex == kTypeConical;
     const bool isGradient = isLinear || isMesh || isRadial || isConical;
 
-    // Hidden stacked pages also contribute to the dialog's minimum size.
+    // Hide inactive controls before showing newly active ones so sibling controls
+    // in the same row are never visible simultaneously and never inflate SetMinimumSize.
+    if (!isLinear)
+        ui.linearControls->hide();
+    if (!isRadial) {
+        ui.radiusLabel->hide();
+        ui.radiusSpin->hide();
+    }
+    if (!isConical) {
+        ui.angleLabel->hide();
+        ui.angleSpin->hide();
+    }
+    if (!isRadial && !isConical)
+        ui.radialControls->hide();
+    if (!isLinear && !isRadial)
+        ui.spreadControls->hide();
+
     ui.linearControls->setVisible(isLinear);
     ui.radialControls->setVisible(isRadial || isConical);
     ui.radiusLabel->setVisible(isRadial);

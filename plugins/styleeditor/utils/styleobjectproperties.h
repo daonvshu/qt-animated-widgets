@@ -93,6 +93,40 @@ public:
                 styleSheetSelector, styleSheetProperty);
     }
 
+    template <typename Widget, typename Style, typename Getter, typename Setter, typename Reader, typename Writer>
+    static void surfaceFill(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
+                            Getter getter, Setter setter, Reader readCss, Writer writeCss,
+                            const QString& getterCode, const QString& setterCode, const QString& assignment,
+                            const QString& styleSheetSelector = {}, const QString& styleSheetProperty = {}) {
+        auto* widget = qobject_cast<Widget*>(builder.object());
+        auto* defaults = qobject_cast<Widget*>(builder.defaults());
+        if (!widget || !defaults)
+            return;
+
+        animatedwidgets::styleeditor::StyleProperty property;
+        property.name = name;
+        property.group = group;
+        property.label = label;
+        property.type = animatedwidgets::styleeditor::StylePropertyType::SurfaceFill;
+        property.styleSheetSelector = styleSheetSelector;
+        property.styleSheetProperty = styleSheetProperty;
+        property.value = readCss(std::invoke(getter, widget));
+        property.defaultValue = readCss(std::invoke(getter, defaults));
+        property.apply = [target = QPointer<Widget>(widget), getter, setter, writeCss](const QVariant& value) {
+            if (!target)
+                return;
+            Style style = std::invoke(getter, target.data());
+            writeCss(style, value.toString());
+            std::invoke(setter, target.data(), style);
+        };
+        property.codeExpression = &expression<QString>;
+        property.codeStatement = [getterCode, setterCode, assignment](const QVariant& value) {
+            return QStringLiteral("{\n    auto style = %1;\n    %2\n    widget->%3;\n}\n")
+                    .arg(getterCode, assignment.arg(expression<QString>(value)), setterCode);
+        };
+        builder.add(property);
+    }
+
     template <typename Widget, typename Style, typename Getter, typename Setter>
     static void margins(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, QMargins Style::* member,
                         Getter getter, Setter setter, const QString& getterCode, const QString& setterCode) {
