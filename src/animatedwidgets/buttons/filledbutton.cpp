@@ -262,7 +262,7 @@ void FilledButton::paintEvent(QPaintEvent*) {
 }
 
 void FilledButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, glassSurface(), backgroundFillTransition()});
+    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, glassSurface(), backgroundFillTransition(), surfaceEffect()});
 }
 
 void FilledButton::drawContent(QPainter& painter, const QRectF& contentRect) {

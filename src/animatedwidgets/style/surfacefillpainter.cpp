@@ -10,6 +10,8 @@
 #include <QVarLengthArray>
 #include <QtMath>
 
+#include <cmath>
+
 namespace animatedwidgets {
 namespace {
 
@@ -24,6 +26,45 @@ struct PreparedMeshPoint {
 
 constexpr float kMeshDistanceEpsilon = 1e-4f;
 constexpr int kMaxMeshGridExtent = 160;
+constexpr int kMaxAuroraExtent = 240;
+constexpr int kGrainTileSize = 128;
+
+const QImage& sharedGrainTileImage() {
+    static const QImage tile = []() {
+        QImage image(kGrainTileSize, kGrainTileSize, QImage::Format_ARGB32_Premultiplied);
+        quint32 state = 0x9e3779b9u;
+        const auto nextUnit = [&state]() -> float {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return static_cast<float>(state & 0x00ffffffu) / static_cast<float>(0x01000000u);
+        };
+        for (int y = 0; y < kGrainTileSize; ++y) {
+            auto* scanLine = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < kGrainTileSize; ++x) {
+                // Symmetric triangular distribution around 0 keeps average brightness neutral.
+                const float signedNoise = nextUnit() - nextUnit();
+                const int alpha = qBound(0, qRound(std::abs(signedNoise) * 235.0f), 255);
+                if (signedNoise >= 0.0f)
+                    scanLine[x] = qRgba(alpha, alpha, alpha, alpha);
+                else
+                    scanLine[x] = qRgba(0, 0, 0, alpha);
+            }
+        }
+        return image;
+    }();
+    return tile;
+}
+
+QSize auroraGridSizeForTarget(const QRectF& rect, qreal dpr) {
+    const int targetW = qMax(1, qCeil(rect.width() * dpr));
+    const int targetH = qMax(1, qCeil(rect.height() * dpr));
+    const int maxDim = qMax(targetW, targetH);
+    if (maxDim <= kMaxAuroraExtent)
+        return QSize(targetW, targetH);
+    const qreal scale = static_cast<qreal>(kMaxAuroraExtent) / maxDim;
+    return QSize(qMax(2, qRound(targetW * scale)), qMax(2, qRound(targetH * scale)));
+}
 
 QVarLengthArray<PreparedMeshPoint, 16> prepareMeshPoints(const QVector<SurfaceFill::MeshPoint>& points) {
     QVarLengthArray<PreparedMeshPoint, 16> prepared;
@@ -204,6 +245,62 @@ QPixmap SurfaceFillPainter::renderMeshToSize(const QVector<SurfaceFill::MeshPoin
     return QPixmap::fromImage(image);
 }
 
+QPixmap SurfaceFillPainter::renderAuroraToSize(const QColor& baseColor, const QVector<SurfaceFill::AuroraRibbon>& ribbons,
+                                               const QSize& gridSize) {
+    if (gridSize.isEmpty())
+        return {};
+
+    QImage image(gridSize, QImage::Format_ARGB32_Premultiplied);
+    image.fill(baseColor.isValid() ? baseColor : QColor(QStringLiteral("#1b2238")));
+
+    const qreal w = gridSize.width();
+    const qreal h = gridSize.height();
+    const qreal maxDim = qMax(w, h);
+
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+
+    for (const auto& ribbon : ribbons) {
+        if (!ribbon.color.isValid() || ribbon.color.alpha() == 0)
+            continue;
+        painter.save();
+        painter.translate(ribbon.center.x() * w, ribbon.center.y() * h);
+        painter.rotate(ribbon.angle);
+        const qreal rx = qMax(1.0, ribbon.radiusX * maxDim);
+        const qreal ry = qMax(1.0, ribbon.radiusY * maxDim);
+        painter.scale(rx, ry);
+
+        QRadialGradient glow(0.0, 0.0, 1.0);
+        const auto stopColor = [&](qreal factor) {
+            QColor c = ribbon.color;
+            c.setAlpha(qBound(0, qRound(c.alpha() * factor), 255));
+            return c;
+        };
+        glow.setColorAt(0.0, stopColor(1.0));
+        glow.setColorAt(0.28, stopColor(0.76));
+        glow.setColorAt(0.56, stopColor(0.36));
+        glow.setColorAt(0.80, stopColor(0.10));
+        glow.setColorAt(1.0, stopColor(0.0));
+
+        painter.setBrush(glow);
+        painter.drawEllipse(QRectF(-1.0, -1.0, 2.0, 2.0));
+        painter.restore();
+    }
+
+    return QPixmap::fromImage(image);
+}
+
+QBrush SurfaceFillPainter::grainBrush(const QRectF& originRect, qreal grainScale, qreal dpr) {
+    QBrush brush(sharedGrainTileImage());
+    const qreal step = qBound(0.5, grainScale, 4.0) / qMax<qreal>(1.0, dpr);
+    QTransform transform;
+    transform.translate(originRect.left(), originRect.top());
+    transform.scale(step, step);
+    brush.setTransform(transform);
+    return brush;
+}
+
 QPixmap SurfaceFillPainter::renderImageToSize(const QPixmap& source, const QSize& pixelSize, qreal dpr,
                                               SurfaceFill::ImageFillMode mode, const QMargins& ninePatchMargins) {
     if (source.isNull() || pixelSize.isEmpty())
@@ -337,6 +434,41 @@ QBrush SurfaceFillPainter::createBrush(const SurfaceFill& fill, const QRectF& re
         gradient.setStops(fill.stops());
         return QBrush(gradient);
     }
+    case SurfaceFill::Type::AuroraGradient: {
+        const qreal dpr = qMax<qreal>(1.0, devicePixelRatio);
+        const QSize gridSize = auroraGridSizeForTarget(rect, dpr);
+        QPixmap rendered;
+        if (cache
+            && cache->cachedType == SurfaceFill::Type::AuroraGradient
+            && !cache->rendered.isNull()
+            && cache->pixelSize == gridSize
+            && cache->auroraBaseColor == fill.auroraBaseColor()
+            && cache->auroraRibbons == fill.auroraRibbons()) {
+            rendered = cache->rendered;
+        } else {
+            rendered = renderAuroraToSize(fill.auroraBaseColor(), fill.auroraRibbons(), gridSize);
+            if (cache) {
+                cache->rendered = rendered;
+                cache->cachedType = SurfaceFill::Type::AuroraGradient;
+                cache->sourceKey = 0;
+                cache->sourcePath.clear();
+                cache->pixelSize = gridSize;
+                cache->dpr = 1.0;
+                cache->meshPoints.clear();
+                cache->auroraBaseColor = fill.auroraBaseColor();
+                cache->auroraRibbons = fill.auroraRibbons();
+            }
+        }
+        if (rendered.isNull())
+            return Qt::NoBrush;
+
+        QBrush brush(rendered);
+        QTransform transform;
+        transform.translate(rect.left(), rect.top());
+        transform.scale(rect.width() / qMax(1, rendered.width()), rect.height() / qMax(1, rendered.height()));
+        brush.setTransform(transform);
+        return brush;
+    }
     case SurfaceFill::Type::Image: {
         const QPixmap source = fill.resolvedPixmap();
         if (source.isNull())
@@ -406,11 +538,21 @@ void SurfaceFillPainter::paint(QPainter& painter, const QRectF& rect, const Surf
             painter.setBrush(fill.imageOverlay());
             painter.drawEllipse(ellipse);
         }
+        if (fill.grainStrength() > 1e-4) {
+            painter.setOpacity(painter.opacity() * qBound(0.0, fill.grainStrength() * 0.65, 1.0));
+            painter.setBrush(grainBrush(ellipse, fill.grainScale(), dpr));
+            painter.drawEllipse(ellipse);
+        }
     } else {
         const qreal radius = qBound(0.0, cornerRadius, qMin(rect.width(), rect.height()) / 2.0);
         painter.drawRoundedRect(rect, radius, radius);
         if (fill.isImage() && fill.imageOverlay().isValid() && fill.imageOverlay().alpha() > 0) {
             painter.setBrush(fill.imageOverlay());
+            painter.drawRoundedRect(rect, radius, radius);
+        }
+        if (fill.grainStrength() > 1e-4) {
+            painter.setOpacity(painter.opacity() * qBound(0.0, fill.grainStrength() * 0.65, 1.0));
+            painter.setBrush(grainBrush(rect, fill.grainScale(), dpr));
             painter.drawRoundedRect(rect, radius, radius);
         }
     }
@@ -435,6 +577,10 @@ void SurfaceFillPainter::paint(QPainter& painter, const QPainterPath& path, cons
     painter.fillPath(path, brush);
     if (fill.isImage() && fill.imageOverlay().isValid() && fill.imageOverlay().alpha() > 0)
         painter.fillPath(path, fill.imageOverlay());
+    if (fill.grainStrength() > 1e-4) {
+        painter.setOpacity(painter.opacity() * qBound(0.0, fill.grainStrength() * 0.65, 1.0));
+        painter.fillPath(path, grainBrush(bounds, fill.grainScale(), dpr));
+    }
     painter.restore();
 }
 

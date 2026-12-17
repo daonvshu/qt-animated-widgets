@@ -24,6 +24,8 @@ public:
         SurfaceFill::ImageFillMode mode = SurfaceFill::ImageFillMode::Cover;
         QMargins ninePatchMargins;
         QVector<SurfaceFill::MeshPoint> meshPoints;
+        QColor auroraBaseColor;
+        QVector<SurfaceFill::AuroraRibbon> auroraRibbons;
 
         void clear() {
             rendered = {};
@@ -33,6 +35,8 @@ public:
             pixelSize = {};
             dpr = 0.0;
             meshPoints.clear();
+            auroraBaseColor = {};
+            auroraRibbons.clear();
         }
     };
 
@@ -46,9 +50,12 @@ public:
 
 private:
     static QPixmap renderMeshToSize(const QVector<SurfaceFill::MeshPoint>& points, const QSize& gridSize);
+    static QPixmap renderAuroraToSize(const QColor& baseColor, const QVector<SurfaceFill::AuroraRibbon>& ribbons,
+                                      const QSize& gridSize);
     static QPixmap renderImageToSize(const QPixmap& source, const QSize& pixelSize, qreal dpr,
                                      SurfaceFill::ImageFillMode mode, const QMargins& ninePatchMargins);
     static void drawNinePatch(QPainter& painter, const QRectF& targetRect, const QPixmap& source, const QMargins& margins);
+    static QBrush grainBrush(const QRectF& originRect, qreal grainScale, qreal dpr);
 };
 
 } // namespace animatedwidgets

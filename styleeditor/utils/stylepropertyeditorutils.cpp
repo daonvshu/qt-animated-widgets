@@ -85,6 +85,15 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(StylePro
             } else if (field == QStringLiteral("glassSaturation") || field == QStringLiteral("glassBrightness")) {
                 spin->setRange(0.0, 3.0);
                 spin->setSingleStep(0.05);
+            } else if (field == QStringLiteral("sheenWidth")) {
+                spin->setRange(0.05, 1.0);
+                spin->setSingleStep(0.05);
+            } else if (field == QStringLiteral("sheenAngle")) {
+                spin->setRange(-75.0, 75.0);
+                spin->setSingleStep(5.0);
+            } else if (field == QStringLiteral("spotlightRadius")) {
+                spin->setRange(12.0, 600.0);
+                spin->setSingleStep(10.0);
             } else {
                 spin->setRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max());
                 spin->setSingleStep(1.0);

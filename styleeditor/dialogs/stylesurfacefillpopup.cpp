@@ -38,7 +38,8 @@ constexpr int kTypeLinear = 2;
 constexpr int kTypeMesh = 3;
 constexpr int kTypeRadial = 4;
 constexpr int kTypeConical = 5;
-constexpr int kTypeImage = 6;
+constexpr int kTypeAurora = 6;
+constexpr int kTypeImage = 7;
 
 bool isDarkThemeWidget(const QWidget* widget) {
     for (const QWidget* current = widget; current; current = current->parentWidget()) {
@@ -142,6 +143,10 @@ public:
     std::function<int(const QPointF&)> onPointAdded;
     std::function<void(int, const QPointF&)> onPointMoved;
     std::function<void(int)> onPointDoubleClicked;
+    std::function<void(int)> onAuroraSelected;
+    std::function<int(const QPointF&)> onAuroraAdded;
+    std::function<void(int, const QPointF&)> onAuroraMoved;
+    std::function<void(int)> onAuroraDoubleClicked;
     std::function<void(const QPointF&)> onCenterMoved;
     std::function<void(qreal)> onRadiusChanged;
     std::function<void(qreal)> onAngleChanged;
@@ -153,11 +158,13 @@ public:
     }
 
     void setFill(const SurfaceFill& fill, const QGradientStops& stops,
-                 const QVector<SurfaceFill::MeshPoint>& meshPoints, int selectedIndex) {
+                 const QVector<SurfaceFill::MeshPoint>& meshPoints,
+                 const QVector<SurfaceFill::AuroraRibbon>& auroraRibbons, int selectedIndex) {
         const SurfaceFill::Type prevType = m_fill.type();
         m_fill = fill;
         m_stops = stops;
         m_meshPoints = meshPoints;
+        m_auroraRibbons = auroraRibbons;
         m_selectedIndex = selectedIndex;
         if (prevType != m_fill.type() || !isInteractive()) {
             m_draggingIndex = -1;
@@ -207,6 +214,8 @@ protected:
             paintRadialOverlay(painter);
         else if (isInteractiveConical())
             paintConicalOverlay(painter);
+        else if (isInteractiveAurora() && !m_auroraRibbons.isEmpty())
+            paintAuroraOverlay(painter);
     }
 
     void mousePressEvent(QMouseEvent* event) override {
@@ -256,6 +265,31 @@ protected:
             const QPointF normalized = canvasToMeshPoint(pos);
             if (onPointAdded) {
                 const int added = onPointAdded(normalized);
+                if (added >= 0) {
+                    m_selectedIndex = added;
+                    m_draggingIndex = added;
+                    setCursor(Qt::ClosedHandCursor);
+                }
+            }
+            update();
+            return;
+        }
+
+        if (isInteractiveAurora()) {
+            const int hit = hitTestAurora(pos);
+            if (hit >= 0) {
+                m_selectedIndex = hit;
+                m_draggingIndex = hit;
+                setCursor(Qt::ClosedHandCursor);
+                if (onAuroraSelected)
+                    onAuroraSelected(hit);
+                update();
+                return;
+            }
+
+            const QPointF normalized = canvasToCenter(pos);
+            if (onAuroraAdded) {
+                const int added = onAuroraAdded(normalized);
                 if (added >= 0) {
                     m_selectedIndex = added;
                     m_draggingIndex = added;
@@ -334,6 +368,28 @@ protected:
             return;
         }
 
+        if (isInteractiveAurora()) {
+            if (m_draggingIndex >= 0 && m_draggingIndex < m_auroraRibbons.size()) {
+                const QPointF normalized = canvasToCenter(pos);
+                const QPointF current = m_auroraRibbons.at(m_draggingIndex).center;
+                if (!qFuzzyCompare(current.x() + 1.0, normalized.x() + 1.0)
+                    || !qFuzzyCompare(current.y() + 1.0, normalized.y() + 1.0)) {
+                    m_auroraRibbons[m_draggingIndex].center = normalized;
+                    if (onAuroraMoved)
+                        onAuroraMoved(m_draggingIndex, normalized);
+                }
+                return;
+            }
+
+            const int hit = hitTestAurora(pos);
+            if (hit != m_hoveredIndex) {
+                m_hoveredIndex = hit;
+                update();
+            }
+            setCursor(hit >= 0 ? Qt::OpenHandCursor : Qt::CrossCursor);
+            return;
+        }
+
         if (m_dragTarget == DragTarget::Center) {
             const QPointF normalized = canvasToCenter(pos);
             const QPointF current = m_fill.center();
@@ -400,6 +456,10 @@ protected:
                 const int hit = hitTestPoint(pos);
                 m_hoveredIndex = hit;
                 setCursor(hit >= 0 ? Qt::OpenHandCursor : Qt::CrossCursor);
+            } else if (isInteractiveAurora()) {
+                const int hit = hitTestAurora(pos);
+                m_hoveredIndex = hit;
+                setCursor(hit >= 0 ? Qt::OpenHandCursor : Qt::CrossCursor);
             } else if (isInteractive()) {
                 const DragTarget hit = hitTestGeometryHandle(pos);
                 m_hoverTarget = hit;
@@ -428,6 +488,12 @@ protected:
             const int hit = hitTestPoint(QPointF(event->pos()));
             if (hit >= 0 && onPointDoubleClicked)
                 onPointDoubleClicked(hit);
+            return;
+        }
+        if (isInteractiveAurora()) {
+            const int hit = hitTestAurora(QPointF(event->pos()));
+            if (hit >= 0 && onAuroraDoubleClicked)
+                onAuroraDoubleClicked(hit);
             return;
         }
         QWidget::mouseDoubleClickEvent(event);
@@ -469,8 +535,13 @@ private:
         return m_fill.type() == SurfaceFill::Type::ConicalGradient;
     }
 
+    bool isInteractiveAurora() const {
+        return m_fill.type() == SurfaceFill::Type::AuroraGradient;
+    }
+
     bool isInteractive() const {
-        return isInteractiveLinear() || isInteractiveMesh() || isInteractiveRadial() || isInteractiveConical();
+        return isInteractiveLinear() || isInteractiveMesh() || isInteractiveRadial()
+            || isInteractiveConical() || isInteractiveAurora();
     }
 
     void linearAxis(QPointF& start, QPointF& end) const {
@@ -855,9 +926,66 @@ private:
         painter.restore();
     }
 
+    int hitTestAurora(const QPointF& pos) const {
+        constexpr qreal hitRadiusSq = 11.0 * 11.0;
+        auto matches = [&](int index) {
+            const QPointF delta = pos - centerToCanvas(m_auroraRibbons.at(index).center);
+            return (delta.x() * delta.x() + delta.y() * delta.y()) <= hitRadiusSq;
+        };
+
+        if (m_selectedIndex >= 0 && m_selectedIndex < m_auroraRibbons.size() && matches(m_selectedIndex))
+            return m_selectedIndex;
+        for (int i = m_auroraRibbons.size() - 1; i >= 0; --i) {
+            if (i != m_selectedIndex && matches(i))
+                return i;
+        }
+        return -1;
+    }
+
+    void paintAuroraOverlay(QPainter& painter) const {
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const auto drawHandle = [&](int index) {
+            const QPointF center = centerToCanvas(m_auroraRibbons.at(index).center);
+            const bool selected = (index == m_selectedIndex);
+            const bool hovered = (index == m_hoveredIndex || index == m_draggingIndex);
+            const qreal radius = selected ? 7.5 : (hovered ? 7.0 : 6.0);
+
+            if (selected) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(113, 128, 245, 190));
+                painter.drawEllipse(center, radius + 3.0, radius + 3.0);
+            }
+
+            painter.setPen(QPen(QColor(0, 0, 0, 145), 1.5));
+            painter.setBrush(Qt::white);
+            painter.drawEllipse(center, radius + 1.0, radius + 1.0);
+
+            const QColor fillColor = m_auroraRibbons.at(index).color;
+            painter.setPen(Qt::NoPen);
+            if (fillColor.alpha() < 255) {
+                painter.setBrush(QColor(220, 224, 232));
+                painter.drawEllipse(center, radius - 1.2, radius - 1.2);
+            }
+            painter.setBrush(fillColor);
+            painter.drawEllipse(center, radius - 1.2, radius - 1.2);
+        };
+
+        for (int i = 0; i < m_auroraRibbons.size(); ++i) {
+            if (i != m_selectedIndex)
+                drawHandle(i);
+        }
+        if (m_selectedIndex >= 0 && m_selectedIndex < m_auroraRibbons.size())
+            drawHandle(m_selectedIndex);
+
+        painter.restore();
+    }
+
     SurfaceFill m_fill;
     QGradientStops m_stops;
     QVector<SurfaceFill::MeshPoint> m_meshPoints;
+    QVector<SurfaceFill::AuroraRibbon> m_auroraRibbons;
     SurfaceFillPainter::Cache m_cache;
     int m_selectedIndex = -1;
     int m_hoveredIndex = -1;
@@ -966,6 +1094,41 @@ void StyleSurfaceFillPopup::createLayout() {
         refreshSelectionStyles();
         editMeshPointColor(index);
     };
+    m_previewCanvas->onAuroraSelected = [this](int index) {
+        m_selectedAuroraIndex = index;
+        refreshSelectionStyles();
+    };
+    m_previewCanvas->onAuroraAdded = [this](const QPointF& position) -> int {
+        SurfaceFill::AuroraRibbon ribbon;
+        ribbon.center = position;
+        ribbon.radiusX = 0.62;
+        ribbon.radiusY = 0.22;
+        ribbon.angle = -22.0;
+        ribbon.color = QColor(56, 189, 248, 175);
+        m_auroraRibbons.append(ribbon);
+        m_selectedAuroraIndex = m_auroraRibbons.size() - 1;
+        rebuildAuroraRibbonRows();
+        refreshPreview();
+        return m_selectedAuroraIndex;
+    };
+    m_previewCanvas->onAuroraMoved = [this](int index, const QPointF& position) {
+        if (index < 0 || index >= m_auroraRibbons.size())
+            return;
+        m_auroraRibbons[index].center = position;
+        {
+            const QScopedValueRollback<bool> guard(m_updating, true);
+            if (index < m_auroraXSpinBoxes.size() && m_auroraXSpinBoxes.at(index))
+                m_auroraXSpinBoxes.at(index)->setValue(qRound(position.x() * 100.0));
+            if (index < m_auroraYSpinBoxes.size() && m_auroraYSpinBoxes.at(index))
+                m_auroraYSpinBoxes.at(index)->setValue(qRound(position.y() * 100.0));
+        }
+        refreshPreview();
+    };
+    m_previewCanvas->onAuroraDoubleClicked = [this](int index) {
+        m_selectedAuroraIndex = index;
+        refreshSelectionStyles();
+        editAuroraRibbonColor(index);
+    };
     m_previewCanvas->onCenterMoved = [this](const QPointF& center) {
         {
             const QScopedValueRollback<bool> guard(m_updating, true);
@@ -1063,6 +1226,14 @@ void StyleSurfaceFillPopup::loadFromCss(const QString& css) {
             m_stops = effective.stops();
         m_selectedStopIndex = m_stops.isEmpty() ? -1 : 0;
         break;
+    case SurfaceFill::Type::AuroraGradient:
+        ui.typeCombo->setCurrentIndex(kTypeAurora);
+        if (effective.auroraBaseColor().isValid())
+            m_auroraBaseColor = effective.auroraBaseColor();
+        if (!effective.auroraRibbons().isEmpty())
+            m_auroraRibbons = effective.auroraRibbons();
+        m_selectedAuroraIndex = m_auroraRibbons.isEmpty() ? -1 : 0;
+        break;
     case SurfaceFill::Type::Image:
         ui.typeCombo->setCurrentIndex(kTypeImage);
         ui.imagePathEdit->setText(effective.imageSource());
@@ -1074,6 +1245,10 @@ void StyleSurfaceFillPopup::loadFromCss(const QString& css) {
         break;
     }
 
+    const int grainPercent = qBound(0, qRound(effective.grainStrength() * 100.0), 100);
+    ui.grainSlider->setValue(grainPercent);
+    ui.grainValueLabel->setText(QStringLiteral("%1%").arg(grainPercent));
+
     const int opacityPercent = qBound(0, qRound(effective.opacity() * 100.0), 100);
     ui.opacitySlider->setValue(opacityPercent);
     ui.opacityValueLabel->setText(QStringLiteral("%1%").arg(opacityPercent));
@@ -1081,6 +1256,7 @@ void StyleSurfaceFillPopup::loadFromCss(const QString& css) {
     syncModeVisibility();
     rebuildGradientRows();
     refreshSolidButton();
+    refreshAuroraBaseButton();
     refreshPreview();
 }
 
@@ -1088,6 +1264,8 @@ void StyleSurfaceFillPopup::rebuildGradientRows() {
     const int typeIndex = ui.typeCombo->currentIndex();
     if (typeIndex == kTypeMesh)
         rebuildMeshPointRows();
+    else if (typeIndex == kTypeAurora)
+        rebuildAuroraRibbonRows();
     else if (typeIndex == kTypeLinear || typeIndex == kTypeRadial || typeIndex == kTypeConical)
         rebuildRadialStopRows();
 }
@@ -1096,6 +1274,8 @@ void StyleSurfaceFillPopup::rebuildMeshPointRows() {
     m_stopSpinBoxes.clear();
     m_meshXSpinBoxes.clear();
     m_meshYSpinBoxes.clear();
+    m_auroraXSpinBoxes.clear();
+    m_auroraYSpinBoxes.clear();
     m_rowSwatches.clear();
     while (QLayoutItem* item = ui.stopsLayout->takeAt(0)) {
         if (QWidget* widget = item->widget()) {
@@ -1209,10 +1389,171 @@ void StyleSurfaceFillPopup::rebuildMeshPointRows() {
     refreshSelectionStyles();
 }
 
+void StyleSurfaceFillPopup::rebuildAuroraRibbonRows() {
+    m_stopSpinBoxes.clear();
+    m_meshXSpinBoxes.clear();
+    m_meshYSpinBoxes.clear();
+    m_auroraXSpinBoxes.clear();
+    m_auroraYSpinBoxes.clear();
+    m_rowSwatches.clear();
+    while (QLayoutItem* item = ui.stopsLayout->takeAt(0)) {
+        if (QWidget* widget = item->widget()) {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+
+    const int count = m_auroraRibbons.size();
+    if (m_selectedAuroraIndex >= count)
+        m_selectedAuroraIndex = count - 1;
+    m_auroraXSpinBoxes.reserve(count);
+    m_auroraYSpinBoxes.reserve(count);
+    m_rowSwatches.reserve(count);
+
+    const auto makeSpin = [](QWidget* parent, int minVal, int maxVal, const QString& suffix, int width, int value) {
+        auto* spin = new aw::SpinBox(parent);
+        spin->setRange(minVal, maxVal);
+        spin->setSuffix(suffix);
+        spin->setFixedSize(width, 26);
+        spin->setStepButtonSize(QSize(14, 10));
+        spin->setStepButtonRightMargin(2);
+        spin->setStepIconSize(QSize(8, 8));
+        spin->setIconHint(true);
+        spin->setValue(value);
+        return spin;
+    };
+
+    for (int index = 0; index < count; ++index) {
+        const auto& ribbon = m_auroraRibbons.at(index);
+        auto* row = new QWidget(ui.stopsContainer);
+        auto* outer = new QVBoxLayout(row);
+        outer->setContentsMargins(0, 0, 0, 2);
+        outer->setSpacing(4);
+
+        auto* topLine = new QHBoxLayout();
+        topLine->setContentsMargins(0, 0, 0, 0);
+        topLine->setSpacing(6);
+
+        auto* swatch = new aw::BorderedButton(row);
+        swatch->setFixedSize(44, 24);
+        swatch->setCornerRadius(4);
+        swatch->setBackgroundNormal(ribbon.color);
+        swatch->setBackgroundHover(ribbon.color);
+        swatch->setBackgroundPressed(ribbon.color);
+        swatch->setToolTip(ribbon.color.name(QColor::HexArgb));
+        connect(swatch, &aw::BorderedButton::clicked, this, [this, index] {
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+            editAuroraRibbonColor(index);
+        });
+        topLine->addWidget(swatch);
+        m_rowSwatches.append(swatch);
+
+        topLine->addWidget(new QLabel(QStringLiteral("X"), row));
+        auto* xSpin = makeSpin(row, 0, 100, QStringLiteral("%"), 64, qRound(ribbon.center.x() * 100.0));
+        connect(xSpin, QOverload<int>::of(&aw::SpinBox::valueChanged), this, [this, index](int value) {
+            if (m_updating || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons[index].center.setX(qBound(0.0, value / 100.0, 1.0));
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+        });
+        topLine->addWidget(xSpin);
+        m_auroraXSpinBoxes.append(xSpin);
+
+        topLine->addWidget(new QLabel(QStringLiteral("Y"), row));
+        auto* ySpin = makeSpin(row, 0, 100, QStringLiteral("%"), 64, qRound(ribbon.center.y() * 100.0));
+        connect(ySpin, QOverload<int>::of(&aw::SpinBox::valueChanged), this, [this, index](int value) {
+            if (m_updating || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons[index].center.setY(qBound(0.0, value / 100.0, 1.0));
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+        });
+        topLine->addWidget(ySpin);
+        m_auroraYSpinBoxes.append(ySpin);
+
+        topLine->addWidget(new QLabel(QStringLiteral("Angle"), row));
+        auto* angleSpin = makeSpin(row, -180, 180, QStringLiteral("°"), 68, qRound(ribbon.angle));
+        connect(angleSpin, QOverload<int>::of(&aw::SpinBox::valueChanged), this, [this, index](int value) {
+            if (m_updating || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons[index].angle = value;
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+        });
+        topLine->addWidget(angleSpin);
+        topLine->addStretch(1);
+
+        auto* removeButton = new aw::HoverIconButton(row);
+        removeButton->setFixedSize(24, 24);
+        removeButton->setIcon(QIcon(QStringLiteral(":/styleeditor/icons/close.svg")));
+        removeButton->setIconSize(QSize(12, 12));
+        removeButton->setIconHint(true);
+        removeButton->setEnabled(count > 1);
+        removeButton->setToolTip(QStringLiteral("Remove aurora ribbon"));
+        connect(removeButton, &aw::HoverIconButton::clicked, this, [this, index] {
+            if (m_auroraRibbons.size() <= 1 || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons.removeAt(index);
+            if (m_selectedAuroraIndex == index)
+                m_selectedAuroraIndex = qMin(index, m_auroraRibbons.size() - 1);
+            else if (m_selectedAuroraIndex > index)
+                --m_selectedAuroraIndex;
+            rebuildAuroraRibbonRows();
+            refreshPreview();
+        });
+        topLine->addWidget(removeButton);
+        outer->addLayout(topLine);
+
+        auto* bottomLine = new QHBoxLayout();
+        bottomLine->setContentsMargins(50, 0, 0, 0);
+        bottomLine->setSpacing(6);
+
+        bottomLine->addWidget(new QLabel(QStringLiteral("W"), row));
+        auto* rxSpin = makeSpin(row, 5, 200, QStringLiteral("%"), 64, qRound(ribbon.radiusX * 100.0));
+        connect(rxSpin, QOverload<int>::of(&aw::SpinBox::valueChanged), this, [this, index](int value) {
+            if (m_updating || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons[index].radiusX = qBound(0.05, value / 100.0, 2.0);
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+        });
+        bottomLine->addWidget(rxSpin);
+
+        bottomLine->addWidget(new QLabel(QStringLiteral("H"), row));
+        auto* rySpin = makeSpin(row, 5, 200, QStringLiteral("%"), 64, qRound(ribbon.radiusY * 100.0));
+        connect(rySpin, QOverload<int>::of(&aw::SpinBox::valueChanged), this, [this, index](int value) {
+            if (m_updating || index < 0 || index >= m_auroraRibbons.size())
+                return;
+            m_auroraRibbons[index].radiusY = qBound(0.05, value / 100.0, 2.0);
+            m_selectedAuroraIndex = index;
+            refreshSelectionStyles();
+            refreshPreview();
+        });
+        bottomLine->addWidget(rySpin);
+        bottomLine->addStretch(1);
+        outer->addLayout(bottomLine);
+
+        StyleThemeManager::prepareWidget(row);
+        ui.stopsLayout->addWidget(row);
+    }
+    ui.stopsLayout->addStretch(1);
+    refreshSelectionStyles();
+}
+
 void StyleSurfaceFillPopup::rebuildRadialStopRows() {
     m_stopSpinBoxes.clear();
     m_meshXSpinBoxes.clear();
     m_meshYSpinBoxes.clear();
+    m_auroraXSpinBoxes.clear();
+    m_auroraYSpinBoxes.clear();
     m_rowSwatches.clear();
     while (QLayoutItem* item = ui.stopsLayout->takeAt(0)) {
         if (QWidget* widget = item->widget()) {
@@ -1303,7 +1644,9 @@ void StyleSurfaceFillPopup::refreshSelectionStyles() {
     const bool dark = isDarkThemeWidget(this);
     const QColor normalBorder = dark ? QColor(QStringLiteral("#414d64")) : QColor(QStringLiteral("#cbd3df"));
     const QColor selectedBorder = QColor(QStringLiteral("#7180f5"));
-    const int activeIndex = ui.typeCombo->currentIndex() == kTypeMesh ? m_selectedMeshIndex : m_selectedStopIndex;
+    const int typeIndex = ui.typeCombo->currentIndex();
+    const int activeIndex = typeIndex == kTypeMesh ? m_selectedMeshIndex
+        : (typeIndex == kTypeAurora ? m_selectedAuroraIndex : m_selectedStopIndex);
     for (int i = 0; i < m_rowSwatches.size(); ++i) {
         aw::BorderedButton* swatch = m_rowSwatches.at(i);
         if (!swatch)
@@ -1353,6 +1696,18 @@ void StyleSurfaceFillPopup::editMeshPointColor(int index) {
     });
 }
 
+void StyleSurfaceFillPopup::editAuroraRibbonColor(int index) {
+    if (index < 0 || index >= m_auroraRibbons.size())
+        return;
+    openColorPicker(m_auroraRibbons.at(index).color, [this, index](const QColor& picked) {
+        if (index < 0 || index >= m_auroraRibbons.size() || !picked.isValid())
+            return;
+        m_auroraRibbons[index].color = picked;
+        rebuildAuroraRibbonRows();
+        refreshPreview();
+    });
+}
+
 void StyleSurfaceFillPopup::editStopColor(int index) {
     if (index < 0 || index >= m_stops.size())
         return;
@@ -1372,13 +1727,21 @@ void StyleSurfaceFillPopup::refreshSolidButton() {
     ui.solidColorButton->setToolTip(m_solidColor.name(QColor::HexArgb));
 }
 
+void StyleSurfaceFillPopup::refreshAuroraBaseButton() {
+    ui.auroraBaseColorButton->setBackgroundNormal(m_auroraBaseColor);
+    ui.auroraBaseColorButton->setBackgroundHover(m_auroraBaseColor);
+    ui.auroraBaseColorButton->setBackgroundPressed(m_auroraBaseColor);
+    ui.auroraBaseColorButton->setToolTip(m_auroraBaseColor.name(QColor::HexArgb));
+}
+
 void StyleSurfaceFillPopup::syncModeVisibility() {
     const int typeIndex = ui.typeCombo->currentIndex();
     const bool isLinear = typeIndex == kTypeLinear;
     const bool isMesh = typeIndex == kTypeMesh;
     const bool isRadial = typeIndex == kTypeRadial;
     const bool isConical = typeIndex == kTypeConical;
-    const bool isGradient = isLinear || isMesh || isRadial || isConical;
+    const bool isAurora = typeIndex == kTypeAurora;
+    const bool isGradient = isLinear || isMesh || isRadial || isConical || isAurora;
 
     // Hide inactive controls before showing newly active ones so sibling controls
     // in the same row are never visible simultaneously and never inflate SetMinimumSize.
@@ -1394,6 +1757,8 @@ void StyleSurfaceFillPopup::syncModeVisibility() {
     }
     if (!isRadial && !isConical)
         ui.radialControls->hide();
+    if (!isAurora)
+        ui.auroraBaseControls->hide();
     if (!isLinear && !isRadial)
         ui.spreadControls->hide();
 
@@ -1403,6 +1768,7 @@ void StyleSurfaceFillPopup::syncModeVisibility() {
     ui.radiusSpin->setVisible(isRadial);
     ui.angleLabel->setVisible(isConical);
     ui.angleSpin->setVisible(isConical);
+    ui.auroraBaseControls->setVisible(isAurora);
     ui.spreadControls->setVisible(isLinear || isRadial);
     ui.ninePatchGroup->setVisible(typeIndex == kTypeImage
         && ui.imageFillModeCombo->currentIndex() == static_cast<int>(SurfaceFill::ImageFillMode::NinePatch));
@@ -1413,8 +1779,16 @@ void StyleSurfaceFillPopup::syncModeVisibility() {
         ui.modeStack->setCurrentWidget(ui.pageSolid);
     } else if (isGradient) {
         ui.modeStack->setCurrentWidget(ui.pageGradient);
-        ui.stopsLabel->setText(isMesh ? QStringLiteral("Mesh points") : QStringLiteral("Color stops"));
-        ui.addStopButton->setText(isMesh ? QStringLiteral("Add point") : QStringLiteral("Add stop"));
+        if (isMesh) {
+            ui.stopsLabel->setText(QStringLiteral("Mesh points"));
+            ui.addStopButton->setText(QStringLiteral("Add point"));
+        } else if (isAurora) {
+            ui.stopsLabel->setText(QStringLiteral("Aurora ribbons"));
+            ui.addStopButton->setText(QStringLiteral("Add ribbon"));
+        } else {
+            ui.stopsLabel->setText(QStringLiteral("Color stops"));
+            ui.addStopButton->setText(QStringLiteral("Add stop"));
+        }
     } else {
         ui.modeStack->setCurrentWidget(ui.pageImage);
     }
@@ -1427,34 +1801,46 @@ void StyleSurfaceFillPopup::syncModeVisibility() {
         ui.hintLabel->setText(QStringLiteral("Drag or click on the preview to move the center, or drag the ring handle to adjust radius."));
     } else if (isConical) {
         ui.hintLabel->setText(QStringLiteral("Drag or click on the preview to move the center, or drag the angle handle to rotate."));
+    } else if (isAurora) {
+        ui.hintLabel->setText(QStringLiteral("Click on the preview to add an aurora ribbon, drag handles to reposition, or double-click to edit color."));
     } else {
         ui.hintLabel->setText(QStringLiteral("Configure a solid color, gradient, or image fill."));
     }
 
+    ui.grainRow->setVisible(typeIndex != kTypeNone);
     ui.opacityRow->setVisible(typeIndex != kTypeNone);
     ui.clearButton->setEnabled(typeIndex != kTypeNone);
 }
 
 SurfaceFill StyleSurfaceFillPopup::buildFill(bool resolveImageForPreview) const {
     const qreal opacity = ui.opacitySlider->value() / 100.0;
+    const qreal grain = ui.grainSlider->value() / 100.0;
+    const auto withGrain = [&](SurfaceFill fill) -> SurfaceFill {
+        if (grain > 1e-4 && !fill.isEmpty())
+            fill.setGrainStrength(grain);
+        return fill;
+    };
+
     const int typeIndex = ui.typeCombo->currentIndex();
     const QGradient::Spread spread = spreadFromComboIndex(ui.spreadCombo->currentIndex());
     if (typeIndex == kTypeSolid)
-        return SurfaceFill::solid(m_solidColor, opacity);
+        return withGrain(SurfaceFill::solid(m_solidColor, opacity));
     if (typeIndex == kTypeLinear)
-        return SurfaceFill::linearGradient(ui.linearAngleSpin->value(), m_stops, opacity, spread);
+        return withGrain(SurfaceFill::linearGradient(ui.linearAngleSpin->value(), m_stops, opacity, spread));
     if (typeIndex == kTypeMesh)
-        return SurfaceFill::meshGradient(m_meshPoints, opacity);
+        return withGrain(SurfaceFill::meshGradient(m_meshPoints, opacity));
     if (typeIndex == kTypeRadial) {
-        return SurfaceFill::radialGradient(m_stops,
-                                           QPointF(ui.centerXSpin->value() / 100.0, ui.centerYSpin->value() / 100.0),
-                                           ui.radiusSpin->value() / 100.0, opacity, spread);
+        return withGrain(SurfaceFill::radialGradient(m_stops,
+                                                     QPointF(ui.centerXSpin->value() / 100.0, ui.centerYSpin->value() / 100.0),
+                                                     ui.radiusSpin->value() / 100.0, opacity, spread));
     }
     if (typeIndex == kTypeConical) {
-        return SurfaceFill::conicalGradient(m_stops,
-                                            QPointF(ui.centerXSpin->value() / 100.0, ui.centerYSpin->value() / 100.0),
-                                            ui.angleSpin->value(), opacity);
+        return withGrain(SurfaceFill::conicalGradient(m_stops,
+                                                      QPointF(ui.centerXSpin->value() / 100.0, ui.centerYSpin->value() / 100.0),
+                                                      ui.angleSpin->value(), opacity));
     }
+    if (typeIndex == kTypeAurora)
+        return withGrain(SurfaceFill::auroraGradient(m_auroraBaseColor, m_auroraRibbons, opacity));
     if (typeIndex == kTypeImage) {
         const QString source = ui.imagePathEdit->text().trimmed();
         if (source.isEmpty())
@@ -1468,15 +1854,17 @@ SurfaceFill StyleSurfaceFillPopup::buildFill(bool resolveImageForPreview) const 
             if (!resolved.isEmpty())
                 fill = fill.withResolvedImageFile(resolved);
         }
-        return fill;
+        return withGrain(fill);
     }
     return SurfaceFill::none();
 }
 
 void StyleSurfaceFillPopup::refreshPreview() {
     if (m_previewCanvas) {
-        const int selectedIndex = ui.typeCombo->currentIndex() == kTypeMesh ? m_selectedMeshIndex : m_selectedStopIndex;
-        m_previewCanvas->setFill(buildFill(true), m_stops, m_meshPoints, selectedIndex);
+        const int typeIndex = ui.typeCombo->currentIndex();
+        const int selectedIndex = typeIndex == kTypeMesh ? m_selectedMeshIndex
+            : (typeIndex == kTypeAurora ? m_selectedAuroraIndex : m_selectedStopIndex);
+        m_previewCanvas->setFill(buildFill(true), m_stops, m_meshPoints, m_auroraRibbons, selectedIndex);
     }
 }
 
@@ -1498,6 +1886,16 @@ void StyleSurfaceFillPopup::on_solidColorButton_clicked() {
             return;
         m_solidColor = picked;
         refreshSolidButton();
+        refreshPreview();
+    });
+}
+
+void StyleSurfaceFillPopup::on_auroraBaseColorButton_clicked() {
+    openColorPicker(m_auroraBaseColor, [this](const QColor& picked) {
+        if (!picked.isValid())
+            return;
+        m_auroraBaseColor = picked;
+        refreshAuroraBaseButton();
         refreshPreview();
     });
 }
@@ -1539,6 +1937,21 @@ void StyleSurfaceFillPopup::on_addStopButton_clicked() {
         m_meshPoints.append({pos, color});
         m_selectedMeshIndex = m_meshPoints.size() - 1;
         rebuildMeshPointRows();
+        refreshPreview();
+        return;
+    }
+    if (ui.typeCombo->currentIndex() == kTypeAurora) {
+        SurfaceFill::AuroraRibbon ribbon;
+        const int count = m_auroraRibbons.size();
+        ribbon.center = QPointF(qBound(0.15, 0.35 + (count % 3) * 0.16, 0.85),
+                                qBound(0.2, 0.4 + ((count / 3) % 2) * 0.2, 0.8));
+        ribbon.radiusX = 0.62;
+        ribbon.radiusY = 0.22;
+        ribbon.angle = -22.0;
+        ribbon.color = QColor(56, 189, 248, 175);
+        m_auroraRibbons.append(ribbon);
+        m_selectedAuroraIndex = m_auroraRibbons.size() - 1;
+        rebuildAuroraRibbonRows();
         refreshPreview();
         return;
     }
@@ -1621,6 +2034,12 @@ void StyleSurfaceFillPopup::on_marginRightSpin_valueChanged(int) {
 }
 
 void StyleSurfaceFillPopup::on_marginBottomSpin_valueChanged(int) {
+    if (!m_updating)
+        refreshPreview();
+}
+
+void StyleSurfaceFillPopup::on_grainSlider_valueChanged(int value) {
+    ui.grainValueLabel->setText(QStringLiteral("%1%").arg(value));
     if (!m_updating)
         refreshPreview();
 }

@@ -1,5 +1,6 @@
 #include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
@@ -130,15 +131,35 @@ void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const But
         options.backgroundFill->paint(painter, border.rect, options.cornerRadius, options.circle);
 
     const bool drawSolidBackground = !useSurfaceFill && options.drawBackground && options.background.isValid() && options.background.alpha() > 0;
-    painter.setPen(border.pen);
-    painter.setBrush(drawSolidBackground ? QBrush(options.background) : QBrush(Qt::NoBrush));
-    if (options.drawBorder || drawSolidBackground) {
+    if (drawSolidBackground) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QBrush(options.background));
         if (options.circle) {
             const qreal side = qMin(border.rect.width(), border.rect.height());
             painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
         } else {
             painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
         }
+    }
+
+    if (options.surfaceEffect && options.surfaceEffect->isActive())
+        options.surfaceEffect->paintOverlay(painter, border.rect, options.cornerRadius, options.circle);
+
+    if (options.drawBorder && border.pen.style() != Qt::NoPen) {
+        painter.setPen(border.pen);
+        painter.setBrush(Qt::NoBrush);
+        if (options.circle) {
+            const qreal side = qMin(border.rect.width(), border.rect.height());
+            painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
+        } else {
+            painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
+        }
+    }
+
+    if (options.surfaceEffect && options.surfaceEffect->isActive()) {
+        options.surfaceEffect->paintBorderOverlay(painter, rect, options.cornerRadius,
+                                                  options.drawBorder && options.borderWidth > 0.0 ? options.borderWidth : 1.0,
+                                                  options.circle);
     }
 
     if (options.glass && options.glass->isEnabled())

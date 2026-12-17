@@ -28,6 +28,7 @@
 
 #StyleSurfaceFillPopup QLabel#hintLabel,
 #StyleSurfaceFillPopup QLabel#noneHintLabel,
+#StyleSurfaceFillPopup QLabel#grainValueLabel,
 #StyleSurfaceFillPopup QLabel#opacityValueLabel {
     font-size: 12px;
 }
@@ -41,6 +42,7 @@
 #StyleSurfaceFillPopup QWidget#pageImage,
 #StyleSurfaceFillPopup QWidget#linearControls,
 #StyleSurfaceFillPopup QWidget#radialControls,
+#StyleSurfaceFillPopup QWidget#auroraBaseControls,
 #StyleSurfaceFillPopup QWidget#spreadControls,
 #StyleSurfaceFillPopup QWidget#ninePatchGroup {
     background: transparent;
@@ -60,7 +62,8 @@
     qproperty-contentPadding: 6;
 }
 
-#StyleSurfaceFillPopup animatedwidgets--BorderedButton#solidColorButton {
+#StyleSurfaceFillPopup animatedwidgets--BorderedButton#solidColorButton,
+#StyleSurfaceFillPopup animatedwidgets--BorderedButton#auroraBaseColorButton {
     min-height: 28px;
     max-height: 28px;
     min-width: 72px;
@@ -217,6 +220,11 @@
        </item>
        <item>
         <property name="text">
+         <string>Aurora gradient</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
          <string>Image</string>
         </property>
        </item>
@@ -335,7 +343,7 @@
       </layout>
      </widget>
      <widget class="QWidget" name="pageGradient">
-      <layout class="QVBoxLayout" name="gradientLayout" stretch="0,0,0,0,1">
+      <layout class="QVBoxLayout" name="gradientLayout" stretch="0,0,0,0,0,1">
        <property name="spacing">
         <number>10</number>
        </property>
@@ -695,6 +703,66 @@
         </widget>
        </item>
        <item>
+        <widget class="QWidget" name="auroraBaseControls" native="true">
+         <layout class="QHBoxLayout" name="auroraBaseLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="auroraBaseLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>64</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Base</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::BorderedButton" name="auroraBaseColorButton">
+            <property name="text">
+             <string/>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="auroraBaseSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>20</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QWidget" name="spreadControls" native="true">
          <layout class="QHBoxLayout" name="spreadLayout" stretch="0,1">
           <property name="spacing">
@@ -1037,67 +1105,149 @@
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="opacityRow" native="true">
-     <layout class="QHBoxLayout" name="opacityLayout">
-      <property name="spacing">
-       <number>8</number>
-      </property>
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>0</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <widget class="QLabel" name="opacityLabel">
-        <property name="minimumSize">
-         <size>
-          <width>64</width>
-          <height>0</height>
-         </size>
+    <layout class="QVBoxLayout" name="slidersLayout">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <item>
+      <widget class="QWidget" name="grainRow" native="true">
+       <layout class="QHBoxLayout" name="grainLayout">
+        <property name="spacing">
+         <number>8</number>
         </property>
-        <property name="text">
-         <string>Opacity</string>
+        <property name="leftMargin">
+         <number>0</number>
         </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="aw::Slider2" name="opacitySlider">
-        <property name="maximum">
-         <number>100</number>
+        <property name="topMargin">
+         <number>0</number>
         </property>
-        <property name="value">
-         <number>100</number>
+        <property name="rightMargin">
+         <number>0</number>
         </property>
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
+        <property name="bottomMargin">
+         <number>0</number>
         </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLabel" name="opacityValueLabel">
-        <property name="minimumSize">
-         <size>
-          <width>38</width>
-          <height>0</height>
-         </size>
+        <item>
+         <widget class="QLabel" name="grainLabel">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>64</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>Grain</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="aw::Slider2" name="grainSlider">
+          <property name="maximum">
+           <number>100</number>
+          </property>
+          <property name="value">
+           <number>0</number>
+          </property>
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="grainValueLabel">
+          <property name="minimumSize">
+           <size>
+            <width>38</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>0%</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="QWidget" name="opacityRow" native="true">
+       <layout class="QHBoxLayout" name="opacityLayout">
+        <property name="spacing">
+         <number>8</number>
         </property>
-        <property name="text">
-         <string>100%</string>
+        <property name="leftMargin">
+         <number>0</number>
         </property>
-        <property name="alignment">
-         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+        <property name="topMargin">
+         <number>0</number>
         </property>
-       </widget>
-      </item>
-     </layout>
-    </widget>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="opacityLabel">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>64</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>Opacity</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="aw::Slider2" name="opacitySlider">
+          <property name="maximum">
+           <number>100</number>
+          </property>
+          <property name="value">
+           <number>100</number>
+          </property>
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="opacityValueLabel">
+          <property name="minimumSize">
+           <size>
+            <width>38</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>100%</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
     <layout class="QHBoxLayout" name="actionLayout">

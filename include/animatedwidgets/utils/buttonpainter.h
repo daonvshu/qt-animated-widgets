@@ -18,6 +18,7 @@ class QWidget;
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfaceEffect;
 class SurfaceFillTransition;
 
 struct ButtonSurfaceOptions {
@@ -30,6 +31,7 @@ struct ButtonSurfaceOptions {
     bool circle = false;
     const GlassSurface* glass = nullptr;
     SurfaceFillTransition* backgroundFill = nullptr;
+    const SurfaceEffect* surfaceEffect = nullptr;
 };
 
 class ButtonPainter final {

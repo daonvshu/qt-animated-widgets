@@ -242,7 +242,7 @@ void BorderedIconButton::paintEvent(QPaintEvent*) {
 void BorderedIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(
             painter, rect,
-            ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
+            ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition(), surfaceEffect()});
 }
 
 void BorderedIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

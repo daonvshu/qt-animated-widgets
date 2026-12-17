@@ -45,6 +45,7 @@ target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 set(animatedwidgets_style_sources
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
+    include/animatedwidgets/style/surfaceeffectstyle.h
     include/animatedwidgets/style/surfacefill.h
     src/animatedwidgets/style/surfacefill.cpp
     include/animatedwidgets/style/surfacefillpainter.h
@@ -366,6 +367,8 @@ set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/textsearchutils.h
     src/animatedwidgets/utils/treemodelutils.cpp
     src/animatedwidgets/utils/treemodelutils.h
+    include/animatedwidgets/style/surfaceeffect.h
+    src/animatedwidgets/style/surfaceeffect.cpp
     include/animatedwidgets/utils/widgetmarginutils.h
     src/animatedwidgets/utils/widgetresources.h
 )

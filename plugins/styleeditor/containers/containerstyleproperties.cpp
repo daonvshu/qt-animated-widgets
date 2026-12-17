@@ -12,7 +12,9 @@ void ContainerStyleProperties::cardBox(StylePropertyBuilder& builder) {
         border(),
         shape(),
         shadow(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 

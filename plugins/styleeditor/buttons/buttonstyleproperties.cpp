@@ -16,7 +16,9 @@ void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(),
         textLayout(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -30,7 +32,9 @@ void ButtonStyleProperties::outline(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(),
         textLayout(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -44,7 +48,9 @@ void ButtonStyleProperties::bordered(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(),
         textLayout(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -57,7 +63,9 @@ void ButtonStyleProperties::hover(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(),
         textLayout(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -70,7 +78,9 @@ void ButtonStyleProperties::filledIcon(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(true),
         iconShape(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -84,7 +94,9 @@ void ButtonStyleProperties::outlineIcon(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(true),
         iconShape(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -98,7 +110,9 @@ void ButtonStyleProperties::borderedIcon(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(true),
         iconShape(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 
@@ -111,7 +125,9 @@ void ButtonStyleProperties::hoverIcon(StylePropertyBuilder& builder) {
         cornerRadius(),
         animation(true),
         iconShape(),
-        P::glass()
+        P::glass(),
+        P::sheen(),
+        P::spotlight()
     });
 }
 

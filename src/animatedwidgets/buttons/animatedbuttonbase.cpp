@@ -1,6 +1,7 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
@@ -38,6 +39,7 @@ struct AnimatedButtonBase::Private {
         , m_contentTransition(owner)
         , m_backgroundFillTransition(owner)
         , m_glass(std::make_unique<GlassSurface>(owner))
+        , m_surfaceEffect(std::make_unique<SurfaceEffect>(owner))
     {
     }
 
@@ -98,6 +100,7 @@ struct AnimatedButtonBase::Private {
     SurfaceFillTransition m_backgroundFillTransition;
     std::array<SurfaceFill, 5> m_backgroundFills;
     std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfaceEffect> m_surfaceEffect;
     int m_animationDuration = 300;
     int m_darkerStep = 15;
     bool m_animateContentColor = false;
@@ -380,6 +383,130 @@ GlassSurface* AnimatedButtonBase::glassSurface() const {
 
 void AnimatedButtonBase::refreshGlassBackdrop() {
     d->m_glass->refreshBackdrop();
+}
+
+SurfaceEffectStyle AnimatedButtonBase::surfaceEffectStyle() const {
+    return d->m_surfaceEffect->effectStyle();
+}
+
+void AnimatedButtonBase::setSurfaceEffectStyle(const SurfaceEffectStyle& style) {
+    d->m_surfaceEffect->setEffectStyle(style);
+}
+
+bool AnimatedButtonBase::isSheenEnabled() const {
+    return d->m_surfaceEffect->isSheenEnabled();
+}
+
+void AnimatedButtonBase::setSheenEnabled(bool enabled) {
+    d->m_surfaceEffect->setSheenEnabled(enabled);
+}
+
+SurfaceEffectStyle::SheenTrigger AnimatedButtonBase::sheenTrigger() const {
+    return d->m_surfaceEffect->sheenTrigger();
+}
+
+void AnimatedButtonBase::setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger) {
+    d->m_surfaceEffect->setSheenTrigger(trigger);
+}
+
+QColor AnimatedButtonBase::sheenColor() const {
+    return d->m_surfaceEffect->sheenColor();
+}
+
+void AnimatedButtonBase::setSheenColor(const QColor& color) {
+    d->m_surfaceEffect->setSheenColor(color);
+}
+
+double AnimatedButtonBase::sheenAngle() const {
+    return d->m_surfaceEffect->sheenAngle();
+}
+
+void AnimatedButtonBase::setSheenAngle(double degrees) {
+    d->m_surfaceEffect->setSheenAngle(degrees);
+}
+
+double AnimatedButtonBase::sheenWidth() const {
+    return d->m_surfaceEffect->sheenWidth();
+}
+
+void AnimatedButtonBase::setSheenWidth(double normalizedWidth) {
+    d->m_surfaceEffect->setSheenWidth(normalizedWidth);
+}
+
+int AnimatedButtonBase::sheenDuration() const {
+    return d->m_surfaceEffect->sheenDuration();
+}
+
+void AnimatedButtonBase::setSheenDuration(int milliseconds) {
+    d->m_surfaceEffect->setSheenDuration(milliseconds);
+}
+
+int AnimatedButtonBase::sheenInterval() const {
+    return d->m_surfaceEffect->sheenInterval();
+}
+
+void AnimatedButtonBase::setSheenInterval(int milliseconds) {
+    d->m_surfaceEffect->setSheenInterval(milliseconds);
+}
+
+bool AnimatedButtonBase::isSpotlightEnabled() const {
+    return d->m_surfaceEffect->isSpotlightEnabled();
+}
+
+void AnimatedButtonBase::setSpotlightEnabled(bool enabled) {
+    d->m_surfaceEffect->setSpotlightEnabled(enabled);
+}
+
+QColor AnimatedButtonBase::spotlightColor() const {
+    return d->m_surfaceEffect->spotlightColor();
+}
+
+void AnimatedButtonBase::setSpotlightColor(const QColor& color) {
+    d->m_surfaceEffect->setSpotlightColor(color);
+}
+
+double AnimatedButtonBase::spotlightRadius() const {
+    return d->m_surfaceEffect->spotlightRadius();
+}
+
+void AnimatedButtonBase::setSpotlightRadius(double radius) {
+    d->m_surfaceEffect->setSpotlightRadius(radius);
+}
+
+bool AnimatedButtonBase::spotlightBorderHighlight() const {
+    return d->m_surfaceEffect->spotlightBorderHighlight();
+}
+
+void AnimatedButtonBase::setSpotlightBorderHighlight(bool enabled) {
+    d->m_surfaceEffect->setSpotlightBorderHighlight(enabled);
+}
+
+QColor AnimatedButtonBase::spotlightBorderColor() const {
+    return d->m_surfaceEffect->spotlightBorderColor();
+}
+
+void AnimatedButtonBase::setSpotlightBorderColor(const QColor& color) {
+    d->m_surfaceEffect->setSpotlightBorderColor(color);
+}
+
+int AnimatedButtonBase::spotlightFadeDuration() const {
+    return d->m_surfaceEffect->spotlightFadeDuration();
+}
+
+void AnimatedButtonBase::setSpotlightFadeDuration(int milliseconds) {
+    d->m_surfaceEffect->setSpotlightFadeDuration(milliseconds);
+}
+
+SurfaceEffect* AnimatedButtonBase::surfaceEffect() const {
+    return d->m_surfaceEffect.get();
+}
+
+void AnimatedButtonBase::playSheen() {
+    d->m_surfaceEffect->playSheen();
+}
+
+void AnimatedButtonBase::stopSheen() {
+    d->m_surfaceEffect->stopSheen();
 }
 
 ButtonState AnimatedButtonBase::buttonState() const {

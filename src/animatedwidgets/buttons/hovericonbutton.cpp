@@ -206,7 +206,7 @@ void HoverIconButton::paintEvent(QPaintEvent*) {
 
 void HoverIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
+                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition(), surfaceEffect()});
 }
 
 void HoverIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

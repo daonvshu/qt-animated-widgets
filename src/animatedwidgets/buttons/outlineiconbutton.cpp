@@ -226,7 +226,7 @@ void OutlineIconButton::paintEvent(QPaintEvent*) {
 
 void OutlineIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
+                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition(), surfaceEffect()});
 }
 
 void OutlineIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

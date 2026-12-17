@@ -33,6 +33,7 @@ signals:
 
 private slots:
     void on_solidColorButton_clicked();
+    void on_auroraBaseColorButton_clicked();
     void on_linearAngleSpin_valueChanged(int value);
     void on_centerXSpin_valueChanged(int value);
     void on_centerYSpin_valueChanged(int value);
@@ -48,6 +49,7 @@ private slots:
     void on_marginTopSpin_valueChanged(int value);
     void on_marginRightSpin_valueChanged(int value);
     void on_marginBottomSpin_valueChanged(int value);
+    void on_grainSlider_valueChanged(int value);
     void on_opacitySlider_valueChanged(int value);
     void on_clearButton_clicked();
     void on_cancelButton_clicked();
@@ -60,14 +62,17 @@ private:
     void loadFromCss(const QString& css);
     void rebuildGradientRows();
     void rebuildMeshPointRows();
+    void rebuildAuroraRibbonRows();
     void rebuildRadialStopRows();
     void refreshSelectionStyles();
     void sortStopsKeepingSelection(int trackIndex);
     void refreshSolidButton();
+    void refreshAuroraBaseButton();
     void refreshPreview();
     void syncModeVisibility();
     void openColorPicker(const QColor& initial, std::function<void(const QColor&)> onAccepted);
     void editMeshPointColor(int index);
+    void editAuroraRibbonColor(int index);
     void editStopColor(int index);
     animatedwidgets::SurfaceFill buildFill(bool resolveImageForPreview) const;
 
@@ -81,9 +86,17 @@ private:
     QVector<aw::SpinBox*> m_stopSpinBoxes;
     QVector<aw::SpinBox*> m_meshXSpinBoxes;
     QVector<aw::SpinBox*> m_meshYSpinBoxes;
+    QVector<aw::SpinBox*> m_auroraXSpinBoxes;
+    QVector<aw::SpinBox*> m_auroraYSpinBoxes;
     QVector<aw::BorderedButton*> m_rowSwatches;
 
     QColor m_solidColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_auroraBaseColor = QColor(QStringLiteral("#1b2238"));
+    QVector<animatedwidgets::SurfaceFill::AuroraRibbon> m_auroraRibbons = {
+        {QPointF(0.42, 0.44), 0.68, 0.28, -20.0, QColor(129, 140, 248, 155)},
+        {QPointF(0.58, 0.46), 0.72, 0.25, -24.0, QColor(56, 189, 248, 175)},
+        {QPointF(0.48, 0.56), 0.58, 0.19, -22.0, QColor(224, 242, 254, 210)}
+    };
     QVector<animatedwidgets::SurfaceFill::MeshPoint> m_meshPoints = {
         {QPointF(0.0, 0.0), QColor(QStringLiteral("#667eea"))},
         {QPointF(1.0, 0.0), QColor(QStringLiteral("#f093fb"))},
@@ -92,6 +105,7 @@ private:
     };
     QGradientStops m_stops = {{0.0, QColor(QStringLiteral("#667eea"))}, {1.0, QColor(QStringLiteral("#764ba2"))}};
     int m_selectedMeshIndex = 0;
+    int m_selectedAuroraIndex = 0;
     int m_selectedStopIndex = -1;
     QString m_acceptedCss;
     bool m_updating = false;

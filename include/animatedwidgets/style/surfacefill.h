@@ -24,6 +24,7 @@ public:
         MeshGradient,
         RadialGradient,
         ConicalGradient,
+        AuroraGradient,
         Image
     };
     Q_ENUM(Type)
@@ -39,6 +40,27 @@ public:
         }
 
         bool operator!=(const MeshPoint& other) const {
+            return !(*this == other);
+        }
+    };
+
+    struct AuroraRibbon {
+        QPointF center = QPointF(0.5, 0.5);
+        qreal radiusX = 0.65;
+        qreal radiusY = 0.24;
+        qreal angle = -20.0;
+        QColor color = QColor(QStringLiteral("#7dd3fc"));
+
+        bool operator==(const AuroraRibbon& other) const {
+            return qFuzzyCompare(center.x() + 1.0, other.center.x() + 1.0)
+                && qFuzzyCompare(center.y() + 1.0, other.center.y() + 1.0)
+                && qFuzzyCompare(radiusX + 1.0, other.radiusX + 1.0)
+                && qFuzzyCompare(radiusY + 1.0, other.radiusY + 1.0)
+                && qFuzzyCompare(angle + 1.0, other.angle + 1.0)
+                && color == other.color;
+        }
+
+        bool operator!=(const AuroraRibbon& other) const {
             return !(*this == other);
         }
     };
@@ -71,6 +93,8 @@ public:
     static SurfaceFill conicalGradient(const QColor& startColor, const QColor& endColor,
                                        const QPointF& center = QPointF(0.5, 0.5), qreal angleDegrees = 0.0,
                                        qreal opacity = 1.0);
+    static SurfaceFill auroraGradient(const QColor& baseColor, const QVector<AuroraRibbon>& ribbons,
+                                      qreal opacity = 1.0);
     static SurfaceFill fromImage(const QPixmap& pixmap, ImageFillMode mode = ImageFillMode::Cover,
                                  const QMargins& ninePatchMargins = QMargins(), qreal opacity = 1.0);
     static SurfaceFill fromImage(const QString& source, ImageFillMode mode = ImageFillMode::Cover,
@@ -87,6 +111,11 @@ public:
 
     const QVector<MeshPoint>& meshPoints() const;
     void setMeshPoints(const QVector<MeshPoint>& points);
+
+    QColor auroraBaseColor() const;
+    void setAuroraBaseColor(const QColor& color);
+    const QVector<AuroraRibbon>& auroraRibbons() const;
+    void setAuroraRibbons(const QVector<AuroraRibbon>& ribbons);
 
     QPointF center() const;
     void setCenter(const QPointF& normalizedCenter);
@@ -114,6 +143,12 @@ public:
     qreal opacity() const;
     void setOpacity(qreal opacity);
 
+    qreal grainStrength() const;
+    void setGrainStrength(qreal strength);
+    qreal grainScale() const;
+    void setGrainScale(qreal scale);
+    SurfaceFill withGrain(qreal strength, qreal scale = 1.0) const;
+
     SurfaceFill adjusted(int darkerFactor, qreal opacityMultiplier = 1.0) const;
     SurfaceFill withImageOverlay(const QColor& overlay, qreal opacityMultiplier = 1.0) const;
     SurfaceFill withResolvedImageFile(const QString& resolvedPath) const;
@@ -127,11 +162,14 @@ public:
 private:
     static QGradientStops normalizedStops(const QGradientStops& stops);
     static QVector<MeshPoint> normalizedMeshPoints(const QVector<MeshPoint>& points);
+    static QVector<AuroraRibbon> normalizedAuroraRibbons(const QVector<AuroraRibbon>& ribbons);
     static qreal normalizedAngle(qreal degrees);
 
     Type m_type = Type::None;
     QColor m_solidColor;
     QVector<MeshPoint> m_meshPoints;
+    QColor m_auroraBaseColor;
+    QVector<AuroraRibbon> m_auroraRibbons;
     QPointF m_center = QPointF(0.5, 0.5);
     qreal m_radius = 0.5;
     qreal m_angle = 0.0;
@@ -143,6 +181,8 @@ private:
     QMargins m_ninePatchMargins;
     QColor m_imageOverlay;
     qreal m_opacity = 1.0;
+    qreal m_grainStrength = 0.0;
+    qreal m_grainScale = 1.0;
 };
 
 } // namespace animatedwidgets

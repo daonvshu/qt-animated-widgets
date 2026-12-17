@@ -12,6 +12,7 @@
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
@@ -33,6 +34,8 @@ private slots:
     void crossFadeHandlesReversalAndThirdState();
     void buttonIntegrationAndQssProperties();
     void otherWidgetsSurfaceFillIntegration();
+    void auroraGradientAndGrain();
+    void surfaceEffectSheenAndSpotlight();
 };
 
 void SurfaceFillTest::cssRoundTrip() {
@@ -573,6 +576,163 @@ void SurfaceFillTest::otherWidgetsSurfaceFillIntegration() {
     popup.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
     QVERIFY(shot.pixelColor(4, 30).red() > 200);
     QVERIFY(shot.pixelColor(115, 30).blue() > 200);
+}
+
+void SurfaceFillTest::auroraGradientAndGrain() {
+    const QVector<SurfaceFill::AuroraRibbon> ribbons = {
+        {QPointF(0.50, 0.50), 0.60, 0.22, -20.0, QColor(186, 230, 253, 220)},
+        {QPointF(0.65, 0.40), 0.55, 0.20, -24.0, QColor(56, 189, 248, 160)}
+    };
+    const SurfaceFill aurora = SurfaceFill::auroraGradient(QColor(QStringLiteral("#1b2238")), ribbons, 0.9)
+                                   .withGrain(0.45, 1.5);
+    QCOMPARE(aurora.type(), SurfaceFill::Type::AuroraGradient);
+    QVERIFY(aurora.isGradient());
+    QVERIFY(qFuzzyCompare(aurora.grainStrength() + 1.0, 1.45));
+    QVERIFY(qFuzzyCompare(aurora.grainScale() + 1.0, 2.5));
+
+    bool ok = false;
+    const QString css = aurora.toCssString();
+    QVERIFY(css.startsWith(QStringLiteral("aurora-gradient(")));
+    QVERIFY(css.contains(QStringLiteral("grain(45% 1.5x)")));
+    QVERIFY(css.contains(QStringLiteral("opacity(0.9)")));
+    const SurfaceFill parsed = SurfaceFill::fromCssString(css, &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsed, aurora);
+
+    // Modifier order invariance: opacity before grain parses identically.
+    const SurfaceFill reordered = SurfaceFill::fromCssString(
+        QStringLiteral("linear-gradient(90deg, #ff0000 0%, #0000ff 100%) opacity(0.8) grain(35%)"), &ok);
+    QVERIFY(ok);
+    QCOMPARE(reordered.type(), SurfaceFill::Type::LinearGradient);
+    QVERIFY(qFuzzyCompare(reordered.opacity() + 1.0, 1.8));
+    QVERIFY(qFuzzyCompare(reordered.grainStrength() + 1.0, 1.35));
+
+    // Render aurora: center glows much brighter than dark corner.
+    const SurfaceFill plainAurora = SurfaceFill::auroraGradient(QColor(QStringLiteral("#1b2238")), ribbons);
+    QImage auroraImage(160, 80, QImage::Format_ARGB32_Premultiplied);
+    auroraImage.fill(Qt::transparent);
+    {
+        QPainter painter(&auroraImage);
+        SurfaceFillPainter::paint(painter, QRectF(auroraImage.rect()), plainAurora);
+    }
+    const QColor corner = auroraImage.pixelColor(4, 4);
+    const QColor center = auroraImage.pixelColor(80, 40);
+    QVERIFY(center.lightness() > corner.lightness() + 60);
+
+    // Render grain overlay on flat gray: introduces deterministic non-uniform texture without flicker.
+    const SurfaceFill grained = SurfaceFill::solid(QColor(128, 128, 128)).withGrain(0.8);
+    auto renderGrained = [&]() {
+        QImage image(64, 64, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        SurfaceFillPainter::paint(painter, QRectF(image.rect()), grained);
+        return image;
+    };
+    const QImage grainA = renderGrained();
+    const QImage grainB = renderGrained();
+    QCOMPARE(grainA, grainB);
+
+    int minLuma = 255;
+    int maxLuma = 0;
+    for (int y = 4; y < 60; ++y) {
+        for (int x = 4; x < 60; ++x) {
+            const int luma = grainA.pixelColor(x, y).red();
+            minLuma = qMin(minLuma, luma);
+            maxLuma = qMax(maxLuma, luma);
+        }
+    }
+    QVERIFY(maxLuma - minLuma > 30);
+
+    // Morph transition interpolates aurora ribbons and grain strength smoothly.
+    SurfaceFillTransition transition;
+    transition.setDuration(200);
+    const SurfaceFill targetAurora = SurfaceFill::auroraGradient(
+        QColor(QStringLiteral("#0f172a")),
+        {
+            {QPointF(0.30, 0.60), 0.70, 0.25, -10.0, QColor(167, 139, 250, 200)},
+            {QPointF(0.75, 0.30), 0.50, 0.20, -15.0, QColor(52, 211, 153, 180)}
+        })
+        .withGrain(0.6);
+    transition.setTarget(plainAurora, true);
+    transition.setTarget(targetAurora, false);
+    QVERIFY(transition.isRunning());
+    transition.setTarget(targetAurora, true);
+    QCOMPARE(transition.currentFill(), targetAurora);
+}
+
+void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
+    CardBox card;
+    card.setShadowVisible(false);
+    card.setBorderVisible(true);
+    card.setBorderColor(QColor(QStringLiteral("#232b42")));
+    card.setBorderWidth(2);
+    card.setCornerRadius(0);
+    card.setBackgroundColor(QColor(QStringLiteral("#181e30")));
+    card.resize(160, 80);
+
+    // Configure via QSS qproperty-* rules.
+    card.setStyleSheet(QStringLiteral(
+        "animatedwidgets--CardBox {"
+        "    qproperty-sheenEnabled: true;"
+        "    qproperty-sheenTrigger: Manual;"
+        "    qproperty-sheenAngle: 20;"
+        "    qproperty-sheenWidth: 0.35;"
+        "    qproperty-spotlightEnabled: true;"
+        "    qproperty-spotlightRadius: 60;"
+        "    qproperty-spotlightBorderHighlight: true;"
+        "}"));
+    card.ensurePolished();
+    QVERIFY(card.isSheenEnabled());
+    QCOMPARE(card.sheenTrigger(), SurfaceEffectStyle::SheenTrigger::Manual);
+    QVERIFY(card.isSpotlightEnabled());
+    QVERIFY(qFuzzyCompare(card.spotlightRadius() + 1.0, 61.0));
+    QVERIFY(card.spotlightBorderHighlight());
+
+    // Render spotlight centered at (30, 20): nearby interior & top-left border brighten while far corner stays dark.
+    card.setSpotlightColor(QColor(180, 220, 255, 190));
+    card.setSpotlightBorderColor(QColor(220, 240, 255, 240));
+    card.surfaceEffect()->setSpotlightState(QPointF(30.0, 20.0), 1.0);
+    QImage spotShot(card.size(), QImage::Format_ARGB32_Premultiplied);
+    spotShot.fill(Qt::transparent);
+    card.render(&spotShot, QPoint(), QRegion(), QWidget::RenderFlags());
+    const QColor nearSpot = spotShot.pixelColor(30, 20);
+    const QColor farCorner = spotShot.pixelColor(150, 70);
+    const QColor nearBorder = spotShot.pixelColor(30, 0);
+    const QColor farBorder = spotShot.pixelColor(150, 79);
+    QVERIFY(nearSpot.blue() > farCorner.blue() + 50);
+    QVERIFY(nearBorder.blue() > farBorder.blue() + 50);
+
+    // Disable spotlight and render sheen at midpoint (0.5): center band brightens while corners remain dark.
+    card.setSpotlightEnabled(false);
+    card.setSheenColor(QColor(255, 255, 255, 200));
+    card.surfaceEffect()->setSheenProgress(0.5);
+    QImage sheenShot(card.size(), QImage::Format_ARGB32_Premultiplied);
+    sheenShot.fill(Qt::transparent);
+    card.render(&sheenShot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(sheenShot.pixelColor(80, 40).lightness() > sheenShot.pixelColor(6, 6).lightness() + 50);
+
+    // FilledButton shares the exact same SurfaceEffect API and playSheen / stopSheen lifecycle.
+    FilledButton button;
+    button.setAnimationDuration(0);
+    button.setCornerRadius(0);
+    button.setBackgroundNormal(QColor(QStringLiteral("#1e293b")));
+    button.setSheenEnabled(true);
+    button.setSheenTrigger(SurfaceEffectStyle::SheenTrigger::Manual);
+    button.setSheenDuration(60);
+    button.playSheen();
+    QVERIFY(button.surfaceEffect()->isSheenRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(!button.surfaceEffect()->isSheenRunning(), 1000);
+
+    // Loop mode automatically restarts after sheenInterval once a sweep finishes.
+    button.show();
+    button.setSheenInterval(30);
+    button.setSheenTrigger(SurfaceEffectStyle::SheenTrigger::Loop);
+    QTRY_VERIFY_WITH_TIMEOUT(button.surfaceEffect()->isSheenRunning(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!button.surfaceEffect()->isSheenRunning(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(button.surfaceEffect()->isSheenRunning(), 1000);
+    button.stopSheen();
+    QVERIFY(!button.surfaceEffect()->isSheenRunning());
+    button.hide();
 }
 
 QTEST_MAIN(SurfaceFillTest)

@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/popups/shadowwidget.h"
+#include "animatedwidgets/style/surfaceeffectstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
@@ -10,6 +11,8 @@
 #include <QString>
 
 namespace animatedwidgets {
+
+class SurfaceEffect;
 
 class CardBox : public ShadowWidget {
     Q_OBJECT
@@ -25,6 +28,19 @@ class CardBox : public ShadowWidget {
     Q_PROPERTY(QPoint shadowOffset READ shadowOffset WRITE setShadowOffset)
     Q_PROPERTY(int shadowOffsetX READ shadowOffsetX WRITE setShadowOffsetX)
     Q_PROPERTY(int shadowOffsetY READ shadowOffsetY WRITE setShadowOffsetY)
+    Q_PROPERTY(bool sheenEnabled READ isSheenEnabled WRITE setSheenEnabled)
+    Q_PROPERTY(animatedwidgets::SurfaceEffectStyle::SheenTrigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
+    Q_PROPERTY(QColor sheenColor READ sheenColor WRITE setSheenColor)
+    Q_PROPERTY(double sheenAngle READ sheenAngle WRITE setSheenAngle)
+    Q_PROPERTY(double sheenWidth READ sheenWidth WRITE setSheenWidth)
+    Q_PROPERTY(int sheenDuration READ sheenDuration WRITE setSheenDuration)
+    Q_PROPERTY(int sheenInterval READ sheenInterval WRITE setSheenInterval)
+    Q_PROPERTY(bool spotlightEnabled READ isSpotlightEnabled WRITE setSpotlightEnabled)
+    Q_PROPERTY(QColor spotlightColor READ spotlightColor WRITE setSpotlightColor)
+    Q_PROPERTY(double spotlightRadius READ spotlightRadius WRITE setSpotlightRadius)
+    Q_PROPERTY(bool spotlightBorderHighlight READ spotlightBorderHighlight WRITE setSpotlightBorderHighlight)
+    Q_PROPERTY(QColor spotlightBorderColor READ spotlightBorderColor WRITE setSpotlightBorderColor)
+    Q_PROPERTY(int spotlightFadeDuration READ spotlightFadeDuration WRITE setSpotlightFadeDuration)
 
 public:
     explicit CardBox(QWidget* parent = nullptr);
@@ -58,9 +74,43 @@ public:
     int shadowOffsetY() const;
     void setShadowOffsetY(int y);
 
+    SurfaceEffectStyle surfaceEffectStyle() const;
+    void setSurfaceEffectStyle(const SurfaceEffectStyle& style);
+    bool isSheenEnabled() const;
+    void setSheenEnabled(bool enabled);
+    SurfaceEffectStyle::SheenTrigger sheenTrigger() const;
+    void setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger);
+    QColor sheenColor() const;
+    void setSheenColor(const QColor& color);
+    double sheenAngle() const;
+    void setSheenAngle(double degrees);
+    double sheenWidth() const;
+    void setSheenWidth(double normalizedWidth);
+    int sheenDuration() const;
+    void setSheenDuration(int milliseconds);
+    int sheenInterval() const;
+    void setSheenInterval(int milliseconds);
+    bool isSpotlightEnabled() const;
+    void setSpotlightEnabled(bool enabled);
+    QColor spotlightColor() const;
+    void setSpotlightColor(const QColor& color);
+    double spotlightRadius() const;
+    void setSpotlightRadius(double radius);
+    bool spotlightBorderHighlight() const;
+    void setSpotlightBorderHighlight(bool enabled);
+    QColor spotlightBorderColor() const;
+    void setSpotlightBorderColor(const QColor& color);
+    int spotlightFadeDuration() const;
+    void setSpotlightFadeDuration(int milliseconds);
+    SurfaceEffect* surfaceEffect() const;
+
     QRect contentRect() const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+
+public slots:
+    void playSheen();
+    void stopSheen();
 
 protected:
     QMargins effectiveContentsMargins() const override;

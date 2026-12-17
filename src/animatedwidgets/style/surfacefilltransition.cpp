@@ -66,20 +66,37 @@ SurfaceFill promoteForMorph(const SurfaceFill& fill, const SurfaceFill& referenc
         return fill;
     const QColor flatColor = fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor(0, 0, 0, 0);
     const qreal opacity = fill.type() == SurfaceFill::Type::None ? 0.0 : fill.opacity();
-    if (reference.type() == SurfaceFill::Type::LinearGradient)
-        return SurfaceFill::linearGradient(reference.angle(), {{0.0, flatColor}, {1.0, flatColor}}, opacity, reference.spread());
+    if (reference.type() == SurfaceFill::Type::LinearGradient) {
+        return SurfaceFill::linearGradient(reference.angle(), {{0.0, flatColor}, {1.0, flatColor}}, opacity, reference.spread())
+            .withGrain(fill.grainStrength(), fill.grainScale());
+    }
     if (reference.type() == SurfaceFill::Type::MeshGradient) {
         QVector<SurfaceFill::MeshPoint> points;
         points.reserve(reference.meshPoints().size());
         for (const auto& refPoint : reference.meshPoints())
             points.append({refPoint.position, flatColor});
-        return SurfaceFill::meshGradient(points, opacity);
+        return SurfaceFill::meshGradient(points, opacity).withGrain(fill.grainStrength(), fill.grainScale());
     }
-    if (reference.type() == SurfaceFill::Type::RadialGradient)
-        return SurfaceFill::radialGradient({{0.0, flatColor}, {1.0, flatColor}}, reference.center(), reference.radius(), opacity, reference.spread());
-    if (reference.type() == SurfaceFill::Type::ConicalGradient)
-        return SurfaceFill::conicalGradient({{0.0, flatColor}, {1.0, flatColor}}, reference.center(), reference.angle(), opacity);
-    return SurfaceFill::solid(flatColor, opacity);
+    if (reference.type() == SurfaceFill::Type::RadialGradient) {
+        return SurfaceFill::radialGradient({{0.0, flatColor}, {1.0, flatColor}}, reference.center(), reference.radius(), opacity, reference.spread())
+            .withGrain(fill.grainStrength(), fill.grainScale());
+    }
+    if (reference.type() == SurfaceFill::Type::ConicalGradient) {
+        return SurfaceFill::conicalGradient({{0.0, flatColor}, {1.0, flatColor}}, reference.center(), reference.angle(), opacity)
+            .withGrain(fill.grainStrength(), fill.grainScale());
+    }
+    if (reference.type() == SurfaceFill::Type::AuroraGradient) {
+        QVector<SurfaceFill::AuroraRibbon> ribbons;
+        ribbons.reserve(reference.auroraRibbons().size());
+        for (const auto& refRibbon : reference.auroraRibbons()) {
+            SurfaceFill::AuroraRibbon flatRibbon = refRibbon;
+            flatRibbon.color = QColor(refRibbon.color.red(), refRibbon.color.green(), refRibbon.color.blue(), 0);
+            ribbons.append(flatRibbon);
+        }
+        return SurfaceFill::auroraGradient(flatColor, ribbons, opacity)
+            .withGrain(fill.grainStrength(), fill.grainScale());
+    }
+    return SurfaceFill::solid(flatColor, opacity).withGrain(fill.grainStrength(), fill.grainScale());
 }
 
 bool canMorphDirectly(const SurfaceFill& from, const SurfaceFill& to) {
@@ -91,6 +108,10 @@ bool canMorphDirectly(const SurfaceFill& from, const SurfaceFill& to) {
         return false;
     if (a == SurfaceFill::Type::MeshGradient && b == SurfaceFill::Type::MeshGradient
         && from.meshPoints().size() != to.meshPoints().size()) {
+        return false;
+    }
+    if (a == SurfaceFill::Type::AuroraGradient && b == SurfaceFill::Type::AuroraGradient
+        && from.auroraRibbons().size() != to.auroraRibbons().size()) {
         return false;
     }
     if ((a == SurfaceFill::Type::LinearGradient || a == SurfaceFill::Type::RadialGradient)
@@ -165,8 +186,18 @@ struct SurfaceFillTransition::Private {
             return m_to;
 
         const qreal opacity = m_morphFrom.opacity() + (m_morphTo.opacity() - m_morphFrom.opacity()) * t;
+        const qreal grainStrength = m_morphFrom.grainStrength() + (m_morphTo.grainStrength() - m_morphFrom.grainStrength()) * t;
+        const qreal grainScale = m_morphFrom.grainScale() + (m_morphTo.grainScale() - m_morphFrom.grainScale()) * t;
+        const auto applyGrain = [&](SurfaceFill fill) -> SurfaceFill {
+            if (grainStrength > 1e-4) {
+                fill.setGrainStrength(grainStrength);
+                fill.setGrainScale(grainScale);
+            }
+            return fill;
+        };
+
         if (m_morphTo.type() == SurfaceFill::Type::Solid) {
-            return SurfaceFill::solid(interpolateColor(m_morphFrom.solidColor(), m_morphTo.solidColor(), t), opacity);
+            return applyGrain(SurfaceFill::solid(interpolateColor(m_morphFrom.solidColor(), m_morphTo.solidColor(), t), opacity));
         }
 
         if (m_morphTo.type() == SurfaceFill::Type::MeshGradient) {
@@ -180,7 +211,29 @@ struct SurfaceFillTransition::Private {
                                   fromPts.at(i).position.y() + (toPts.at(i).position.y() - fromPts.at(i).position.y()) * t);
                 points.append({pos, interpolateColor(fromPts.at(i).color, toPts.at(i).color, t)});
             }
-            return SurfaceFill::meshGradient(points, opacity);
+            return applyGrain(SurfaceFill::meshGradient(points, opacity));
+        }
+
+        if (m_morphTo.type() == SurfaceFill::Type::AuroraGradient) {
+            const auto& fromRibbons = m_morphFrom.auroraRibbons();
+            const auto& toRibbons = m_morphTo.auroraRibbons();
+            const int count = qMin(fromRibbons.size(), toRibbons.size());
+            QVector<SurfaceFill::AuroraRibbon> ribbons;
+            ribbons.reserve(count);
+            for (int i = 0; i < count; ++i) {
+                const auto& a = fromRibbons.at(i);
+                const auto& b = toRibbons.at(i);
+                SurfaceFill::AuroraRibbon r;
+                r.center = QPointF(a.center.x() + (b.center.x() - a.center.x()) * t,
+                                   a.center.y() + (b.center.y() - a.center.y()) * t);
+                r.radiusX = a.radiusX + (b.radiusX - a.radiusX) * t;
+                r.radiusY = a.radiusY + (b.radiusY - a.radiusY) * t;
+                r.angle = a.angle + (b.angle - a.angle) * t;
+                r.color = interpolateColor(a.color, b.color, t);
+                ribbons.append(r);
+            }
+            return applyGrain(SurfaceFill::auroraGradient(
+                interpolateColor(m_morphFrom.auroraBaseColor(), m_morphTo.auroraBaseColor(), t), ribbons, opacity));
         }
 
         if (m_morphTo.type() == SurfaceFill::Type::LinearGradient
@@ -193,17 +246,17 @@ struct SurfaceFillTransition::Private {
                               interpolateColor(m_alignedFromStops.at(i).second, m_alignedToStops.at(i).second, t)});
             }
             if (m_morphTo.type() == SurfaceFill::Type::LinearGradient) {
-                return SurfaceFill::linearGradient(
-                    interpolateAngle(m_morphFrom.angle(), m_morphTo.angle(), t), stops, opacity, m_morphTo.spread());
+                return applyGrain(SurfaceFill::linearGradient(
+                    interpolateAngle(m_morphFrom.angle(), m_morphTo.angle(), t), stops, opacity, m_morphTo.spread()));
             }
             const QPointF center(m_morphFrom.center().x() + (m_morphTo.center().x() - m_morphFrom.center().x()) * t,
                                  m_morphFrom.center().y() + (m_morphTo.center().y() - m_morphFrom.center().y()) * t);
             if (m_morphTo.type() == SurfaceFill::Type::RadialGradient) {
                 const qreal radius = m_morphFrom.radius() + (m_morphTo.radius() - m_morphFrom.radius()) * t;
-                return SurfaceFill::radialGradient(stops, center, radius, opacity, m_morphTo.spread());
+                return applyGrain(SurfaceFill::radialGradient(stops, center, radius, opacity, m_morphTo.spread()));
             }
             const qreal angle = interpolateAngle(m_morphFrom.angle(), m_morphTo.angle(), t);
-            return SurfaceFill::conicalGradient(stops, center, angle, opacity);
+            return applyGrain(SurfaceFill::conicalGradient(stops, center, angle, opacity));
         }
         return m_to;
     }

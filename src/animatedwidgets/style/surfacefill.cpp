@@ -280,6 +280,75 @@ bool parseMeshPoints(const QStringList& tokens, QVector<SurfaceFill::MeshPoint>&
     return points.size() >= 2;
 }
 
+bool parseAuroraRibbons(const QStringList& tokens, int firstIndex, QVector<SurfaceFill::AuroraRibbon>& ribbons) {
+    ribbons.clear();
+    for (int i = firstIndex; i < tokens.size(); ++i) {
+        const QString entry = tokens.at(i).trimmed();
+        if (entry.isEmpty())
+            continue;
+
+        // Split trailing 5 numeric tokens (cx cy rx ry angle) while preserving spaces inside rgba(...).
+        QStringList tailTokens;
+        int end = entry.size();
+        int depth = 0;
+        int colorEnd = -1;
+        for (int j = entry.size() - 1; j >= 0 && tailTokens.size() < 5; --j) {
+            const QChar ch = entry.at(j);
+            if (ch == QLatin1Char(')')) {
+                ++depth;
+            } else if (ch == QLatin1Char('(')) {
+                depth = qMax(0, depth - 1);
+            } else if (ch.isSpace() && depth == 0) {
+                if (j + 1 < end) {
+                    tailTokens.prepend(entry.mid(j + 1, end - j - 1).trimmed());
+                    if (tailTokens.size() == 5) {
+                        colorEnd = j;
+                        break;
+                    }
+                }
+                while (j > 0 && entry.at(j - 1).isSpace())
+                    --j;
+                end = j;
+            }
+        }
+
+        if (tailTokens.size() != 5 || colorEnd <= 0)
+            return false;
+
+        bool colorOk = false;
+        const QColor color = parseCssColor(entry.left(colorEnd), &colorOk);
+        qreal cx = 0.5;
+        qreal cy = 0.5;
+        qreal rx = 0.65;
+        qreal ry = 0.24;
+        if (!colorOk
+            || !parsePercentOrUnit(tailTokens.at(0), cx)
+            || !parsePercentOrUnit(tailTokens.at(1), cy)
+            || !parsePercentOrUnit(tailTokens.at(2), rx)
+            || !parsePercentOrUnit(tailTokens.at(3), ry)) {
+            return false;
+        }
+
+        QString angleToken = tailTokens.at(4).toLower();
+        if (angleToken.endsWith(QStringLiteral("deg")))
+            angleToken.chop(3);
+        bool angleOk = false;
+        const qreal angle = angleToken.toDouble(&angleOk);
+        if (!angleOk)
+            return false;
+
+        SurfaceFill::AuroraRibbon ribbon;
+        ribbon.center = QPointF(qBound(0.0, cx, 1.0), qBound(0.0, cy, 1.0));
+        ribbon.radiusX = qBound(0.05, rx, 2.5);
+        ribbon.radiusY = qBound(0.05, ry, 2.5);
+        ribbon.angle = angle;
+        ribbon.color = color;
+        ribbons.append(ribbon);
+    }
+
+    return !ribbons.isEmpty();
+}
+
 QColor adjustStopColor(const QColor& color, int darkerFactor, qreal opacityMultiplier) {
     if (!color.isValid())
         return color;
@@ -402,6 +471,15 @@ SurfaceFill SurfaceFill::conicalGradient(const QColor& startColor, const QColor&
     return conicalGradient({{0.0, startColor}, {1.0, endColor}}, center, angleDegrees, opacity);
 }
 
+SurfaceFill SurfaceFill::auroraGradient(const QColor& baseColor, const QVector<AuroraRibbon>& ribbons, qreal opacity) {
+    SurfaceFill fill;
+    fill.m_type = Type::AuroraGradient;
+    fill.m_auroraBaseColor = baseColor.isValid() ? baseColor : QColor(QStringLiteral("#1b2238"));
+    fill.m_auroraRibbons = normalizedAuroraRibbons(ribbons);
+    fill.m_opacity = qBound(0.0, opacity, 1.0);
+    return fill;
+}
+
 SurfaceFill SurfaceFill::fromImage(const QPixmap& pixmap, ImageFillMode mode, const QMargins& ninePatchMargins, qreal opacity) {
     SurfaceFill fill;
     fill.m_type = Type::Image;
@@ -434,7 +512,8 @@ bool SurfaceFill::isEmpty() const {
 
 bool SurfaceFill::isGradient() const {
     return m_type == Type::LinearGradient || m_type == Type::MeshGradient
-        || m_type == Type::RadialGradient || m_type == Type::ConicalGradient;
+        || m_type == Type::RadialGradient || m_type == Type::ConicalGradient
+        || m_type == Type::AuroraGradient;
 }
 
 bool SurfaceFill::isImage() const {
@@ -467,6 +546,8 @@ bool SurfaceFill::isOpaque() const {
                 return false;
         }
         return true;
+    case Type::AuroraGradient:
+        return m_auroraBaseColor.isValid() && m_auroraBaseColor.alpha() == 255;
     case Type::Image: {
         if (m_imageFillMode == ImageFillMode::Contain)
             return false;
@@ -494,6 +575,23 @@ const QVector<SurfaceFill::MeshPoint>& SurfaceFill::meshPoints() const {
 
 void SurfaceFill::setMeshPoints(const QVector<MeshPoint>& points) {
     m_meshPoints = normalizedMeshPoints(points);
+}
+
+QColor SurfaceFill::auroraBaseColor() const {
+    return m_auroraBaseColor;
+}
+
+void SurfaceFill::setAuroraBaseColor(const QColor& color) {
+    if (color.isValid())
+        m_auroraBaseColor = color;
+}
+
+const QVector<SurfaceFill::AuroraRibbon>& SurfaceFill::auroraRibbons() const {
+    return m_auroraRibbons;
+}
+
+void SurfaceFill::setAuroraRibbons(const QVector<AuroraRibbon>& ribbons) {
+    m_auroraRibbons = normalizedAuroraRibbons(ribbons);
 }
 
 QPointF SurfaceFill::center() const {
@@ -598,6 +696,29 @@ void SurfaceFill::setOpacity(qreal opacity) {
     m_opacity = qBound(0.0, opacity, 1.0);
 }
 
+qreal SurfaceFill::grainStrength() const {
+    return m_grainStrength;
+}
+
+void SurfaceFill::setGrainStrength(qreal strength) {
+    m_grainStrength = qIsFinite(strength) ? qBound(0.0, strength, 1.0) : 0.0;
+}
+
+qreal SurfaceFill::grainScale() const {
+    return m_grainScale;
+}
+
+void SurfaceFill::setGrainScale(qreal scale) {
+    m_grainScale = qIsFinite(scale) ? qBound(0.5, scale, 4.0) : 1.0;
+}
+
+SurfaceFill SurfaceFill::withGrain(qreal strength, qreal scale) const {
+    SurfaceFill result = *this;
+    result.setGrainStrength(strength);
+    result.setGrainScale(scale);
+    return result;
+}
+
 SurfaceFill SurfaceFill::adjusted(int darkerFactor, qreal opacityMultiplier) const {
     SurfaceFill result = *this;
     const qreal clampedOpacity = qBound(0.0, opacityMultiplier, 1.0);
@@ -618,6 +739,12 @@ SurfaceFill SurfaceFill::adjusted(int darkerFactor, qreal opacityMultiplier) con
     case Type::ConicalGradient:
         for (auto& stop : result.m_stops)
             stop.second = adjustStopColor(stop.second, darkerFactor, 1.0);
+        result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
+        return result;
+    case Type::AuroraGradient:
+        result.m_auroraBaseColor = adjustStopColor(m_auroraBaseColor, darkerFactor, 1.0);
+        for (auto& ribbon : result.m_auroraRibbons)
+            ribbon.color = adjustStopColor(ribbon.color, darkerFactor, 1.0);
         result.m_opacity = qBound(0.0, m_opacity * clampedOpacity, 1.0);
         return result;
     case Type::Image: {
@@ -722,6 +849,22 @@ QString SurfaceFill::toCssString() const {
         base = QStringLiteral("conical-gradient(%1)").arg(parts.join(QStringLiteral(", ")));
         break;
     }
+    case Type::AuroraGradient: {
+        QStringList parts;
+        parts.reserve(m_auroraRibbons.size() + 1);
+        parts.append(formatCssColor(m_auroraBaseColor));
+        for (const auto& ribbon : m_auroraRibbons) {
+            parts.append(QStringLiteral("%1 %2% %3% %4% %5% %6deg")
+                             .arg(formatCssColor(ribbon.color),
+                                  formatNumber(ribbon.center.x() * 100.0),
+                                  formatNumber(ribbon.center.y() * 100.0),
+                                  formatNumber(ribbon.radiusX * 100.0),
+                                  formatNumber(ribbon.radiusY * 100.0),
+                                  formatNumber(ribbon.angle)));
+        }
+        base = QStringLiteral("aurora-gradient(%1)").arg(parts.join(QStringLiteral(", ")));
+        break;
+    }
     case Type::Image: {
         QString mode = fillModeToString(m_imageFillMode);
         if (m_imageFillMode == ImageFillMode::NinePatch) {
@@ -736,6 +879,12 @@ QString SurfaceFill::toCssString() const {
     }
     }
 
+    if (m_grainStrength > 1e-4) {
+        if (!qFuzzyCompare(m_grainScale + 1.0, 2.0))
+            base += QStringLiteral(" grain(%1% %2x)").arg(formatNumber(m_grainStrength * 100.0), formatNumber(m_grainScale));
+        else
+            base += QStringLiteral(" grain(%1%)").arg(formatNumber(m_grainStrength * 100.0));
+    }
     if (m_opacity < 1.0 - 1e-4)
         base += QStringLiteral(" opacity(%1)").arg(formatNumber(m_opacity));
     return base;
@@ -752,17 +901,54 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
     }
 
     qreal opacity = 1.0;
+    qreal grainStrength = 0.0;
+    qreal grainScale = 1.0;
     static const QRegularExpression opacitySuffix(
         QStringLiteral(R"(\s+opacity\(\s*([0-9]*\.?[0-9]+%?)\s*\)$)"),
         QRegularExpression::CaseInsensitiveOption);
-    const QRegularExpressionMatch opacityMatch = opacitySuffix.match(text);
-    if (opacityMatch.hasMatch()) {
-        qreal parsed = 1.0;
-        if (!parsePercentOrUnit(opacityMatch.captured(1), parsed))
-            return {};
-        opacity = qBound(0.0, parsed, 1.0);
-        text = text.left(opacityMatch.capturedStart()).trimmed();
+    static const QRegularExpression grainSuffix(
+        QStringLiteral(R"(\s+grain\(\s*([0-9]*\.?[0-9]+%?)(?:\s+([0-9]*\.?[0-9]+)x?)?\s*\)$)"),
+        QRegularExpression::CaseInsensitiveOption);
+
+    bool matchedModifier = true;
+    while (matchedModifier) {
+        matchedModifier = false;
+        const QRegularExpressionMatch opacityMatch = opacitySuffix.match(text);
+        if (opacityMatch.hasMatch()) {
+            qreal parsed = 1.0;
+            if (!parsePercentOrUnit(opacityMatch.captured(1), parsed))
+                return {};
+            opacity = qBound(0.0, parsed, 1.0);
+            text = text.left(opacityMatch.capturedStart()).trimmed();
+            matchedModifier = true;
+            continue;
+        }
+        const QRegularExpressionMatch grainMatch = grainSuffix.match(text);
+        if (grainMatch.hasMatch()) {
+            qreal parsedStrength = 0.0;
+            if (!parsePercentOrUnit(grainMatch.captured(1), parsedStrength))
+                return {};
+            grainStrength = qBound(0.0, parsedStrength, 1.0);
+            const QString scaleToken = grainMatch.captured(2);
+            if (!scaleToken.isEmpty()) {
+                bool scaleOk = false;
+                const qreal parsedScale = scaleToken.toDouble(&scaleOk);
+                if (!scaleOk)
+                    return {};
+                grainScale = qBound(0.5, parsedScale, 4.0);
+            }
+            text = text.left(grainMatch.capturedStart()).trimmed();
+            matchedModifier = true;
+        }
     }
+
+    const auto applyModifiers = [&](SurfaceFill fill) -> SurfaceFill {
+        if (grainStrength > 1e-4) {
+            fill.setGrainStrength(grainStrength);
+            fill.setGrainScale(grainScale);
+        }
+        return fill;
+    };
 
     const QString lower = text.toLower();
     if (lower.startsWith(QStringLiteral("linear-gradient(")) && text.endsWith(QLatin1Char(')'))) {
@@ -801,7 +987,7 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
             return {};
         if (ok)
             *ok = true;
-        return linearGradient(angle, stops, opacity, spread);
+        return applyModifiers(linearGradient(angle, stops, opacity, spread));
     }
 
     if (lower.startsWith(QStringLiteral("mesh-gradient(")) && text.endsWith(QLatin1Char(')'))) {
@@ -812,7 +998,24 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
             return {};
         if (ok)
             *ok = true;
-        return meshGradient(points, opacity);
+        return applyModifiers(meshGradient(points, opacity));
+    }
+
+    if (lower.startsWith(QStringLiteral("aurora-gradient(")) && text.endsWith(QLatin1Char(')'))) {
+        const QString inner = text.mid(16, text.size() - 17);
+        const QStringList args = splitTopLevel(inner, QLatin1Char(','));
+        if (args.size() < 2)
+            return {};
+        bool baseOk = false;
+        const QColor baseColor = parseCssColor(args.first(), &baseOk);
+        if (!baseOk)
+            return {};
+        QVector<AuroraRibbon> ribbons;
+        if (!parseAuroraRibbons(args, 1, ribbons))
+            return {};
+        if (ok)
+            *ok = true;
+        return applyModifiers(auroraGradient(baseColor, ribbons, opacity));
     }
 
     if (lower.startsWith(QStringLiteral("radial-gradient(")) && text.endsWith(QLatin1Char(')'))) {
@@ -852,7 +1055,7 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
             return {};
         if (ok)
             *ok = true;
-        return radialGradient(stops, center, radius, opacity, spread);
+        return applyModifiers(radialGradient(stops, center, radius, opacity, spread));
     }
 
     if ((lower.startsWith(QStringLiteral("conical-gradient(")) || lower.startsWith(QStringLiteral("conic-gradient(")))
@@ -908,7 +1111,7 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
             return {};
         if (ok)
             *ok = true;
-        return conicalGradient(stops, center, angle, opacity);
+        return applyModifiers(conicalGradient(stops, center, angle, opacity));
     }
 
     const auto parseImageMode = [](const QString& modeText, ImageFillMode& mode, QMargins& margins) -> bool {
@@ -969,7 +1172,7 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
             return {};
         if (ok)
             *ok = true;
-        return fromImage(source, mode, margins, opacity);
+        return applyModifiers(fromImage(source, mode, margins, opacity));
     }
 
     if (lower.startsWith(QStringLiteral("url("))) {
@@ -983,7 +1186,7 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
                 return {};
             if (ok)
                 *ok = true;
-            return fromImage(source, mode, margins, opacity);
+            return applyModifiers(fromImage(source, mode, margins, opacity));
         }
     }
 
@@ -992,15 +1195,19 @@ SurfaceFill SurfaceFill::fromCssString(const QString& raw, bool* ok) {
     if (colorOk) {
         if (ok)
             *ok = true;
-        return solid(color, opacity);
+        return applyModifiers(solid(color, opacity));
     }
 
     return {};
 }
 
 bool SurfaceFill::operator==(const SurfaceFill& other) const {
-    if (m_type != other.m_type || !qFuzzyCompare(m_opacity + 1.0, other.m_opacity + 1.0))
+    if (m_type != other.m_type
+        || !qFuzzyCompare(m_opacity + 1.0, other.m_opacity + 1.0)
+        || !qFuzzyCompare(m_grainStrength + 1.0, other.m_grainStrength + 1.0)
+        || !qFuzzyCompare(m_grainScale + 1.0, other.m_grainScale + 1.0)) {
         return false;
+    }
     switch (m_type) {
     case Type::None:
         return true;
@@ -1023,6 +1230,9 @@ bool SurfaceFill::operator==(const SurfaceFill& other) const {
             && qFuzzyCompare(m_center.y() + 1.0, other.m_center.y() + 1.0)
             && qFuzzyCompare(m_angle + 1.0, other.m_angle + 1.0)
             && m_stops == other.m_stops;
+    case Type::AuroraGradient:
+        return m_auroraBaseColor == other.m_auroraBaseColor
+            && m_auroraRibbons == other.m_auroraRibbons;
     case Type::Image:
         return m_imageSource == other.m_imageSource
             && m_image.cacheKey() == other.m_image.cacheKey()
@@ -1060,6 +1270,35 @@ QVector<SurfaceFill::MeshPoint> SurfaceFill::normalizedMeshPoints(const QVector<
         const qreal x = qIsFinite(point.position.x()) ? qBound(0.0, point.position.x(), 1.0) : 0.5;
         const qreal y = qIsFinite(point.position.y()) ? qBound(0.0, point.position.y(), 1.0) : 0.5;
         result.append({QPointF(x, y), point.color});
+    }
+    return result;
+}
+
+QVector<SurfaceFill::AuroraRibbon> SurfaceFill::normalizedAuroraRibbons(const QVector<AuroraRibbon>& ribbons) {
+    if (ribbons.isEmpty()) {
+        AuroraRibbon fallback;
+        fallback.center = QPointF(0.5, 0.52);
+        fallback.radiusX = 0.68;
+        fallback.radiusY = 0.24;
+        fallback.angle = -22.0;
+        fallback.color = QColor(186, 230, 253, 200);
+        return {fallback};
+    }
+    QVector<AuroraRibbon> result;
+    result.reserve(ribbons.size());
+    for (const auto& ribbon : ribbons) {
+        AuroraRibbon clean;
+        clean.center = QPointF(qIsFinite(ribbon.center.x()) ? qBound(0.0, ribbon.center.x(), 1.0) : 0.5,
+                               qIsFinite(ribbon.center.y()) ? qBound(0.0, ribbon.center.y(), 1.0) : 0.5);
+        clean.radiusX = qIsFinite(ribbon.radiusX) ? qBound(0.05, ribbon.radiusX, 2.5) : 0.65;
+        clean.radiusY = qIsFinite(ribbon.radiusY) ? qBound(0.05, ribbon.radiusY, 2.5) : 0.24;
+        clean.angle = qIsFinite(ribbon.angle) ? std::fmod(ribbon.angle, 360.0) : 0.0;
+        if (clean.angle > 180.0)
+            clean.angle -= 360.0;
+        else if (clean.angle <= -180.0)
+            clean.angle += 360.0;
+        clean.color = ribbon.color;
+        result.append(clean);
     }
     return result;
 }
