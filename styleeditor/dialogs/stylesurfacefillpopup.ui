@@ -1,0 +1,1172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>StyleSurfaceFillPopup</class>
+ <widget class="QWidget" name="StyleSurfaceFillPopup">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>480</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">QWidget#StyleSurfaceFillPopup {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+}
+
+#StyleSurfaceFillPopup QLabel {
+    background: transparent;
+}
+
+#StyleSurfaceFillPopup QLabel#titleLabel {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+#StyleSurfaceFillPopup QLabel#hintLabel,
+#StyleSurfaceFillPopup QLabel#noneHintLabel,
+#StyleSurfaceFillPopup QLabel#opacityValueLabel {
+    font-size: 12px;
+}
+
+#StyleSurfaceFillPopup QScrollArea#stopsScrollArea,
+#StyleSurfaceFillPopup QWidget#stopsContainer,
+#StyleSurfaceFillPopup QStackedWidget#modeStack,
+#StyleSurfaceFillPopup QWidget#pageNone,
+#StyleSurfaceFillPopup QWidget#pageSolid,
+#StyleSurfaceFillPopup QWidget#pageGradient,
+#StyleSurfaceFillPopup QWidget#pageImage,
+#StyleSurfaceFillPopup QWidget#linearControls,
+#StyleSurfaceFillPopup QWidget#radialControls,
+#StyleSurfaceFillPopup QWidget#spreadControls,
+#StyleSurfaceFillPopup QWidget#ninePatchGroup {
+    background: transparent;
+    border: none;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--ComboBox,
+#StyleSurfaceFillPopup animatedwidgets--LineEdit,
+#StyleSurfaceFillPopup animatedwidgets--SpinBox {
+    background: transparent;
+    border: none;
+    min-height: 28px;
+    max-height: 28px;
+    qproperty-borderVisible: true;
+    qproperty-borderWidth: 1;
+    qproperty-cornerRadius: 6;
+    qproperty-contentPadding: 6;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--BorderedButton#solidColorButton {
+    min-height: 28px;
+    max-height: 28px;
+    min-width: 72px;
+    qproperty-cornerRadius: 6;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton#addStopButton,
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton#chooseResourceButton,
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton#browseFileButton {
+    min-height: 28px;
+    max-height: 28px;
+    qproperty-cornerRadius: 6;
+    qproperty-contentHorizontalPadding: 10;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton[anglePreset="true"] {
+    min-height: 26px;
+    max-height: 26px;
+    min-width: 40px;
+    qproperty-cornerRadius: 6;
+    qproperty-contentHorizontalPadding: 6;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--HoverIconButton {
+    qproperty-cornerRadius: 6;
+    qproperty-animateContentColor: true;
+}
+
+#StyleSurfaceFillPopup animatedwidgets--FilledButton#acceptButton,
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton#clearButton,
+#StyleSurfaceFillPopup animatedwidgets--OutlineButton#cancelButton {
+    min-height: 28px;
+    max-height: 28px;
+    min-width: 72px;
+    qproperty-cornerRadius: 6;
+    qproperty-animateContentColor: true;
+}</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout" stretch="0,0,0,0,1,0,0">
+   <property name="sizeConstraint">
+    <enum>QLayout::SetMinimumSize</enum>
+   </property>
+   <property name="spacing">
+    <number>12</number>
+   </property>
+   <property name="leftMargin">
+    <number>24</number>
+   </property>
+   <property name="topMargin">
+    <number>24</number>
+   </property>
+   <property name="rightMargin">
+    <number>24</number>
+   </property>
+   <property name="bottomMargin">
+    <number>24</number>
+   </property>
+   <item>
+    <widget class="QLabel" name="titleLabel">
+     <property name="text">
+      <string>Background fill</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="hintLabel">
+     <property name="text">
+      <string>Configure a solid color, gradient, or image fill.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="previewHost" native="true">
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>124</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>16777215</width>
+       <height>124</height>
+      </size>
+     </property>
+     <layout class="QVBoxLayout" name="previewHostLayout">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="typeRowLayout" stretch="0,1">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="QLabel" name="typeLabel">
+       <property name="minimumSize">
+        <size>
+         <width>64</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="text">
+        <string>Type</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="aw::ComboBox" name="typeCombo">
+       <item>
+        <property name="text">
+         <string>None</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Solid color</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Linear gradient</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Mesh gradient</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Radial gradient</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Conical gradient</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>Image</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QStackedWidget" name="modeStack">
+     <widget class="QWidget" name="pageNone">
+      <layout class="QVBoxLayout" name="noneLayout">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>6</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="noneHintLabel">
+         <property name="text">
+          <string>No custom fill configured. The widget uses its regular background color.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="noneSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="pageSolid">
+      <layout class="QVBoxLayout" name="solidLayout">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>4</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <layout class="QHBoxLayout" name="solidColorRow">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="solidColorLabel">
+           <property name="minimumSize">
+            <size>
+             <width>64</width>
+             <height>0</height>
+            </size>
+           </property>
+           <property name="text">
+            <string>Color</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::BorderedButton" name="solidColorButton">
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="solidColorSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>10</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <spacer name="solidSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="pageGradient">
+      <layout class="QVBoxLayout" name="gradientLayout" stretch="0,0,0,0,1">
+       <property name="spacing">
+        <number>10</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QWidget" name="linearControls" native="true">
+         <layout class="QHBoxLayout" name="linearLayout">
+          <property name="spacing">
+           <number>6</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="linearAngleLabel">
+            <property name="minimumSize">
+             <size>
+              <width>64</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Angle (°)</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="linearAngleSpin">
+            <property name="minimumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximum">
+             <number>360</number>
+            </property>
+            <property name="value">
+             <number>135</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="angle0Button">
+            <property name="text">
+             <string>0°</string>
+            </property>
+            <property name="anglePreset" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="angle45Button">
+            <property name="text">
+             <string>45°</string>
+            </property>
+            <property name="anglePreset" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="angle90Button">
+            <property name="text">
+             <string>90°</string>
+            </property>
+            <property name="anglePreset" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="angle135Button">
+            <property name="text">
+             <string>135°</string>
+            </property>
+            <property name="anglePreset" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="angle180Button">
+            <property name="text">
+             <string>180°</string>
+            </property>
+            <property name="anglePreset" stdset="0">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="angleSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>8</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="radialControls" native="true">
+         <layout class="QHBoxLayout" name="radialLayout">
+          <property name="spacing">
+           <number>6</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="centerLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>64</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Center</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="centerXLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>X</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="centerXSpin">
+            <property name="minimumSize">
+             <size>
+              <width>70</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>70</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="suffix">
+             <string>%</string>
+            </property>
+            <property name="maximum">
+             <number>100</number>
+            </property>
+            <property name="value">
+             <number>50</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="centerXYSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>12</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="centerYLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>Y</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="centerYSpin">
+            <property name="minimumSize">
+             <size>
+              <width>70</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>70</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="suffix">
+             <string>%</string>
+            </property>
+            <property name="maximum">
+             <number>100</number>
+            </property>
+            <property name="value">
+             <number>50</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="centerTailSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>12</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="radiusLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>Radius</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="radiusSpin">
+            <property name="minimumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="suffix">
+             <string>%</string>
+            </property>
+            <property name="minimum">
+             <number>5</number>
+            </property>
+            <property name="maximum">
+             <number>200</number>
+            </property>
+            <property name="value">
+             <number>50</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="angleLabel">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="text">
+             <string>Angle</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="angleSpin">
+            <property name="minimumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>74</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="suffix">
+             <string>°</string>
+            </property>
+            <property name="minimum">
+             <number>0</number>
+            </property>
+            <property name="maximum">
+             <number>360</number>
+            </property>
+            <property name="value">
+             <number>0</number>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="spreadControls" native="true">
+         <layout class="QHBoxLayout" name="spreadLayout" stretch="0,1">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="spreadLabel">
+            <property name="minimumSize">
+             <size>
+              <width>64</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Spread</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::ComboBox" name="spreadCombo">
+            <item>
+             <property name="text">
+              <string>Pad</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string>Repeat</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string>Reflect</string>
+             </property>
+            </item>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="stopsHeaderLayout">
+         <item>
+          <widget class="QLabel" name="stopsLabel">
+           <property name="text">
+            <string>Color stops</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="stopsHeaderSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>20</width>
+             <height>10</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="aw::OutlineButton" name="addStopButton">
+           <property name="text">
+            <string>Add stop</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QScrollArea" name="stopsScrollArea">
+         <property name="frameShape">
+          <enum>QFrame::NoFrame</enum>
+         </property>
+         <property name="widgetResizable">
+          <bool>true</bool>
+         </property>
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>100</height>
+          </size>
+         </property>
+         <widget class="QWidget" name="stopsContainer">
+          <layout class="QVBoxLayout" name="stopsLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>4</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+          </layout>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="pageImage">
+      <layout class="QVBoxLayout" name="imageLayout">
+       <property name="spacing">
+        <number>10</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <layout class="QHBoxLayout" name="imageSourceRow">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="imageSourceLabel">
+           <property name="minimumSize">
+            <size>
+             <width>64</width>
+             <height>0</height>
+            </size>
+           </property>
+           <property name="text">
+            <string>Source</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::LineEdit" name="imagePathEdit">
+           <property name="placeholderText">
+            <string>Resource path or image file...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::OutlineButton" name="chooseResourceButton">
+           <property name="text">
+            <string>Resource…</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::OutlineButton" name="browseFileButton">
+           <property name="text">
+            <string>File…</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="imageFillModeRow" stretch="0,1">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="imageFillModeLabel">
+           <property name="minimumSize">
+            <size>
+             <width>64</width>
+             <height>0</height>
+            </size>
+           </property>
+           <property name="text">
+            <string>Fill mode</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="aw::ComboBox" name="imageFillModeCombo">
+           <item>
+            <property name="text">
+             <string>Cover</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Contain</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Stretch</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Nine-Patch</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QWidget" name="ninePatchGroup" native="true">
+         <layout class="QHBoxLayout" name="ninePatchLayout">
+          <property name="spacing">
+           <number>6</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="ninePatchLabel">
+            <property name="minimumSize">
+             <size>
+              <width>64</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Margins</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="marginLeftLabel">
+            <property name="text">
+             <string>L</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="marginLeftSpin">
+            <property name="maximum">
+             <number>512</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="marginTopLabel">
+            <property name="text">
+             <string>T</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="marginTopSpin">
+            <property name="maximum">
+             <number>512</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="marginRightLabel">
+            <property name="text">
+             <string>R</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="marginRightSpin">
+            <property name="maximum">
+             <number>512</number>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="marginBottomLabel">
+            <property name="text">
+             <string>B</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::SpinBox" name="marginBottomSpin">
+            <property name="maximum">
+             <number>512</number>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <spacer name="imageSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="opacityRow" native="true">
+     <layout class="QHBoxLayout" name="opacityLayout">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="opacityLabel">
+        <property name="minimumSize">
+         <size>
+          <width>64</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="text">
+         <string>Opacity</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="aw::Slider2" name="opacitySlider">
+        <property name="maximum">
+         <number>100</number>
+        </property>
+        <property name="value">
+         <number>100</number>
+        </property>
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="opacityValueLabel">
+        <property name="minimumSize">
+         <size>
+          <width>38</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="text">
+         <string>100%</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="actionLayout">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="aw::OutlineButton" name="clearButton">
+       <property name="text">
+        <string>Clear</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="actionSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="aw::OutlineButton" name="cancelButton">
+       <property name="text">
+        <string>Cancel</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="aw::FilledButton" name="acceptButton">
+       <property name="text">
+        <string>Apply</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>aw::ComboBox</class>
+   <extends>QComboBox</extends>
+   <header>animatedwidgets/comboboxes/combobox.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::LineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>animatedwidgets/inputs/lineedit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::SpinBox</class>
+   <extends>QSpinBox</extends>
+   <header>animatedwidgets/inputs/spinbox.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::BorderedButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/borderedbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::FilledButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/filledbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::OutlineButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/outlinebutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::Slider2</class>
+   <extends>QSlider</extends>
+   <header>animatedwidgets/sliders/slider2.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

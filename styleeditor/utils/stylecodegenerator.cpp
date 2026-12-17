@@ -1,6 +1,7 @@
 #include "stylecodegenerator.h"
 #include "styleresourceutils.h"
 
+#include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/styleeditor/utils/stylecodeexpressions.h"
 
 #include <QMetaProperty>
@@ -59,6 +60,16 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
             if (reference.isEmpty())
                 continue;
             value = reference;
+        } else if (property.type == StylePropertyType::SurfaceFill && !value.toString().isEmpty()) {
+            bool ok = false;
+            animatedwidgets::SurfaceFill fill = animatedwidgets::SurfaceFill::fromCssString(value.toString(), &ok);
+            if (ok && fill.isImage() && !fill.imageSource().isEmpty()) {
+                const QString reference = StyleResourceUtils::relativePath(projectDirectory, fill.imageSource());
+                if (!reference.isEmpty()) {
+                    fill.setImageSource(reference);
+                    value = fill.toCssString();
+                }
+            }
         }
         QString statement;
         if (property.codeStatement) {
@@ -193,6 +204,16 @@ QString StyleCodeGenerator::formatStyleSheetValue(const StyleProperty& property,
         path.replace(QLatin1Char('"'), QStringLiteral("\\\""));
         return QStringLiteral("url(\"%1\")").arg(path);
     }
+    case StylePropertyType::SurfaceFill: {
+        QString css = value.toString().trimmed();
+        if (css.contains(QLatin1Char('\n')) || css.contains(QLatin1Char('\r')))
+            return {};
+        if (css.isEmpty())
+            return QStringLiteral("\"none\"");
+        css.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+        css.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+        return QStringLiteral("\"%1\"").arg(css);
+    }
     case StylePropertyType::Integer:
         return QString::number(value.toInt());
     case StylePropertyType::Boolean:
@@ -224,7 +245,8 @@ QString StyleCodeGenerator::styleSheetValue(const StyleProperty& property, const
 #endif
         return {};
 
-    if (property.type == StylePropertyType::Color || property.type == StylePropertyType::Size || property.type == StylePropertyType::Icon)
+    if (property.type == StylePropertyType::Color || property.type == StylePropertyType::Size
+        || property.type == StylePropertyType::Icon || property.type == StylePropertyType::SurfaceFill)
         return formatStyleSheetValue(property, value);
 
     // Keep Qt's built-in state and data setters (such as range, value and checked) in C++.

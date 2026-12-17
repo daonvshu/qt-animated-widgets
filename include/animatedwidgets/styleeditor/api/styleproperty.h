@@ -22,7 +22,8 @@ enum class StylePropertyType {
     Icon,
     Size,
     KeySequence,
-    StringList
+    StringList,
+    SurfaceFill
 };
 
 struct StyleProperty {

@@ -8,11 +8,6 @@
 namespace animatedwidgets {
 
 struct BorderedIconButton::Private {
-    QColor m_normalBackground = QColor("#ffffff");
-    QColor m_hoverBackground;
-    QColor m_pressedBackground;
-    QColor m_disabledBackground = QColor("#f2f3f5");
-    QColor m_checkedBackground;
     QColor m_normalBorder = QColor("#c8ccd4");
     QColor m_hoverBorder;
     QColor m_pressedBorder;
@@ -32,108 +27,65 @@ BorderedIconButton::BorderedIconButton(QWidget* parent)
     : AnimatedButtonBase(parent)
     , d(new Private)
 {
+    setSolidBackgroundColor(ButtonState::Normal, QColor("#ffffff"));
+    setSolidBackgroundColor(ButtonState::Disabled, QColor("#f2f3f5"));
     refreshButtonState(true);
 }
 
 BorderedIconButton::~BorderedIconButton() = default;
 
 ButtonStateStyle BorderedIconButton::normalStyle() const {
-    return {d->m_normalBackground, d->m_normalBorder, d->m_normalContent};
+    return {backgroundColor(ButtonState::Normal), d->m_normalBorder, d->m_normalContent};
 }
 
 void BorderedIconButton::setNormalStyle(const ButtonStateStyle& style) {
-    d->m_normalBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Normal, style.background());
     d->m_normalBorder = style.border();
     d->m_normalContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle BorderedIconButton::hoverStyle() const {
-    return {d->m_hoverBackground, d->m_hoverBorder, d->m_hoverContent};
+    return {backgroundColor(ButtonState::Hover), d->m_hoverBorder, d->m_hoverContent};
 }
 
 void BorderedIconButton::setHoverStyle(const ButtonStateStyle& style) {
-    d->m_hoverBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Hover, style.background());
     d->m_hoverBorder = style.border();
     d->m_hoverContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle BorderedIconButton::pressedStyle() const {
-    return {d->m_pressedBackground, d->m_pressedBorder, d->m_pressedContent};
+    return {backgroundColor(ButtonState::Pressed), d->m_pressedBorder, d->m_pressedContent};
 }
 
 void BorderedIconButton::setPressedStyle(const ButtonStateStyle& style) {
-    d->m_pressedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Pressed, style.background());
     d->m_pressedBorder = style.border();
     d->m_pressedContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle BorderedIconButton::disabledStyle() const {
-    return {d->m_disabledBackground, d->m_disabledBorder, d->m_disabledContent};
+    return {backgroundColor(ButtonState::Disabled), d->m_disabledBorder, d->m_disabledContent};
 }
 
 void BorderedIconButton::setDisabledStyle(const ButtonStateStyle& style) {
-    d->m_disabledBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Disabled, style.background());
     d->m_disabledBorder = style.border();
     d->m_disabledContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle BorderedIconButton::checkedStyle() const {
-    return {d->m_checkedBackground, d->m_checkedBorder, d->m_checkedContent};
+    return {backgroundColor(ButtonState::Checked), d->m_checkedBorder, d->m_checkedContent};
 }
 
 void BorderedIconButton::setCheckedStyle(const ButtonStateStyle& style) {
-    d->m_checkedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Checked, style.background());
     d->m_checkedBorder = style.border();
     d->m_checkedContent = style.content();
-    refreshButtonState();
-}
-
-QColor BorderedIconButton::backgroundNormal() const {
-    return d->m_normalBackground;
-}
-
-void BorderedIconButton::setBackgroundNormal(const QColor& color) {
-    d->m_normalBackground = color;
-    refreshButtonState();
-}
-
-QColor BorderedIconButton::backgroundHover() const {
-    return d->m_hoverBackground;
-}
-
-void BorderedIconButton::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackground = color;
-    refreshButtonState();
-}
-
-QColor BorderedIconButton::backgroundPressed() const {
-    return d->m_pressedBackground;
-}
-
-void BorderedIconButton::setBackgroundPressed(const QColor& color) {
-    d->m_pressedBackground = color;
-    refreshButtonState();
-}
-
-QColor BorderedIconButton::backgroundDisabled() const {
-    return d->m_disabledBackground;
-}
-
-void BorderedIconButton::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackground = color;
-    refreshButtonState();
-}
-
-QColor BorderedIconButton::backgroundChecked() const {
-    return d->m_checkedBackground;
-}
-
-void BorderedIconButton::setBackgroundChecked(const QColor& color) {
-    d->m_checkedBackground = color;
     refreshButtonState();
 }
 
@@ -255,8 +207,10 @@ void BorderedIconButton::setBorderWidth(qreal width) {
 }
 
 QColor BorderedIconButton::backgroundForState(ButtonState state) const {
-    return ButtonStateColorUtils::resolve({d->m_normalBackground, d->m_hoverBackground, d->m_pressedBackground, d->m_checkedBackground, d->m_disabledBackground}, state,
-                                          darkerStep());
+    return ButtonStateColorUtils::resolve(
+        {backgroundColor(ButtonState::Normal), backgroundColor(ButtonState::Hover), backgroundColor(ButtonState::Pressed),
+         backgroundColor(ButtonState::Checked), backgroundColor(ButtonState::Disabled)},
+        state, darkerStep());
 }
 
 QColor BorderedIconButton::borderForState(ButtonState state) const {
@@ -288,7 +242,7 @@ void BorderedIconButton::paintEvent(QPaintEvent*) {
 void BorderedIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(
             painter, rect,
-            ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle, glassSurface()});
+            ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
 }
 
 void BorderedIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

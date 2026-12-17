@@ -9,7 +9,7 @@
 namespace animatedwidgets::styleeditor {
 
 struct StylePropertyOptions {
-    enum class Binding { Automatic, Icon, Enumeration, Alignment };
+    enum class Binding { Automatic, Icon, Enumeration, Alignment, SurfaceFill };
 
     QString name;
     QString label;

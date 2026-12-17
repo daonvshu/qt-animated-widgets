@@ -231,6 +231,27 @@ public:
         return append(property);
     }
 
+    bool surfaceFill(const QString& name, const QString& label, const QString& description = {}) {
+        const QMetaProperty meta = metaProperty(name);
+        if (!meta.isValid())
+            return false;
+        if (meta.userType() != QMetaType::QString) {
+            m_errors.append(QStringLiteral("Property '%1' must be a QString for surface fill binding.").arg(name));
+            return false;
+        }
+
+        StyleProperty property = describe(meta, name, label, description);
+        property.type = StylePropertyType::SurfaceFill;
+        property.apply = [object = m_object, meta](const QVariant& value) {
+            if (object)
+                meta.write(object.data(), value.toString());
+        };
+        property.codeExpression = [](const QVariant& value) {
+            return StyleCodeExpressions::text(value.toString());
+        };
+        return append(property);
+    }
+
     bool add(StyleProperty property) {
         if (property.group.isEmpty())
             property.group = m_group;
@@ -286,6 +307,8 @@ private:
                 break;
             case StylePropertyOptions::Binding::Alignment:
                 return alignment(options.name, options.label, options.description);
+            case StylePropertyOptions::Binding::SurfaceFill:
+                return surfaceFill(options.name, options.label, options.description);
         }
 
         m_errors.append(QStringLiteral("Property '%1' has an invalid or incomplete binding.").arg(options.name));

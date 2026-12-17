@@ -218,7 +218,7 @@ void CreatableComboBox::configurePopup(ComboListPopup* popup) {
     if (d->m_createButton) {
         if (const auto* listStyle = dynamic_cast<const DefaultPopupMenuListStyle*>(popup->listStyle())) {
             if (!d->m_createButtonBackgroundHover.has_value()
-                && d->m_createButton->backgroundHover() == d->m_appliedCreateButtonHoverBackground) {
+                && d->m_createButton->backgroundColor(ButtonState::Hover) == d->m_appliedCreateButtonHoverBackground) {
                 d->m_appliedCreateButtonHoverBackground = listStyle->itemHoverBackground;
                 d->m_createButton->setBackgroundHover(listStyle->itemHoverBackground);
                 d->m_createButton->setBackgroundChecked(listStyle->itemHoverBackground);

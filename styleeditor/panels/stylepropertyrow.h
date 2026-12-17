@@ -26,6 +26,7 @@ signals:
     void colorRequested(const QString& propertyName, const QColor& color);
     void iconRequested(const QString& propertyName, const QString& reference);
     void stringListRequested(const QString& propertyName, const QString& label, const QString& description, const QStringList& items);
+    void surfaceFillRequested(const QString& propertyName, const QString& label, const QString& css);
     void resetRequested(const QString& propertyName);
 
 private slots:
@@ -38,6 +39,7 @@ private:
     void refreshColor(bool immediate = false);
     void setIconPreview(const QString& previewPath);
     void refreshStringList();
+    void refreshSurfaceFill(const QString& previewPath, bool immediate = false);
 
     Ui::StylePropertyRow ui;
 
@@ -48,6 +50,8 @@ private:
     animatedwidgets::BorderedButton* m_colorButton = nullptr;
     animatedwidgets::BorderedButton* m_iconButton = nullptr;
     animatedwidgets::BorderedButton* m_listButton = nullptr;
+    animatedwidgets::BorderedButton* m_fillButton = nullptr;
+    QString m_fillPreviewPath;
     QColor m_automaticColorBackground;
     bool m_binding = false;
 };

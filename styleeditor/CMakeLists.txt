@@ -69,6 +69,9 @@ add_executable(animatedwidgets-styleeditor
     dialogs/stylestringlistpopup.h
     dialogs/stylestringlistpopup.cpp
     dialogs/stylestringlistpopup.ui
+    dialogs/stylesurfacefillpopup.h
+    dialogs/stylesurfacefillpopup.cpp
+    dialogs/stylesurfacefillpopup.ui
     dialogs/colorpickerdialog.h
     dialogs/colorpickerdialog.cpp
     dialogs/colorpickerdialog.ui

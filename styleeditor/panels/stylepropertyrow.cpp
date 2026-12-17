@@ -2,6 +2,7 @@
 
 #include "../themes/stylethememanager.h"
 #include "../utils/stylepropertyeditorutils.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QFileInfo>
 #include <QtMath>
@@ -60,6 +61,19 @@ void StylePropertyRow::createLayout() {
                 emit stringListRequested(m_propertyName, label, m_property.description, m_property.value.toStringList());
             }
         });
+    } else if (m_type == StylePropertyType::SurfaceFill) {
+        m_fillButton = new animatedwidgets::BorderedButton(ui.editorHost);
+        m_fillButton->setObjectName(QStringLiteral("surfaceFillButton"));
+        m_fillButton->setFixedHeight(24);
+        m_fillButton->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        ui.editorLayout->addWidget(m_fillButton);
+
+        connect(m_fillButton, &animatedwidgets::BorderedButton::clicked, this, [this] {
+            if (!m_binding && !m_propertyName.isEmpty()) {
+                const QString label = m_property.label.isEmpty() ? m_property.name : m_property.label;
+                emit surfaceFillRequested(m_propertyName, label, m_property.value.toString());
+            }
+        });
     } else {
         auto editor = StylePropertyEditorUtils::createEditor(m_type, ui.editorHost, [this](const QVariant& value) {
             if (m_binding || m_propertyName.isEmpty())
@@ -96,6 +110,8 @@ void StylePropertyRow::bind(const StyleProperty& property, const QString& iconPr
         setIconPreview(iconPreviewPath);
     else if (m_listButton)
         refreshStringList();
+    else if (m_fillButton)
+        refreshSurfaceFill(iconPreviewPath, switchedProperty);
     else if (m_bindEditor)
         m_bindEditor(property, switchedProperty);
 
@@ -119,6 +135,19 @@ void StylePropertyRow::unbind() {
     if (m_listButton) {
         m_listButton->setText(QString());
         m_listButton->setToolTip(QString());
+    }
+    if (m_fillButton) {
+        m_fillPreviewPath.clear();
+        if (m_automaticColorBackground.isValid()) {
+            const animatedwidgets::SurfaceFill neutral = animatedwidgets::SurfaceFill::solid(m_automaticColorBackground);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Normal, neutral);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Hover, neutral);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Pressed, neutral);
+        } else {
+            m_fillButton->clearBackgroundFills();
+        }
+        m_fillButton->setText(QString());
+        m_fillButton->setToolTip(QString());
     }
     m_binding = false;
 }
@@ -172,6 +201,8 @@ void StylePropertyRow::setAutomaticColorBackground(const QColor& color) {
     m_automaticColorBackground = color;
     if (m_colorButton && !m_propertyName.isEmpty())
         refreshColor();
+    if (m_fillButton && !m_propertyName.isEmpty())
+        refreshSurfaceFill(m_fillPreviewPath, true);
 }
 
 void StylePropertyRow::setIconPreview(const QString& previewPath) {
@@ -199,6 +230,43 @@ void StylePropertyRow::refreshStringList() {
     if (items.size() > maxTooltipItems)
         preview.append(QStringLiteral("... (+%1 more)").arg(items.size() - maxTooltipItems));
     m_listButton->setToolTip(preview.join(QLatin1Char('\n')));
+}
+
+void StylePropertyRow::refreshSurfaceFill(const QString& previewPath, bool immediate) {
+    if (!m_fillButton)
+        return;
+
+    m_fillPreviewPath = previewPath;
+    const QString css = m_property.value.toString().trimmed();
+    bool ok = false;
+    animatedwidgets::SurfaceFill fill = animatedwidgets::SurfaceFill::fromCssString(css, &ok);
+    const int duration = m_fillButton->animationDuration();
+    if (immediate && duration > 0)
+        m_fillButton->setAnimationDuration(0);
+
+    if (!ok || fill.isEmpty()) {
+        if (m_automaticColorBackground.isValid()) {
+            const animatedwidgets::SurfaceFill neutral = animatedwidgets::SurfaceFill::solid(m_automaticColorBackground);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Normal, neutral);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Hover, neutral);
+            m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Pressed, neutral);
+        } else {
+            m_fillButton->clearBackgroundFills();
+        }
+        m_fillButton->setText(QStringLiteral("Auto"));
+        m_fillButton->setToolTip(QStringLiteral("Automatic derived fill. Click to configure a solid, gradient, or image fill."));
+    } else {
+        if (fill.isImage() && !previewPath.isEmpty())
+            fill = fill.withResolvedImageFile(previewPath);
+        m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Normal, fill);
+        m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Hover, fill);
+        m_fillButton->setBackgroundFill(animatedwidgets::ButtonState::Pressed, fill);
+        m_fillButton->setText(QString());
+        m_fillButton->setToolTip(css);
+    }
+
+    if (immediate && duration > 0)
+        m_fillButton->setAnimationDuration(duration);
 }
 
 void StylePropertyRow::refreshColor(bool immediate) {

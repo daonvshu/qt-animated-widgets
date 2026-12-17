@@ -36,7 +36,8 @@
 }
 
 #StylePropertyRow animatedwidgets--BorderedButton#iconResourceButton,
-#StylePropertyRow animatedwidgets--BorderedButton#stringListButton {
+#StylePropertyRow animatedwidgets--BorderedButton#stringListButton,
+#StylePropertyRow animatedwidgets--BorderedButton#surfaceFillButton {
     font-size: 11px;
     qproperty-contentHorizontalPadding: 5;
     qproperty-contentVerticalPadding: 0;

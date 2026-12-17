@@ -625,7 +625,7 @@ void MultiSelectComboBox::setClearButtonPressedColor(const QColor& color) {
 }
 
 QColor MultiSelectComboBox::clearButtonBackgroundHover() const {
-    return d->m_clearButton->backgroundHover();
+    return d->m_clearButton->backgroundColor(ButtonState::Hover);
 }
 
 void MultiSelectComboBox::setClearButtonBackgroundHover(const QColor& color) {
@@ -633,7 +633,7 @@ void MultiSelectComboBox::setClearButtonBackgroundHover(const QColor& color) {
 }
 
 QColor MultiSelectComboBox::clearButtonBackgroundPressed() const {
-    return d->m_clearButton->backgroundPressed();
+    return d->m_clearButton->backgroundColor(ButtonState::Pressed);
 }
 
 void MultiSelectComboBox::setClearButtonBackgroundPressed(const QColor& color) {

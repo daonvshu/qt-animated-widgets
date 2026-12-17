@@ -25,6 +25,7 @@ signals:
     void colorRequested(const QString& name, const QColor& color);
     void iconRequested(const QString& name, const QString& reference);
     void stringListRequested(const QString& name, const QString& label, const QString& description, const QStringList& items);
+    void surfaceFillRequested(const QString& name, const QString& label, const QString& css);
     void resetRequested(const QString& name);
 
 private:

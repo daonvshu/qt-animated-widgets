@@ -234,7 +234,7 @@ void IconLineEdit::setLeadingIconDisabledColor(const QColor& color) {
 }
 
 QColor IconLineEdit::leadingIconBackgroundHover() const {
-    return d->m_leadingButton->backgroundHover();
+    return d->m_leadingButton->backgroundColor(ButtonState::Hover);
 }
 
 void IconLineEdit::setLeadingIconBackgroundHover(const QColor& color) {
@@ -242,7 +242,7 @@ void IconLineEdit::setLeadingIconBackgroundHover(const QColor& color) {
 }
 
 QColor IconLineEdit::leadingIconBackgroundPressed() const {
-    return d->m_leadingButton->backgroundPressed();
+    return d->m_leadingButton->backgroundColor(ButtonState::Pressed);
 }
 
 void IconLineEdit::setLeadingIconBackgroundPressed(const QColor& color) {
@@ -250,11 +250,15 @@ void IconLineEdit::setLeadingIconBackgroundPressed(const QColor& color) {
 }
 
 QColor IconLineEdit::leadingIconBackgroundDisabled() const {
-    return d->m_leadingButton->backgroundDisabled();
+    const QColor color = d->m_leadingButton->backgroundColor(ButtonState::Disabled);
+    return color.isValid() ? color : QColor(Qt::transparent);
 }
 
 void IconLineEdit::setLeadingIconBackgroundDisabled(const QColor& color) {
-    d->m_leadingButton->setBackgroundDisabled(color);
+    if (!color.isValid() || color.alpha() == 0)
+        d->m_leadingButton->clearBackgroundFill(ButtonState::Disabled);
+    else
+        d->m_leadingButton->setBackgroundDisabled(color);
 }
 
 QColor IconLineEdit::trailingIconNormalColor() const {
@@ -290,7 +294,7 @@ void IconLineEdit::setTrailingIconDisabledColor(const QColor& color) {
 }
 
 QColor IconLineEdit::trailingIconBackgroundHover() const {
-    return d->m_trailingButton->backgroundHover();
+    return d->m_trailingButton->backgroundColor(ButtonState::Hover);
 }
 
 void IconLineEdit::setTrailingIconBackgroundHover(const QColor& color) {
@@ -298,7 +302,7 @@ void IconLineEdit::setTrailingIconBackgroundHover(const QColor& color) {
 }
 
 QColor IconLineEdit::trailingIconBackgroundPressed() const {
-    return d->m_trailingButton->backgroundPressed();
+    return d->m_trailingButton->backgroundColor(ButtonState::Pressed);
 }
 
 void IconLineEdit::setTrailingIconBackgroundPressed(const QColor& color) {
@@ -306,11 +310,15 @@ void IconLineEdit::setTrailingIconBackgroundPressed(const QColor& color) {
 }
 
 QColor IconLineEdit::trailingIconBackgroundDisabled() const {
-    return d->m_trailingButton->backgroundDisabled();
+    const QColor color = d->m_trailingButton->backgroundColor(ButtonState::Disabled);
+    return color.isValid() ? color : QColor(Qt::transparent);
 }
 
 void IconLineEdit::setTrailingIconBackgroundDisabled(const QColor& color) {
-    d->m_trailingButton->setBackgroundDisabled(color);
+    if (!color.isValid() || color.alpha() == 0)
+        d->m_trailingButton->clearBackgroundFill(ButtonState::Disabled);
+    else
+        d->m_trailingButton->setBackgroundDisabled(color);
 }
 
 HoverIconButton* IconLineEdit::leadingButton() const {

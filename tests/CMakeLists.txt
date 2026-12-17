@@ -28,6 +28,10 @@ target_link_libraries(tstglass PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_M
 target_include_directories(tstglass PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstglass COMMAND tstglass)
 
+add_executable(tstsurfacefill tstsurfacefill.cpp)
+target_link_libraries(tstsurfacefill PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tstsurfacefill COMMAND tstsurfacefill)
+
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)
 target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -103,7 +107,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/utils/styleresourceutils.cpp
         ../styleeditor/utils/stylewidgettypeutils.cpp
     )
-    target_link_libraries(tststylepreviewprotocol PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(tststylepreviewprotocol PRIVATE AnimatedWidgets::StyleEditorApi AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Network Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME tststylepreviewprotocol COMMAND tststylepreviewprotocol)
 
     add_executable(tststylethemeutils
@@ -130,7 +134,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/utils/styledocumentcodec.cpp
         ../styleeditor/document/styledocumentsession.cpp
     )
-    target_link_libraries(tststyleresourceutils PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(tststyleresourceutils PRIVATE AnimatedWidgets::StyleEditorApi AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME tststyleresourceutils COMMAND tststyleresourceutils)
 
     add_executable(tststylepropertybuilder
@@ -142,7 +146,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/utils/styledocumentcodec.h
         ../styleeditor/utils/styledocumentcodec.cpp
     )
-    target_link_libraries(tststylepropertybuilder PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(tststylepropertybuilder PRIVATE AnimatedWidgets::StyleEditorApi AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME tststylepropertybuilder COMMAND tststylepropertybuilder)
 
     add_executable(tststyledocumentsession
@@ -157,7 +161,7 @@ if(BUILD_STYLE_EDITOR)
         ../styleeditor/utils/stylecodegenerator.cpp
         ../styleeditor/utils/styleresourceutils.cpp
     )
-    target_link_libraries(tststyledocumentsession PRIVATE AnimatedWidgets::StyleEditorApi Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(tststyledocumentsession PRIVATE AnimatedWidgets::StyleEditorApi AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
     add_test(NAME tststyledocumentsession COMMAND tststyledocumentsession)
 
     add_executable(tststylewidgettreemodel

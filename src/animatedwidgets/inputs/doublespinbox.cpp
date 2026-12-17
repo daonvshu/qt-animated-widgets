@@ -321,7 +321,7 @@ void DoubleSpinBox::setStepButtonDisabledColor(const QColor& color) {
 }
 
 QColor DoubleSpinBox::stepButtonBackgroundHover() const {
-    return d->m_upButton->backgroundHover();
+    return d->m_upButton->backgroundColor(ButtonState::Hover);
 }
 
 void DoubleSpinBox::setStepButtonBackgroundHover(const QColor& color) {
@@ -330,7 +330,7 @@ void DoubleSpinBox::setStepButtonBackgroundHover(const QColor& color) {
 }
 
 QColor DoubleSpinBox::stepButtonBackgroundPressed() const {
-    return d->m_upButton->backgroundPressed();
+    return d->m_upButton->backgroundColor(ButtonState::Pressed);
 }
 
 void DoubleSpinBox::setStepButtonBackgroundPressed(const QColor& color) {
@@ -339,12 +339,18 @@ void DoubleSpinBox::setStepButtonBackgroundPressed(const QColor& color) {
 }
 
 QColor DoubleSpinBox::stepButtonBackgroundDisabled() const {
-    return d->m_upButton->backgroundDisabled();
+    const QColor color = d->m_upButton->backgroundColor(ButtonState::Disabled);
+    return color.isValid() ? color : QColor(Qt::transparent);
 }
 
 void DoubleSpinBox::setStepButtonBackgroundDisabled(const QColor& color) {
-    d->m_upButton->setBackgroundDisabled(color);
-    d->m_downButton->setBackgroundDisabled(color);
+    if (!color.isValid() || color.alpha() == 0) {
+        d->m_upButton->clearBackgroundFill(ButtonState::Disabled);
+        d->m_downButton->clearBackgroundFill(ButtonState::Disabled);
+    } else {
+        d->m_upButton->setBackgroundDisabled(color);
+        d->m_downButton->setBackgroundDisabled(color);
+    }
 }
 
 HoverIconButton* DoubleSpinBox::stepUpButton() const {

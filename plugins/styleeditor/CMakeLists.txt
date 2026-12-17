@@ -44,6 +44,10 @@ function(animatedwidgets_add_style_plugin category)
         AnimatedWidgets::StyleEditorApi
         AnimatedWidgets::AnimatedWidgets
     )
+    if(MSVC)
+        # Avoid MSVC incremental-link thunk/init corruption on statically-linked Qt plugin modules.
+        target_link_options(${target} PRIVATE /INCREMENTAL:NO)
+    endif()
     set_target_properties(${target} PROPERTIES
         OUTPUT_NAME "animatedwidgets-styleeditor-${category}"
         LIBRARY_OUTPUT_DIRECTORY "${style_plugin_output_dir}"

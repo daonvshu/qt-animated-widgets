@@ -15,6 +15,8 @@ class StylePropertyTestObject : public QObject {
     Q_PROPERTY(double borderWidth MEMBER borderWidth)
     Q_PROPERTY(bool animateContentColor MEMBER animateContentColor)
     Q_PROPERTY(QColor backgroundHover MEMBER backgroundHover)
+    Q_PROPERTY(QString backgroundNormal MEMBER backgroundNormal)
+    Q_PROPERTY(QString backgroundPressed MEMBER backgroundPressed)
     Q_PROPERTY(QIcon icon READ icon WRITE setIcon)
     Q_PROPERTY(bool iconHint MEMBER iconHint)
     Q_PROPERTY(QSize iconSize MEMBER iconSize)
@@ -63,6 +65,8 @@ public:
     bool animateContentColor = false;
     bool iconHint = false;
     QColor backgroundHover;
+    QString backgroundNormal = QStringLiteral("#3478f6");
+    QString backgroundPressed;
     Placement placement = Placement::BeforeText;
     Qt::Alignment contentAlignment = Qt::AlignCenter;
 

@@ -43,6 +43,7 @@ private slots:
     void propertyEnableConditions();
     void invalidEnableConditions();
     void enableConditionsSurviveDocumentRestore();
+    void surfaceFillAliasAndLegacyCompatibility();
     void structuredGroupsAndBindings();
     void structuredExplicitEnumOptions();
     void structuredGroupsAreAtomic_data();
@@ -983,6 +984,61 @@ void StylePropertyBuilderTest::mixedCodePrefersStyleSheet() {
     QCOMPARE(enumCode.styleSheet, QStringLiteral("StylePropertyTestObject {\n    qproperty-handleShape: \"RoundedRect\";\n}"));
     QVERIFY(!enumCode.mixedCpp.contains(QStringLiteral("style.handle.shape")));
     QVERIFY(enumCode.cpp.contains(QStringLiteral("style.handle.shape = animatedwidgets::SliderHandleShape::RoundedRect;")));
+}
+
+void StylePropertyBuilderTest::surfaceFillAliasAndLegacyCompatibility() {
+    StylePropertyTestObject defaults;
+    StylePropertyTestObject object;
+
+    StylePropertyOptions normal;
+    normal.name = QStringLiteral("backgroundNormal");
+    normal.label = QStringLiteral("Normal");
+    normal.binding = StylePropertyOptions::Binding::SurfaceFill;
+
+    StylePropertyOptions pressed;
+    pressed.name = QStringLiteral("backgroundPressed");
+    pressed.label = QStringLiteral("Pressed");
+    pressed.binding = StylePropertyOptions::Binding::SurfaceFill;
+
+    StylePropertyGroup group;
+    group.name = QStringLiteral("Background fill");
+    group.properties = {normal, pressed};
+
+    StylePropertyBuilder builder(&object, &defaults);
+    QVERIFY2(builder.addGroups({group}), qPrintable(builder.errors().join(QLatin1Char('\n'))));
+
+    QList<StyleProperty> properties = builder.properties();
+    QCOMPARE(properties.size(), 2);
+    QCOMPARE(properties.at(0).name, QStringLiteral("backgroundNormal"));
+    QCOMPARE(properties.at(0).value.toString(), QStringLiteral("#3478f6"));
+    QCOMPARE(properties.at(0).defaultValue.toString(), QStringLiteral("#3478f6"));
+
+    // Legacy document with #AARRGGBB default color and null state loads cleanly with zero false diff.
+    QJsonObject legacy;
+    legacy.insert(QStringLiteral("backgroundNormal"), QStringLiteral("#ff3478f6"));
+    legacy.insert(QStringLiteral("backgroundPressed"), QJsonValue(QJsonValue::Null));
+    StyleDocumentCodec::applySerializedProperties(properties, legacy);
+    QCOMPARE(properties.at(0).value.toString(), QStringLiteral("#3478f6"));
+    QCOMPARE(properties.at(1).value.toString(), QString());
+
+    StyleEditorItem item;
+    item.typeName = QStringLiteral("animatedwidgets::FilledButton");
+    item.properties = properties;
+    QVERIFY(StyleCodeGenerator::generatePreview(item, {}, &object).styleSheet.isEmpty());
+
+    // Applying a gradient and clearing Normal both emit background* setters/QSS directly.
+    QJsonObject updated;
+    updated.insert(QStringLiteral("backgroundNormal"), QString());
+    updated.insert(QStringLiteral("backgroundPressed"), QStringLiteral("mesh-gradient(#6366f1 0% 0%, #ec4899 100% 100%)"));
+    StyleDocumentCodec::applySerializedProperties(item.properties, updated);
+    QCOMPARE(object.backgroundNormal, QString());
+    QCOMPARE(object.backgroundPressed, QStringLiteral("mesh-gradient(#6366f1 0% 0%, #ec4899 100% 100%)"));
+
+    const StyleCodePreview code = StyleCodeGenerator::generatePreview(item, {}, &object);
+    QVERIFY(code.cpp.contains(QStringLiteral("widget->setBackgroundNormal(QStringLiteral(\"\"));")));
+    QVERIFY(code.cpp.contains(QStringLiteral("widget->setBackgroundPressed(QStringLiteral(\"mesh-gradient(#6366f1 0% 0%, #ec4899 100% 100%)\"));")));
+    QVERIFY(code.styleSheet.contains(QStringLiteral("qproperty-backgroundNormal: \"none\";")));
+    QVERIFY(code.styleSheet.contains(QStringLiteral("qproperty-backgroundPressed: \"mesh-gradient(#6366f1 0% 0%, #ec4899 100% 100%)\";")));
 }
 
 QTEST_APPLESS_MAIN(StylePropertyBuilderTest)

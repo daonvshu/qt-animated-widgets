@@ -1,0 +1,451 @@
+#include "animatedwidgets/buttons/borderedbutton.h"
+#include "animatedwidgets/buttons/filledbutton.h"
+#include "animatedwidgets/buttons/hoverbutton.h"
+#include "animatedwidgets/buttons/outlinebutton.h"
+#include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
+
+#include <QImage>
+#include <QPainter>
+#include <QPixmap>
+#include <QtTest>
+
+using namespace animatedwidgets;
+
+class SurfaceFillTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cssRoundTrip();
+    void painterMeshRadialAndNinePatch();
+    void morphTransitionHandlesMeshAndRadial();
+    void crossFadeHandlesReversalAndThirdState();
+    void buttonIntegrationAndQssProperties();
+};
+
+void SurfaceFillTest::cssRoundTrip() {
+    bool ok = false;
+    QVERIFY(SurfaceFill::fromCssString(QString(), &ok).isEmpty());
+    QVERIFY(ok);
+    QVERIFY(SurfaceFill::fromCssString(QStringLiteral("none"), &ok).isEmpty());
+    QVERIFY(ok);
+
+    const SurfaceFill solid = SurfaceFill::solid(QColor(30, 60, 90, 200), 0.75);
+    const SurfaceFill parsedSolid = SurfaceFill::fromCssString(solid.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedSolid, solid);
+
+    const SurfaceFill linear = SurfaceFill::linearGradient(
+        135.0, {{0.0, QColor(QStringLiteral("#667eea"))}, {0.5, QColor(QStringLiteral("#6b5ce7"))}, {1.0, QColor(QStringLiteral("#764ba2"))}}, 0.9);
+    QVERIFY(linear.isGradient());
+    const SurfaceFill parsedLinear = SurfaceFill::fromCssString(linear.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedLinear, linear);
+
+    const SurfaceFill keywordLinear = SurfaceFill::fromCssString(QStringLiteral("linear-gradient(to right, #ff0000, #0000ff)"), &ok);
+    QVERIFY(ok);
+    QCOMPARE(keywordLinear.type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(keywordLinear.angle(), 90.0);
+    QCOMPARE(keywordLinear.stops().size(), 2);
+
+    const SurfaceFill linearRepeat = SurfaceFill::linearGradient(
+        90.0, {{0.0, QColor(Qt::red)}, {0.5, QColor(Qt::blue)}}, 1.0, QGradient::RepeatSpread);
+    const SurfaceFill parsedLinearRepeat = SurfaceFill::fromCssString(linearRepeat.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedLinearRepeat, linearRepeat);
+    QCOMPARE(parsedLinearRepeat.spread(), QGradient::RepeatSpread);
+
+    const SurfaceFill mesh = SurfaceFill::meshGradient(
+        {{QPointF(0.0, 0.0), QColor(QStringLiteral("#667eea"))},
+         {QPointF(1.0, 0.0), QColor(240, 147, 251, 180)},
+         {QPointF(0.5, 0.5), QColor(QStringLiteral("#4facfe"))},
+         {QPointF(1.0, 1.0), QColor(QStringLiteral("#764ba2"))}},
+        0.9);
+    QVERIFY(mesh.isGradient());
+    QVERIFY(!mesh.isOpaque());
+    const SurfaceFill parsedMesh = SurfaceFill::fromCssString(mesh.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedMesh, mesh);
+    QCOMPARE(parsedMesh.meshPoints().size(), 4);
+
+    const SurfaceFill opaqueMesh = SurfaceFill::meshGradient(
+        {{QPointF(0.0, 0.0), QColor(Qt::red)}, {QPointF(1.0, 1.0), QColor(Qt::blue)}});
+    QVERIFY(opaqueMesh.isOpaque());
+    const SurfaceFill darkenedMesh = opaqueMesh.adjusted(120, 0.5);
+    QCOMPARE(darkenedMesh.type(), SurfaceFill::Type::MeshGradient);
+    QVERIFY(qFuzzyCompare(darkenedMesh.opacity() + 1.0, 1.5));
+    QVERIFY(darkenedMesh.meshPoints().at(0).color.red() < 255);
+
+    // Invalid mesh-gradient expressions must be rejected.
+    SurfaceFill::fromCssString(QStringLiteral("mesh-gradient(#ff0000 0% 0%)"), &ok);
+    QVERIFY(!ok);
+    SurfaceFill::fromCssString(QStringLiteral("mesh-gradient(#ff0000 0%, #0000ff 100%)"), &ok);
+    QVERIFY(!ok);
+
+    const SurfaceFill radial = SurfaceFill::radialGradient(
+        QColor(QStringLiteral("#ffffff")), QColor(QStringLiteral("#3478f6")), QPointF(0.25, 0.75), 0.8, 0.85, QGradient::ReflectSpread);
+    const SurfaceFill parsedRadial = SurfaceFill::fromCssString(radial.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedRadial, radial);
+    QCOMPARE(parsedRadial.spread(), QGradient::ReflectSpread);
+
+    const SurfaceFill conical = SurfaceFill::conicalGradient(
+        {{0.0, QColor(Qt::red)}, {0.5, QColor(Qt::green)}, {1.0, QColor(Qt::blue)}}, QPointF(0.25, 0.75), 45.0, 0.85);
+    QVERIFY(conical.isGradient());
+    QVERIFY(!conical.isOpaque());
+    const SurfaceFill parsedConical = SurfaceFill::fromCssString(conical.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedConical, conical);
+
+    const SurfaceFill conicAlias = SurfaceFill::fromCssString(
+        QStringLiteral("conic-gradient(from 90deg at 30% 60%, #ff0000 0%, #0000ff 100%)"), &ok);
+    QVERIFY(ok);
+    QCOMPARE(conicAlias.type(), SurfaceFill::Type::ConicalGradient);
+    QVERIFY(conicAlias.isOpaque());
+    QCOMPARE(conicAlias.angle(), 90.0);
+    QCOMPARE(conicAlias.center(), QPointF(0.3, 0.6));
+    QCOMPARE(conicAlias.stops().size(), 2);
+
+    const SurfaceFill defaultConical = SurfaceFill::conicalGradient(QColor(Qt::red), QColor(Qt::blue));
+    const SurfaceFill parsedDefaultConical = SurfaceFill::fromCssString(defaultConical.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedDefaultConical, defaultConical);
+
+    const SurfaceFill ninePatch = SurfaceFill::fromImage(
+        QStringLiteral(":/icons/frame.png"), SurfaceFill::ImageFillMode::NinePatch, QMargins(6, 8, 10, 12), 0.8);
+    const SurfaceFill parsedImage = SurfaceFill::fromCssString(ninePatch.toCssString(), &ok);
+    QVERIFY(ok);
+    QCOMPARE(parsedImage, ninePatch);
+
+    const SurfaceFill urlImage = SurfaceFill::fromCssString(QStringLiteral("url(\":/icons/bg.png\") contain"), &ok);
+    QVERIFY(ok);
+    QCOMPARE(urlImage.type(), SurfaceFill::Type::Image);
+    QCOMPARE(urlImage.imageSource(), QStringLiteral(":/icons/bg.png"));
+    QCOMPARE(urlImage.imageFillMode(), SurfaceFill::ImageFillMode::Contain);
+}
+
+void SurfaceFillTest::painterMeshRadialAndNinePatch() {
+    QImage canvas(100, 60, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+
+    const SurfaceFill linear = SurfaceFill::linearGradient(90.0, QColor(Qt::red), QColor(Qt::blue));
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), linear, 0.0);
+    }
+    QVERIFY(canvas.pixelColor(2, 30).red() > 220);
+    QVERIFY(canvas.pixelColor(97, 30).blue() > 220);
+    QVERIFY(canvas.pixelColor(50, 30).red() > 80 && canvas.pixelColor(50, 30).blue() > 80);
+
+    const SurfaceFill repeatLinear = SurfaceFill::linearGradient(
+        90.0, {{0.0, QColor(Qt::red)}, {0.5, QColor(Qt::blue)}}, 1.0, QGradient::RepeatSpread);
+    canvas.fill(Qt::transparent);
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), repeatLinear, 0.0);
+    }
+    QVERIFY(canvas.pixelColor(52, 30).red() > 200);
+    QVERIFY(canvas.pixelColor(98, 30).blue() > 200);
+
+    const SurfaceFill reflectLinear = SurfaceFill::linearGradient(
+        90.0, {{0.0, QColor(Qt::red)}, {0.5, QColor(Qt::blue)}}, 1.0, QGradient::ReflectSpread);
+    canvas.fill(Qt::transparent);
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), reflectLinear, 0.0);
+    }
+    QVERIFY(canvas.pixelColor(50, 30).blue() > 200);
+    QVERIFY(canvas.pixelColor(98, 30).red() > 200);
+
+    canvas.fill(Qt::transparent);
+    const QVector<SurfaceFill::MeshPoint> corners = {
+        {QPointF(0.0, 0.0), QColor(255, 0, 0)},
+        {QPointF(1.0, 0.0), QColor(0, 255, 0)},
+        {QPointF(0.0, 1.0), QColor(0, 0, 255)},
+        {QPointF(1.0, 1.0), QColor(255, 255, 0)}
+    };
+    const SurfaceFill mesh = SurfaceFill::meshGradient(corners);
+    SurfaceFillPainter::Cache meshCache;
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), mesh, 0.0, false, &meshCache);
+    }
+    QVERIFY(!meshCache.rendered.isNull());
+    QCOMPARE(meshCache.cachedType, SurfaceFill::Type::MeshGradient);
+    QVERIFY(canvas.pixelColor(1, 1).red() > 220 && canvas.pixelColor(1, 1).green() < 40);
+    QVERIFY(canvas.pixelColor(98, 1).green() > 220 && canvas.pixelColor(98, 1).red() < 40);
+    QVERIFY(canvas.pixelColor(1, 58).blue() > 220 && canvas.pixelColor(1, 58).red() < 40);
+    QVERIFY(canvas.pixelColor(98, 58).red() > 220 && canvas.pixelColor(98, 58).green() > 220 && canvas.pixelColor(98, 58).blue() < 40);
+
+    const QColor centerSample = SurfaceFillPainter::sampleMeshColor(corners, QPointF(0.5, 0.5));
+    QVERIFY(centerSample.red() > 100 && centerSample.green() > 100 && centerSample.blue() > 40);
+
+    // Premultiplied blending with a transparent mesh point preserves hue without dark fringes.
+    const QColor alphaMid = SurfaceFillPainter::sampleMeshColor(
+        {{QPointF(0.0, 0.5), QColor(255, 0, 0, 255)}, {QPointF(1.0, 0.5), QColor(255, 0, 0, 0)}},
+        QPointF(0.5, 0.5));
+    QVERIFY(alphaMid.red() > 240);
+    QVERIFY(alphaMid.alpha() > 100 && alphaMid.alpha() < 160);
+
+    // Radial gradient with ReflectSpread renders center and outer ring colors cleanly.
+    const SurfaceFill radial = SurfaceFill::radialGradient(
+        {{0.0, QColor(Qt::red)}, {1.0, QColor(Qt::blue)}}, QPointF(0.5, 0.5), 0.25, 1.0, QGradient::ReflectSpread);
+    canvas.fill(Qt::transparent);
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), radial, 0.0);
+    }
+    QVERIFY(canvas.pixelColor(50, 30).red() > 220);
+    QVERIFY(canvas.pixelColor(75, 30).blue() > 200);
+    QVERIFY(canvas.pixelColor(99, 30).red() > 180);
+
+    // Conical gradient sweeps counter-clockwise from angle=0 (right): 0% red -> 50% green (left) -> 100% blue (just below right).
+    const SurfaceFill conical = SurfaceFill::conicalGradient(
+        {{0.0, QColor(Qt::red)}, {0.5, QColor(Qt::green)}, {1.0, QColor(Qt::blue)}}, QPointF(0.5, 0.5), 0.0);
+    canvas.fill(Qt::transparent);
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), conical, 0.0);
+    }
+    QVERIFY(canvas.pixelColor(90, 27).red() > 200);
+    QVERIFY(canvas.pixelColor(10, 30).green() > 200);
+    QVERIFY(canvas.pixelColor(90, 33).blue() > 200);
+
+    // Build a 12x12 nine-patch image: red 4px corners, green center.
+    QImage patchSrc(12, 12, QImage::Format_ARGB32_Premultiplied);
+    patchSrc.fill(Qt::green);
+    {
+        QPainter p(&patchSrc);
+        p.fillRect(0, 0, 4, 4, Qt::red);
+        p.fillRect(8, 0, 4, 4, Qt::red);
+        p.fillRect(0, 8, 4, 4, Qt::red);
+        p.fillRect(8, 8, 4, 4, Qt::red);
+    }
+    const SurfaceFill ninePatch = SurfaceFill::fromImage(
+        QPixmap::fromImage(patchSrc), SurfaceFill::ImageFillMode::NinePatch, QMargins(4, 4, 4, 4));
+    SurfaceFillPainter::Cache cache;
+    canvas.fill(Qt::transparent);
+    {
+        QPainter painter(&canvas);
+        SurfaceFillPainter::paint(painter, QRectF(0, 0, 100, 60), ninePatch, 0.0, false, &cache);
+    }
+    QCOMPARE(canvas.pixelColor(1, 1), QColor(Qt::red));
+    QCOMPARE(canvas.pixelColor(98, 58), QColor(Qt::red));
+    QCOMPARE(canvas.pixelColor(50, 30), QColor(Qt::green));
+    QVERIFY(!cache.rendered.isNull());
+}
+
+void SurfaceFillTest::morphTransitionHandlesMeshAndRadial() {
+    SurfaceFillTransition transition;
+    transition.setDuration(200);
+
+    const SurfaceFill linearA = SurfaceFill::linearGradient(350.0, QColor(Qt::red), QColor(Qt::blue));
+    const SurfaceFill linearB = SurfaceFill::linearGradient(
+        10.0, {{0.0, QColor(Qt::green)}, {0.5, QColor(Qt::yellow)}, {1.0, QColor(Qt::cyan)}});
+    transition.setTarget(linearA, true);
+    transition.setTarget(linearB, false);
+    QTest::qWait(80);
+    const SurfaceFill linearMid = transition.currentFill();
+    QCOMPARE(linearMid.type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(linearMid.stops().size(), 3);
+    QVERIFY(linearMid.angle() >= 350.0 || linearMid.angle() <= 10.0);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), linearB);
+
+    const SurfaceFill meshA = SurfaceFill::meshGradient(
+        {{QPointF(0.0, 0.0), QColor(Qt::red)}, {QPointF(1.0, 1.0), QColor(Qt::blue)}});
+    const SurfaceFill meshB = SurfaceFill::meshGradient(
+        {{QPointF(0.2, 0.8), QColor(Qt::green)}, {QPointF(0.8, 0.2), QColor(Qt::yellow)}});
+
+    transition.setTarget(meshA, true);
+    QCOMPARE(transition.currentFill(), meshA);
+
+    transition.setTarget(meshB, false);
+    QVERIFY(transition.isRunning());
+    QTest::qWait(80);
+
+    const SurfaceFill mid = transition.currentFill();
+    QCOMPARE(mid.type(), SurfaceFill::Type::MeshGradient);
+    QCOMPARE(mid.meshPoints().size(), 2);
+    QVERIFY(mid.meshPoints().at(0).position.x() > 0.0 && mid.meshPoints().at(0).position.x() < 0.2);
+
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), meshB);
+
+    // Solid -> MeshGradient promotes Solid to a matching mesh for direct morphing.
+    const SurfaceFill solid = SurfaceFill::solid(QColor(Qt::black));
+    transition.setTarget(solid, true);
+    transition.setTarget(meshA, false);
+    QVERIFY(transition.isRunning());
+    QTest::qWait(70);
+    const SurfaceFill solidToMeshMid = transition.currentFill();
+    QCOMPARE(solidToMeshMid.type(), SurfaceFill::Type::MeshGradient);
+    QCOMPARE(solidToMeshMid.meshPoints().size(), 2);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), meshA);
+
+    // Mismatched point counts cross-fade cleanly to the target mesh.
+    const SurfaceFill meshFour = SurfaceFill::meshGradient(
+        {{QPointF(0.0, 0.0), QColor(Qt::red)},
+         {QPointF(1.0, 0.0), QColor(Qt::green)},
+         {QPointF(0.0, 1.0), QColor(Qt::blue)},
+         {QPointF(1.0, 1.0), QColor(Qt::white)}});
+    transition.setTarget(meshFour, false);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), meshFour);
+
+    // RadialGradient -> RadialGradient aligns stop counts and morphs center/radius.
+    const SurfaceFill radialA = SurfaceFill::radialGradient(QColor(Qt::red), QColor(Qt::blue), QPointF(0.2, 0.2), 0.4);
+    const SurfaceFill radialB = SurfaceFill::radialGradient(
+        {{0.0, QColor(Qt::green)}, {0.5, QColor(Qt::yellow)}, {1.0, QColor(Qt::cyan)}}, QPointF(0.8, 0.8), 0.7);
+    transition.setTarget(radialA, true);
+    transition.setTarget(radialB, false);
+    QTest::qWait(80);
+    const SurfaceFill radialMid = transition.currentFill();
+    QCOMPARE(radialMid.type(), SurfaceFill::Type::RadialGradient);
+    QCOMPARE(radialMid.stops().size(), 3);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), radialB);
+
+    // ConicalGradient -> ConicalGradient aligns stops, morphs center, and takes shortest angle path across 0 deg.
+    const SurfaceFill conicalA = SurfaceFill::conicalGradient(QColor(Qt::red), QColor(Qt::blue), QPointF(0.2, 0.2), 350.0);
+    const SurfaceFill conicalB = SurfaceFill::conicalGradient(
+        {{0.0, QColor(Qt::green)}, {0.5, QColor(Qt::yellow)}, {1.0, QColor(Qt::cyan)}}, QPointF(0.8, 0.8), 10.0);
+    transition.setTarget(conicalA, true);
+    transition.setTarget(conicalB, false);
+    QTest::qWait(80);
+    const SurfaceFill conicalMid = transition.currentFill();
+    QCOMPARE(conicalMid.type(), SurfaceFill::Type::ConicalGradient);
+    QCOMPARE(conicalMid.stops().size(), 3);
+    QVERIFY(conicalMid.angle() >= 350.0 || conicalMid.angle() <= 10.0);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), conicalB);
+
+    // Solid -> ConicalGradient morphs directly, while Conical -> Radial cross-fades cleanly.
+    transition.setTarget(solid, true);
+    transition.setTarget(conicalA, false);
+    QTest::qWait(70);
+    QCOMPARE(transition.currentFill().type(), SurfaceFill::Type::ConicalGradient);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), conicalA);
+
+    transition.setTarget(radialA, false);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.currentFill(), radialA);
+}
+
+void SurfaceFillTest::crossFadeHandlesReversalAndThirdState() {
+    QPixmap imgA(24, 24);
+    imgA.fill(Qt::red);
+    QPixmap imgB(24, 24);
+    imgB.fill(Qt::blue);
+    QPixmap imgC(24, 24);
+    imgC.fill(Qt::green);
+
+    const SurfaceFill fillA = SurfaceFill::fromImage(imgA, SurfaceFill::ImageFillMode::Stretch);
+    const SurfaceFill fillB = SurfaceFill::fromImage(imgB, SurfaceFill::ImageFillMode::Stretch);
+    const SurfaceFill fillC = SurfaceFill::fromImage(imgC, SurfaceFill::ImageFillMode::Stretch);
+
+    SurfaceFillTransition transition;
+    transition.setDuration(240);
+    transition.setTarget(fillA, true);
+    transition.setTarget(fillB, false);
+    QVERIFY(transition.isRunning());
+    QTest::qWait(70);
+
+    // Reverse back to A mid-flight.
+    transition.setTarget(fillA, false);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.target(), fillA);
+
+    // Start A -> B, interrupt with C mid-flight, and verify clean completion to C.
+    transition.setTarget(fillB, false);
+    QTest::qWait(60);
+    transition.setTarget(fillC, false, QSizeF(48, 24), 1.0);
+    QVERIFY(QTest::qWaitFor([&] { return !transition.isRunning(); }, 1000));
+    QCOMPARE(transition.target(), fillC);
+
+    QImage rendered(48, 24, QImage::Format_ARGB32_Premultiplied);
+    rendered.fill(Qt::transparent);
+    {
+        QPainter painter(&rendered);
+        transition.paint(painter, QRectF(0, 0, 48, 24), 0.0);
+    }
+    QCOMPARE(rendered.pixelColor(24, 12), QColor(Qt::green));
+}
+
+void SurfaceFillTest::buttonIntegrationAndQssProperties() {
+    FilledButton filled;
+    filled.resize(120, 36);
+    QVERIFY(filled.hasBackgroundFill());
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).type(), SurfaceFill::Type::Solid);
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).solidColor(), QColor(QStringLiteral("#3478f6")));
+    QCOMPARE(filled.backgroundColor(ButtonState::Normal), QColor(QStringLiteral("#3478f6")));
+    QCOMPARE(filled.backgroundNormal(), QStringLiteral("#3478f6"));
+
+    // QColor overload stays synchronized with SurfaceFill.
+    filled.setBackgroundNormal(QColor(QStringLiteral("#12ab34")));
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).solidColor(), QColor(QStringLiteral("#12ab34")));
+    QCOMPARE(filled.backgroundNormal(), QStringLiteral("#12ab34"));
+
+    // Legacy unquoted hex color in QSS continues to work with QString Q_PROPERTY.
+    filled.setStyleSheet(QStringLiteral(
+        "animatedwidgets--FilledButton {"
+        "    qproperty-backgroundNormal: #7180f5;"
+        "}"));
+    filled.ensurePolished();
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).solidColor(), QColor(QStringLiteral("#7180f5")));
+
+    // Quoted CSS mesh-gradient in QSS.
+    filled.setStyleSheet(QStringLiteral(
+        "animatedwidgets--FilledButton {"
+        "    qproperty-backgroundNormal: \"mesh-gradient(#ff0000 0% 50%, #0000ff 100% 50%)\";"
+        "}"));
+    filled.ensurePolished();
+
+    QVERIFY(filled.hasBackgroundFill());
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).type(), SurfaceFill::Type::MeshGradient);
+    QCOMPARE(filled.backgroundFill(ButtonState::Normal).meshPoints().size(), 2);
+
+    QImage shot(filled.size(), QImage::Format_ARGB32_Premultiplied);
+    shot.fill(Qt::transparent);
+    filled.render(&shot);
+    QVERIFY(shot.pixelColor(6, 18).red() > 200);
+    QVERIFY(shot.pixelColor(113, 18).blue() > 200);
+
+    // Clearing Normal to None genuinely removes the normal fill instead of reverting to default blue.
+    filled.setStyleSheet(QString());
+    filled.setBackgroundNormal(QStringLiteral("none"));
+    QVERIFY(filled.backgroundFill(ButtonState::Normal).isEmpty());
+    shot.fill(Qt::transparent);
+    filled.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QCOMPARE(shot.pixelColor(60, 18).alpha(), 0);
+
+    filled.clearBackgroundFills();
+    QVERIFY(!filled.hasBackgroundFill());
+
+    // HoverButton & OutlineButton default to no explicit fill and accept background fills cleanly.
+    HoverButton hoverBtn;
+    QVERIFY(!hoverBtn.hasBackgroundFill());
+    QCOMPARE(hoverBtn.backgroundDisabled(), QString());
+    hoverBtn.setBackgroundFill(
+        ButtonState::Hover,
+        SurfaceFill::meshGradient({{QPointF(0.0, 0.0), Qt::red}, {QPointF(1.0, 1.0), Qt::yellow}}));
+    QVERIFY(hoverBtn.hasBackgroundFill());
+    hoverBtn.setBackgroundPressed(QStringLiteral("linear-gradient(135deg, #6366f1 0%, #ec4899 100%)"));
+    QCOMPARE(hoverBtn.backgroundFill(ButtonState::Pressed).type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(hoverBtn.backgroundFill(ButtonState::Pressed).angle(), 135.0);
+
+    OutlineButton outlineBtn;
+    QVERIFY(!outlineBtn.hasBackgroundFill());
+    outlineBtn.setBackgroundFill(SurfaceFill::radialGradient(Qt::white, Qt::blue));
+    QVERIFY(outlineBtn.hasBackgroundFill());
+    outlineBtn.setBackgroundNormal(QStringLiteral("conical-gradient(from 45deg at 40% 60%, #ff0000 0%, #0000ff 100%)"));
+    QCOMPARE(outlineBtn.backgroundFill(ButtonState::Normal).type(), SurfaceFill::Type::ConicalGradient);
+    QCOMPARE(outlineBtn.backgroundFill(ButtonState::Normal).angle(), 45.0);
+}
+
+QTEST_MAIN(SurfaceFillTest)
+
+#include "tstsurfacefill.moc"

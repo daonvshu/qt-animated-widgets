@@ -1,6 +1,8 @@
 #include "styledocumentcodec.h"
 #include "styleresourceutils.h"
 
+#include "animatedwidgets/style/surfacefill.h"
+
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -153,15 +155,37 @@ QJsonObject StyleDocumentCodec::serializeProperties(const QList<StyleProperty>& 
 void StyleDocumentCodec::applyCompatibleProperties(QList<StyleProperty>& properties, const QList<StyleProperty>& previous) {
     for (StyleProperty& property : properties) {
         for (const StyleProperty& old : previous) {
+            if (property.name != old.name)
+                continue;
+
             const bool enumCompatible = (property.type == StylePropertyType::Enum || property.type == StylePropertyType::Alignment)
                 && (old.type == StylePropertyType::Enum || old.type == StylePropertyType::Alignment);
             const bool iconCompatible = property.type == StylePropertyType::Icon && old.type == StylePropertyType::Text;
-            if (property.name != old.name || (property.type != old.type && !enumCompatible && !iconCompatible))
+            const bool fillFromText = property.type == StylePropertyType::SurfaceFill && old.type == StylePropertyType::Text;
+            const bool fillFromColor = property.type == StylePropertyType::SurfaceFill && old.type == StylePropertyType::Color;
+            const bool colorFromFill = property.type == StylePropertyType::Color && old.type == StylePropertyType::SurfaceFill;
+            if (property.type != old.type && !enumCompatible && !iconCompatible && !fillFromText && !fillFromColor && !colorFromFill)
                 continue;
             if (enumCompatible && !property.enumNames.contains(old.value.toString()))
                 break;
 
-            property.value = old.value;
+            if (fillFromColor) {
+                const QColor color = old.value.value<QColor>();
+                property.value = color.isValid() ? animatedwidgets::SurfaceFill::solid(color).toCssString() : QString();
+            } else if (colorFromFill) {
+                bool ok = false;
+                const animatedwidgets::SurfaceFill fill = animatedwidgets::SurfaceFill::fromCssString(old.value.toString(), &ok);
+                if (!ok)
+                    break;
+                if (fill.isEmpty())
+                    property.value = QColor();
+                else if (fill.type() == animatedwidgets::SurfaceFill::Type::Solid)
+                    property.value = fill.solidColor();
+                else
+                    break;
+            } else {
+                property.value = old.value;
+            }
             if (property.apply)
                 property.apply(property.value);
             break;
@@ -268,6 +292,10 @@ bool StyleDocumentCodec::jsonToVariant(const StyleProperty& property, const QJso
         result = QColor();
         return true;
     }
+    if (property.type == StylePropertyType::SurfaceFill && value.isNull()) {
+        result = QString();
+        return true;
+    }
     if (value.isUndefined() || value.isNull())
         return false;
     switch (property.type) {
@@ -319,6 +347,15 @@ bool StyleDocumentCodec::jsonToVariant(const StyleProperty& property, const QJso
             items.append(entry.toString());
         }
         result = items;
+        return true;
+    }
+    case StylePropertyType::SurfaceFill: {
+        if (!value.isString())
+            return false;
+        const QString raw = value.toString();
+        bool ok = false;
+        const animatedwidgets::SurfaceFill fill = animatedwidgets::SurfaceFill::fromCssString(raw, &ok);
+        result = ok ? fill.toCssString() : raw;
         return true;
     }
     case StylePropertyType::Enum:

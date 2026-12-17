@@ -13,11 +13,6 @@ namespace animatedwidgets {
 
 class BorderedButton : public AnimatedButtonBase {
     Q_OBJECT
-    Q_PROPERTY(QColor backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
-    Q_PROPERTY(QColor backgroundHover READ backgroundHover WRITE setBackgroundHover)
-    Q_PROPERTY(QColor backgroundPressed READ backgroundPressed WRITE setBackgroundPressed)
-    Q_PROPERTY(QColor backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
-    Q_PROPERTY(QColor backgroundChecked READ backgroundChecked WRITE setBackgroundChecked)
     Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
     Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
     Q_PROPERTY(QColor borderPressed READ borderPressed WRITE setBorderPressed)
@@ -57,16 +52,6 @@ public:
     void setDisabledStyle(const ButtonStateStyle& style);
     ButtonStateStyle checkedStyle() const;
     void setCheckedStyle(const ButtonStateStyle& style);
-    QColor backgroundNormal() const;
-    void setBackgroundNormal(const QColor& color);
-    QColor backgroundHover() const;
-    void setBackgroundHover(const QColor& color);
-    QColor backgroundPressed() const;
-    void setBackgroundPressed(const QColor& color);
-    QColor backgroundDisabled() const;
-    void setBackgroundDisabled(const QColor& color);
-    QColor backgroundChecked() const;
-    void setBackgroundChecked(const QColor& color);
     QColor borderNormal() const;
     void setBorderNormal(const QColor& color);
     QColor borderHover() const;

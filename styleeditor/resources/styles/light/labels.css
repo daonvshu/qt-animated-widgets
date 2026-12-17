@@ -111,6 +111,7 @@ QLabel#selectedControlLabel {
 
 #StyleWidgetItemPopup QLabel,
 #StyleStringListPopup QLabel,
+#StyleSurfaceFillPopup QLabel,
 #StyleSheetPopup QLabel {
     color: #172033;
 }
@@ -121,7 +122,10 @@ QLabel#selectedControlLabel {
 
 #StyleWidgetItemPopup QLabel#hintLabel,
 #StyleStringListPopup QLabel#hintLabel,
-#StyleStringListPopup QLabel#countLabel {
+#StyleStringListPopup QLabel#countLabel,
+#StyleSurfaceFillPopup QLabel#hintLabel,
+#StyleSurfaceFillPopup QLabel#noneHintLabel,
+#StyleSurfaceFillPopup QLabel#opacityValueLabel {
     color: #7c879a;
 }
 

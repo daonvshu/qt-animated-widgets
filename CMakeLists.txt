@@ -45,6 +45,12 @@ target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 set(animatedwidgets_style_sources
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
+    include/animatedwidgets/style/surfacefill.h
+    src/animatedwidgets/style/surfacefill.cpp
+    include/animatedwidgets/style/surfacefillpainter.h
+    src/animatedwidgets/style/surfacefillpainter.cpp
+    include/animatedwidgets/style/surfacefilltransition.h
+    src/animatedwidgets/style/surfacefilltransition.cpp
     include/animatedwidgets/style/widgettheme.h
     src/animatedwidgets/style/widgettheme.cpp
 )

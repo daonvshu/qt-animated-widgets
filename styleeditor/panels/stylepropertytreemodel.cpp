@@ -100,7 +100,7 @@ void StylePropertyTreeModel::updateIconPreviews(const std::function<QString(cons
         return;
 
     for (const StyleProperty& property : m_properties) {
-        if (property.type != StylePropertyType::Icon)
+        if (property.type != StylePropertyType::Icon && property.type != StylePropertyType::SurfaceFill)
             continue;
         const QModelIndex index = m_propertyIndexes.value(property.name);
         if (QStandardItem* item = itemFromIndex(index)) {

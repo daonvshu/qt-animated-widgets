@@ -11,7 +11,7 @@ void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(),
-        background(),
+        backgroundFill(),
         contentColors(),
         cornerRadius(),
         animation(),
@@ -24,6 +24,7 @@ void ButtonStyleProperties::outline(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(),
+        backgroundFill(),
         border(),
         contentColors(),
         cornerRadius(),
@@ -37,7 +38,7 @@ void ButtonStyleProperties::bordered(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(),
-        background(),
+        backgroundFill(),
         border(),
         contentColors(),
         cornerRadius(),
@@ -51,7 +52,7 @@ void ButtonStyleProperties::hover(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(),
-        hoverBackground(),
+        backgroundFill(),
         contentColors(),
         cornerRadius(),
         animation(),
@@ -64,7 +65,7 @@ void ButtonStyleProperties::filledIcon(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(true),
-        background(),
+        backgroundFill(),
         contentColors(true),
         cornerRadius(),
         animation(true),
@@ -77,6 +78,7 @@ void ButtonStyleProperties::outlineIcon(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(true),
+        backgroundFill(),
         border(),
         contentColors(true),
         cornerRadius(),
@@ -90,7 +92,7 @@ void ButtonStyleProperties::borderedIcon(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(true),
-        background(),
+        backgroundFill(),
         border(),
         contentColors(true),
         cornerRadius(),
@@ -104,7 +106,7 @@ void ButtonStyleProperties::hoverIcon(StylePropertyBuilder& builder) {
     builder.addGroups({
         buttonProperties(),
         textContent(true),
-        hoverBackground(),
+        backgroundFill(),
         contentColors(true),
         cornerRadius(),
         animation(true),
@@ -219,29 +221,17 @@ StylePropertyGroup ButtonStyleProperties::textContent(bool iconOnly) {
     return group;
 }
 
-StylePropertyGroup ButtonStyleProperties::background() {
+StylePropertyGroup ButtonStyleProperties::backgroundFill() {
     StylePropertyGroup group;
-    group.name = QStringLiteral("Background");
+    group.name = QStringLiteral("Background fill");
     for (const QString& state : {QStringLiteral("Normal"), QStringLiteral("Hover"), QStringLiteral("Pressed"),
                                 QStringLiteral("Disabled"), QStringLiteral("Checked")}) {
-        StylePropertyOptions color;
-        color.name = QStringLiteral("background") + state;
-        color.label = state;
-        color.description = QStringLiteral("Background color for the %1 state.").arg(state);
-        group.properties.append(color);
-    }
-    return group;
-}
-
-StylePropertyGroup ButtonStyleProperties::hoverBackground() {
-    StylePropertyGroup group;
-    group.name = QStringLiteral("Background");
-    for (const QString& state : {QStringLiteral("Hover"), QStringLiteral("Pressed"), QStringLiteral("Disabled"), QStringLiteral("Checked")}) {
-        StylePropertyOptions color;
-        color.name = QStringLiteral("background") + state;
-        color.label = state;
-        color.description = QStringLiteral("Background color for the %1 state.").arg(state);
-        group.properties.append(color);
+        StylePropertyOptions fill;
+        fill.name = QStringLiteral("background") + state;
+        fill.label = state;
+        fill.description = QStringLiteral("Background fill (solid color, gradient, or image) for the %1 state.").arg(state);
+        fill.binding = StylePropertyOptions::Binding::SurfaceFill;
+        group.properties.append(fill);
     }
     return group;
 }

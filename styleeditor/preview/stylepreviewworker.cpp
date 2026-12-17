@@ -9,6 +9,8 @@
 #include "../utils/stylepreviewutils.h"
 #include "../utils/styleresourceutils.h"
 
+#include "animatedwidgets/style/surfacefill.h"
+
 #include <QApplication>
 #include <QLocalSocket>
 #include <QTimer>
@@ -178,11 +180,25 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     for (int index = 0; index < values.size(); ++index) {
         StyleProperty& property = m_item.properties[index];
         const bool icon = property.type == StylePropertyType::Icon;
-        if (!created && property.value == values.at(index).value && !(icon && resourcesChanged))
+        const bool surfaceFill = property.type == StylePropertyType::SurfaceFill;
+        if (!created && property.value == values.at(index).value && !((icon || surfaceFill) && resourcesChanged))
             continue;
         property.value = values.at(index).value;
         if (property.apply) {
-            const QVariant value = icon ? QVariant(StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString())) : property.value;
+            QVariant value = property.value;
+            if (icon) {
+                value = StyleResourceUtils::resolve(m_resources, m_resourceEntries, property.value.toString());
+            } else if (surfaceFill && !property.value.toString().isEmpty()) {
+                bool ok = false;
+                animatedwidgets::SurfaceFill fill = animatedwidgets::SurfaceFill::fromCssString(property.value.toString(), &ok);
+                if (ok && fill.isImage() && !fill.imageSource().isEmpty()) {
+                    const QString resolved = StyleResourceUtils::resolve(m_resources, m_resourceEntries, fill.imageSource());
+                    if (!resolved.isEmpty()) {
+                        fill.setImageSource(resolved);
+                        value = fill.toCssString();
+                    }
+                }
+            }
             property.apply(value);
         }
     }

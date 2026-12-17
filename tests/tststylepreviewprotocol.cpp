@@ -81,7 +81,7 @@ void StylePreviewProtocolTest::propertyMetadataRoundTrip() {
     QList<StyleProperty> original;
     for (const auto type : {StylePropertyType::Text, StylePropertyType::Color, StylePropertyType::Integer, StylePropertyType::Real,
                            StylePropertyType::Boolean, StylePropertyType::Enum, StylePropertyType::Alignment, StylePropertyType::Icon,
-                           StylePropertyType::Size, StylePropertyType::KeySequence, StylePropertyType::StringList}) {
+                           StylePropertyType::Size, StylePropertyType::KeySequence, StylePropertyType::StringList, StylePropertyType::SurfaceFill}) {
         StyleProperty property;
         property.name = QString::number(static_cast<int>(type));
         property.group = QStringLiteral("Content");

@@ -1,5 +1,6 @@
 #include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -124,13 +125,20 @@ void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const But
         options.glass->paintBackdrop(painter, rect, options.cornerRadius, options.circle);
 
     const auto border = PaintUtils::borderStroke(painter, rect, options.border, options.drawBorder ? options.borderWidth : 0.0);
+    const bool useSurfaceFill = options.backgroundFill && options.backgroundFill->isActive();
+    if (useSurfaceFill)
+        options.backgroundFill->paint(painter, border.rect, options.cornerRadius, options.circle);
+
+    const bool drawSolidBackground = !useSurfaceFill && options.drawBackground && options.background.isValid() && options.background.alpha() > 0;
     painter.setPen(border.pen);
-    painter.setBrush(options.drawBackground ? QBrush(options.background) : QBrush(Qt::NoBrush));
-    if (options.circle) {
-        const qreal side = qMin(border.rect.width(), border.rect.height());
-        painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
-    } else {
-        painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
+    painter.setBrush(drawSolidBackground ? QBrush(options.background) : QBrush(Qt::NoBrush));
+    if (options.drawBorder || drawSolidBackground) {
+        if (options.circle) {
+            const qreal side = qMin(border.rect.width(), border.rect.height());
+            painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
+        } else {
+            painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
+        }
     }
 
     if (options.glass && options.glass->isEnabled())

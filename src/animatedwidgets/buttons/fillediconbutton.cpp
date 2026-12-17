@@ -8,11 +8,6 @@
 namespace animatedwidgets {
 
 struct FilledIconButton::Private {
-    QColor m_normalBackground = QColor("#3478f6");
-    QColor m_hoverBackground;
-    QColor m_pressedBackground;
-    QColor m_disabledBackground = QColor("#e4e7ed");
-    QColor m_checkedBackground;
     QColor m_normalContent = QColor("#ffffff");
     QColor m_hoverContent;
     QColor m_pressedContent;
@@ -26,103 +21,60 @@ FilledIconButton::FilledIconButton(QWidget* parent)
     : AnimatedButtonBase(parent)
     , d(new Private)
 {
+    setSolidBackgroundColor(ButtonState::Normal, QColor("#3478f6"));
+    setSolidBackgroundColor(ButtonState::Disabled, QColor("#e4e7ed"));
     refreshButtonState(true);
 }
 
 FilledIconButton::~FilledIconButton() = default;
 
 ButtonStateStyle FilledIconButton::normalStyle() const {
-    return {d->m_normalBackground, {}, d->m_normalContent};
+    return {backgroundColor(ButtonState::Normal), {}, d->m_normalContent};
 }
 
 void FilledIconButton::setNormalStyle(const ButtonStateStyle& style) {
-    d->m_normalBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Normal, style.background());
     d->m_normalContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle FilledIconButton::hoverStyle() const {
-    return {d->m_hoverBackground, {}, d->m_hoverContent};
+    return {backgroundColor(ButtonState::Hover), {}, d->m_hoverContent};
 }
 
 void FilledIconButton::setHoverStyle(const ButtonStateStyle& style) {
-    d->m_hoverBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Hover, style.background());
     d->m_hoverContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle FilledIconButton::pressedStyle() const {
-    return {d->m_pressedBackground, {}, d->m_pressedContent};
+    return {backgroundColor(ButtonState::Pressed), {}, d->m_pressedContent};
 }
 
 void FilledIconButton::setPressedStyle(const ButtonStateStyle& style) {
-    d->m_pressedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Pressed, style.background());
     d->m_pressedContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle FilledIconButton::disabledStyle() const {
-    return {d->m_disabledBackground, {}, d->m_disabledContent};
+    return {backgroundColor(ButtonState::Disabled), {}, d->m_disabledContent};
 }
 
 void FilledIconButton::setDisabledStyle(const ButtonStateStyle& style) {
-    d->m_disabledBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Disabled, style.background());
     d->m_disabledContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle FilledIconButton::checkedStyle() const {
-    return {d->m_checkedBackground, {}, d->m_checkedContent};
+    return {backgroundColor(ButtonState::Checked), {}, d->m_checkedContent};
 }
 
 void FilledIconButton::setCheckedStyle(const ButtonStateStyle& style) {
-    d->m_checkedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Checked, style.background());
     d->m_checkedContent = style.content();
-    refreshButtonState();
-}
-
-QColor FilledIconButton::backgroundNormal() const {
-    return d->m_normalBackground;
-}
-
-void FilledIconButton::setBackgroundNormal(const QColor& color) {
-    d->m_normalBackground = color;
-    refreshButtonState();
-}
-
-QColor FilledIconButton::backgroundHover() const {
-    return d->m_hoverBackground;
-}
-
-void FilledIconButton::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackground = color;
-    refreshButtonState();
-}
-
-QColor FilledIconButton::backgroundPressed() const {
-    return d->m_pressedBackground;
-}
-
-void FilledIconButton::setBackgroundPressed(const QColor& color) {
-    d->m_pressedBackground = color;
-    refreshButtonState();
-}
-
-QColor FilledIconButton::backgroundDisabled() const {
-    return d->m_disabledBackground;
-}
-
-void FilledIconButton::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackground = color;
-    refreshButtonState();
-}
-
-QColor FilledIconButton::backgroundChecked() const {
-    return d->m_checkedBackground;
-}
-
-void FilledIconButton::setBackgroundChecked(const QColor& color) {
-    d->m_checkedBackground = color;
     refreshButtonState();
 }
 
@@ -190,8 +142,10 @@ void FilledIconButton::setCornerRadius(int radius) {
 }
 
 QColor FilledIconButton::backgroundForState(ButtonState state) const {
-    return ButtonStateColorUtils::resolve({d->m_normalBackground, d->m_hoverBackground, d->m_pressedBackground, d->m_checkedBackground, d->m_disabledBackground}, state,
-                                          darkerStep());
+    return ButtonStateColorUtils::resolve(
+        {backgroundColor(ButtonState::Normal), backgroundColor(ButtonState::Hover), backgroundColor(ButtonState::Pressed),
+         backgroundColor(ButtonState::Checked), backgroundColor(ButtonState::Disabled)},
+        state, darkerStep());
 }
 
 QColor FilledIconButton::contentForState(ButtonState state) const {
@@ -217,7 +171,7 @@ void FilledIconButton::paintEvent(QPaintEvent*) {
 
 void FilledIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface()});
+                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
 }
 
 void FilledIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

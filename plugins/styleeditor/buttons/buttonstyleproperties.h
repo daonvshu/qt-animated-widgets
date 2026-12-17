@@ -17,8 +17,7 @@ public:
 private:
     static animatedwidgets::styleeditor::StylePropertyGroup buttonProperties();
     static animatedwidgets::styleeditor::StylePropertyGroup textContent(bool iconOnly = false);
-    static animatedwidgets::styleeditor::StylePropertyGroup background();
-    static animatedwidgets::styleeditor::StylePropertyGroup hoverBackground();
+    static animatedwidgets::styleeditor::StylePropertyGroup backgroundFill();
     static animatedwidgets::styleeditor::StylePropertyGroup border();
     static animatedwidgets::styleeditor::StylePropertyGroup contentColors(bool iconOnly = false);
     static animatedwidgets::styleeditor::StylePropertyGroup cornerRadius();

@@ -11,10 +11,6 @@ namespace animatedwidgets {
 struct HoverIconButton::Private {
     IconSpin m_iconSpin;
 
-    QColor m_hoverBackground;
-    QColor m_pressedBackground;
-    QColor m_disabledBackground = Qt::transparent;
-    QColor m_checkedBackground;
     QColor m_normalContent = QColor("#202124");
     QColor m_hoverContent;
     QColor m_pressedContent;
@@ -71,78 +67,47 @@ void HoverIconButton::setNormalStyle(const ButtonStateStyle& style) {
 }
 
 ButtonStateStyle HoverIconButton::hoverStyle() const {
-    return {d->m_hoverBackground, {}, d->m_hoverContent};
+    return {backgroundColor(ButtonState::Hover), {}, d->m_hoverContent};
 }
 
 void HoverIconButton::setHoverStyle(const ButtonStateStyle& style) {
-    d->m_hoverBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Hover, style.background());
     d->m_hoverContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle HoverIconButton::pressedStyle() const {
-    return {d->m_pressedBackground, {}, d->m_pressedContent};
+    return {backgroundColor(ButtonState::Pressed), {}, d->m_pressedContent};
 }
 
 void HoverIconButton::setPressedStyle(const ButtonStateStyle& style) {
-    d->m_pressedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Pressed, style.background());
     d->m_pressedContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle HoverIconButton::disabledStyle() const {
-    return {d->m_disabledBackground, {}, d->m_disabledContent};
+    const QColor disabled = backgroundColor(ButtonState::Disabled);
+    return {disabled.isValid() ? disabled : QColor(Qt::transparent), {}, d->m_disabledContent};
 }
 
 void HoverIconButton::setDisabledStyle(const ButtonStateStyle& style) {
-    d->m_disabledBackground = style.background();
+    const QColor bg = style.background();
+    if (!bg.isValid() || bg.alpha() == 0)
+        clearBackgroundFill(ButtonState::Disabled);
+    else
+        setSolidBackgroundColor(ButtonState::Disabled, bg);
     d->m_disabledContent = style.content();
     refreshButtonState();
 }
 
 ButtonStateStyle HoverIconButton::checkedStyle() const {
-    return {d->m_checkedBackground, {}, d->m_checkedContent};
+    return {backgroundColor(ButtonState::Checked), {}, d->m_checkedContent};
 }
 
 void HoverIconButton::setCheckedStyle(const ButtonStateStyle& style) {
-    d->m_checkedBackground = style.background();
+    setSolidBackgroundColor(ButtonState::Checked, style.background());
     d->m_checkedContent = style.content();
-    refreshButtonState();
-}
-
-QColor HoverIconButton::backgroundHover() const {
-    return d->m_hoverBackground;
-}
-
-void HoverIconButton::setBackgroundHover(const QColor& color) {
-    d->m_hoverBackground = color;
-    refreshButtonState();
-}
-
-QColor HoverIconButton::backgroundPressed() const {
-    return d->m_pressedBackground;
-}
-
-void HoverIconButton::setBackgroundPressed(const QColor& color) {
-    d->m_pressedBackground = color;
-    refreshButtonState();
-}
-
-QColor HoverIconButton::backgroundDisabled() const {
-    return d->m_disabledBackground;
-}
-
-void HoverIconButton::setBackgroundDisabled(const QColor& color) {
-    d->m_disabledBackground = color;
-    refreshButtonState();
-}
-
-QColor HoverIconButton::backgroundChecked() const {
-    return d->m_checkedBackground;
-}
-
-void HoverIconButton::setBackgroundChecked(const QColor& color) {
-    d->m_checkedBackground = color;
     refreshButtonState();
 }
 
@@ -210,9 +175,11 @@ void HoverIconButton::setCornerRadius(int radius) {
 }
 
 QColor HoverIconButton::backgroundForState(ButtonState state) const {
+    const QColor disabled = backgroundColor(ButtonState::Disabled);
     return ButtonStateColorUtils::resolveHoverOnly(
-            {ButtonStateColorUtils::defaultActiveFill(), d->m_hoverBackground, d->m_pressedBackground, d->m_checkedBackground, d->m_disabledBackground}, state,
-            darkerStep());
+        {ButtonStateColorUtils::defaultActiveFill(), backgroundColor(ButtonState::Hover), backgroundColor(ButtonState::Pressed),
+         backgroundColor(ButtonState::Checked), disabled.isValid() ? disabled : QColor(Qt::transparent)},
+        state, darkerStep());
 }
 
 QColor HoverIconButton::contentForState(ButtonState state) const {
@@ -239,7 +206,7 @@ void HoverIconButton::paintEvent(QPaintEvent*) {
 
 void HoverIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
     ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface()});
+                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition()});
 }
 
 void HoverIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
