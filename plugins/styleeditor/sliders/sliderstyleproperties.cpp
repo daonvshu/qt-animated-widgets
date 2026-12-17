@@ -61,6 +61,7 @@ void SliderStyleProperties::slider2(StylePropertyBuilder& builder) {
     }
 
     SliderStyleBindings::add<animatedwidgets::Slider2>(builder);
+    builder.addGroups({P::glass()});
 }
 
 void SliderStyleProperties::rangeSlider(StylePropertyBuilder& builder) {
@@ -81,6 +82,7 @@ void SliderStyleProperties::rangeSlider(StylePropertyBuilder& builder) {
     }
 
     SliderStyleBindings::add<animatedwidgets::RangeSlider>(builder);
+    builder.addGroups({P::glass()});
 }
 
 StylePropertyGroup SliderStyleProperties::nativeRange() {

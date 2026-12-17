@@ -225,43 +225,67 @@ void TextBrowser::setScrollBarStyle(const ScrollBarStyle& style) {
     d->m_appearance.setScrollBarStyle(style);
 }
 
-QColor TextBrowser::scrollBarHandleNormal() const {
-    return scrollBarStyle().handleNormal;
+QString TextBrowser::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormalCss();
+}
+
+void TextBrowser::setScrollBarHandleNormal(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleNormalCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextBrowser::setScrollBarHandleNormal(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleNormal = value;
+    style.setHandleNormalFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextBrowser::scrollBarHandleHover() const {
-    return scrollBarStyle().handleHover;
+QString TextBrowser::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHoverCss();
+}
+
+void TextBrowser::setScrollBarHandleHover(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleHoverCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextBrowser::setScrollBarHandleHover(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleHover = value;
+    style.setHandleHoverFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextBrowser::scrollBarHandlePressed() const {
-    return scrollBarStyle().handlePressed;
+QString TextBrowser::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressedCss();
+}
+
+void TextBrowser::setScrollBarHandlePressed(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandlePressedCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextBrowser::setScrollBarHandlePressed(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handlePressed = value;
+    style.setHandlePressedFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextBrowser::scrollBarHandleDisabled() const {
-    return scrollBarStyle().handleDisabled;
+QString TextBrowser::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabledCss();
+}
+
+void TextBrowser::setScrollBarHandleDisabled(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleDisabledCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextBrowser::setScrollBarHandleDisabled(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleDisabled = value;
+    style.setHandleDisabledFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 

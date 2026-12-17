@@ -11,6 +11,7 @@ void SwitchStyleProperties::switchControl(StylePropertyBuilder& builder) {
         content(),
         track(),
         handle(),
+        P::glass(),
         P::animation()
     });
 }
@@ -33,9 +34,9 @@ StylePropertyGroup SwitchStyleProperties::track() {
     group.name = QStringLiteral("Track");
     group.properties = {
         P::field(QStringLiteral("trackSize"), QStringLiteral("Size")),
-        P::field(QStringLiteral("uncheckedTrackColor"), QStringLiteral("Unchecked")),
-        P::field(QStringLiteral("checkedTrackColor"), QStringLiteral("Checked")),
-        P::field(QStringLiteral("disabledTrackColor"), QStringLiteral("Disabled"))
+        P::surfaceFill(QStringLiteral("uncheckedTrackColor"), QStringLiteral("Unchecked")),
+        P::surfaceFill(QStringLiteral("checkedTrackColor"), QStringLiteral("Checked")),
+        P::surfaceFill(QStringLiteral("disabledTrackColor"), QStringLiteral("Disabled"))
     };
     return group;
 }
@@ -52,9 +53,9 @@ StylePropertyGroup SwitchStyleProperties::handle() {
         P::when(P::field(QStringLiteral("handleIconRotating"), QStringLiteral("Rotate handle icon")), QStringLiteral("handleIconVisible")),
         P::when(P::field(QStringLiteral("handleIconRotationSpeed"), QStringLiteral("Handle Rotation speed (rev/s)")), QStringLiteral("handleIconRotating")),
         P::field(QStringLiteral("iconHint"), QStringLiteral("Tint icon")),
-        P::field(QStringLiteral("uncheckedThumbColor"), QStringLiteral("Unchecked")),
-        P::field(QStringLiteral("checkedThumbColor"), QStringLiteral("Checked")),
-        P::field(QStringLiteral("disabledThumbColor"), QStringLiteral("Disabled"))
+        P::surfaceFill(QStringLiteral("uncheckedThumbColor"), QStringLiteral("Unchecked")),
+        P::surfaceFill(QStringLiteral("checkedThumbColor"), QStringLiteral("Checked")),
+        P::surfaceFill(QStringLiteral("disabledThumbColor"), QStringLiteral("Disabled"))
     };
     return group;
 }

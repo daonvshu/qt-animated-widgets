@@ -44,7 +44,7 @@ public:
     }
 
     bool enabled = false;
-    qreal blurRadius = 12.0;
+    qreal blurRadius = 6.0;
     qreal downsampleRatio = 0.5;
     QColor tint = Qt::transparent;
     qreal saturation = 1.15;

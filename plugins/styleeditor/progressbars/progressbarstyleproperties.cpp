@@ -23,6 +23,7 @@ void ProgressBarStyleProperties::progressBar2(StylePropertyBuilder& builder) {
     });
 
     ProgressBarStyleBindings::add<animatedwidgets::ProgressBar2>(builder);
+    builder.addGroups({P::glass()});
 }
 
 StylePropertyGroup ProgressBarStyleProperties::content() {

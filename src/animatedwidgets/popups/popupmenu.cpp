@@ -604,43 +604,67 @@ void PopupMenu::setScrollBarStyle(const ScrollBarStyle& style) {
     refreshScrollBarStyles();
 }
 
-QColor PopupMenu::scrollBarHandleNormal() const {
-    return scrollBarStyle().handleNormal;
+QString PopupMenu::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormalCss();
+}
+
+void PopupMenu::setScrollBarHandleNormal(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleNormalCss(value);
+    setScrollBarStyle(style);
 }
 
 void PopupMenu::setScrollBarHandleNormal(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleNormal = value;
+    style.setHandleNormalFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor PopupMenu::scrollBarHandleHover() const {
-    return scrollBarStyle().handleHover;
+QString PopupMenu::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHoverCss();
+}
+
+void PopupMenu::setScrollBarHandleHover(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleHoverCss(value);
+    setScrollBarStyle(style);
 }
 
 void PopupMenu::setScrollBarHandleHover(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleHover = value;
+    style.setHandleHoverFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor PopupMenu::scrollBarHandlePressed() const {
-    return scrollBarStyle().handlePressed;
+QString PopupMenu::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressedCss();
+}
+
+void PopupMenu::setScrollBarHandlePressed(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandlePressedCss(value);
+    setScrollBarStyle(style);
 }
 
 void PopupMenu::setScrollBarHandlePressed(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handlePressed = value;
+    style.setHandlePressedFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor PopupMenu::scrollBarHandleDisabled() const {
-    return scrollBarStyle().handleDisabled;
+QString PopupMenu::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabledCss();
+}
+
+void PopupMenu::setScrollBarHandleDisabled(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleDisabledCss(value);
+    setScrollBarStyle(style);
 }
 
 void PopupMenu::setScrollBarHandleDisabled(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleDisabled = value;
+    style.setHandleDisabledFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 

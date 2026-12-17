@@ -213,43 +213,67 @@ void CalendarDateTimeSelectPopup::setScrollBarStyle(const ScrollBarStyle& style)
     d->timeSelector->setScrollBarStyle(style);
 }
 
-QColor CalendarDateTimeSelectPopup::scrollBarHandleNormal() const {
-    return scrollBarStyle().handleNormal;
+QString CalendarDateTimeSelectPopup::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormalCss();
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleNormal(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleNormalCss(value);
+    setScrollBarStyle(style);
 }
 
 void CalendarDateTimeSelectPopup::setScrollBarHandleNormal(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleNormal = value;
+    style.setHandleNormalFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor CalendarDateTimeSelectPopup::scrollBarHandleHover() const {
-    return scrollBarStyle().handleHover;
+QString CalendarDateTimeSelectPopup::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHoverCss();
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleHover(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleHoverCss(value);
+    setScrollBarStyle(style);
 }
 
 void CalendarDateTimeSelectPopup::setScrollBarHandleHover(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleHover = value;
+    style.setHandleHoverFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor CalendarDateTimeSelectPopup::scrollBarHandlePressed() const {
-    return scrollBarStyle().handlePressed;
+QString CalendarDateTimeSelectPopup::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressedCss();
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandlePressed(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandlePressedCss(value);
+    setScrollBarStyle(style);
 }
 
 void CalendarDateTimeSelectPopup::setScrollBarHandlePressed(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handlePressed = value;
+    style.setHandlePressedFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor CalendarDateTimeSelectPopup::scrollBarHandleDisabled() const {
-    return scrollBarStyle().handleDisabled;
+QString CalendarDateTimeSelectPopup::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabledCss();
+}
+
+void CalendarDateTimeSelectPopup::setScrollBarHandleDisabled(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleDisabledCss(value);
+    setScrollBarStyle(style);
 }
 
 void CalendarDateTimeSelectPopup::setScrollBarHandleDisabled(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleDisabled = value;
+    style.setHandleDisabledFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 

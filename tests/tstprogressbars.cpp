@@ -136,9 +136,8 @@ void ProgressBarsTest::progressBar2StyleSheetProperties() {
         "    qproperty-trackNormal: #1e293b;\n"
         "    qproperty-trackThickness: 16;\n"
         "    qproperty-trackCornerRadius: 4;\n"
-        "    qproperty-fillNormal: #3b82f6;\n"
+        "    qproperty-fillNormal: \"linear-gradient(90deg, #3b82f6 0%, #38bdf8 100%)\";\n"
         "    qproperty-fillWarning: #f97316;\n"
-        "    qproperty-fillGradientEnd: #38bdf8;\n"
         "    qproperty-textInside: #f8fafc;\n"
         "    qproperty-textSpacing: 12;\n"
         "    qproperty-iconSize: 18px 18px;\n"
@@ -160,9 +159,9 @@ void ProgressBarsTest::progressBar2StyleSheetProperties() {
     QCOMPARE(style.track.normal, QColor(QStringLiteral("#1e293b")));
     QCOMPARE(style.track.thickness, 16);
     QCOMPARE(style.track.cornerRadius, 4);
-    QCOMPARE(style.fill.normal, QColor(QStringLiteral("#3b82f6")));
+    QCOMPARE(style.fill.resolvedNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(style.fill.resolvedNormalFill().stops().size(), 2);
     QCOMPARE(style.fill.warning, QColor(QStringLiteral("#f97316")));
-    QCOMPARE(style.fill.gradientEnd, QColor(QStringLiteral("#38bdf8")));
     QCOMPARE(style.text.inside, QColor(QStringLiteral("#f8fafc")));
     QCOMPARE(style.text.spacing, 12);
     QCOMPARE(style.icon.size, QSize(18, 18));

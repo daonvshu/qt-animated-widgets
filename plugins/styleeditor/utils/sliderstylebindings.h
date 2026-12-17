@@ -24,40 +24,73 @@ public:
                              QStringLiteral("stateAnimationDuration"));
 
         // Rail
-        bindSub<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
-                        QStringLiteral("normal"), QStringLiteral("Normal"), &SliderRailStyle::normal);
-        bindSub<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
-                        QStringLiteral("hover"), QStringLiteral("Hover"), &SliderRailStyle::hover);
-        bindSub<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
-                        QStringLiteral("disabled"), QStringLiteral("Disabled"), &SliderRailStyle::disabled);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
+                                   QStringLiteral("normal"), QStringLiteral("Normal"),
+                                   [](const SliderRailStyle& s) { return s.normalCss(); },
+                                   [](SliderRailStyle& s, const QString& css) { s.setNormalCss(css); },
+                                   QStringLiteral("setNormalCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
+                                   QStringLiteral("hover"), QStringLiteral("Hover"),
+                                   [](const SliderRailStyle& s) { return s.hoverCss(); },
+                                   [](SliderRailStyle& s, const QString& css) { s.setHoverCss(css); },
+                                   QStringLiteral("setHoverCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
+                                   QStringLiteral("disabled"), QStringLiteral("Disabled"),
+                                   [](const SliderRailStyle& s) { return s.disabledCss(); },
+                                   [](SliderRailStyle& s, const QString& css) { s.setDisabledCss(css); },
+                                   QStringLiteral("setDisabledCss"));
         bindSub<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
                         QStringLiteral("thickness"), QStringLiteral("Thickness"), &SliderRailStyle::thickness);
         bindSub<Widget>(builder, QStringLiteral("Rail"), QStringLiteral("rail"), &SliderStyle::rail,
                         QStringLiteral("cornerRadius"), QStringLiteral("Corner radius"), &SliderRailStyle::cornerRadius);
 
         // Track
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
-                        QStringLiteral("normal"), QStringLiteral("Normal"), &SliderTrackStyle::normal);
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
-                        QStringLiteral("hover"), QStringLiteral("Hover"), &SliderTrackStyle::hover);
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
-                        QStringLiteral("pressed"), QStringLiteral("Pressed"), &SliderTrackStyle::pressed);
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
-                        QStringLiteral("disabled"), QStringLiteral("Disabled"), &SliderTrackStyle::disabled);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
+                                   QStringLiteral("normal"), QStringLiteral("Normal"),
+                                   [](const SliderTrackStyle& s) { return s.normalCss(); },
+                                   [](SliderTrackStyle& s, const QString& css) { s.setNormalCss(css); },
+                                   QStringLiteral("setNormalCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
+                                   QStringLiteral("hover"), QStringLiteral("Hover"),
+                                   [](const SliderTrackStyle& s) { return s.hoverCss(); },
+                                   [](SliderTrackStyle& s, const QString& css) { s.setHoverCss(css); },
+                                   QStringLiteral("setHoverCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
+                                   QStringLiteral("pressed"), QStringLiteral("Pressed"),
+                                   [](const SliderTrackStyle& s) { return s.pressedCss(); },
+                                   [](SliderTrackStyle& s, const QString& css) { s.setPressedCss(css); },
+                                   QStringLiteral("setPressedCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
+                                   QStringLiteral("disabled"), QStringLiteral("Disabled"),
+                                   [](const SliderTrackStyle& s) { return s.disabledCss(); },
+                                   [](SliderTrackStyle& s, const QString& css) { s.setDisabledCss(css); },
+                                   QStringLiteral("setDisabledCss"));
         bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
                         QStringLiteral("thickness"), QStringLiteral("Thickness"), &SliderTrackStyle::thickness);
         bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &SliderStyle::track,
                         QStringLiteral("cornerRadius"), QStringLiteral("Corner radius"), &SliderTrackStyle::cornerRadius);
 
         // Handle
-        bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
-                        QStringLiteral("normal"), QStringLiteral("Fill normal"), &SliderHandleStyle::normal);
-        bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
-                        QStringLiteral("hover"), QStringLiteral("Fill hover"), &SliderHandleStyle::hover);
-        bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
-                        QStringLiteral("pressed"), QStringLiteral("Fill pressed"), &SliderHandleStyle::pressed);
-        bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
-                        QStringLiteral("disabled"), QStringLiteral("Fill disabled"), &SliderHandleStyle::disabled);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
+                                   QStringLiteral("normal"), QStringLiteral("Fill normal"),
+                                   [](const SliderHandleStyle& s) { return s.normalCss(); },
+                                   [](SliderHandleStyle& s, const QString& css) { s.setNormalCss(css); },
+                                   QStringLiteral("setNormalCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
+                                   QStringLiteral("hover"), QStringLiteral("Fill hover"),
+                                   [](const SliderHandleStyle& s) { return s.hoverCss(); },
+                                   [](SliderHandleStyle& s, const QString& css) { s.setHoverCss(css); },
+                                   QStringLiteral("setHoverCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
+                                   QStringLiteral("pressed"), QStringLiteral("Fill pressed"),
+                                   [](const SliderHandleStyle& s) { return s.pressedCss(); },
+                                   [](SliderHandleStyle& s, const QString& css) { s.setPressedCss(css); },
+                                   QStringLiteral("setPressedCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
+                                   QStringLiteral("disabled"), QStringLiteral("Fill disabled"),
+                                   [](const SliderHandleStyle& s) { return s.disabledCss(); },
+                                   [](SliderHandleStyle& s, const QString& css) { s.setDisabledCss(css); },
+                                   QStringLiteral("setDisabledCss"));
         bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
                         QStringLiteral("borderNormal"), QStringLiteral("Border normal"), &SliderHandleStyle::borderNormal);
         bindSub<Widget>(builder, QStringLiteral("Handle"), QStringLiteral("handle"), &SliderStyle::handle,
@@ -163,8 +196,11 @@ public:
                  {QStringLiteral("Bottom"), int(SliderTooltipPlacement::Bottom), QStringLiteral("animatedwidgets::SliderTooltipPlacement::Bottom")},
                  {QStringLiteral("Left"), int(SliderTooltipPlacement::Left), QStringLiteral("animatedwidgets::SliderTooltipPlacement::Left")},
                  {QStringLiteral("Right"), int(SliderTooltipPlacement::Right), QStringLiteral("animatedwidgets::SliderTooltipPlacement::Right")}});
-        bindSub<Widget>(builder, QStringLiteral("Tooltip"), QStringLiteral("tooltip"), &SliderStyle::tooltip,
-                        QStringLiteral("background"), QStringLiteral("Background"), &SliderTooltipStyle::background);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Tooltip"), QStringLiteral("tooltip"), &SliderStyle::tooltip,
+                                   QStringLiteral("background"), QStringLiteral("Background"),
+                                   [](const SliderTooltipStyle& s) { return s.backgroundCss(); },
+                                   [](SliderTooltipStyle& s, const QString& css) { s.setBackgroundCss(css); },
+                                   QStringLiteral("setBackgroundCss"));
         bindSub<Widget>(builder, QStringLiteral("Tooltip"), QStringLiteral("tooltip"), &SliderStyle::tooltip,
                         QStringLiteral("textColor"), QStringLiteral("Text color"), &SliderTooltipStyle::textColor);
         bindSub<Widget>(builder, QStringLiteral("Tooltip"), QStringLiteral("tooltip"), &SliderStyle::tooltip,
@@ -426,5 +462,37 @@ private:
             };
             builder.add(property);
         }
+    }
+
+    template <typename Widget, typename SubStyle, typename Reader, typename Writer>
+    static void bindSubSurfaceFill(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& subName,
+                                   SubStyle animatedwidgets::SliderStyle::* subMember, const QString& fieldName, const QString& label,
+                                   Reader readCss, Writer writeCss, const QString& setterMethod) {
+        auto* widget = qobject_cast<Widget*>(builder.object());
+        auto* defaults = qobject_cast<Widget*>(builder.defaults());
+        if (!widget || !defaults)
+            return;
+
+        animatedwidgets::styleeditor::StyleProperty property;
+        property.name = QStringLiteral("sliderStyle.%1.%2").arg(subName, fieldName);
+        property.group = group;
+        property.label = label;
+        property.type = animatedwidgets::styleeditor::StylePropertyType::SurfaceFill;
+        property.styleSheetProperty = qssPropertyName(subName, fieldName);
+        property.value = readCss(widget->sliderStyle().*subMember);
+        property.defaultValue = readCss(defaults->sliderStyle().*subMember);
+        property.apply = [target = QPointer<Widget>(widget), subMember, writeCss](const QVariant& value) {
+            if (!target)
+                return;
+            auto style = target->sliderStyle();
+            writeCss(style.*subMember, value.toString());
+            target->setSliderStyle(style);
+        };
+        property.codeExpression = &codeExpression<QString>;
+        property.codeStatement = [subName, setterMethod](const QVariant& value) {
+            return QStringLiteral("{\n    auto style = widget->sliderStyle();\n    style.%1.%2(%3);\n    widget->setSliderStyle(style);\n}\n")
+                .arg(subName, setterMethod, codeExpression<QString>(value));
+        };
+        builder.add(property);
     }
 };

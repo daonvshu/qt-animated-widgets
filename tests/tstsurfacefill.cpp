@@ -5,6 +5,7 @@
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
@@ -12,10 +13,15 @@
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/progressbars/progressbar2.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
+#include "animatedwidgets/sliders/rangeslider.h"
+#include "animatedwidgets/sliders/slider2.h"
 #include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
+#include "animatedwidgets/switches/switch.h"
 
 #include <QImage>
 #include <QPainter>
@@ -36,6 +42,7 @@ private slots:
     void otherWidgetsSurfaceFillIntegration();
     void auroraGradientAndGrain();
     void surfaceEffectSheenAndSpotlight();
+    void controlsSurfaceFillIntegration();
 };
 
 void SurfaceFillTest::cssRoundTrip() {
@@ -780,6 +787,207 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     translucentInput.resize(80, 30);
     translucentInput.render(&hoverShot, QPoint(), QRegion(), QWidget::RenderFlags());
     QVERIFY(hoverShot.pixelColor(40, 15).alpha() > 65);
+}
+
+void SurfaceFillTest::controlsSurfaceFillIntegration() {
+    const QString redToBlue = QStringLiteral("linear-gradient(90deg, #ff0000 0%, #0000ff 100%)");
+    const QString greenToYellow = QStringLiteral("linear-gradient(90deg, #00ff00 0%, #ffff00 100%)");
+
+    // Repeated or retargeted setTarget() on the same tick (currentT == 0) must preserve start fill.
+    SurfaceFillTransition sameTickTransition;
+    sameTickTransition.setDuration(300);
+    const SurfaceFill fillA = SurfaceFill::solid(QColor(255, 0, 0));
+    const SurfaceFill fillB = SurfaceFill::solid(QColor(0, 0, 255));
+    const SurfaceFill fillC = SurfaceFill::solid(QColor(0, 255, 0));
+    sameTickTransition.setTarget(fillA, true);
+    sameTickTransition.setTarget(fillB, false);
+    sameTickTransition.setTarget(fillB, false);
+    QVERIFY(sameTickTransition.isRunning());
+    QCOMPARE(sameTickTransition.currentFill(), fillA);
+    sameTickTransition.setTarget(fillC, false);
+    QVERIFY(sameTickTransition.isRunning());
+    QCOMPARE(sameTickTransition.currentFill(), fillA);
+    QCOMPARE(sameTickTransition.target(), fillC);
+
+    // Switch: gradient track & thumb + auto disabled derivation + pixel rendering.
+    Switch sw;
+    sw.setAnimationDuration(0);
+    sw.setChecked(true);
+    sw.setCheckedTrackColor(redToBlue);
+    sw.setCheckedThumbColor(greenToYellow);
+    sw.setDisabledTrackColor(QString());
+    QCOMPARE(sw.checkedTrackFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(sw.checkedThumbFill().type(), SurfaceFill::Type::LinearGradient);
+    QVERIFY(sw.disabledTrackFill().isEmpty());
+    sw.resize(60, 32);
+    QImage swImg(sw.size(), QImage::Format_ARGB32_Premultiplied);
+    swImg.fill(Qt::transparent);
+    sw.render(&swImg, QPoint(), QRegion(), QWidget::RenderFlags());
+    // Left half of checked track is reddish while thumb on right has green/yellow tones.
+    const QColor swLeft = swImg.pixelColor(14, 16);
+    QVERIFY(swLeft.red() > swLeft.blue() + 60);
+
+    // ScrollBar: default Hover/Pressed are Auto (empty) and adaptively derive from Normal.
+    ScrollBar scrollBar(Qt::Horizontal);
+    QVERIFY(scrollBar.handleHoverFill().isEmpty());
+    QVERIFY(scrollBar.handlePressedFill().isEmpty());
+    ScrollBarStyle sbStyle = scrollBar.scrollBarStyle();
+    sbStyle.animationDuration = 0;
+    sbStyle.autoHideEnabled = false;
+    sbStyle.extent = 16;
+    sbStyle.handleThickness = 14;
+    sbStyle.cornerRadius = 0;
+    sbStyle.endInset = 0;
+    sbStyle.setHandleNormalCss(redToBlue);
+    sbStyle.setHandleHoverCss(QString());
+    sbStyle.setHandlePressedCss(QString());
+    sbStyle.setHandleDisabledCss(QString());
+    QVERIFY(sbStyle.usesSurfaceFill());
+    scrollBar.setScrollBarStyle(sbStyle);
+    scrollBar.setRange(0, 100);
+    scrollBar.setPageStep(100);
+    scrollBar.setValue(0);
+    scrollBar.resize(120, 16);
+    QImage sbImg(scrollBar.size(), QImage::Format_ARGB32_Premultiplied);
+    sbImg.fill(Qt::transparent);
+    scrollBar.render(&sbImg, QPoint(), QRegion(), QWidget::RenderFlags());
+    const QColor sbLeft = sbImg.pixelColor(10, 8);
+    const QColor sbRight = sbImg.pixelColor(50, 8);
+    QVERIFY(sbLeft.red() > sbLeft.blue() + 60);
+    QVERIFY(sbRight.blue() > sbRight.red() + 40);
+
+    // PlainTextEdit forwards scrollBarHandleNormal as SurfaceFill CSS.
+    PlainTextEdit editor;
+    editor.setScrollBarHandleNormal(redToBlue);
+    QCOMPARE(editor.scrollBarStyle().resolvedHandleNormalFill().type(), SurfaceFill::Type::LinearGradient);
+
+    // ProgressBar2: SurfaceFill on track, fill, buffer + auto disabled + pixel rendering.
+    ProgressBar2 pb;
+    pb.setAnimationEnabled(false);
+    pb.setTextVisible(false);
+    pb.setRange(0, 100);
+    pb.setRealValue(100.0);
+    pb.setSecondaryValueVisible(true);
+    pb.setSecondaryValue(100.0);
+    pb.setTrackThickness(20);
+    pb.setTrackCornerRadius(0);
+    pb.setFillNormal(redToBlue);
+    pb.setFillBuffer(QStringLiteral("linear-gradient(90deg, rgba(0, 255, 0, 128) 0%, rgba(0, 0, 255, 128) 100%)"));
+    pb.setFillDisabled(QString());
+    QCOMPARE(pb.fillNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(pb.fillBufferFill().type(), SurfaceFill::Type::LinearGradient);
+    QVERIFY(pb.fillDisabledFill().isEmpty());
+    pb.resize(120, 20);
+    QImage pbImg(pb.size(), QImage::Format_ARGB32_Premultiplied);
+    pbImg.fill(Qt::transparent);
+    pb.render(&pbImg, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(pbImg.pixelColor(10, 10).red() > pbImg.pixelColor(10, 10).blue() + 80);
+    QVERIFY(pbImg.pixelColor(110, 10).blue() > pbImg.pixelColor(110, 10).red() + 80);
+
+    // Slider2: default Hover/Pressed are Auto (empty) and adaptively derive from Normal.
+    Slider2 slider(Qt::Horizontal);
+    QVERIFY(slider.railHoverFill().isEmpty());
+    QVERIFY(slider.trackHoverFill().isEmpty());
+    QVERIFY(slider.trackPressedFill().isEmpty());
+    QVERIFY(slider.handleHoverFill().isEmpty());
+    QVERIFY(slider.handlePressedFill().isEmpty());
+    QVERIFY(!slider.handleBorderHover().isValid());
+    QVERIFY(!slider.handleBorderPressed().isValid());
+    QVERIFY(slider.sliderStyle().handle.resolveBorderColor(true, true, false).isValid());
+    QVERIFY(slider.sliderStyle().handle.resolveBorderColor(true, false, true).isValid());
+    slider.setAnimationEnabled(false);
+    slider.setRange(0, 100);
+    slider.setValue(100);
+    slider.setRailThickness(8);
+    slider.setTrackThickness(8);
+    slider.setRailCornerRadius(0);
+    slider.setTrackCornerRadius(0);
+    slider.setTrackNormal(redToBlue);
+    slider.setTrackHover(QString());
+    slider.setTrackPressed(QString());
+    slider.setTrackDisabled(QString());
+    slider.setHandleNormal(greenToYellow);
+    slider.setTooltipBackground(redToBlue);
+    QCOMPARE(slider.trackNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(slider.handleNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(slider.tooltipBackgroundFill().type(), SurfaceFill::Type::LinearGradient);
+    QVERIFY(!slider.sliderStyle().track.resolveStateFill(true, true, false).isEmpty());
+    QVERIFY(!slider.sliderStyle().track.resolveStateFill(true, false, true).isEmpty());
+    QVERIFY(slider.sliderStyle().track.resolveStateFill(false, false, false).opacity() < 1.0);
+    slider.resize(140, 30);
+    QImage slImg(slider.size(), QImage::Format_ARGB32_Premultiplied);
+    slImg.fill(Qt::transparent);
+    slider.render(&slImg, QPoint(), QRegion(), QWidget::RenderFlags());
+    const QColor slLeft = slImg.pixelColor(24, 15);
+    const QColor slRight = slImg.pixelColor(110, 15);
+    QVERIFY(slLeft.red() > slLeft.blue() + 60);
+    QVERIFY(slRight.blue() > slRight.red() + 40);
+
+    // RangeSlider: rail, track, handle, tooltip background SurfaceFill + pixel rendering.
+    RangeSlider range(Qt::Horizontal);
+    range.setAnimationEnabled(false);
+    range.setRange(0, 100);
+    range.setValues({0, 100});
+    range.setTrackThickness(8);
+    range.setTrackCornerRadius(0);
+    range.setTrackNormal(redToBlue);
+    range.setHandleNormal(greenToYellow);
+    range.setTooltipBackground(redToBlue);
+    QCOMPARE(range.trackNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(range.handleNormalFill().type(), SurfaceFill::Type::LinearGradient);
+    QCOMPARE(range.tooltipBackgroundFill().type(), SurfaceFill::Type::LinearGradient);
+    range.resize(140, 30);
+    QImage rsImg(range.size(), QImage::Format_ARGB32_Premultiplied);
+    rsImg.fill(Qt::transparent);
+    range.render(&rsImg, QPoint(), QRegion(), QWidget::RenderFlags());
+    const QColor rsLeft = rsImg.pixelColor(28, 15);
+    const QColor rsRight = rsImg.pixelColor(110, 15);
+    QVERIFY(rsLeft.red() > rsLeft.blue() + 40);
+    QVERIFY(rsRight.blue() > rsRight.red() + 40);
+
+    // Glass on Switch, ProgressBar2, Slider2, and RangeSlider tracks (disabled by default, independent Glass group).
+    QVERIFY(!sw.isGlassEnabled());
+    QVERIFY(!pb.isGlassEnabled());
+    QVERIFY(!slider.isGlassEnabled());
+    QVERIFY(!range.isGlassEnabled());
+
+    QImage backdrop(160, 40, QImage::Format_ARGB32_Premultiplied);
+    backdrop.fill(QColor(220, 40, 40));
+
+    auto verifyTrackGlass = [&](auto& widget, const QPoint& samplePoint) {
+        widget.setGlassEnabled(true);
+        widget.setGlassBlurRadius(6.0);
+        widget.setGlassTint(QColor(255, 255, 255, 30));
+        QVERIFY(widget.isGlassEnabled());
+        QVERIFY(widget.glassSurface() != nullptr);
+        widget.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
+        widget.glassSurface()->setImageAnchor(&widget);
+        widget.glassSurface()->setBackgroundImage(backdrop);
+        widget.glassSurface()->refreshBackdropNow();
+        QImage shot(widget.size(), QImage::Format_ARGB32_Premultiplied);
+        shot.fill(Qt::transparent);
+        widget.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+        const QColor pixel = shot.pixelColor(samplePoint);
+        QVERIFY(pixel.red() > 120);
+        QVERIFY(pixel.red() > pixel.blue() + 80);
+    };
+
+    sw.setChecked(false);
+    sw.setUncheckedTrackColor(QColor(255, 255, 255, 40));
+    verifyTrackGlass(sw, QPoint(42, 16));
+
+    pb.setRealValue(0.0);
+    pb.setSecondaryValueVisible(false);
+    pb.setTrackNormal(QColor(255, 255, 255, 40));
+    verifyTrackGlass(pb, QPoint(60, 10));
+
+    slider.setValue(0);
+    slider.setRailNormal(QColor(255, 255, 255, 40));
+    verifyTrackGlass(slider, QPoint(90, 15));
+
+    range.setValues({0, 0});
+    range.setRailNormal(QColor(255, 255, 255, 40));
+    verifyTrackGlass(range, QPoint(90, 15));
 }
 
 QTEST_MAIN(SurfaceFillTest)

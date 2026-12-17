@@ -1,5 +1,7 @@
 #pragma once
 
+#include "animatedwidgets/style/surfacefill.h"
+
 #include <QColor>
 #include <QFont>
 #include <QIcon>
@@ -67,30 +69,154 @@ struct SliderMark {
 
 struct SliderRailStyle {
     QColor normal = QColor(QStringLiteral("#e5e7eb"));
-    QColor hover = QColor(QStringLiteral("#d1d5db"));
+    QColor hover;
     QColor disabled = QColor(QStringLiteral("#f1f5f9"));
+    SurfaceFill normalFill;
+    SurfaceFill hoverFill;
+    SurfaceFill disabledFill;
+    bool hasNormalFill = false;
+    bool hasHoverFill = false;
+    bool hasDisabledFill = false;
     int thickness = 4;
     int cornerRadius = 2;
+
+    SurfaceFill resolvedNormalFill() const {
+        return hasNormalFill ? normalFill : (normal.isValid() ? SurfaceFill::solid(normal) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedHoverFill() const {
+        return hasHoverFill ? hoverFill : (hover.isValid() ? SurfaceFill::solid(hover) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedDisabledFill() const {
+        return hasDisabledFill ? disabledFill : (disabled.isValid() ? SurfaceFill::solid(disabled) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolveStateFill(bool enabled, bool hovered) const {
+        const SurfaceFill n = resolvedNormalFill();
+        if (!enabled) {
+            const SurfaceFill d = resolvedDisabledFill();
+            return !d.isEmpty() ? d : (!n.isEmpty() ? n.adjusted(100, 0.45) : SurfaceFill::none());
+        }
+        if (hovered) {
+            const SurfaceFill h = resolvedHoverFill();
+            return !h.isEmpty() ? h : (!n.isEmpty() ? n.adjusted(110) : SurfaceFill::none());
+        }
+        return n;
+    }
+
+    QString normalCss() const { return resolvedNormalFill().toCssString(); }
+    QString hoverCss() const { return resolvedHoverFill().toCssString(); }
+    QString disabledCss() const { return resolvedDisabledFill().toCssString(); }
+
+    void setNormalFillValue(const SurfaceFill& fill) { setFillValue(normal, normalFill, hasNormalFill, fill); }
+    void setHoverFillValue(const SurfaceFill& fill) { setFillValue(hover, hoverFill, hasHoverFill, fill); }
+    void setDisabledFillValue(const SurfaceFill& fill) { setFillValue(disabled, disabledFill, hasDisabledFill, fill); }
+
+    void setNormalCss(const QString& css) { setNormalFillValue(SurfaceFill::fromCssString(css)); }
+    void setHoverCss(const QString& css) { setHoverFillValue(SurfaceFill::fromCssString(css)); }
+    void setDisabledCss(const QString& css) { setDisabledFillValue(SurfaceFill::fromCssString(css)); }
+
+private:
+    static void setFillValue(QColor& color, SurfaceFill& fillSlot, bool& hasFill, const SurfaceFill& fill) {
+        fillSlot = fill;
+        hasFill = true;
+        color = fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+    }
 };
 
 struct SliderTrackStyle {
     QColor normal = QColor(QStringLiteral("#3478f6"));
-    QColor hover = QColor(QStringLiteral("#2563eb"));
-    QColor pressed = QColor(QStringLiteral("#1d4ed8"));
+    QColor hover;
+    QColor pressed;
     QColor disabled = QColor(QStringLiteral("#cbd5e1"));
+    SurfaceFill normalFill;
+    SurfaceFill hoverFill;
+    SurfaceFill pressedFill;
+    SurfaceFill disabledFill;
+    bool hasNormalFill = false;
+    bool hasHoverFill = false;
+    bool hasPressedFill = false;
+    bool hasDisabledFill = false;
     int thickness = 4;
     int cornerRadius = 2;
+
+    SurfaceFill resolvedNormalFill() const {
+        return hasNormalFill ? normalFill : (normal.isValid() ? SurfaceFill::solid(normal) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedHoverFill() const {
+        return hasHoverFill ? hoverFill : (hover.isValid() ? SurfaceFill::solid(hover) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedPressedFill() const {
+        return hasPressedFill ? pressedFill : (pressed.isValid() ? SurfaceFill::solid(pressed) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedDisabledFill() const {
+        return hasDisabledFill ? disabledFill : (disabled.isValid() ? SurfaceFill::solid(disabled) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolveStateFill(bool enabled, bool hovered, bool isPressed) const {
+        const SurfaceFill n = resolvedNormalFill();
+        const SurfaceFill h = resolvedHoverFill();
+        if (!enabled) {
+            const SurfaceFill d = resolvedDisabledFill();
+            return !d.isEmpty() ? d : (!n.isEmpty() ? n.adjusted(100, 0.45) : SurfaceFill::none());
+        }
+        if (isPressed) {
+            const SurfaceFill p = resolvedPressedFill();
+            if (!p.isEmpty())
+                return p;
+            if (!h.isEmpty())
+                return h.adjusted(112);
+            return !n.isEmpty() ? n.adjusted(124) : SurfaceFill::none();
+        }
+        if (hovered)
+            return !h.isEmpty() ? h : (!n.isEmpty() ? n.adjusted(112) : SurfaceFill::none());
+        return n;
+    }
+
+    QString normalCss() const { return resolvedNormalFill().toCssString(); }
+    QString hoverCss() const { return resolvedHoverFill().toCssString(); }
+    QString pressedCss() const { return resolvedPressedFill().toCssString(); }
+    QString disabledCss() const { return resolvedDisabledFill().toCssString(); }
+
+    void setNormalFillValue(const SurfaceFill& fill) { setFillValue(normal, normalFill, hasNormalFill, fill); }
+    void setHoverFillValue(const SurfaceFill& fill) { setFillValue(hover, hoverFill, hasHoverFill, fill); }
+    void setPressedFillValue(const SurfaceFill& fill) { setFillValue(pressed, pressedFill, hasPressedFill, fill); }
+    void setDisabledFillValue(const SurfaceFill& fill) { setFillValue(disabled, disabledFill, hasDisabledFill, fill); }
+
+    void setNormalCss(const QString& css) { setNormalFillValue(SurfaceFill::fromCssString(css)); }
+    void setHoverCss(const QString& css) { setHoverFillValue(SurfaceFill::fromCssString(css)); }
+    void setPressedCss(const QString& css) { setPressedFillValue(SurfaceFill::fromCssString(css)); }
+    void setDisabledCss(const QString& css) { setDisabledFillValue(SurfaceFill::fromCssString(css)); }
+
+private:
+    static void setFillValue(QColor& color, SurfaceFill& fillSlot, bool& hasFill, const SurfaceFill& fill) {
+        fillSlot = fill;
+        hasFill = true;
+        color = fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+    }
 };
 
 struct SliderHandleStyle {
     QColor normal = QColor(QStringLiteral("#ffffff"));
-    QColor hover = QColor(QStringLiteral("#ffffff"));
-    QColor pressed = QColor(QStringLiteral("#ffffff"));
+    QColor hover;
+    QColor pressed;
     QColor disabled = QColor(QStringLiteral("#f8fafc"));
+    SurfaceFill normalFill;
+    SurfaceFill hoverFill;
+    SurfaceFill pressedFill;
+    SurfaceFill disabledFill;
+    bool hasNormalFill = false;
+    bool hasHoverFill = false;
+    bool hasPressedFill = false;
+    bool hasDisabledFill = false;
 
     QColor borderNormal = QColor(QStringLiteral("#3478f6"));
-    QColor borderHover = QColor(QStringLiteral("#2563eb"));
-    QColor borderPressed = QColor(QStringLiteral("#1d4ed8"));
+    QColor borderHover;
+    QColor borderPressed;
     QColor borderDisabled = QColor(QStringLiteral("#cbd5e1"));
     int borderWidth = 2;
 
@@ -111,6 +237,100 @@ struct SliderHandleStyle {
     QColor iconPressed;
     QColor iconDisabled;
     int hitRadius = 12;
+
+    SurfaceFill resolvedNormalFill() const {
+        return hasNormalFill ? normalFill : (normal.isValid() ? SurfaceFill::solid(normal) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedHoverFill() const {
+        return hasHoverFill ? hoverFill : (hover.isValid() ? SurfaceFill::solid(hover) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedPressedFill() const {
+        return hasPressedFill ? pressedFill : (pressed.isValid() ? SurfaceFill::solid(pressed) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolvedDisabledFill() const {
+        return hasDisabledFill ? disabledFill : (disabled.isValid() ? SurfaceFill::solid(disabled) : SurfaceFill::none());
+    }
+
+    SurfaceFill resolveStateFill(bool enabled, bool hovered, bool isPressed) const {
+        const SurfaceFill n = resolvedNormalFill();
+        const SurfaceFill h = resolvedHoverFill();
+        if (!enabled) {
+            const SurfaceFill d = resolvedDisabledFill();
+            return !d.isEmpty() ? d : (!n.isEmpty() ? n.adjusted(100, 0.45) : SurfaceFill::none());
+        }
+        if (isPressed) {
+            const SurfaceFill p = resolvedPressedFill();
+            if (!p.isEmpty())
+                return p;
+            if (!h.isEmpty())
+                return h.adjusted(112);
+            return !n.isEmpty() ? n.adjusted(124) : SurfaceFill::none();
+        }
+        if (hovered)
+            return !h.isEmpty() ? h : (!n.isEmpty() ? n.adjusted(112) : SurfaceFill::none());
+        return n;
+    }
+
+    QColor resolveBorderColor(bool enabled, bool hovered, bool isPressed) const {
+        return resolveColorState(borderNormal, borderHover, borderPressed, borderDisabled, enabled, hovered, isPressed);
+    }
+
+    QColor resolveIconColor(bool enabled, bool hovered, bool isPressed, const QColor& fallbackBorder) const {
+        const QColor resolved = resolveColorState(iconNormal, iconHover, iconPressed, iconDisabled, enabled, hovered, isPressed);
+        return resolved.isValid() ? resolved : fallbackBorder;
+    }
+
+    QString normalCss() const { return resolvedNormalFill().toCssString(); }
+    QString hoverCss() const { return resolvedHoverFill().toCssString(); }
+    QString pressedCss() const { return resolvedPressedFill().toCssString(); }
+    QString disabledCss() const { return resolvedDisabledFill().toCssString(); }
+
+    void setNormalFillValue(const SurfaceFill& fill) { setFillValue(normal, normalFill, hasNormalFill, fill); }
+    void setHoverFillValue(const SurfaceFill& fill) { setFillValue(hover, hoverFill, hasHoverFill, fill); }
+    void setPressedFillValue(const SurfaceFill& fill) { setFillValue(pressed, pressedFill, hasPressedFill, fill); }
+    void setDisabledFillValue(const SurfaceFill& fill) { setFillValue(disabled, disabledFill, hasDisabledFill, fill); }
+
+    void setNormalCss(const QString& css) { setNormalFillValue(SurfaceFill::fromCssString(css)); }
+    void setHoverCss(const QString& css) { setHoverFillValue(SurfaceFill::fromCssString(css)); }
+    void setPressedCss(const QString& css) { setPressedFillValue(SurfaceFill::fromCssString(css)); }
+    void setDisabledCss(const QString& css) { setDisabledFillValue(SurfaceFill::fromCssString(css)); }
+
+private:
+    static QColor adjustedSolidColor(const QColor& base, int darkerFactor, qreal opacityMultiplier = 1.0) {
+        if (!base.isValid())
+            return {};
+        const SurfaceFill adjusted = SurfaceFill::solid(base).adjusted(darkerFactor, opacityMultiplier);
+        QColor color = adjusted.solidColor();
+        if (color.isValid() && adjusted.opacity() < 1.0 - 1e-4)
+            color.setAlpha(qBound(0, qRound(color.alpha() * adjusted.opacity()), 255));
+        return color;
+    }
+
+    static QColor resolveColorState(const QColor& normalColor, const QColor& hoverColor,
+                                    const QColor& pressedColor, const QColor& disabledColor,
+                                    bool enabled, bool hovered, bool isPressed) {
+        if (!enabled)
+            return disabledColor.isValid() ? disabledColor : adjustedSolidColor(normalColor, 100, 0.45);
+        if (isPressed) {
+            if (pressedColor.isValid())
+                return pressedColor;
+            if (hoverColor.isValid())
+                return adjustedSolidColor(hoverColor, 112);
+            return adjustedSolidColor(normalColor, 124);
+        }
+        if (hovered)
+            return hoverColor.isValid() ? hoverColor : adjustedSolidColor(normalColor, 112);
+        return normalColor;
+    }
+
+    static void setFillValue(QColor& color, SurfaceFill& fillSlot, bool& hasFill, const SurfaceFill& fill) {
+        fillSlot = fill;
+        hasFill = true;
+        color = fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+    }
 };
 
 struct SliderMarkStyle {
@@ -144,6 +364,8 @@ struct SliderTooltipStyle {
     SliderTooltipPlacement placement = SliderTooltipPlacement::Auto;
 
     QColor background = QColor(QStringLiteral("#1e293b"));
+    SurfaceFill backgroundFill;
+    bool hasBackgroundFill = false;
     QColor textColor = QColor(QStringLiteral("#ffffff"));
     QColor borderColor = Qt::transparent;
     int borderWidth = 0;
@@ -157,6 +379,20 @@ struct SliderTooltipStyle {
 
     QFont font;
     bool hasCustomFont = false;
+
+    SurfaceFill resolvedBackgroundFill() const {
+        return hasBackgroundFill ? backgroundFill : (background.isValid() ? SurfaceFill::solid(background) : SurfaceFill::none());
+    }
+
+    QString backgroundCss() const { return resolvedBackgroundFill().toCssString(); }
+
+    void setBackgroundFillValue(const SurfaceFill& fill) {
+        backgroundFill = fill;
+        hasBackgroundFill = true;
+        background = fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
+    }
+
+    void setBackgroundCss(const QString& css) { setBackgroundFillValue(SurfaceFill::fromCssString(css)); }
 };
 
 struct SliderDecorationStyle {

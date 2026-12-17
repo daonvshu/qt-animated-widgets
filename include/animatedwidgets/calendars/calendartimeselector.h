@@ -20,10 +20,10 @@ class CalendarTimeSelector : public QWidget {
     Q_PROPERTY(QTime time READ currentTime WRITE setCurrentTime NOTIFY timeChanged)
     Q_PROPERTY(QString timeFormat READ displayTimeFormat WRITE setTimeFormat)
 
-    Q_PROPERTY(QColor scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
-    Q_PROPERTY(QColor scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
-    Q_PROPERTY(QColor scrollBarHandlePressed READ scrollBarHandlePressed WRITE setScrollBarHandlePressed)
-    Q_PROPERTY(QColor scrollBarHandleDisabled READ scrollBarHandleDisabled WRITE setScrollBarHandleDisabled)
+    Q_PROPERTY(QString scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
+    Q_PROPERTY(QString scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
+    Q_PROPERTY(QString scrollBarHandlePressed READ scrollBarHandlePressed WRITE setScrollBarHandlePressed)
+    Q_PROPERTY(QString scrollBarHandleDisabled READ scrollBarHandleDisabled WRITE setScrollBarHandleDisabled)
     Q_PROPERTY(int scrollBarExtent READ scrollBarExtent WRITE setScrollBarExtent)
     Q_PROPERTY(int scrollBarHandleThickness READ scrollBarHandleThickness WRITE setScrollBarHandleThickness)
     Q_PROPERTY(int scrollBarMinimumHandleLength READ scrollBarMinimumHandleLength WRITE setScrollBarMinimumHandleLength)
@@ -46,13 +46,17 @@ public:
     /** @brief Sets the scrollbar appearance of the hour, minute and second lists. */
     void setScrollBarStyle(const ScrollBarStyle& style);
 
-    QColor scrollBarHandleNormal() const;
+    QString scrollBarHandleNormal() const;
+    void setScrollBarHandleNormal(const QString& value);
     void setScrollBarHandleNormal(const QColor& value);
-    QColor scrollBarHandleHover() const;
+    QString scrollBarHandleHover() const;
+    void setScrollBarHandleHover(const QString& value);
     void setScrollBarHandleHover(const QColor& value);
-    QColor scrollBarHandlePressed() const;
+    QString scrollBarHandlePressed() const;
+    void setScrollBarHandlePressed(const QString& value);
     void setScrollBarHandlePressed(const QColor& value);
-    QColor scrollBarHandleDisabled() const;
+    QString scrollBarHandleDisabled() const;
+    void setScrollBarHandleDisabled(const QString& value);
     void setScrollBarHandleDisabled(const QColor& value);
 
     int scrollBarExtent() const;

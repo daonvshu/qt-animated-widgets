@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/progressbars/progressbarstyle.h"
 
@@ -12,6 +13,8 @@ class QPainterPath;
 class QRectF;
 
 namespace animatedwidgets {
+
+class GlassSurface;
 
 class ProgressBar2 : public QProgressBar {
     Q_OBJECT
@@ -30,22 +33,21 @@ class ProgressBar2 : public QProgressBar {
     Q_PROPERTY(int stepCount READ stepCount WRITE setStepCount)
     Q_PROPERTY(int stepSpacing READ stepSpacing WRITE setStepSpacing)
 
-    Q_PROPERTY(QColor trackNormal READ trackNormal WRITE setTrackNormal)
-    Q_PROPERTY(QColor trackDisabled READ trackDisabled WRITE setTrackDisabled)
+    Q_PROPERTY(QString trackNormal READ trackNormal WRITE setTrackNormal)
+    Q_PROPERTY(QString trackDisabled READ trackDisabled WRITE setTrackDisabled)
     Q_PROPERTY(QColor trackBorder READ trackBorder WRITE setTrackBorder)
     Q_PROPERTY(QColor trackDisabledBorder READ trackDisabledBorder WRITE setTrackDisabledBorder)
     Q_PROPERTY(int trackBorderWidth READ trackBorderWidth WRITE setTrackBorderWidth)
     Q_PROPERTY(int trackThickness READ trackThickness WRITE setTrackThickness)
     Q_PROPERTY(int trackCornerRadius READ trackCornerRadius WRITE setTrackCornerRadius)
 
-    Q_PROPERTY(QColor fillNormal READ fillNormal WRITE setFillNormal)
-    Q_PROPERTY(QColor fillSuccess READ fillSuccess WRITE setFillSuccess)
-    Q_PROPERTY(QColor fillWarning READ fillWarning WRITE setFillWarning)
-    Q_PROPERTY(QColor fillError READ fillError WRITE setFillError)
-    Q_PROPERTY(QColor fillDisabled READ fillDisabled WRITE setFillDisabled)
-    Q_PROPERTY(QColor fillGradientEnd READ fillGradientEnd WRITE setFillGradientEnd)
-    Q_PROPERTY(QColor fillBuffer READ fillBuffer WRITE setFillBuffer)
-    Q_PROPERTY(QColor fillDisabledBuffer READ fillDisabledBuffer WRITE setFillDisabledBuffer)
+    Q_PROPERTY(QString fillNormal READ fillNormal WRITE setFillNormal)
+    Q_PROPERTY(QString fillSuccess READ fillSuccess WRITE setFillSuccess)
+    Q_PROPERTY(QString fillWarning READ fillWarning WRITE setFillWarning)
+    Q_PROPERTY(QString fillError READ fillError WRITE setFillError)
+    Q_PROPERTY(QString fillDisabled READ fillDisabled WRITE setFillDisabled)
+    Q_PROPERTY(QString fillBuffer READ fillBuffer WRITE setFillBuffer)
+    Q_PROPERTY(QString fillDisabledBuffer READ fillDisabledBuffer WRITE setFillDisabledBuffer)
 
     Q_PROPERTY(QColor textNormal READ textNormal WRITE setTextNormal)
     Q_PROPERTY(QColor textInside READ textInside WRITE setTextInside)
@@ -65,6 +67,17 @@ class ProgressBar2 : public QProgressBar {
     Q_PROPERTY(int motionStripeDuration READ motionStripeDuration WRITE setMotionStripeDuration)
     Q_PROPERTY(int motionIndeterminateDuration READ motionIndeterminateDuration WRITE setMotionIndeterminateDuration)
     Q_PROPERTY(double motionIndeterminateSpan READ motionIndeterminateSpan WRITE setMotionIndeterminateSpan)
+
+    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
+    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
+    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
+    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
+    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
+    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
+    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
+    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
+    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
+    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     enum class Status {
@@ -133,10 +146,18 @@ public:
     int stateAnimationDuration() const;
     void setStateAnimationDuration(int duration);
 
-    QColor trackNormal() const;
+    QString trackNormal() const;
+    void setTrackNormal(const QString& css);
     void setTrackNormal(const QColor& color);
-    QColor trackDisabled() const;
+    SurfaceFill trackNormalFill() const;
+    void setTrackNormalFill(const SurfaceFill& fill);
+
+    QString trackDisabled() const;
+    void setTrackDisabled(const QString& css);
     void setTrackDisabled(const QColor& color);
+    SurfaceFill trackDisabledFill() const;
+    void setTrackDisabledFill(const SurfaceFill& fill);
+
     QColor trackBorder() const;
     void setTrackBorder(const QColor& color);
     QColor trackDisabledBorder() const;
@@ -148,22 +169,47 @@ public:
     int trackCornerRadius() const;
     void setTrackCornerRadius(int radius);
 
-    QColor fillNormal() const;
+    QString fillNormal() const;
+    void setFillNormal(const QString& css);
     void setFillNormal(const QColor& color);
-    QColor fillSuccess() const;
+    SurfaceFill fillNormalFill() const;
+    void setFillNormalFill(const SurfaceFill& fill);
+
+    QString fillSuccess() const;
+    void setFillSuccess(const QString& css);
     void setFillSuccess(const QColor& color);
-    QColor fillWarning() const;
+    SurfaceFill fillSuccessFill() const;
+    void setFillSuccessFill(const SurfaceFill& fill);
+
+    QString fillWarning() const;
+    void setFillWarning(const QString& css);
     void setFillWarning(const QColor& color);
-    QColor fillError() const;
+    SurfaceFill fillWarningFill() const;
+    void setFillWarningFill(const SurfaceFill& fill);
+
+    QString fillError() const;
+    void setFillError(const QString& css);
     void setFillError(const QColor& color);
-    QColor fillDisabled() const;
+    SurfaceFill fillErrorFill() const;
+    void setFillErrorFill(const SurfaceFill& fill);
+
+    QString fillDisabled() const;
+    void setFillDisabled(const QString& css);
     void setFillDisabled(const QColor& color);
-    QColor fillGradientEnd() const;
-    void setFillGradientEnd(const QColor& color);
-    QColor fillBuffer() const;
+    SurfaceFill fillDisabledFill() const;
+    void setFillDisabledFill(const SurfaceFill& fill);
+
+    QString fillBuffer() const;
+    void setFillBuffer(const QString& css);
     void setFillBuffer(const QColor& color);
-    QColor fillDisabledBuffer() const;
+    SurfaceFill fillBufferFill() const;
+    void setFillBufferFill(const SurfaceFill& fill);
+
+    QString fillDisabledBuffer() const;
+    void setFillDisabledBuffer(const QString& css);
     void setFillDisabledBuffer(const QColor& color);
+    SurfaceFill fillDisabledBufferFill() const;
+    void setFillDisabledBufferFill(const SurfaceFill& fill);
 
     QColor textNormal() const;
     void setTextNormal(const QColor& color);
@@ -200,6 +246,31 @@ public:
     double motionIndeterminateSpan() const;
     void setMotionIndeterminateSpan(double span);
 
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -235,6 +306,7 @@ private:
     bool showsStatusIcon() const;
     qreal resolvedCornerRadius(const QRectF& rect) const;
     QRectF subProgressRect(const QRectF& trackRect, double startRatio, double endRatio) const;
+    void computeLayoutRects(QRectF& trackRect, QRectF& infoRect, QRectF& iconRect) const;
     QSize measureOutsideText() const;
 
     struct Private;

@@ -1,4 +1,5 @@
 #include "animatedwidgets/sliders/internal/slidertooltip.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
 
 #include <QFontMetrics>
 #include <QGuiApplication>
@@ -194,9 +195,9 @@ void SliderTooltipPopup::paintEvent(QPaintEvent*) {
         bubblePath = bubblePath.united(arrowPath);
     }
 
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(m_style.background);
-    painter.drawPath(bubblePath);
+    const SurfaceFill bgFill = m_style.resolvedBackgroundFill();
+    if (!bgFill.isEmpty())
+        SurfaceFillPainter::paint(painter, bubblePath, bubblePath.boundingRect(), bgFill);
 
     if (m_style.borderWidth > 0 && m_style.borderColor.isValid() && m_style.borderColor.alpha() > 0) {
         QPen borderPen(m_style.borderColor, m_style.borderWidth);

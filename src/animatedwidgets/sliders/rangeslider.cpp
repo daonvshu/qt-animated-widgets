@@ -1,8 +1,10 @@
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/sliders/internal/slidermath.h"
 #include "animatedwidgets/sliders/internal/sliderpainter.h"
 #include "animatedwidgets/sliders/internal/slidertooltip.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
@@ -29,12 +31,12 @@ namespace {
 struct HandleNode {
     explicit HandleNode(RangeSlider* owner)
         : position(owner)
-        , fillColor(owner)
+        , fill(owner)
         , borderColor(owner)
         , iconColor(owner)
         , size(owner)
     {
-        ColorTransitionUtils::configure(fillColor);
+        fill.setDuration(300);
         ColorTransitionUtils::configure(borderColor);
         ColorTransitionUtils::configure(iconColor);
         size.setEasingCurve(QEasingCurve::OutCubic);
@@ -52,7 +54,7 @@ struct HandleNode {
     bool enabled = true;
 
     ValueTransition position;
-    ValueTransition fillColor;
+    SurfaceFillTransition fill;
     ValueTransition borderColor;
     ValueTransition iconColor;
     ValueTransition size;
@@ -69,11 +71,12 @@ SliderMath::CrossingPolicy toMathPolicy(RangeSlider::CrossingBehavior behavior) 
 
 struct RangeSlider::Private {
     explicit Private(RangeSlider* owner)
-        : m_railColor(owner)
-        , m_trackColor(owner)
+        : m_railFill(owner)
+        , m_trackFill(owner)
+        , m_glass(std::make_unique<GlassSurface>(owner))
     {
-        ColorTransitionUtils::configure(m_railColor);
-        ColorTransitionUtils::configure(m_trackColor);
+        m_railFill.setDuration(300);
+        m_trackFill.setDuration(300);
     }
 
     std::unique_ptr<HandleNode> createHandle(RangeSlider* owner, int initialValue, bool enabled) {
@@ -86,24 +89,24 @@ struct RangeSlider::Private {
         node->position.setTarget(double(initialValue), true);
 
         const int stateDuration = m_animationEnabled ? qMax(0, m_style.stateAnimationDuration) : 0;
-        node->fillColor.setDuration(stateDuration);
+        node->fill.setDuration(stateDuration);
         node->borderColor.setDuration(stateDuration);
         node->iconColor.setDuration(stateDuration);
         node->size.setDuration(stateDuration);
 
-        const QColor fill = enabled ? m_style.handle.normal : m_style.handle.disabled;
-        const QColor border = enabled ? m_style.handle.borderNormal : m_style.handle.borderDisabled;
-        const QColor rawIcon = enabled ? m_style.handle.iconNormal : m_style.handle.iconDisabled;
-        const QColor iconCol = rawIcon.isValid() ? rawIcon : border;
-        ColorTransitionUtils::setTarget(node->fillColor, fill, true);
+        const SurfaceFill fillTarget = m_style.handle.resolveStateFill(enabled, false, false);
+        const QColor border = m_style.handle.resolveBorderColor(enabled, false, false);
+        const QColor iconCol = m_style.handle.resolveIconColor(enabled, false, false, border);
+        node->fill.setTarget(fillTarget, true, QSizeF(m_style.handle.normalSize, m_style.handle.normalSize), owner ? owner->devicePixelRatioF() : 1.0);
         ColorTransitionUtils::setTarget(node->borderColor, border, true);
         ColorTransitionUtils::setTarget(node->iconColor, iconCol, true);
         node->size.setTarget(double(m_style.handle.normalSize), true);
         return node;
     }
 
-    ValueTransition m_railColor;
-    ValueTransition m_trackColor;
+    SurfaceFillTransition m_railFill;
+    SurfaceFillTransition m_trackFill;
+    std::unique_ptr<GlassSurface> m_glass;
 
     std::vector<std::unique_ptr<HandleNode>> m_handles;
     SliderStyle m_style;
@@ -183,11 +186,16 @@ void RangeSlider::initialize() {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover, true);
     setFocusPolicy(Qt::StrongFocus);
+    d->m_glass->setTargetRectProvider([this] {
+        if (d->m_layout.railRect.isEmpty())
+            updateLayoutCache();
+        return d->m_layout.railRect;
+    });
     setSizePolicy(d->m_orientation == Qt::Horizontal ? QSizePolicy::Expanding : QSizePolicy::Fixed,
                   d->m_orientation == Qt::Horizontal ? QSizePolicy::Fixed : QSizePolicy::Expanding);
 
-    connect(&d->m_railColor, &ValueTransition::valueChanged, this, [this] { update(); });
-    connect(&d->m_trackColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_railFill, &SurfaceFillTransition::updated, this, [this] { update(); });
+    connect(&d->m_trackFill, &SurfaceFillTransition::updated, this, [this] { update(); });
 
     const auto addInitial = [this](int val) {
         auto node = d->createHandle(this, val, true);
@@ -195,7 +203,7 @@ void RangeSlider::initialize() {
             update();
             updateTooltips();
         });
-        connect(&node->fillColor, &ValueTransition::valueChanged, this, [this] { update(); });
+        connect(&node->fill, &SurfaceFillTransition::updated, this, [this] { update(); });
         connect(&node->borderColor, &ValueTransition::valueChanged, this, [this] { update(); });
         connect(&node->iconColor, &ValueTransition::valueChanged, this, [this] { update(); });
         connect(&node->size, &ValueTransition::valueChanged, this, [this] {
@@ -405,7 +413,7 @@ void RangeSlider::setValues(const QVector<int>& values) {
             update();
             updateTooltips();
         });
-        connect(&node->fillColor, &ValueTransition::valueChanged, this, [this] { update(); });
+        connect(&node->fill, &SurfaceFillTransition::updated, this, [this] { update(); });
         connect(&node->borderColor, &ValueTransition::valueChanged, this, [this] { update(); });
         connect(&node->iconColor, &ValueTransition::valueChanged, this, [this] { update(); });
         connect(&node->size, &ValueTransition::valueChanged, this, [this] {
@@ -524,7 +532,7 @@ int RangeSlider::addHandle(int value) {
         update();
         updateTooltips();
     });
-    connect(&node->fillColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&node->fill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(&node->borderColor, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(&node->iconColor, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(&node->size, &ValueTransition::valueChanged, this, [this] {
@@ -692,36 +700,72 @@ void RangeSlider::setStateAnimationDuration(int duration) {
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::railNormal() const {
-    return d->m_style.rail.normal;
+QString RangeSlider::railNormal() const {
+    return d->m_style.rail.normalCss();
+}
+
+void RangeSlider::setRailNormal(const QString& css) {
+    setRailNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setRailNormal(const QColor& color) {
-    if (d->m_style.rail.normal == color)
+    setRailNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::railNormalFill() const {
+    return d->m_style.rail.resolvedNormalFill();
+}
+
+void RangeSlider::setRailNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedNormalFill() == fill && d->m_style.rail.hasNormalFill)
         return;
-    d->m_style.rail.normal = color;
+    d->m_style.rail.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::railHover() const {
-    return d->m_style.rail.hover;
+QString RangeSlider::railHover() const {
+    return d->m_style.rail.hoverCss();
+}
+
+void RangeSlider::setRailHover(const QString& css) {
+    setRailHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setRailHover(const QColor& color) {
-    if (d->m_style.rail.hover == color)
+    setRailHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::railHoverFill() const {
+    return d->m_style.rail.resolvedHoverFill();
+}
+
+void RangeSlider::setRailHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedHoverFill() == fill && d->m_style.rail.hasHoverFill)
         return;
-    d->m_style.rail.hover = color;
+    d->m_style.rail.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::railDisabled() const {
-    return d->m_style.rail.disabled;
+QString RangeSlider::railDisabled() const {
+    return d->m_style.rail.disabledCss();
+}
+
+void RangeSlider::setRailDisabled(const QString& css) {
+    setRailDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setRailDisabled(const QColor& color) {
-    if (d->m_style.rail.disabled == color)
+    setRailDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::railDisabledFill() const {
+    return d->m_style.rail.resolvedDisabledFill();
+}
+
+void RangeSlider::setRailDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedDisabledFill() == fill && d->m_style.rail.hasDisabledFill)
         return;
-    d->m_style.rail.disabled = color;
+    d->m_style.rail.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -747,47 +791,95 @@ void RangeSlider::setRailCornerRadius(int radius) {
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::trackNormal() const {
-    return d->m_style.track.normal;
+QString RangeSlider::trackNormal() const {
+    return d->m_style.track.normalCss();
+}
+
+void RangeSlider::setTrackNormal(const QString& css) {
+    setTrackNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setTrackNormal(const QColor& color) {
-    if (d->m_style.track.normal == color)
+    setTrackNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::trackNormalFill() const {
+    return d->m_style.track.resolvedNormalFill();
+}
+
+void RangeSlider::setTrackNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
         return;
-    d->m_style.track.normal = color;
+    d->m_style.track.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::trackHover() const {
-    return d->m_style.track.hover;
+QString RangeSlider::trackHover() const {
+    return d->m_style.track.hoverCss();
+}
+
+void RangeSlider::setTrackHover(const QString& css) {
+    setTrackHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setTrackHover(const QColor& color) {
-    if (d->m_style.track.hover == color)
+    setTrackHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::trackHoverFill() const {
+    return d->m_style.track.resolvedHoverFill();
+}
+
+void RangeSlider::setTrackHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedHoverFill() == fill && d->m_style.track.hasHoverFill)
         return;
-    d->m_style.track.hover = color;
+    d->m_style.track.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::trackPressed() const {
-    return d->m_style.track.pressed;
+QString RangeSlider::trackPressed() const {
+    return d->m_style.track.pressedCss();
+}
+
+void RangeSlider::setTrackPressed(const QString& css) {
+    setTrackPressedFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setTrackPressed(const QColor& color) {
-    if (d->m_style.track.pressed == color)
+    setTrackPressedFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::trackPressedFill() const {
+    return d->m_style.track.resolvedPressedFill();
+}
+
+void RangeSlider::setTrackPressedFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedPressedFill() == fill && d->m_style.track.hasPressedFill)
         return;
-    d->m_style.track.pressed = color;
+    d->m_style.track.setPressedFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::trackDisabled() const {
-    return d->m_style.track.disabled;
+QString RangeSlider::trackDisabled() const {
+    return d->m_style.track.disabledCss();
+}
+
+void RangeSlider::setTrackDisabled(const QString& css) {
+    setTrackDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setTrackDisabled(const QColor& color) {
-    if (d->m_style.track.disabled == color)
+    setTrackDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::trackDisabledFill() const {
+    return d->m_style.track.resolvedDisabledFill();
+}
+
+void RangeSlider::setTrackDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
         return;
-    d->m_style.track.disabled = color;
+    d->m_style.track.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -813,47 +905,95 @@ void RangeSlider::setTrackCornerRadius(int radius) {
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::handleNormal() const {
-    return d->m_style.handle.normal;
+QString RangeSlider::handleNormal() const {
+    return d->m_style.handle.normalCss();
+}
+
+void RangeSlider::setHandleNormal(const QString& css) {
+    setHandleNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setHandleNormal(const QColor& color) {
-    if (d->m_style.handle.normal == color)
+    setHandleNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::handleNormalFill() const {
+    return d->m_style.handle.resolvedNormalFill();
+}
+
+void RangeSlider::setHandleNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedNormalFill() == fill && d->m_style.handle.hasNormalFill)
         return;
-    d->m_style.handle.normal = color;
+    d->m_style.handle.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::handleHover() const {
-    return d->m_style.handle.hover;
+QString RangeSlider::handleHover() const {
+    return d->m_style.handle.hoverCss();
+}
+
+void RangeSlider::setHandleHover(const QString& css) {
+    setHandleHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setHandleHover(const QColor& color) {
-    if (d->m_style.handle.hover == color)
+    setHandleHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::handleHoverFill() const {
+    return d->m_style.handle.resolvedHoverFill();
+}
+
+void RangeSlider::setHandleHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedHoverFill() == fill && d->m_style.handle.hasHoverFill)
         return;
-    d->m_style.handle.hover = color;
+    d->m_style.handle.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::handlePressed() const {
-    return d->m_style.handle.pressed;
+QString RangeSlider::handlePressed() const {
+    return d->m_style.handle.pressedCss();
+}
+
+void RangeSlider::setHandlePressed(const QString& css) {
+    setHandlePressedFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setHandlePressed(const QColor& color) {
-    if (d->m_style.handle.pressed == color)
+    setHandlePressedFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::handlePressedFill() const {
+    return d->m_style.handle.resolvedPressedFill();
+}
+
+void RangeSlider::setHandlePressedFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedPressedFill() == fill && d->m_style.handle.hasPressedFill)
         return;
-    d->m_style.handle.pressed = color;
+    d->m_style.handle.setPressedFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::handleDisabled() const {
-    return d->m_style.handle.disabled;
+QString RangeSlider::handleDisabled() const {
+    return d->m_style.handle.disabledCss();
+}
+
+void RangeSlider::setHandleDisabled(const QString& css) {
+    setHandleDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setHandleDisabled(const QColor& color) {
-    if (d->m_style.handle.disabled == color)
+    setHandleDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::handleDisabledFill() const {
+    return d->m_style.handle.resolvedDisabledFill();
+}
+
+void RangeSlider::setHandleDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedDisabledFill() == fill && d->m_style.handle.hasDisabledFill)
         return;
-    d->m_style.handle.disabled = color;
+    d->m_style.handle.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -1290,14 +1430,26 @@ void RangeSlider::setTooltipPlacement(SliderTooltipPlacement placement) {
     applyStyleUpdate(false);
 }
 
-QColor RangeSlider::tooltipBackground() const {
-    return d->m_style.tooltip.background;
+QString RangeSlider::tooltipBackground() const {
+    return d->m_style.tooltip.backgroundCss();
+}
+
+void RangeSlider::setTooltipBackground(const QString& css) {
+    setTooltipBackgroundFill(SurfaceFill::fromCssString(css));
 }
 
 void RangeSlider::setTooltipBackground(const QColor& color) {
-    if (d->m_style.tooltip.background == color)
+    setTooltipBackgroundFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill RangeSlider::tooltipBackgroundFill() const {
+    return d->m_style.tooltip.resolvedBackgroundFill();
+}
+
+void RangeSlider::setTooltipBackgroundFill(const SurfaceFill& fill) {
+    if (d->m_style.tooltip.resolvedBackgroundFill() == fill && d->m_style.tooltip.hasBackgroundFill)
         return;
-    d->m_style.tooltip.background = color;
+    d->m_style.tooltip.setBackgroundFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -1622,10 +1774,108 @@ void RangeSlider::applyStyleUpdate(bool relayout) {
     if (relayout) {
         updateLayoutCache();
         updateGeometry();
+        if (d->m_glass->isEnabled())
+            d->m_glass->refreshBackdrop();
     }
     refreshStateTargets(true);
     update();
     updateTooltips();
+}
+
+GlassStyle RangeSlider::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void RangeSlider::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+}
+
+bool RangeSlider::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void RangeSlider::setGlassEnabled(bool enabled) {
+    d->m_glass->setEnabled(enabled);
+}
+
+double RangeSlider::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void RangeSlider::setGlassBlurRadius(double radius) {
+    d->m_glass->setBlurRadius(radius);
+}
+
+double RangeSlider::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void RangeSlider::setGlassDownsampleRatio(double ratio) {
+    d->m_glass->setDownsampleRatio(ratio);
+}
+
+QColor RangeSlider::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void RangeSlider::setGlassTint(const QColor& color) {
+    d->m_glass->setTint(color);
+}
+
+double RangeSlider::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void RangeSlider::setGlassSaturation(double saturation) {
+    d->m_glass->setSaturation(saturation);
+}
+
+double RangeSlider::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void RangeSlider::setGlassBrightness(double brightness) {
+    d->m_glass->setBrightness(brightness);
+}
+
+double RangeSlider::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void RangeSlider::setGlassHue(double degrees) {
+    d->m_glass->setHueDegrees(degrees);
+}
+
+bool RangeSlider::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void RangeSlider::setGlassEdgeHighlight(bool enabled) {
+    d->m_glass->setEdgeHighlight(enabled);
+}
+
+QColor RangeSlider::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void RangeSlider::setGlassEdgeHighlightColor(const QColor& color) {
+    d->m_glass->setEdgeHighlightColor(color);
+}
+
+bool RangeSlider::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void RangeSlider::setGlassRealtime(bool realtime) {
+    d->m_glass->setRealtime(realtime);
+}
+
+GlassSurface* RangeSlider::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void RangeSlider::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
 }
 
 void RangeSlider::syncHandleAnimations(bool immediate) {
@@ -1638,23 +1888,23 @@ void RangeSlider::refreshStateTargets(bool immediate) {
     const int duration = d->m_animationEnabled ? qMax(0, d->m_style.stateAnimationDuration) : 0;
     const bool instant = immediate || !d->m_animationEnabled || duration <= 0 || !isVisible();
 
-    d->m_railColor.setDuration(duration);
-    d->m_trackColor.setDuration(duration);
+    d->m_railFill.setDuration(duration);
+    d->m_trackFill.setDuration(duration);
 
     const bool widgetEnabled = isEnabled();
     const bool anyPressed = widgetEnabled && (d->m_pressedHandle >= 0 || d->m_draggingSegment >= 0);
     const bool anyHovered = widgetEnabled && (d->m_hovered || d->m_hoveredHandle >= 0 || d->m_hoveredSegment >= 0);
 
-    const QColor railTarget = !widgetEnabled ? d->m_style.rail.disabled : (anyHovered ? d->m_style.rail.hover : d->m_style.rail.normal);
-    const QColor trackTarget = !widgetEnabled ? d->m_style.track.disabled
-                                              : (anyPressed ? d->m_style.track.pressed : (anyHovered ? d->m_style.track.hover : d->m_style.track.normal));
+    const SurfaceFill railTarget = d->m_style.rail.resolveStateFill(widgetEnabled, anyHovered);
+    const SurfaceFill trackTarget = d->m_style.track.resolveStateFill(widgetEnabled, anyHovered, anyPressed);
 
-    ColorTransitionUtils::setTarget(d->m_railColor, railTarget, instant);
-    ColorTransitionUtils::setTarget(d->m_trackColor, trackTarget, instant);
+    const qreal dpr = devicePixelRatioF();
+    d->m_railFill.setTarget(railTarget, instant, d->m_layout.railRect.size(), dpr);
+    d->m_trackFill.setTarget(trackTarget, instant, d->m_layout.railRect.size(), dpr);
 
     for (int i = 0; i < handleCount(); ++i) {
         auto& node = d->m_handles.at(static_cast<size_t>(i));
-        node->fillColor.setDuration(duration);
+        node->fill.setDuration(duration);
         node->borderColor.setDuration(duration);
         node->iconColor.setDuration(duration);
         node->size.setDuration(duration);
@@ -1663,21 +1913,14 @@ void RangeSlider::refreshStateTargets(bool immediate) {
         const bool hPressed = hEnabled && d->isHandleDragging(i);
         const bool hHovered = hEnabled && d->m_hoveredHandle == i;
 
-        const QColor fill = !hEnabled ? d->m_style.handle.disabled
-                                      : (hPressed ? d->m_style.handle.pressed
-                                                  : (hHovered ? d->m_style.handle.hover : d->m_style.handle.normal));
-        const QColor border = !hEnabled ? d->m_style.handle.borderDisabled
-                                        : (hPressed ? d->m_style.handle.borderPressed
-                                                    : (hHovered ? d->m_style.handle.borderHover : d->m_style.handle.borderNormal));
-        const QColor rawIcon = !hEnabled ? d->m_style.handle.iconDisabled
-                                         : (hPressed ? d->m_style.handle.iconPressed
-                                                     : (hHovered ? d->m_style.handle.iconHover : d->m_style.handle.iconNormal));
-        const QColor iconCol = rawIcon.isValid() ? rawIcon : border;
+        const SurfaceFill fillTarget = d->m_style.handle.resolveStateFill(hEnabled, hHovered, hPressed);
+        const QColor border = d->m_style.handle.resolveBorderColor(hEnabled, hHovered, hPressed);
+        const QColor iconCol = d->m_style.handle.resolveIconColor(hEnabled, hHovered, hPressed, border);
         const double size = !hEnabled ? double(d->m_style.handle.normalSize)
                                       : (hPressed ? double(d->m_style.handle.pressedSize)
                                                   : (hHovered ? double(d->m_style.handle.hoverSize) : double(d->m_style.handle.normalSize)));
 
-        ColorTransitionUtils::setTarget(node->fillColor, fill, instant);
+        node->fill.setTarget(fillTarget, instant, QSizeF(size, size), dpr);
         ColorTransitionUtils::setTarget(node->borderColor, border, instant);
         ColorTransitionUtils::setTarget(node->iconColor, iconCol, instant);
         node->size.setTarget(size, instant);
@@ -2101,21 +2344,21 @@ void RangeSlider::paintEvent(QPaintEvent*) {
 }
 
 void RangeSlider::drawRail(QPainter& painter, const QRectF& railRect) {
-    const QColor color = d->m_railColor.current().isValid() ? d->m_railColor.current().value<QColor>() : d->m_style.rail.normal;
-    SliderPainter::drawRail(painter, railRect, color, d->m_style.rail.cornerRadius);
+    const qreal radius = qMin(qreal(qMax(0, d->m_style.rail.cornerRadius)), qMin(railRect.width(), railRect.height()) / 2.0);
+    if (d->m_glass->isEnabled())
+        d->m_glass->paintBackdrop(painter, railRect, radius, false);
+    SliderPainter::drawRail(painter, railRect, d->m_railFill, d->m_style.rail.cornerRadius);
+    if (d->m_glass->isEnabled())
+        d->m_glass->paintEdgeHighlight(painter, railRect, radius, 1.0, false);
 }
 
 void RangeSlider::drawTrackSegment(QPainter& painter, const QRectF& segmentRect, int, bool hovered, bool pressed) {
-    QColor color = d->m_trackColor.current().isValid() ? d->m_trackColor.current().value<QColor>() : d->m_style.track.normal;
-    if (isEnabled()) {
-        if (pressed)
-            color = d->m_style.track.pressed;
-        else if (hovered && d->m_draggableTrack)
-            color = d->m_style.track.hover;
-    } else {
-        color = d->m_style.track.disabled;
+    if (!isEnabled() || pressed || (hovered && d->m_draggableTrack)) {
+        const SurfaceFill fill = d->m_style.track.resolveStateFill(isEnabled(), hovered && d->m_draggableTrack, pressed);
+        SliderPainter::drawTrack(painter, segmentRect, fill, d->m_style.track.cornerRadius);
+        return;
     }
-    SliderPainter::drawTrack(painter, segmentRect, color, d->m_style.track.cornerRadius);
+    SliderPainter::drawTrack(painter, segmentRect, d->m_trackFill, d->m_style.track.cornerRadius);
 }
 
 void RangeSlider::drawMarks(QPainter& painter) {
@@ -2133,10 +2376,9 @@ void RangeSlider::drawTicks(QPainter& painter) {
 
 void RangeSlider::drawHandle(QPainter& painter, int handleIndex, const QRectF& handleRect, bool, bool, bool focused, bool enabled) {
     const auto& node = d->m_handles.at(static_cast<size_t>(handleIndex));
-    const QColor fill = node->fillColor.current().isValid() ? node->fillColor.current().value<QColor>() : d->m_style.handle.normal;
     const QColor border = node->borderColor.current().isValid() ? node->borderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
     const QColor iconCol = node->iconColor.current().isValid() ? node->iconColor.current().value<QColor>() : border;
-    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, fill, border, iconCol, focused, enabled);
+    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, node->fill, border, iconCol, focused, enabled);
 }
 
 void RangeSlider::drawDecorations(QPainter& painter) {

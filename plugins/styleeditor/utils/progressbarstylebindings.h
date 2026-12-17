@@ -21,10 +21,16 @@ public:
                              QStringLiteral("stateAnimationDuration"));
 
         // Track
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
-                        QStringLiteral("normal"), QStringLiteral("Normal"), &ProgressBarTrackStyle::normal);
-        bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
-                        QStringLiteral("disabled"), QStringLiteral("Disabled"), &ProgressBarTrackStyle::disabled);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
+                                   QStringLiteral("normal"), QStringLiteral("Normal"),
+                                   [](const ProgressBarTrackStyle& s) { return s.normalCss(); },
+                                   [](ProgressBarTrackStyle& s, const QString& css) { s.setNormalCss(css); },
+                                   QStringLiteral("setNormalCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
+                                   QStringLiteral("disabled"), QStringLiteral("Disabled"),
+                                   [](const ProgressBarTrackStyle& s) { return s.disabledCss(); },
+                                   [](ProgressBarTrackStyle& s, const QString& css) { s.setDisabledCss(css); },
+                                   QStringLiteral("setDisabledCss"));
         bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
                         QStringLiteral("border"), QStringLiteral("Border"), &ProgressBarTrackStyle::border);
         bindSub<Widget>(builder, QStringLiteral("Track"), QStringLiteral("track"), &ProgressBarStyle::track,
@@ -37,22 +43,41 @@ public:
                         QStringLiteral("cornerRadius"), QStringLiteral("Corner radius (-1 = auto)"), &ProgressBarTrackStyle::cornerRadius);
 
         // Fill
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("normal"), QStringLiteral("Normal"), &ProgressBarFillStyle::normal);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("success"), QStringLiteral("Success"), &ProgressBarFillStyle::success);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("warning"), QStringLiteral("Warning"), &ProgressBarFillStyle::warning);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("error"), QStringLiteral("Error"), &ProgressBarFillStyle::error);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("disabled"), QStringLiteral("Disabled"), &ProgressBarFillStyle::disabled);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("gradientEnd"), QStringLiteral("Gradient end"), &ProgressBarFillStyle::gradientEnd);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("buffer"), QStringLiteral("Buffer"), &ProgressBarFillStyle::buffer);
-        bindSub<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
-                        QStringLiteral("disabledBuffer"), QStringLiteral("Disabled buffer"), &ProgressBarFillStyle::disabledBuffer);
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("normal"), QStringLiteral("Normal"),
+                                   [](const ProgressBarFillStyle& s) { return s.normalCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setNormalCss(css); },
+                                   QStringLiteral("setNormalCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("success"), QStringLiteral("Success"),
+                                   [](const ProgressBarFillStyle& s) { return s.successCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setSuccessCss(css); },
+                                   QStringLiteral("setSuccessCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("warning"), QStringLiteral("Warning"),
+                                   [](const ProgressBarFillStyle& s) { return s.warningCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setWarningCss(css); },
+                                   QStringLiteral("setWarningCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("error"), QStringLiteral("Error"),
+                                   [](const ProgressBarFillStyle& s) { return s.errorCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setErrorCss(css); },
+                                   QStringLiteral("setErrorCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("disabled"), QStringLiteral("Disabled"),
+                                   [](const ProgressBarFillStyle& s) { return s.disabledCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setDisabledCss(css); },
+                                   QStringLiteral("setDisabledCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("buffer"), QStringLiteral("Buffer"),
+                                   [](const ProgressBarFillStyle& s) { return s.bufferCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setBufferCss(css); },
+                                   QStringLiteral("setBufferCss"));
+        bindSubSurfaceFill<Widget>(builder, QStringLiteral("Fill"), QStringLiteral("fill"), &ProgressBarStyle::fill,
+                                   QStringLiteral("disabledBuffer"), QStringLiteral("Disabled buffer"),
+                                   [](const ProgressBarFillStyle& s) { return s.disabledBufferCss(); },
+                                   [](ProgressBarFillStyle& s, const QString& css) { s.setDisabledBufferCss(css); },
+                                   QStringLiteral("setDisabledBufferCss"));
 
         // Text
         bindSub<Widget>(builder, QStringLiteral("Text"), QStringLiteral("text"), &ProgressBarStyle::text,
@@ -217,6 +242,38 @@ private:
         property.codeStatement = [subName, fieldName](const QVariant& value) {
             return QStringLiteral("{\n    auto style = widget->progressBarStyle();\n    style.%1.%2 = %3;\n    widget->setProgressBarStyle(style);\n}\n")
                 .arg(subName, fieldName, codeExpression<Value>(value));
+        };
+        builder.add(property);
+    }
+
+    template <typename Widget, typename SubStyle, typename Reader, typename Writer>
+    static void bindSubSurfaceFill(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& subName,
+                                   SubStyle animatedwidgets::ProgressBarStyle::* subMember, const QString& fieldName, const QString& label,
+                                   Reader readCss, Writer writeCss, const QString& setterMethod, const QString& explicitQssName = {}) {
+        auto* widget = qobject_cast<Widget*>(builder.object());
+        auto* defaults = qobject_cast<Widget*>(builder.defaults());
+        if (!widget || !defaults)
+            return;
+
+        animatedwidgets::styleeditor::StyleProperty property;
+        property.name = QStringLiteral("progressBarStyle.%1.%2").arg(subName, fieldName);
+        property.group = group;
+        property.label = label;
+        property.type = animatedwidgets::styleeditor::StylePropertyType::SurfaceFill;
+        property.styleSheetProperty = explicitQssName.isEmpty() ? qssPropertyName(subName, fieldName) : explicitQssName;
+        property.value = readCss(widget->progressBarStyle().*subMember);
+        property.defaultValue = readCss(defaults->progressBarStyle().*subMember);
+        property.apply = [target = QPointer<Widget>(widget), subMember, writeCss](const QVariant& value) {
+            if (!target)
+                return;
+            auto style = target->progressBarStyle();
+            writeCss(style.*subMember, value.toString());
+            target->setProgressBarStyle(style);
+        };
+        property.codeExpression = &codeExpression<QString>;
+        property.codeStatement = [subName, setterMethod](const QVariant& value) {
+            return QStringLiteral("{\n    auto style = widget->progressBarStyle();\n    style.%1.%2(%3);\n    widget->setProgressBarStyle(style);\n}\n")
+                .arg(subName, setterMethod, codeExpression<QString>(value));
         };
         builder.add(property);
     }

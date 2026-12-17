@@ -14,10 +14,10 @@ class MultilineInputAppearance;
 
 class ScrollBar : public QScrollBar {
     Q_OBJECT
-    Q_PROPERTY(QColor handleNormal READ handleNormal WRITE setHandleNormal NOTIFY scrollBarStyleChanged)
-    Q_PROPERTY(QColor handleHover READ handleHover WRITE setHandleHover NOTIFY scrollBarStyleChanged)
-    Q_PROPERTY(QColor handlePressed READ handlePressed WRITE setHandlePressed NOTIFY scrollBarStyleChanged)
-    Q_PROPERTY(QColor handleDisabled READ handleDisabled WRITE setHandleDisabled NOTIFY scrollBarStyleChanged)
+    Q_PROPERTY(QString handleNormal READ handleNormal WRITE setHandleNormal NOTIFY scrollBarStyleChanged)
+    Q_PROPERTY(QString handleHover READ handleHover WRITE setHandleHover NOTIFY scrollBarStyleChanged)
+    Q_PROPERTY(QString handlePressed READ handlePressed WRITE setHandlePressed NOTIFY scrollBarStyleChanged)
+    Q_PROPERTY(QString handleDisabled READ handleDisabled WRITE setHandleDisabled NOTIFY scrollBarStyleChanged)
     Q_PROPERTY(int extent READ extent WRITE setExtent NOTIFY scrollBarStyleChanged)
     Q_PROPERTY(int handleThickness READ handleThickness WRITE setHandleThickness NOTIFY scrollBarStyleChanged)
     Q_PROPERTY(int minimumHandleLength READ minimumHandleLength WRITE setMinimumHandleLength NOTIFY scrollBarStyleChanged)
@@ -37,14 +37,29 @@ public:
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
 
-    QColor handleNormal() const;
+    QString handleNormal() const;
+    void setHandleNormal(const QString& css);
     void setHandleNormal(const QColor& color);
-    QColor handleHover() const;
+    SurfaceFill handleNormalFill() const;
+    void setHandleNormalFill(const SurfaceFill& fill);
+
+    QString handleHover() const;
+    void setHandleHover(const QString& css);
     void setHandleHover(const QColor& color);
-    QColor handlePressed() const;
+    SurfaceFill handleHoverFill() const;
+    void setHandleHoverFill(const SurfaceFill& fill);
+
+    QString handlePressed() const;
+    void setHandlePressed(const QString& css);
     void setHandlePressed(const QColor& color);
-    QColor handleDisabled() const;
+    SurfaceFill handlePressedFill() const;
+    void setHandlePressedFill(const SurfaceFill& fill);
+
+    QString handleDisabled() const;
+    void setHandleDisabled(const QString& css);
     void setHandleDisabled(const QColor& color);
+    SurfaceFill handleDisabledFill() const;
+    void setHandleDisabledFill(const SurfaceFill& fill);
     int extent() const;
     void setExtent(int value);
     int handleThickness() const;

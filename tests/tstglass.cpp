@@ -146,7 +146,7 @@ void GlassTest::disabledByDefaultOnAllWidgets() {
     PopupMenu popup;
 
     QVERIFY(!card.isGlassEnabled());
-    QCOMPARE(card.glassBlurRadius(), 12.0);
+    QCOMPARE(card.glassBlurRadius(), 6.0);
     QVERIFY(!card.glassEdgeHighlight());
     QVERIFY(!button.isGlassEnabled());
     QVERIFY(!button.glassEdgeHighlight());

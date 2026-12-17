@@ -228,43 +228,67 @@ void TextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
     d->m_appearance.setScrollBarStyle(style);
 }
 
-QColor TextEdit::scrollBarHandleNormal() const {
-    return scrollBarStyle().handleNormal;
+QString TextEdit::scrollBarHandleNormal() const {
+    return scrollBarStyle().handleNormalCss();
+}
+
+void TextEdit::setScrollBarHandleNormal(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleNormalCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextEdit::setScrollBarHandleNormal(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleNormal = value;
+    style.setHandleNormalFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextEdit::scrollBarHandleHover() const {
-    return scrollBarStyle().handleHover;
+QString TextEdit::scrollBarHandleHover() const {
+    return scrollBarStyle().handleHoverCss();
+}
+
+void TextEdit::setScrollBarHandleHover(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleHoverCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextEdit::setScrollBarHandleHover(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleHover = value;
+    style.setHandleHoverFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextEdit::scrollBarHandlePressed() const {
-    return scrollBarStyle().handlePressed;
+QString TextEdit::scrollBarHandlePressed() const {
+    return scrollBarStyle().handlePressedCss();
+}
+
+void TextEdit::setScrollBarHandlePressed(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandlePressedCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextEdit::setScrollBarHandlePressed(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handlePressed = value;
+    style.setHandlePressedFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 
-QColor TextEdit::scrollBarHandleDisabled() const {
-    return scrollBarStyle().handleDisabled;
+QString TextEdit::scrollBarHandleDisabled() const {
+    return scrollBarStyle().handleDisabledCss();
+}
+
+void TextEdit::setScrollBarHandleDisabled(const QString& value) {
+    auto style = scrollBarStyle();
+    style.setHandleDisabledCss(value);
+    setScrollBarStyle(style);
 }
 
 void TextEdit::setScrollBarHandleDisabled(const QColor& value) {
     auto style = scrollBarStyle();
-    style.handleDisabled = value;
+    style.setHandleDisabledFillValue(value.isValid() ? SurfaceFill::solid(value) : SurfaceFill::none());
     setScrollBarStyle(style);
 }
 

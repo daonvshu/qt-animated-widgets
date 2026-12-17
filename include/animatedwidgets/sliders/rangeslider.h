@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/sliders/sliderstyle.h"
 
@@ -15,6 +16,8 @@ class QPainter;
 class QRectF;
 
 namespace animatedwidgets {
+
+class GlassSurface;
 
 class RangeSlider : public QWidget {
     Q_OBJECT
@@ -41,23 +44,23 @@ class RangeSlider : public QWidget {
     Q_PROPERTY(QEasingCurve::Type animationEasingCurve READ animationEasingCurve WRITE setAnimationEasingCurve)
     Q_PROPERTY(int stateAnimationDuration READ stateAnimationDuration WRITE setStateAnimationDuration)
 
-    Q_PROPERTY(QColor railNormal READ railNormal WRITE setRailNormal)
-    Q_PROPERTY(QColor railHover READ railHover WRITE setRailHover)
-    Q_PROPERTY(QColor railDisabled READ railDisabled WRITE setRailDisabled)
+    Q_PROPERTY(QString railNormal READ railNormal WRITE setRailNormal)
+    Q_PROPERTY(QString railHover READ railHover WRITE setRailHover)
+    Q_PROPERTY(QString railDisabled READ railDisabled WRITE setRailDisabled)
     Q_PROPERTY(int railThickness READ railThickness WRITE setRailThickness)
     Q_PROPERTY(int railCornerRadius READ railCornerRadius WRITE setRailCornerRadius)
 
-    Q_PROPERTY(QColor trackNormal READ trackNormal WRITE setTrackNormal)
-    Q_PROPERTY(QColor trackHover READ trackHover WRITE setTrackHover)
-    Q_PROPERTY(QColor trackPressed READ trackPressed WRITE setTrackPressed)
-    Q_PROPERTY(QColor trackDisabled READ trackDisabled WRITE setTrackDisabled)
+    Q_PROPERTY(QString trackNormal READ trackNormal WRITE setTrackNormal)
+    Q_PROPERTY(QString trackHover READ trackHover WRITE setTrackHover)
+    Q_PROPERTY(QString trackPressed READ trackPressed WRITE setTrackPressed)
+    Q_PROPERTY(QString trackDisabled READ trackDisabled WRITE setTrackDisabled)
     Q_PROPERTY(int trackThickness READ trackThickness WRITE setTrackThickness)
     Q_PROPERTY(int trackCornerRadius READ trackCornerRadius WRITE setTrackCornerRadius)
 
-    Q_PROPERTY(QColor handleNormal READ handleNormal WRITE setHandleNormal)
-    Q_PROPERTY(QColor handleHover READ handleHover WRITE setHandleHover)
-    Q_PROPERTY(QColor handlePressed READ handlePressed WRITE setHandlePressed)
-    Q_PROPERTY(QColor handleDisabled READ handleDisabled WRITE setHandleDisabled)
+    Q_PROPERTY(QString handleNormal READ handleNormal WRITE setHandleNormal)
+    Q_PROPERTY(QString handleHover READ handleHover WRITE setHandleHover)
+    Q_PROPERTY(QString handlePressed READ handlePressed WRITE setHandlePressed)
+    Q_PROPERTY(QString handleDisabled READ handleDisabled WRITE setHandleDisabled)
     Q_PROPERTY(QColor handleBorderNormal READ handleBorderNormal WRITE setHandleBorderNormal)
     Q_PROPERTY(QColor handleBorderHover READ handleBorderHover WRITE setHandleBorderHover)
     Q_PROPERTY(QColor handleBorderPressed READ handleBorderPressed WRITE setHandleBorderPressed)
@@ -100,7 +103,7 @@ class RangeSlider : public QWidget {
 
     Q_PROPERTY(animatedwidgets::SliderTooltipTrigger tooltipTrigger READ tooltipTrigger WRITE setTooltipTrigger)
     Q_PROPERTY(animatedwidgets::SliderTooltipPlacement tooltipPlacement READ tooltipPlacement WRITE setTooltipPlacement)
-    Q_PROPERTY(QColor tooltipBackground READ tooltipBackground WRITE setTooltipBackground)
+    Q_PROPERTY(QString tooltipBackground READ tooltipBackground WRITE setTooltipBackground)
     Q_PROPERTY(QColor tooltipTextColor READ tooltipTextColor WRITE setTooltipTextColor)
     Q_PROPERTY(QColor tooltipBorderColor READ tooltipBorderColor WRITE setTooltipBorderColor)
     Q_PROPERTY(int tooltipBorderWidth READ tooltipBorderWidth WRITE setTooltipBorderWidth)
@@ -125,6 +128,17 @@ class RangeSlider : public QWidget {
     Q_PROPERTY(bool decorationIconHint READ decorationIconHint WRITE setDecorationIconHint)
     Q_PROPERTY(QColor decorationTextColor READ decorationTextColor WRITE setDecorationTextColor)
     Q_PROPERTY(QColor decorationDisabledTextColor READ decorationDisabledTextColor WRITE setDecorationDisabledTextColor)
+
+    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
+    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
+    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
+    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
+    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
+    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
+    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
+    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
+    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
+    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     enum class CrossingBehavior {
@@ -212,38 +226,81 @@ public:
     int stateAnimationDuration() const;
     void setStateAnimationDuration(int duration);
 
-    QColor railNormal() const;
+    QString railNormal() const;
+    void setRailNormal(const QString& css);
     void setRailNormal(const QColor& color);
-    QColor railHover() const;
+    SurfaceFill railNormalFill() const;
+    void setRailNormalFill(const SurfaceFill& fill);
+
+    QString railHover() const;
+    void setRailHover(const QString& css);
     void setRailHover(const QColor& color);
-    QColor railDisabled() const;
+    SurfaceFill railHoverFill() const;
+    void setRailHoverFill(const SurfaceFill& fill);
+
+    QString railDisabled() const;
+    void setRailDisabled(const QString& css);
     void setRailDisabled(const QColor& color);
+    SurfaceFill railDisabledFill() const;
+    void setRailDisabledFill(const SurfaceFill& fill);
+
     int railThickness() const;
     void setRailThickness(int thickness);
     int railCornerRadius() const;
     void setRailCornerRadius(int radius);
 
-    QColor trackNormal() const;
+    QString trackNormal() const;
+    void setTrackNormal(const QString& css);
     void setTrackNormal(const QColor& color);
-    QColor trackHover() const;
+    SurfaceFill trackNormalFill() const;
+    void setTrackNormalFill(const SurfaceFill& fill);
+
+    QString trackHover() const;
+    void setTrackHover(const QString& css);
     void setTrackHover(const QColor& color);
-    QColor trackPressed() const;
+    SurfaceFill trackHoverFill() const;
+    void setTrackHoverFill(const SurfaceFill& fill);
+
+    QString trackPressed() const;
+    void setTrackPressed(const QString& css);
     void setTrackPressed(const QColor& color);
-    QColor trackDisabled() const;
+    SurfaceFill trackPressedFill() const;
+    void setTrackPressedFill(const SurfaceFill& fill);
+
+    QString trackDisabled() const;
+    void setTrackDisabled(const QString& css);
     void setTrackDisabled(const QColor& color);
+    SurfaceFill trackDisabledFill() const;
+    void setTrackDisabledFill(const SurfaceFill& fill);
+
     int trackThickness() const;
     void setTrackThickness(int thickness);
     int trackCornerRadius() const;
     void setTrackCornerRadius(int radius);
 
-    QColor handleNormal() const;
+    QString handleNormal() const;
+    void setHandleNormal(const QString& css);
     void setHandleNormal(const QColor& color);
-    QColor handleHover() const;
+    SurfaceFill handleNormalFill() const;
+    void setHandleNormalFill(const SurfaceFill& fill);
+
+    QString handleHover() const;
+    void setHandleHover(const QString& css);
     void setHandleHover(const QColor& color);
-    QColor handlePressed() const;
+    SurfaceFill handleHoverFill() const;
+    void setHandleHoverFill(const SurfaceFill& fill);
+
+    QString handlePressed() const;
+    void setHandlePressed(const QString& css);
     void setHandlePressed(const QColor& color);
-    QColor handleDisabled() const;
+    SurfaceFill handlePressedFill() const;
+    void setHandlePressedFill(const SurfaceFill& fill);
+
+    QString handleDisabled() const;
+    void setHandleDisabled(const QString& css);
     void setHandleDisabled(const QColor& color);
+    SurfaceFill handleDisabledFill() const;
+    void setHandleDisabledFill(const SurfaceFill& fill);
     QColor handleBorderNormal() const;
     void setHandleBorderNormal(const QColor& color);
     QColor handleBorderHover() const;
@@ -325,8 +382,11 @@ public:
     void setTooltipTrigger(SliderTooltipTrigger trigger);
     SliderTooltipPlacement tooltipPlacement() const;
     void setTooltipPlacement(SliderTooltipPlacement placement);
-    QColor tooltipBackground() const;
+    QString tooltipBackground() const;
+    void setTooltipBackground(const QString& css);
     void setTooltipBackground(const QColor& color);
+    SurfaceFill tooltipBackgroundFill() const;
+    void setTooltipBackgroundFill(const SurfaceFill& fill);
     QColor tooltipTextColor() const;
     void setTooltipTextColor(const QColor& color);
     QColor tooltipBorderColor() const;
@@ -377,6 +437,31 @@ public:
 
     SliderTooltipFormatter tooltipFormatter() const;
     void setTooltipFormatter(SliderTooltipFormatter formatter);
+
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);

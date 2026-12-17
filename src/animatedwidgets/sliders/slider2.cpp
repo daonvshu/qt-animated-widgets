@@ -1,8 +1,10 @@
 #include "animatedwidgets/sliders/slider2.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/sliders/internal/slidermath.h"
 #include "animatedwidgets/sliders/internal/sliderpainter.h"
 #include "animatedwidgets/sliders/internal/slidertooltip.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
@@ -20,6 +22,7 @@
 #include <QWheelEvent>
 
 #include <cmath>
+#include <memory>
 #include <utility>
 
 namespace animatedwidgets {
@@ -27,22 +30,24 @@ namespace animatedwidgets {
 struct Slider2::Private {
     explicit Private(Slider2* owner)
         : m_position(owner)
-        , m_railColor(owner)
-        , m_trackColor(owner)
-        , m_handleFillColor(owner)
+        , m_railFill(owner)
+        , m_trackFill(owner)
+        , m_handleFill(owner)
         , m_handleBorderColor(owner)
         , m_handleIconColor(owner)
         , m_handleSize(owner)
+        , m_glass(std::make_unique<GlassSurface>(owner))
     {
     }
 
     ValueTransition m_position;
-    ValueTransition m_railColor;
-    ValueTransition m_trackColor;
-    ValueTransition m_handleFillColor;
+    SurfaceFillTransition m_railFill;
+    SurfaceFillTransition m_trackFill;
+    SurfaceFillTransition m_handleFill;
     ValueTransition m_handleBorderColor;
     ValueTransition m_handleIconColor;
     ValueTransition m_handleSize;
+    std::unique_ptr<GlassSurface> m_glass;
 
     SliderStyle m_style;
     QVector<SliderMark> m_rawMarks;
@@ -93,6 +98,11 @@ void Slider2::initialize() {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover, true);
     setFocusPolicy(Qt::StrongFocus);
+    d->m_glass->setTargetRectProvider([this] {
+        if (d->m_layout.railRect.isEmpty())
+            updateLayoutCache();
+        return d->m_layout.railRect;
+    });
 
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
@@ -101,9 +111,9 @@ void Slider2::initialize() {
     d->m_position.setEasingCurve(QEasingCurve::OutCubic);
     d->m_position.setTarget(double(value()), true);
 
-    ColorTransitionUtils::configure(d->m_railColor);
-    ColorTransitionUtils::configure(d->m_trackColor);
-    ColorTransitionUtils::configure(d->m_handleFillColor);
+    d->m_railFill.setDuration(300);
+    d->m_trackFill.setDuration(300);
+    d->m_handleFill.setDuration(300);
     ColorTransitionUtils::configure(d->m_handleBorderColor);
     ColorTransitionUtils::configure(d->m_handleIconColor);
     d->m_handleSize.setEasingCurve(QEasingCurve::OutCubic);
@@ -114,9 +124,9 @@ void Slider2::initialize() {
             updateTooltip();
     };
     connect(&d->m_position, &ValueTransition::valueChanged, this, onStateAnim);
-    connect(&d->m_railColor, &ValueTransition::valueChanged, this, [this] { update(); });
-    connect(&d->m_trackColor, &ValueTransition::valueChanged, this, [this] { update(); });
-    connect(&d->m_handleFillColor, &ValueTransition::valueChanged, this, [this] { update(); });
+    connect(&d->m_railFill, &SurfaceFillTransition::updated, this, [this] { update(); });
+    connect(&d->m_trackFill, &SurfaceFillTransition::updated, this, [this] { update(); });
+    connect(&d->m_handleFill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(&d->m_handleBorderColor, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(&d->m_handleIconColor, &ValueTransition::valueChanged, this, [this] { update(); });
     connect(&d->m_handleSize, &ValueTransition::valueChanged, this, onStateAnim);
@@ -310,36 +320,72 @@ void Slider2::setStateAnimationDuration(int duration) {
     applyStyleUpdate(false);
 }
 
-QColor Slider2::railNormal() const {
-    return d->m_style.rail.normal;
+QString Slider2::railNormal() const {
+    return d->m_style.rail.normalCss();
+}
+
+void Slider2::setRailNormal(const QString& css) {
+    setRailNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setRailNormal(const QColor& color) {
-    if (d->m_style.rail.normal == color)
+    setRailNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::railNormalFill() const {
+    return d->m_style.rail.resolvedNormalFill();
+}
+
+void Slider2::setRailNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedNormalFill() == fill && d->m_style.rail.hasNormalFill)
         return;
-    d->m_style.rail.normal = color;
+    d->m_style.rail.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::railHover() const {
-    return d->m_style.rail.hover;
+QString Slider2::railHover() const {
+    return d->m_style.rail.hoverCss();
+}
+
+void Slider2::setRailHover(const QString& css) {
+    setRailHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setRailHover(const QColor& color) {
-    if (d->m_style.rail.hover == color)
+    setRailHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::railHoverFill() const {
+    return d->m_style.rail.resolvedHoverFill();
+}
+
+void Slider2::setRailHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedHoverFill() == fill && d->m_style.rail.hasHoverFill)
         return;
-    d->m_style.rail.hover = color;
+    d->m_style.rail.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::railDisabled() const {
-    return d->m_style.rail.disabled;
+QString Slider2::railDisabled() const {
+    return d->m_style.rail.disabledCss();
+}
+
+void Slider2::setRailDisabled(const QString& css) {
+    setRailDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setRailDisabled(const QColor& color) {
-    if (d->m_style.rail.disabled == color)
+    setRailDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::railDisabledFill() const {
+    return d->m_style.rail.resolvedDisabledFill();
+}
+
+void Slider2::setRailDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.rail.resolvedDisabledFill() == fill && d->m_style.rail.hasDisabledFill)
         return;
-    d->m_style.rail.disabled = color;
+    d->m_style.rail.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -365,47 +411,95 @@ void Slider2::setRailCornerRadius(int radius) {
     applyStyleUpdate(false);
 }
 
-QColor Slider2::trackNormal() const {
-    return d->m_style.track.normal;
+QString Slider2::trackNormal() const {
+    return d->m_style.track.normalCss();
+}
+
+void Slider2::setTrackNormal(const QString& css) {
+    setTrackNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setTrackNormal(const QColor& color) {
-    if (d->m_style.track.normal == color)
+    setTrackNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::trackNormalFill() const {
+    return d->m_style.track.resolvedNormalFill();
+}
+
+void Slider2::setTrackNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
         return;
-    d->m_style.track.normal = color;
+    d->m_style.track.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::trackHover() const {
-    return d->m_style.track.hover;
+QString Slider2::trackHover() const {
+    return d->m_style.track.hoverCss();
+}
+
+void Slider2::setTrackHover(const QString& css) {
+    setTrackHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setTrackHover(const QColor& color) {
-    if (d->m_style.track.hover == color)
+    setTrackHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::trackHoverFill() const {
+    return d->m_style.track.resolvedHoverFill();
+}
+
+void Slider2::setTrackHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedHoverFill() == fill && d->m_style.track.hasHoverFill)
         return;
-    d->m_style.track.hover = color;
+    d->m_style.track.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::trackPressed() const {
-    return d->m_style.track.pressed;
+QString Slider2::trackPressed() const {
+    return d->m_style.track.pressedCss();
+}
+
+void Slider2::setTrackPressed(const QString& css) {
+    setTrackPressedFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setTrackPressed(const QColor& color) {
-    if (d->m_style.track.pressed == color)
+    setTrackPressedFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::trackPressedFill() const {
+    return d->m_style.track.resolvedPressedFill();
+}
+
+void Slider2::setTrackPressedFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedPressedFill() == fill && d->m_style.track.hasPressedFill)
         return;
-    d->m_style.track.pressed = color;
+    d->m_style.track.setPressedFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::trackDisabled() const {
-    return d->m_style.track.disabled;
+QString Slider2::trackDisabled() const {
+    return d->m_style.track.disabledCss();
+}
+
+void Slider2::setTrackDisabled(const QString& css) {
+    setTrackDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setTrackDisabled(const QColor& color) {
-    if (d->m_style.track.disabled == color)
+    setTrackDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::trackDisabledFill() const {
+    return d->m_style.track.resolvedDisabledFill();
+}
+
+void Slider2::setTrackDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
         return;
-    d->m_style.track.disabled = color;
+    d->m_style.track.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -431,47 +525,95 @@ void Slider2::setTrackCornerRadius(int radius) {
     applyStyleUpdate(false);
 }
 
-QColor Slider2::handleNormal() const {
-    return d->m_style.handle.normal;
+QString Slider2::handleNormal() const {
+    return d->m_style.handle.normalCss();
+}
+
+void Slider2::setHandleNormal(const QString& css) {
+    setHandleNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setHandleNormal(const QColor& color) {
-    if (d->m_style.handle.normal == color)
+    setHandleNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::handleNormalFill() const {
+    return d->m_style.handle.resolvedNormalFill();
+}
+
+void Slider2::setHandleNormalFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedNormalFill() == fill && d->m_style.handle.hasNormalFill)
         return;
-    d->m_style.handle.normal = color;
+    d->m_style.handle.setNormalFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::handleHover() const {
-    return d->m_style.handle.hover;
+QString Slider2::handleHover() const {
+    return d->m_style.handle.hoverCss();
+}
+
+void Slider2::setHandleHover(const QString& css) {
+    setHandleHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setHandleHover(const QColor& color) {
-    if (d->m_style.handle.hover == color)
+    setHandleHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::handleHoverFill() const {
+    return d->m_style.handle.resolvedHoverFill();
+}
+
+void Slider2::setHandleHoverFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedHoverFill() == fill && d->m_style.handle.hasHoverFill)
         return;
-    d->m_style.handle.hover = color;
+    d->m_style.handle.setHoverFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::handlePressed() const {
-    return d->m_style.handle.pressed;
+QString Slider2::handlePressed() const {
+    return d->m_style.handle.pressedCss();
+}
+
+void Slider2::setHandlePressed(const QString& css) {
+    setHandlePressedFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setHandlePressed(const QColor& color) {
-    if (d->m_style.handle.pressed == color)
+    setHandlePressedFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::handlePressedFill() const {
+    return d->m_style.handle.resolvedPressedFill();
+}
+
+void Slider2::setHandlePressedFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedPressedFill() == fill && d->m_style.handle.hasPressedFill)
         return;
-    d->m_style.handle.pressed = color;
+    d->m_style.handle.setPressedFillValue(fill);
     applyStyleUpdate(false);
 }
 
-QColor Slider2::handleDisabled() const {
-    return d->m_style.handle.disabled;
+QString Slider2::handleDisabled() const {
+    return d->m_style.handle.disabledCss();
+}
+
+void Slider2::setHandleDisabled(const QString& css) {
+    setHandleDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setHandleDisabled(const QColor& color) {
-    if (d->m_style.handle.disabled == color)
+    setHandleDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::handleDisabledFill() const {
+    return d->m_style.handle.resolvedDisabledFill();
+}
+
+void Slider2::setHandleDisabledFill(const SurfaceFill& fill) {
+    if (d->m_style.handle.resolvedDisabledFill() == fill && d->m_style.handle.hasDisabledFill)
         return;
-    d->m_style.handle.disabled = color;
+    d->m_style.handle.setDisabledFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -908,14 +1050,26 @@ void Slider2::setTooltipPlacement(SliderTooltipPlacement placement) {
     applyStyleUpdate(false);
 }
 
-QColor Slider2::tooltipBackground() const {
-    return d->m_style.tooltip.background;
+QString Slider2::tooltipBackground() const {
+    return d->m_style.tooltip.backgroundCss();
+}
+
+void Slider2::setTooltipBackground(const QString& css) {
+    setTooltipBackgroundFill(SurfaceFill::fromCssString(css));
 }
 
 void Slider2::setTooltipBackground(const QColor& color) {
-    if (d->m_style.tooltip.background == color)
+    setTooltipBackgroundFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill Slider2::tooltipBackgroundFill() const {
+    return d->m_style.tooltip.resolvedBackgroundFill();
+}
+
+void Slider2::setTooltipBackgroundFill(const SurfaceFill& fill) {
+    if (d->m_style.tooltip.resolvedBackgroundFill() == fill && d->m_style.tooltip.hasBackgroundFill)
         return;
-    d->m_style.tooltip.background = color;
+    d->m_style.tooltip.setBackgroundFillValue(fill);
     applyStyleUpdate(false);
 }
 
@@ -1203,17 +1357,118 @@ void Slider2::applyStyleUpdate(bool relayout) {
     if (relayout) {
         updateLayoutCache();
         updateGeometry();
+        if (d->m_glass->isEnabled())
+            d->m_glass->refreshBackdrop();
     }
     refreshStateTargets(true);
     update();
     updateTooltip();
 }
 
+GlassStyle Slider2::glassStyle() const {
+    return d->m_glass->glassStyle();
+}
+
+void Slider2::setGlassStyle(const GlassStyle& style) {
+    d->m_glass->setGlassStyle(style);
+}
+
+bool Slider2::isGlassEnabled() const {
+    return d->m_glass->isEnabled();
+}
+
+void Slider2::setGlassEnabled(bool enabled) {
+    d->m_glass->setEnabled(enabled);
+}
+
+double Slider2::glassBlurRadius() const {
+    return d->m_glass->blurRadius();
+}
+
+void Slider2::setGlassBlurRadius(double radius) {
+    d->m_glass->setBlurRadius(radius);
+}
+
+double Slider2::glassDownsampleRatio() const {
+    return d->m_glass->downsampleRatio();
+}
+
+void Slider2::setGlassDownsampleRatio(double ratio) {
+    d->m_glass->setDownsampleRatio(ratio);
+}
+
+QColor Slider2::glassTint() const {
+    return d->m_glass->tint();
+}
+
+void Slider2::setGlassTint(const QColor& color) {
+    d->m_glass->setTint(color);
+}
+
+double Slider2::glassSaturation() const {
+    return d->m_glass->saturation();
+}
+
+void Slider2::setGlassSaturation(double saturation) {
+    d->m_glass->setSaturation(saturation);
+}
+
+double Slider2::glassBrightness() const {
+    return d->m_glass->brightness();
+}
+
+void Slider2::setGlassBrightness(double brightness) {
+    d->m_glass->setBrightness(brightness);
+}
+
+double Slider2::glassHue() const {
+    return d->m_glass->hueDegrees();
+}
+
+void Slider2::setGlassHue(double degrees) {
+    d->m_glass->setHueDegrees(degrees);
+}
+
+bool Slider2::glassEdgeHighlight() const {
+    return d->m_glass->edgeHighlight();
+}
+
+void Slider2::setGlassEdgeHighlight(bool enabled) {
+    d->m_glass->setEdgeHighlight(enabled);
+}
+
+QColor Slider2::glassEdgeHighlightColor() const {
+    return d->m_glass->edgeHighlightColor();
+}
+
+void Slider2::setGlassEdgeHighlightColor(const QColor& color) {
+    d->m_glass->setEdgeHighlightColor(color);
+}
+
+bool Slider2::isGlassRealtime() const {
+    return d->m_glass->isRealtime();
+}
+
+void Slider2::setGlassRealtime(bool realtime) {
+    d->m_glass->setRealtime(realtime);
+}
+
+GlassSurface* Slider2::glassSurface() const {
+    return d->m_glass.get();
+}
+
+void Slider2::refreshGlassBackdrop() {
+    d->m_glass->refreshBackdrop();
+}
+
 void Slider2::refreshStateTargets(bool immediate) {
     const int duration = d->m_animationEnabled ? qMax(0, d->m_style.stateAnimationDuration) : 0;
     const bool instant = immediate || !d->m_animationEnabled || duration <= 0 || !isVisible();
 
-    for (auto* transition : {&d->m_railColor, &d->m_trackColor, &d->m_handleFillColor, &d->m_handleBorderColor, &d->m_handleIconColor, &d->m_handleSize})
+    d->m_railFill.setDuration(duration);
+    d->m_trackFill.setDuration(duration);
+    d->m_handleFill.setDuration(duration);
+    for (auto* transition : {&d->m_handleBorderColor, &d->m_handleIconColor, &d->m_handleSize})
         transition->setDuration(duration);
 
     const bool enabled = isEnabled();
@@ -1221,25 +1476,19 @@ void Slider2::refreshStateTargets(bool immediate) {
     const bool hovered = enabled && (d->m_hovered || d->m_handleHovered);
     const bool handleHovered = enabled && d->m_handleHovered;
 
-    const QColor railTarget = !enabled ? d->m_style.rail.disabled : (hovered ? d->m_style.rail.hover : d->m_style.rail.normal);
-    const QColor trackTarget = !enabled ? d->m_style.track.disabled
-                                        : (pressed ? d->m_style.track.pressed : (hovered ? d->m_style.track.hover : d->m_style.track.normal));
-    const QColor handleFill = !enabled ? d->m_style.handle.disabled
-                                       : (pressed ? d->m_style.handle.pressed : (handleHovered ? d->m_style.handle.hover : d->m_style.handle.normal));
-    const QColor handleBorder = !enabled ? d->m_style.handle.borderDisabled
-                                         : (pressed ? d->m_style.handle.borderPressed
-                                                    : (handleHovered ? d->m_style.handle.borderHover : d->m_style.handle.borderNormal));
-    const QColor rawIconColor = !enabled ? d->m_style.handle.iconDisabled
-                                         : (pressed ? d->m_style.handle.iconPressed
-                                                    : (handleHovered ? d->m_style.handle.iconHover : d->m_style.handle.iconNormal));
-    const QColor handleIcon = rawIconColor.isValid() ? rawIconColor : handleBorder;
+    const SurfaceFill railTarget = d->m_style.rail.resolveStateFill(enabled, hovered);
+    const SurfaceFill trackTarget = d->m_style.track.resolveStateFill(enabled, hovered, pressed);
+    const SurfaceFill handleFill = d->m_style.handle.resolveStateFill(enabled, handleHovered, pressed);
+    const QColor handleBorder = d->m_style.handle.resolveBorderColor(enabled, handleHovered, pressed);
+    const QColor handleIcon = d->m_style.handle.resolveIconColor(enabled, handleHovered, pressed, handleBorder);
     const double handleSize = !enabled ? double(d->m_style.handle.normalSize)
                                        : (pressed ? double(d->m_style.handle.pressedSize)
                                                   : (handleHovered ? double(d->m_style.handle.hoverSize) : double(d->m_style.handle.normalSize)));
 
-    ColorTransitionUtils::setTarget(d->m_railColor, railTarget, instant);
-    ColorTransitionUtils::setTarget(d->m_trackColor, trackTarget, instant);
-    ColorTransitionUtils::setTarget(d->m_handleFillColor, handleFill, instant);
+    const qreal dpr = devicePixelRatioF();
+    d->m_railFill.setTarget(railTarget, instant, d->m_layout.railRect.size(), dpr);
+    d->m_trackFill.setTarget(trackTarget, instant, d->m_layout.railRect.size(), dpr);
+    d->m_handleFill.setTarget(handleFill, instant, QSizeF(handleSize, handleSize), dpr);
     ColorTransitionUtils::setTarget(d->m_handleBorderColor, handleBorder, instant);
     ColorTransitionUtils::setTarget(d->m_handleIconColor, handleIcon, instant);
     d->m_handleSize.setTarget(handleSize, instant);
@@ -1458,13 +1707,16 @@ void Slider2::drawTicks(QPainter& painter, const QStyleOptionSlider& option) {
 }
 
 void Slider2::drawRail(QPainter& painter, const QRectF& railRect) {
-    const QColor color = d->m_railColor.current().isValid() ? d->m_railColor.current().value<QColor>() : d->m_style.rail.normal;
-    SliderPainter::drawRail(painter, railRect, color, d->m_style.rail.cornerRadius);
+    const qreal radius = qMin(qreal(qMax(0, d->m_style.rail.cornerRadius)), qMin(railRect.width(), railRect.height()) / 2.0);
+    if (d->m_glass->isEnabled())
+        d->m_glass->paintBackdrop(painter, railRect, radius, false);
+    SliderPainter::drawRail(painter, railRect, d->m_railFill, d->m_style.rail.cornerRadius);
+    if (d->m_glass->isEnabled())
+        d->m_glass->paintEdgeHighlight(painter, railRect, radius, 1.0, false);
 }
 
 void Slider2::drawTrack(QPainter& painter, const QRectF& trackRect) {
-    const QColor color = d->m_trackColor.current().isValid() ? d->m_trackColor.current().value<QColor>() : d->m_style.track.normal;
-    SliderPainter::drawTrack(painter, trackRect, color, d->m_style.track.cornerRadius);
+    SliderPainter::drawTrack(painter, trackRect, d->m_trackFill, d->m_style.track.cornerRadius);
 }
 
 void Slider2::drawMarks(QPainter& painter) {
@@ -1475,10 +1727,9 @@ void Slider2::drawMarks(QPainter& painter) {
 }
 
 void Slider2::drawHandle(QPainter& painter, const QRectF& handleRect, bool, bool, bool focused) {
-    const QColor fill = d->m_handleFillColor.current().isValid() ? d->m_handleFillColor.current().value<QColor>() : d->m_style.handle.normal;
     const QColor border = d->m_handleBorderColor.current().isValid() ? d->m_handleBorderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
     const QColor iconColor = d->m_handleIconColor.current().isValid() ? d->m_handleIconColor.current().value<QColor>() : border;
-    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, fill, border, iconColor, focused, isEnabled());
+    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, d->m_handleFill, border, iconColor, focused, isEnabled());
 }
 
 void Slider2::drawDecorations(QPainter& painter) {

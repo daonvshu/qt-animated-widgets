@@ -56,36 +56,100 @@ void ScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
     emit scrollBarStyleChanged();
 }
 
-QColor ScrollBar::handleNormal() const {
-    return d->m_scrollBarStyle.handleNormal;
+QString ScrollBar::handleNormal() const {
+    return d->m_scrollBarStyle.handleNormalCss();
+}
+
+void ScrollBar::setHandleNormal(const QString& css) {
+    setHandleNormalFill(SurfaceFill::fromCssString(css));
 }
 
 void ScrollBar::setHandleNormal(const QColor& color) {
-    setStyleValue(d->m_scrollBarStyle.handleNormal, color);
+    setHandleNormalFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
 }
 
-QColor ScrollBar::handleHover() const {
-    return d->m_scrollBarStyle.handleHover;
+SurfaceFill ScrollBar::handleNormalFill() const {
+    return d->m_scrollBarStyle.resolvedHandleNormalFill();
+}
+
+void ScrollBar::setHandleNormalFill(const SurfaceFill& fill) {
+    if (d->m_scrollBarStyle.resolvedHandleNormalFill() == fill && d->m_scrollBarStyle.hasHandleNormalFill)
+        return;
+
+    d->m_scrollBarStyle.setHandleNormalFillValue(fill);
+    scheduleStyleUpdate();
+}
+
+QString ScrollBar::handleHover() const {
+    return d->m_scrollBarStyle.handleHoverCss();
+}
+
+void ScrollBar::setHandleHover(const QString& css) {
+    setHandleHoverFill(SurfaceFill::fromCssString(css));
 }
 
 void ScrollBar::setHandleHover(const QColor& color) {
-    setStyleValue(d->m_scrollBarStyle.handleHover, color);
+    setHandleHoverFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
 }
 
-QColor ScrollBar::handlePressed() const {
-    return d->m_scrollBarStyle.handlePressed;
+SurfaceFill ScrollBar::handleHoverFill() const {
+    return d->m_scrollBarStyle.resolvedHandleHoverFill();
+}
+
+void ScrollBar::setHandleHoverFill(const SurfaceFill& fill) {
+    if (d->m_scrollBarStyle.resolvedHandleHoverFill() == fill && d->m_scrollBarStyle.hasHandleHoverFill)
+        return;
+
+    d->m_scrollBarStyle.setHandleHoverFillValue(fill);
+    scheduleStyleUpdate();
+}
+
+QString ScrollBar::handlePressed() const {
+    return d->m_scrollBarStyle.handlePressedCss();
+}
+
+void ScrollBar::setHandlePressed(const QString& css) {
+    setHandlePressedFill(SurfaceFill::fromCssString(css));
 }
 
 void ScrollBar::setHandlePressed(const QColor& color) {
-    setStyleValue(d->m_scrollBarStyle.handlePressed, color);
+    setHandlePressedFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
 }
 
-QColor ScrollBar::handleDisabled() const {
-    return d->m_scrollBarStyle.handleDisabled;
+SurfaceFill ScrollBar::handlePressedFill() const {
+    return d->m_scrollBarStyle.resolvedHandlePressedFill();
+}
+
+void ScrollBar::setHandlePressedFill(const SurfaceFill& fill) {
+    if (d->m_scrollBarStyle.resolvedHandlePressedFill() == fill && d->m_scrollBarStyle.hasHandlePressedFill)
+        return;
+
+    d->m_scrollBarStyle.setHandlePressedFillValue(fill);
+    scheduleStyleUpdate();
+}
+
+QString ScrollBar::handleDisabled() const {
+    return d->m_scrollBarStyle.handleDisabledCss();
+}
+
+void ScrollBar::setHandleDisabled(const QString& css) {
+    setHandleDisabledFill(SurfaceFill::fromCssString(css));
 }
 
 void ScrollBar::setHandleDisabled(const QColor& color) {
-    setStyleValue(d->m_scrollBarStyle.handleDisabled, color);
+    setHandleDisabledFill(color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
+}
+
+SurfaceFill ScrollBar::handleDisabledFill() const {
+    return d->m_scrollBarStyle.resolvedHandleDisabledFill();
+}
+
+void ScrollBar::setHandleDisabledFill(const SurfaceFill& fill) {
+    if (d->m_scrollBarStyle.resolvedHandleDisabledFill() == fill && d->m_scrollBarStyle.hasHandleDisabledFill)
+        return;
+
+    d->m_scrollBarStyle.setHandleDisabledFillValue(fill);
+    scheduleStyleUpdate();
 }
 
 int ScrollBar::extent() const {
@@ -258,6 +322,30 @@ void ScrollBar::applyStyleSheet(QScrollBar& bar, const ScrollBarStyle& style) {
     const int leadingInset = handleInset / 2;
     const int trailingInset = handleInset - leadingInset;
 
+    const auto fallbackCssColor = [](const SurfaceFill& fill, const QColor& fallback) {
+        if (fill.type() == SurfaceFill::Type::Solid && fill.solidColor().isValid()) {
+            QColor color = fill.solidColor();
+            if (fill.opacity() < 1.0 - 1e-4)
+                color.setAlpha(qBound(0, qRound(color.alpha() * fill.opacity()), 255));
+            return color.name(QColor::HexArgb);
+        }
+        return fallback.isValid() ? fallback.name(QColor::HexArgb) : QStringLiteral("transparent");
+    };
+    const SurfaceFill normalFill = style.resolvedHandleNormalFill();
+    const SurfaceFill explicitHover = style.resolvedHandleHoverFill();
+    const SurfaceFill explicitPressed = style.resolvedHandlePressedFill();
+    const SurfaceFill explicitDisabled = style.resolvedHandleDisabledFill();
+    const SurfaceFill hoverFill = !explicitHover.isEmpty()
+        ? explicitHover
+        : (!normalFill.isEmpty() ? normalFill.adjusted(112) : SurfaceFill::none());
+    const SurfaceFill pressedFill = !explicitPressed.isEmpty()
+        ? explicitPressed
+        : (!explicitHover.isEmpty() ? explicitHover.adjusted(112)
+                                    : (!normalFill.isEmpty() ? normalFill.adjusted(124) : SurfaceFill::none()));
+    const SurfaceFill disabledFill = !explicitDisabled.isEmpty()
+        ? explicitDisabled
+        : (!normalFill.isEmpty() ? normalFill.adjusted(100, 0.45) : SurfaceFill::none());
+
     QString sheet = QStringLiteral(R"(
 QScrollBar {
     background: transparent;
@@ -307,14 +395,14 @@ QScrollBar::sub-line {
 )")
                               .arg(extent)
                               .arg(qMax(0, style.endInset))
-                              .arg(style.handleNormal.name(QColor::HexArgb))
+                              .arg(fallbackCssColor(normalFill, style.handleNormal))
                               .arg(qBound(0, style.cornerRadius, thickness / 2))
                               .arg(qMax(1, style.minimumHandleLength))
                               .arg(trailingInset)
                               .arg(leadingInset)
-                              .arg(style.handleHover.name(QColor::HexArgb))
-                              .arg(style.handlePressed.name(QColor::HexArgb))
-                              .arg(style.handleDisabled.name(QColor::HexArgb));
+                              .arg(fallbackCssColor(hoverFill, style.handleHover))
+                              .arg(fallbackCssColor(pressedFill, style.handlePressed))
+                              .arg(fallbackCssColor(disabledFill, style.handleDisabled));
     bool useNativeHandle = false;
     if (auto* scrollBar = qobject_cast<ScrollBar*>(&bar)) {
         static const QRegularExpression handleSelector(QStringLiteral(R"(::\s*handle\b)"), QRegularExpression::CaseInsensitiveOption);

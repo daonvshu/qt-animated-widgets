@@ -1,24 +1,29 @@
 #pragma once
 
+#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
 #include <QCheckBox>
 #include <QColor>
 #include <QIcon>
+#include <QString>
 
 class QPainter;
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
 class Switch : public QCheckBox {
     Q_OBJECT
-    Q_PROPERTY(QColor uncheckedTrackColor READ uncheckedTrackColor WRITE setUncheckedTrackColor)
-    Q_PROPERTY(QColor checkedTrackColor READ checkedTrackColor WRITE setCheckedTrackColor)
-    Q_PROPERTY(QColor disabledTrackColor READ disabledTrackColor WRITE setDisabledTrackColor)
-    Q_PROPERTY(QColor uncheckedThumbColor READ uncheckedThumbColor WRITE setUncheckedThumbColor)
-    Q_PROPERTY(QColor checkedThumbColor READ checkedThumbColor WRITE setCheckedThumbColor)
-    Q_PROPERTY(QColor disabledThumbColor READ disabledThumbColor WRITE setDisabledThumbColor)
+    Q_PROPERTY(QString uncheckedTrackColor READ uncheckedTrackColor WRITE setUncheckedTrackColor)
+    Q_PROPERTY(QString checkedTrackColor READ checkedTrackColor WRITE setCheckedTrackColor)
+    Q_PROPERTY(QString disabledTrackColor READ disabledTrackColor WRITE setDisabledTrackColor)
+    Q_PROPERTY(QString uncheckedThumbColor READ uncheckedThumbColor WRITE setUncheckedThumbColor)
+    Q_PROPERTY(QString checkedThumbColor READ checkedThumbColor WRITE setCheckedThumbColor)
+    Q_PROPERTY(QString disabledThumbColor READ disabledThumbColor WRITE setDisabledThumbColor)
     Q_PROPERTY(QSize trackSize READ trackSize WRITE setTrackSize)
     Q_PROPERTY(int thumbMargin READ thumbMargin WRITE setThumbMargin)
     Q_PROPERTY(int handleRadius READ handleRadius WRITE setHandleRadius)
@@ -31,23 +36,56 @@ class Switch : public QCheckBox {
     Q_PROPERTY(int textSpacing READ textSpacing WRITE setTextSpacing)
     Q_PROPERTY(Qt::Alignment contentAlignment READ contentAlignment WRITE setContentAlignment)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
+    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
+    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
+    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
+    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
+    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
+    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
+    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
+    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
+    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     explicit Switch(QWidget* parent = nullptr);
     ~Switch() override;
 
-    QColor uncheckedTrackColor() const;
+    QString uncheckedTrackColor() const;
+    void setUncheckedTrackColor(const QString& css);
     void setUncheckedTrackColor(const QColor& color);
-    QColor checkedTrackColor() const;
+    SurfaceFill uncheckedTrackFill() const;
+    void setUncheckedTrackFill(const SurfaceFill& fill);
+
+    QString checkedTrackColor() const;
+    void setCheckedTrackColor(const QString& css);
     void setCheckedTrackColor(const QColor& color);
-    QColor disabledTrackColor() const;
+    SurfaceFill checkedTrackFill() const;
+    void setCheckedTrackFill(const SurfaceFill& fill);
+
+    QString disabledTrackColor() const;
+    void setDisabledTrackColor(const QString& css);
     void setDisabledTrackColor(const QColor& color);
-    QColor uncheckedThumbColor() const;
+    SurfaceFill disabledTrackFill() const;
+    void setDisabledTrackFill(const SurfaceFill& fill);
+
+    QString uncheckedThumbColor() const;
+    void setUncheckedThumbColor(const QString& css);
     void setUncheckedThumbColor(const QColor& color);
-    QColor checkedThumbColor() const;
+    SurfaceFill uncheckedThumbFill() const;
+    void setUncheckedThumbFill(const SurfaceFill& fill);
+
+    QString checkedThumbColor() const;
+    void setCheckedThumbColor(const QString& css);
     void setCheckedThumbColor(const QColor& color);
-    QColor disabledThumbColor() const;
+    SurfaceFill checkedThumbFill() const;
+    void setCheckedThumbFill(const SurfaceFill& fill);
+
+    QString disabledThumbColor() const;
+    void setDisabledThumbColor(const QString& css);
     void setDisabledThumbColor(const QColor& color);
+    SurfaceFill disabledThumbFill() const;
+    void setDisabledThumbFill(const SurfaceFill& fill);
     QSize trackSize() const;
     void setTrackSize(const QSize& size);
     int thumbMargin() const;
@@ -72,6 +110,31 @@ public:
     void setContentAlignment(Qt::Alignment alignment);
     int animationDuration() const;
     void setAnimationDuration(int duration);
+
+    GlassStyle glassStyle() const;
+    void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
+    GlassSurface* glassSurface() const;
+    void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
 

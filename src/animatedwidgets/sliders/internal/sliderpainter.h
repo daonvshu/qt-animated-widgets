@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
 
 #include <QFont>
 #include <QPair>
@@ -48,10 +49,11 @@ public:
                                     qreal coordA, qreal coordB, int thickness);
     static QRectF handleRectAt(const SliderLayout& layout, Qt::Orientation orientation, qreal coord, qreal size);
 
-    static void drawRail(QPainter& painter, const QRectF& railRect, const QColor& color, int cornerRadius);
-    static void drawTrack(QPainter& painter, const QRectF& trackRect, const QColor& color, int cornerRadius);
+    static void drawRail(QPainter& painter, const QRectF& railRect, SurfaceFillTransition& fillTransition, int cornerRadius);
+    static void drawTrack(QPainter& painter, const QRectF& trackRect, SurfaceFillTransition& fillTransition, int cornerRadius);
+    static void drawTrack(QPainter& painter, const QRectF& trackRect, const SurfaceFill& fill, int cornerRadius);
     static void drawHandle(QPainter& painter, const QRectF& handleRect, const SliderHandleStyle& style,
-                           const QColor& fillColor, const QColor& borderColor, const QColor& iconColor,
+                           SurfaceFillTransition& fillTransition, const QColor& borderColor, const QColor& iconColor,
                            bool focused, bool enabled);
     static void drawDotsAndMarks(QPainter& painter, const SliderLayout& layout, const QRect& widgetRect,
                                  Qt::Orientation orientation, bool reverse, int minimum, int maximum, int step,

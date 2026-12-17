@@ -14,8 +14,7 @@ ProgressPage::ProgressPage(QWidget* parent)
 
     ui.progress2Gradient->setTextPlacement(animatedwidgets::ProgressBar2::TextPlacement::Inside);
     ui.progress2Gradient->setTrackThickness(22);
-    ui.progress2Gradient->setFillNormal(QColor(QStringLiteral("#3478f6")));
-    ui.progress2Gradient->setFillGradientEnd(QColor(QStringLiteral("#22d3ee")));
+    ui.progress2Gradient->setFillNormal(QStringLiteral("linear-gradient(90deg, #3478f6 0%, #22d3ee 100%)"));
 
     ui.progress2Stripes->setTextPlacement(animatedwidgets::ProgressBar2::TextPlacement::InsideFollow);
     ui.progress2Stripes->setTrackThickness(20);
@@ -40,8 +39,7 @@ ProgressPage::ProgressPage(QWidget* parent)
     ui.progress2Error->setStatus(animatedwidgets::ProgressBar2::Status::Error);
     ui.progress2Error->setStatusIconVisible(true);
 
-    ui.progress2Busy->setFillNormal(QColor(QStringLiteral("#3478f6")));
-    ui.progress2Busy->setFillGradientEnd(QColor(QStringLiteral("#818cf8")));
+    ui.progress2Busy->setFillNormal(QStringLiteral("linear-gradient(90deg, #3478f6 0%, #818cf8 100%)"));
 
     const QVector<animatedwidgets::ProgressBar*> classicBars = {ui.progressStandard, ui.progressCount, ui.progressDisabled};
     const QVector<animatedwidgets::ProgressBar2*> customBars = {

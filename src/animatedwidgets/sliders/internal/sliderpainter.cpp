@@ -1,5 +1,6 @@
 #include "animatedwidgets/sliders/internal/sliderpainter.h"
 #include "animatedwidgets/sliders/internal/slidermath.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
 #include <QFontMetricsF>
@@ -406,34 +407,41 @@ QRectF SliderPainter::handleRectAt(const SliderLayout& layout, Qt::Orientation o
     return QRectF(layout.crossCenter - safeSize / 2.0, coord - safeSize / 2.0, safeSize, safeSize);
 }
 
-void SliderPainter::drawRail(QPainter& painter, const QRectF& railRect, const QColor& color, int cornerRadius) {
-    if (railRect.isEmpty() || !color.isValid() || color.alpha() == 0)
+void SliderPainter::drawRail(QPainter& painter, const QRectF& railRect, SurfaceFillTransition& fillTransition, int cornerRadius) {
+    if (railRect.isEmpty() || !fillTransition.isActive())
         return;
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
     const qreal radius = qMin(qreal(qMax(0, cornerRadius)), qMin(railRect.width(), railRect.height()) / 2.0);
-    painter.drawRoundedRect(railRect, radius, radius);
+    fillTransition.paint(painter, railRect, radius, false);
     painter.restore();
 }
 
-void SliderPainter::drawTrack(QPainter& painter, const QRectF& trackRect, const QColor& color, int cornerRadius) {
-    if (trackRect.width() <= 0.0 || trackRect.height() <= 0.0 || !color.isValid() || color.alpha() == 0)
+void SliderPainter::drawTrack(QPainter& painter, const QRectF& trackRect, SurfaceFillTransition& fillTransition, int cornerRadius) {
+    if (trackRect.width() <= 0.0 || trackRect.height() <= 0.0 || !fillTransition.isActive())
         return;
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
     const qreal radius = qMin(qreal(qMax(0, cornerRadius)), qMin(trackRect.width(), trackRect.height()) / 2.0);
-    painter.drawRoundedRect(trackRect, radius, radius);
+    fillTransition.paint(painter, trackRect, radius, false);
+    painter.restore();
+}
+
+void SliderPainter::drawTrack(QPainter& painter, const QRectF& trackRect, const SurfaceFill& fill, int cornerRadius) {
+    if (trackRect.width() <= 0.0 || trackRect.height() <= 0.0 || fill.isEmpty())
+        return;
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const qreal radius = qMin(qreal(qMax(0, cornerRadius)), qMin(trackRect.width(), trackRect.height()) / 2.0);
+    SurfaceFillPainter::paint(painter, trackRect, fill, radius, false);
     painter.restore();
 }
 
 void SliderPainter::drawHandle(QPainter& painter, const QRectF& handleRect, const SliderHandleStyle& style,
-                               const QColor& fillColor, const QColor& borderColor, const QColor& iconColor,
+                               SurfaceFillTransition& fillTransition, const QColor& borderColor, const QColor& iconColor,
                                bool focused, bool enabled) {
     if (handleRect.isEmpty())
         return;
@@ -464,20 +472,21 @@ void SliderPainter::drawHandle(QPainter& painter, const QRectF& handleRect, cons
         const QRectF bodyRect = borderWidth > 0.0
             ? handleRect.adjusted(halfStroke, halfStroke, -halfStroke, -halfStroke)
             : handleRect;
+        const bool isCircle = style.shape == SliderHandleShape::Circle;
+        const qreal r = style.shape == SliderHandleShape::RoundedRect
+            ? qMax(qreal(0.0), qMin(qreal(qMax(0, style.cornerRadius)) - halfStroke, qMin(bodyRect.width(), bodyRect.height()) / 2.0))
+            : 0.0;
 
-        painter.setBrush(fillColor);
-        if (borderWidth > 0.0)
+        if (fillTransition.isActive())
+            fillTransition.paint(painter, bodyRect, r, isCircle);
+
+        if (borderWidth > 0.0) {
             painter.setPen(QPen(borderColor, borderWidth, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin));
-        else
-            painter.setPen(Qt::NoPen);
-
-        if (style.shape == SliderHandleShape::Circle) {
-            painter.drawEllipse(bodyRect);
-        } else {
-            const qreal r = style.shape == SliderHandleShape::RoundedRect
-                ? qMax(qreal(0.0), qMin(qreal(qMax(0, style.cornerRadius)) - halfStroke, qMin(bodyRect.width(), bodyRect.height()) / 2.0))
-                : 0.0;
-            painter.drawRoundedRect(bodyRect, r, r);
+            painter.setBrush(Qt::NoBrush);
+            if (isCircle)
+                painter.drawEllipse(bodyRect);
+            else
+                painter.drawRoundedRect(bodyRect, r, r);
         }
     }
 

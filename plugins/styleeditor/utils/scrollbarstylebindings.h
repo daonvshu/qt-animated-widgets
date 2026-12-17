@@ -40,10 +40,37 @@ private:
                                                member, getter, setter, getterCode, setterCode,
                                                styleSheetSelector, qssProperty);
         };
-        field("handleNormal", "Handle normal", &ScrollBarStyle::handleNormal);
-        field("handleHover", "Handle hover", &ScrollBarStyle::handleHover);
-        field("handlePressed", "Handle pressed", &ScrollBarStyle::handlePressed);
-        field("handleDisabled", "Handle disabled", &ScrollBarStyle::handleDisabled);
+        const auto surfaceFill = [&](const char* key, const char* label,
+                                     auto readCss, auto writeCss, const char* setterMethod) {
+            QString qssProperty;
+            if (!styleSheetSelector.isEmpty()) {
+                QString suffix = QString::fromLatin1(key);
+                suffix[0] = suffix.at(0).toUpper();
+                qssProperty = QStringLiteral("scrollBar") + suffix;
+            }
+            StyleObjectProperties::surfaceFill<Widget, ScrollBarStyle>(
+                builder, group, prefix + QString::fromLatin1(key), QString::fromLatin1(label),
+                getter, setter, readCss, writeCss,
+                getterCode, setterCode,
+                QStringLiteral("style.") + QString::fromLatin1(setterMethod) + QStringLiteral("(%1);"),
+                styleSheetSelector, qssProperty);
+        };
+        surfaceFill("handleNormal", "Handle normal",
+                    [](const ScrollBarStyle& s) { return s.handleNormalCss(); },
+                    [](ScrollBarStyle& s, const QString& css) { s.setHandleNormalCss(css); },
+                    "setHandleNormalCss");
+        surfaceFill("handleHover", "Handle hover",
+                    [](const ScrollBarStyle& s) { return s.handleHoverCss(); },
+                    [](ScrollBarStyle& s, const QString& css) { s.setHandleHoverCss(css); },
+                    "setHandleHoverCss");
+        surfaceFill("handlePressed", "Handle pressed",
+                    [](const ScrollBarStyle& s) { return s.handlePressedCss(); },
+                    [](ScrollBarStyle& s, const QString& css) { s.setHandlePressedCss(css); },
+                    "setHandlePressedCss");
+        surfaceFill("handleDisabled", "Handle disabled",
+                    [](const ScrollBarStyle& s) { return s.handleDisabledCss(); },
+                    [](ScrollBarStyle& s, const QString& css) { s.setHandleDisabledCss(css); },
+                    "setHandleDisabledCss");
         field("extent", "Track thickness", &ScrollBarStyle::extent);
         field("handleThickness", "Handle thickness", &ScrollBarStyle::handleThickness);
         field("minimumHandleLength", "Minimum handle length", &ScrollBarStyle::minimumHandleLength);

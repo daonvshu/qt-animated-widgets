@@ -28,12 +28,12 @@ StylePropertyGroup ScrollBarStyleProperties::interaction() {
 
 StylePropertyGroup ScrollBarStyleProperties::handleColors() {
     StylePropertyGroup group;
-    group.name = QStringLiteral("Handle colors");
+    group.name = QStringLiteral("Handle fill");
     group.properties = {
-        P::field(QStringLiteral("handleNormal"), QStringLiteral("Normal")),
-        P::field(QStringLiteral("handleHover"), QStringLiteral("Hover")),
-        P::field(QStringLiteral("handlePressed"), QStringLiteral("Pressed")),
-        P::field(QStringLiteral("handleDisabled"), QStringLiteral("Disabled"))
+        P::surfaceFill(QStringLiteral("handleNormal"), QStringLiteral("Normal")),
+        P::surfaceFill(QStringLiteral("handleHover"), QStringLiteral("Hover")),
+        P::surfaceFill(QStringLiteral("handlePressed"), QStringLiteral("Pressed")),
+        P::surfaceFill(QStringLiteral("handleDisabled"), QStringLiteral("Disabled"))
     };
     return group;
 }

@@ -373,8 +373,8 @@ void SurfaceFillTransition::setEasingCurve(const QEasingCurve& easingCurve) {
 void SurfaceFillTransition::setTarget(const SurfaceFill& target, bool immediate,
                                       const QSizeF& snapshotSize, qreal devicePixelRatio) {
     const SurfaceFill effectiveTarget = d->m_reversing ? d->m_from : d->m_to;
-    if (effectiveTarget == target && (immediate || !d->m_transition.isRunning())) {
-        if (immediate) {
+    if (effectiveTarget == target) {
+        if (immediate || d->m_duration <= 0) {
             d->m_reversing = false;
             d->m_from = target;
             d->m_to = target;
@@ -414,8 +414,12 @@ void SurfaceFillTransition::setTarget(const SurfaceFill& target, bool immediate,
     }
 
     SurfaceFill startFill;
-    if (d->m_transition.isRunning() && currentT > 0.0 && currentT < 1.0) {
-        if (d->m_isMorph) {
+    if (d->m_transition.isRunning()) {
+        if (currentT <= 0.0) {
+            startFill = d->m_from;
+        } else if (currentT >= 1.0) {
+            startFill = d->m_to;
+        } else if (d->m_isMorph) {
             startFill = d->evaluateMorph(currentT);
         } else {
             const QSizeF snapSize = !snapshotSize.isEmpty() ? snapshotSize : QSizeF(128.0, 48.0);

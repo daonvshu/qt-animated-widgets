@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/style/surfacefilltransition.h"
 
 #include <QTimer>
 
@@ -27,11 +28,11 @@ private:
     bool canHideHandle() const;
 
     void paintScrollBar();
-    QColor targetColor(bool hovered) const;
+    SurfaceFill targetFill(bool hovered) const;
 
     QScrollBar& m_bar;
     ScrollBarStyle m_style;
-    ValueTransition m_color;
+    SurfaceFillTransition m_fill;
     ValueTransition m_opacity;
     QTimer m_hideTimer;
 
