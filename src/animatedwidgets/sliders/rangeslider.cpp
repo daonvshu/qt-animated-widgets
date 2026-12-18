@@ -160,6 +160,53 @@ struct RangeSlider::Private {
             visualHalf = qMax(qMax(1, m_style.handle.iconSize.width()), qMax(1, m_style.handle.iconSize.height())) / 2.0;
         return qMax(visualHalf + 3.0, qreal(m_style.handle.hitRadius));
     }
+
+    SliderRange range() const {
+        return {m_minimum, m_maximum, m_singleStep};
+    }
+
+    SliderAxis axis() const {
+        return {m_orientation, m_reverse, m_layout.grooveStart, m_layout.grooveEnd};
+    }
+
+    SliderMath::Constraints constraints(bool snapToMarksOnly) const {
+        SliderMath::Constraints result;
+        result.range = range();
+        result.sortedMarks = &m_sortedMarks;
+        result.snapToMarksOnly = snapToMarksOnly;
+        result.minimumDistance = m_minimumDistance;
+        result.crossingPolicy = toMathPolicy(m_crossingBehavior);
+        return result;
+    }
+
+    SliderMath::Constraints constraints() const {
+        return constraints(m_snapToMarksOnly);
+    }
+
+    SliderLayoutOptions layoutOptions(const RangeSlider* owner) const {
+        SliderLayoutOptions options;
+        options.widgetRect = owner->rect();
+        options.orientation = m_orientation;
+        options.reverse = m_reverse;
+        options.sortedMarks = &m_sortedMarks;
+        options.style = &m_style;
+        options.widgetFont = owner->font();
+        options.tickAboveExtent = SliderPainter::tickAboveSpace(m_tickPosition, m_style.tick);
+        options.tickBelowExtent = SliderPainter::tickBelowSpace(m_tickPosition, m_style.tick);
+        return options;
+    }
+
+    SliderPaintContext paintContext(const RangeSlider* owner) const {
+        SliderPaintContext context;
+        context.layout = &m_layout;
+        context.style = &m_style;
+        context.widgetFont = owner->font();
+        context.widgetRect = owner->rect();
+        context.range = range();
+        context.axis = axis();
+        context.enabled = owner->isEnabled();
+        return context;
+    }
 };
 
 RangeSlider::RangeSlider(QWidget* parent)
@@ -390,8 +437,7 @@ void RangeSlider::setValues(const QVector<int>& values) {
     if (d->m_maximumHandleCount > 0 && clampedList.size() > d->m_maximumHandleCount)
         clampedList.resize(d->m_maximumHandleCount);
 
-    const QVector<int> normalized = SliderMath::normalizeValues(clampedList, d->m_minimum, d->m_maximum, d->m_singleStep,
-                                                                d->m_sortedMarks, d->m_snapToMarksOnly, d->m_minimumDistance);
+    const QVector<int> normalized = SliderMath::normalizeValues(clampedList, d->constraints());
     const QVector<int> oldValues = this->values();
     const bool countChanged = normalized.size() != static_cast<int>(d->m_handles.size());
 
@@ -454,9 +500,7 @@ void RangeSlider::setHandleValue(int index, int value) {
     const QVector<int> current = values();
     const QVector<bool> flags = enabledFlags();
     // Programmatic setHandleValue still respects disabled barriers and ordering.
-    const auto moved = SliderMath::moveHandle(current, flags, index, value, d->m_minimum, d->m_maximum, d->m_singleStep,
-                                              d->m_sortedMarks, d->m_snapToMarksOnly, d->m_minimumDistance,
-                                              toMathPolicy(d->m_crossingBehavior));
+    const auto moved = SliderMath::moveHandle(current, flags, index, value, d->constraints());
     if (moved.values == current)
         return;
 
@@ -513,7 +557,8 @@ int RangeSlider::addHandle(int value) {
     if (d->m_maximumHandleCount > 0 && count >= d->m_maximumHandleCount)
         return -1;
 
-    const int snapped = SliderMath::snapValue(value, d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks, d->m_snapToMarksOnly);
+    const SliderMath::Constraints constraints = d->constraints();
+    const int snapped = SliderMath::snapValue(value, constraints);
 
     int insertIndex = 0;
     while (insertIndex < count && d->m_handles.at(static_cast<size_t>(insertIndex))->value <= snapped)
@@ -524,8 +569,7 @@ int RangeSlider::addHandle(int value) {
     if (leftReq64 > rightReq64)
         return -1;
 
-    const int clampedVal = SliderMath::snapValueInBounds(snapped, static_cast<int>(leftReq64), static_cast<int>(rightReq64),
-                                                         d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks, d->m_snapToMarksOnly);
+    const int clampedVal = SliderMath::snapValueInBounds(snapped, static_cast<int>(leftReq64), static_cast<int>(rightReq64), constraints);
 
     auto node = d->createHandle(this, clampedVal, true);
     connect(&node->position, &ValueTransition::valueChanged, this, [this] {
@@ -1749,15 +1793,11 @@ void RangeSlider::setAnimationEasingCurve(QEasingCurve::Type type) {
 }
 
 QSize RangeSlider::sizeHint() const {
-    return SliderPainter::computeSizeHint(d->m_orientation, d->m_sortedMarks, d->m_style, font(),
-                                          SliderPainter::tickAboveSpace(d->m_tickPosition, d->m_style.tick),
-                                          SliderPainter::tickBelowSpace(d->m_tickPosition, d->m_style.tick));
+    return SliderPainter::computeSizeHint(d->layoutOptions(this));
 }
 
 QSize RangeSlider::minimumSizeHint() const {
-    return SliderPainter::computeMinimumSizeHint(d->m_orientation, d->m_sortedMarks, d->m_style, font(),
-                                                 SliderPainter::tickAboveSpace(d->m_tickPosition, d->m_style.tick),
-                                                 SliderPainter::tickBelowSpace(d->m_tickPosition, d->m_style.tick));
+    return SliderPainter::computeMinimumSizeHint(d->layoutOptions(this));
 }
 
 void RangeSlider::rebuildMarks() {
@@ -1765,9 +1805,7 @@ void RangeSlider::rebuildMarks() {
 }
 
 void RangeSlider::updateLayoutCache() {
-    d->m_layout = SliderPainter::computeLayout(rect(), d->m_orientation, d->m_reverse, d->m_sortedMarks, d->m_style, font(),
-                                               SliderPainter::tickAboveSpace(d->m_tickPosition, d->m_style.tick),
-                                               SliderPainter::tickBelowSpace(d->m_tickPosition, d->m_style.tick));
+    d->m_layout = SliderPainter::computeLayout(d->layoutOptions(this));
 }
 
 void RangeSlider::applyStyleUpdate(bool relayout) {
@@ -1962,17 +2000,13 @@ void RangeSlider::updateTooltips(bool forceHide) {
         const bool isDraggingSeg = (d->m_draggingSegment >= 0) && (d->m_draggingSegment == i || d->m_draggingSegment + 1 == i);
         int displayVal = node->sliderPosition;
         if (isDraggingHandle) {
-            const auto preview = SliderMath::moveHandle(currentPositions(), enabledFlags(), i, qRound(animatedHandlePosition(i)),
-                                                        d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks,
-                                                        d->m_snapToMarksOnly, d->m_minimumDistance, toMathPolicy(d->m_crossingBehavior));
+            const auto preview = SliderMath::moveHandle(currentPositions(), enabledFlags(), i, qRound(animatedHandlePosition(i)), d->constraints());
             if (preview.activeIndex >= 0 && preview.activeIndex < preview.values.size())
                 displayVal = preview.values.at(preview.activeIndex);
         } else if (isDraggingSeg && d->m_dragStartPositions.size() == handleCount()) {
             const double leftDrop = d->m_handles.at(static_cast<size_t>(d->m_draggingSegment))->position.current().toDouble();
             const int deltaVal = qRound(leftDrop - double(d->m_dragStartPositions.at(d->m_draggingSegment)));
-            const QVector<int> preview = SliderMath::dragTrackSegment(d->m_dragStartPositions, enabledFlags(), d->m_draggingSegment, deltaVal,
-                                                                      d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks,
-                                                                      d->m_snapToMarksOnly, d->m_minimumDistance);
+            const QVector<int> preview = SliderMath::dragTrackSegment(d->m_dragStartPositions, enabledFlags(), d->m_draggingSegment, deltaVal, d->constraints());
             if (i < preview.size())
                 displayVal = preview.at(i);
         }
@@ -2080,8 +2114,7 @@ void RangeSlider::applyMovedPositions(const QVector<int>& newPositions, bool com
 
 void RangeSlider::normalizeAllHandles(bool immediate, bool emitSignals) {
     const QVector<int> current = values();
-    const QVector<int> normalized = SliderMath::normalizeValues(current, d->m_minimum, d->m_maximum, d->m_singleStep,
-                                                                d->m_sortedMarks, d->m_snapToMarksOnly, d->m_minimumDistance);
+    const QVector<int> normalized = SliderMath::normalizeValues(current, d->constraints());
     applyNormalizedValues(normalized, immediate, emitSignals);
 }
 
@@ -2104,16 +2137,15 @@ QVector<bool> RangeSlider::enabledFlags() const {
 QVector<qreal> RangeSlider::handleCoordinates() const {
     QVector<qreal> coords;
     coords.reserve(handleCount());
-    for (int i = 0; i < handleCount(); ++i) {
-        coords.append(SliderMath::valueToCoordinate(animatedHandlePosition(i), d->m_minimum, d->m_maximum,
-                                                    d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation));
-    }
+    const SliderRange range = d->range();
+    const SliderAxis axis = d->axis();
+    for (int i = 0; i < handleCount(); ++i)
+        coords.append(SliderMath::valueToCoordinate(animatedHandlePosition(i), range, axis));
     return coords;
 }
 
 QPointF RangeSlider::handleCenterPoint(int index) const {
-    const qreal coord = SliderMath::valueToCoordinate(animatedHandlePosition(index), d->m_minimum, d->m_maximum,
-                                                      d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+    const qreal coord = SliderMath::valueToCoordinate(animatedHandlePosition(index), d->range(), d->axis());
     return d->m_orientation == Qt::Horizontal ? QPointF(coord, d->m_layout.crossCenter) : QPointF(d->m_layout.crossCenter, coord);
 }
 
@@ -2303,8 +2335,7 @@ void RangeSlider::paintEvent(QPaintEvent*) {
     const QVector<qreal> coords = handleCoordinates();
     if (d->m_included) {
         if (coords.size() == 1) {
-            const qreal minCoord = SliderMath::valueToCoordinate(double(d->m_minimum), d->m_minimum, d->m_maximum,
-                                                                 d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+            const qreal minCoord = SliderMath::valueToCoordinate(double(d->m_minimum), d->range(), d->axis());
             const QRectF segRect = SliderPainter::trackRectForRange(d->m_layout, d->m_orientation, minCoord, coords.first(), d->m_style.track.thickness);
             drawTrackSegment(painter, segRect, 0, d->m_hoveredSegment == 0, d->m_draggingSegment == 0);
         } else {
@@ -2364,27 +2395,43 @@ void RangeSlider::drawTrackSegment(QPainter& painter, const QRectF& segmentRect,
 void RangeSlider::drawMarks(QPainter& painter) {
     if (!d->m_showDots && d->m_sortedMarks.isEmpty())
         return;
-    SliderPainter::drawDotsAndMarks(painter, d->m_layout, rect(), d->m_orientation, d->m_reverse, d->m_minimum, d->m_maximum, d->m_singleStep,
-                                    d->m_showDots, d->m_sortedMarks, activeValueRanges(), isEnabled(), d->m_style, font());
+
+    const QVector<QPair<double, double>> activeRanges = activeValueRanges();
+    SliderMarkPaintOptions options;
+    options.showDots = d->m_showDots;
+    options.sortedMarks = &d->m_sortedMarks;
+    options.activeRanges = &activeRanges;
+    SliderPainter::drawDotsAndMarks(painter, d->paintContext(this), options);
 }
 
 void RangeSlider::drawTicks(QPainter& painter) {
-    const int interval = d->m_tickInterval > 0 ? d->m_tickInterval : qMax(1, d->m_pageStep);
-    SliderPainter::drawTicks(painter, d->m_layout, d->m_orientation, d->m_reverse, d->m_minimum, d->m_maximum,
-                             interval, d->m_tickPosition, isEnabled(), d->m_style);
+    SliderTickPaintOptions options;
+    options.interval = d->m_tickInterval > 0 ? d->m_tickInterval : qMax(1, d->m_pageStep);
+    options.position = d->m_tickPosition;
+    SliderPainter::drawTicks(painter, d->paintContext(this), options);
 }
 
 void RangeSlider::drawHandle(QPainter& painter, int handleIndex, const QRectF& handleRect, bool, bool, bool focused, bool enabled) {
     const auto& node = d->m_handles.at(static_cast<size_t>(handleIndex));
     const QColor border = node->borderColor.current().isValid() ? node->borderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
     const QColor iconCol = node->iconColor.current().isValid() ? node->iconColor.current().value<QColor>() : border;
-    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, node->fill, border, iconCol, focused, enabled);
+
+    SliderHandlePaintOptions options;
+    options.rect = handleRect;
+    options.style = &d->m_style.handle;
+    options.fillTransition = &node->fill;
+    options.borderColor = border;
+    options.iconColor = iconCol;
+    options.focused = focused;
+    options.enabled = enabled;
+    SliderPainter::drawHandle(painter, options);
 }
 
 void RangeSlider::drawDecorations(QPainter& painter) {
-    const bool startActive = handleCount() > 0 && animatedHandlePosition(0) <= (double(d->m_minimum) + double(d->m_maximum)) / 2.0;
-    const bool endActive = handleCount() > 0 && animatedHandlePosition(handleCount() - 1) >= (double(d->m_minimum) + double(d->m_maximum)) / 2.0;
-    SliderPainter::drawDecorations(painter, d->m_layout, startActive, endActive, isEnabled(), d->m_style, font());
+    SliderDecorationPaintOptions options;
+    options.startActive = handleCount() > 0 && animatedHandlePosition(0) <= (double(d->m_minimum) + double(d->m_maximum)) / 2.0;
+    options.endActive = handleCount() > 0 && animatedHandlePosition(handleCount() - 1) >= (double(d->m_minimum) + double(d->m_maximum)) / 2.0;
+    SliderPainter::drawDecorations(painter, d->paintContext(this), options);
 }
 
 QString RangeSlider::formatTooltip(int value, int handleIndex) const {
@@ -2421,7 +2468,8 @@ void RangeSlider::mousePressEvent(QMouseEvent* event) {
 
     // 1. Check direct handle hit.
     if (std::abs(crossCoord - d->m_layout.crossCenter) <= hitRadius) {
-        const int hitIndex = SliderMath::findClosestHandle(coords, flags, mainCoord, hitRadius, d->m_reverse, d->m_orientation, d->m_activeHandle);
+        const SliderHitOptions hitOptions{hitRadius, d->m_activeHandle};
+        const int hitIndex = SliderMath::findClosestHandle(coords, flags, mainCoord, d->axis(), hitOptions);
         if (hitIndex >= 0) {
             d->m_pressedHandle = hitIndex;
             d->m_hoveredHandle = hitIndex;
@@ -2438,7 +2486,7 @@ void RangeSlider::mousePressEvent(QMouseEvent* event) {
     // 2. Check draggable track segment hit.
     if (d->m_draggableTrack && d->m_included && handleCount() >= 2
         && std::abs(crossCoord - d->m_layout.crossCenter) <= qMax(hitRadius, qreal(d->m_style.track.thickness) + 6.0)) {
-        const int segIndex = SliderMath::findTrackSegment(coords, mainCoord, d->m_reverse, d->m_orientation);
+        const int segIndex = SliderMath::findTrackSegment(coords, mainCoord);
         if (segIndex >= 0 && segIndex + 1 < handleCount() && flags.at(segIndex) && flags.at(segIndex + 1)) {
             d->m_draggingSegment = segIndex;
             d->m_hoveredSegment = segIndex;
@@ -2456,8 +2504,7 @@ void RangeSlider::mousePressEvent(QMouseEvent* event) {
     }
 
     // 3. Click on rail: move nearest movable enabled handle to clicked raw value and allow free dragging.
-    const double rawValue = SliderMath::coordinateToValue(mainCoord, d->m_minimum, d->m_maximum,
-                                                          d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+    const double rawValue = SliderMath::coordinateToValue(mainCoord, d->range(), d->axis());
     const int targetHandle = findNearestMovableHandle(qRound(rawValue));
     if (targetHandle < 0)
         return;
@@ -2542,8 +2589,7 @@ void RangeSlider::mouseMoveEvent(QMouseEvent* event) {
 
     if (d->m_pressedHandle >= 0 && (event->buttons() & Qt::LeftButton)) {
         event->accept();
-        const double rawValue = SliderMath::coordinateToValue(mainCoord, d->m_minimum, d->m_maximum,
-                                                              d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+        const double rawValue = SliderMath::coordinateToValue(mainCoord, d->range(), d->axis());
         int idx = d->m_pressedHandle;
         const int count = handleCount();
         double clampedRaw = rawValue;
@@ -2607,10 +2653,10 @@ void RangeSlider::mouseMoveEvent(QMouseEvent* event) {
         const int right = left + 1;
         const int count = handleCount();
         if (left >= 0 && right < count && d->m_dragStartPositions.size() == count) {
-            const double startVal = SliderMath::coordinateToValue(d->m_dragStartCoord, d->m_minimum, d->m_maximum,
-                                                                  d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
-            const double currVal = SliderMath::coordinateToValue(mainCoord, d->m_minimum, d->m_maximum,
-                                                                 d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+            const SliderRange range = d->range();
+            const SliderAxis axis = d->axis();
+            const double startVal = SliderMath::coordinateToValue(d->m_dragStartCoord, range, axis);
+            const double currVal = SliderMath::coordinateToValue(mainCoord, range, axis);
             const double span = double(d->m_dragStartPositions.at(right) - d->m_dragStartPositions.at(left));
             const double minLeft = left > 0 ? double(d->m_dragStartPositions.at(left - 1)) + d->m_minimumDistance : double(d->m_minimum);
             const double maxRight = right + 1 < count ? double(d->m_dragStartPositions.at(right + 1)) - d->m_minimumDistance : double(d->m_maximum);
@@ -2658,9 +2704,10 @@ void RangeSlider::mouseMoveEvent(QMouseEvent* event) {
     int newHoveredHandle = -1;
     int newHoveredSegment = -1;
     if (std::abs(crossCoord - d->m_layout.crossCenter) <= hitRadius) {
-        newHoveredHandle = SliderMath::findClosestHandle(coords, flags, mainCoord, hitRadius, d->m_reverse, d->m_orientation, d->m_activeHandle);
+        const SliderHitOptions hitOptions{hitRadius, d->m_activeHandle};
+        newHoveredHandle = SliderMath::findClosestHandle(coords, flags, mainCoord, d->axis(), hitOptions);
         if (newHoveredHandle < 0 && d->m_draggableTrack && d->m_included && handleCount() >= 2) {
-            const int seg = SliderMath::findTrackSegment(coords, mainCoord, d->m_reverse, d->m_orientation);
+            const int seg = SliderMath::findTrackSegment(coords, mainCoord);
             if (seg >= 0 && seg + 1 < handleCount() && flags.at(seg) && flags.at(seg + 1))
                 newHoveredSegment = seg;
         }
@@ -2699,9 +2746,7 @@ void RangeSlider::mouseReleaseEvent(QMouseEvent* event) {
     int releasedHandle = pressedIdx >= 0 ? pressedIdx : dragSeg;
     if (pressedIdx >= 0 && pressedIdx < handleCount()) {
         const double dropValue = d->m_handles.at(static_cast<size_t>(pressedIdx))->position.current().toDouble();
-        const auto moved = SliderMath::moveHandle(currentPositions(), enabledFlags(), pressedIdx, qRound(dropValue),
-                                                  d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks,
-                                                  d->m_snapToMarksOnly, d->m_minimumDistance, toMathPolicy(d->m_crossingBehavior));
+        const auto moved = SliderMath::moveHandle(currentPositions(), enabledFlags(), pressedIdx, qRound(dropValue), d->constraints());
         releasedHandle = moved.activeIndex;
         if (moved.activeIndex != d->m_activeHandle) {
             d->m_activeHandle = moved.activeIndex;
@@ -2711,9 +2756,7 @@ void RangeSlider::mouseReleaseEvent(QMouseEvent* event) {
     } else if (dragSeg >= 0 && dragSeg + 1 < handleCount() && dragStart.size() == handleCount()) {
         const double leftDrop = d->m_handles.at(static_cast<size_t>(dragSeg))->position.current().toDouble();
         const int deltaVal = qRound(leftDrop - double(dragStart.at(dragSeg)));
-        const QVector<int> snapped = SliderMath::dragTrackSegment(dragStart, enabledFlags(), dragSeg, deltaVal,
-                                                                  d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks,
-                                                                  d->m_snapToMarksOnly, d->m_minimumDistance);
+        const QVector<int> snapped = SliderMath::dragTrackSegment(dragStart, enabledFlags(), dragSeg, deltaVal, d->constraints());
         applyNormalizedValues(snapped, !d->m_animationEnabled, true);
     }
 
@@ -2731,9 +2774,10 @@ void RangeSlider::mouseReleaseEvent(QMouseEvent* event) {
     int newHoveredHandle = -1;
     int newHoveredSegment = -1;
     if (rect().contains(releasePos.toPoint()) && std::abs(releaseCross - d->m_layout.crossCenter) <= hitRadius) {
-        newHoveredHandle = SliderMath::findClosestHandle(coords, flags, releaseMain, hitRadius, d->m_reverse, d->m_orientation, d->m_activeHandle);
+        const SliderHitOptions hitOptions{hitRadius, d->m_activeHandle};
+        newHoveredHandle = SliderMath::findClosestHandle(coords, flags, releaseMain, d->axis(), hitOptions);
         if (newHoveredHandle < 0 && d->m_draggableTrack && d->m_included && handleCount() >= 2) {
-            const int seg = SliderMath::findTrackSegment(coords, releaseMain, d->m_reverse, d->m_orientation);
+            const int seg = SliderMath::findTrackSegment(coords, releaseMain);
             if (seg >= 0 && seg + 1 < handleCount() && flags.at(seg) && flags.at(seg + 1))
                 newHoveredSegment = seg;
         }
@@ -2775,8 +2819,7 @@ void RangeSlider::mouseDoubleClickEvent(QMouseEvent* event) {
         d->m_railJumpedOnPress = false;
         d->m_preRailJumpValues.clear();
     }
-    const double rawValue = SliderMath::coordinateToValue(mainCoord, d->m_minimum, d->m_maximum,
-                                                          d->m_layout.grooveStart, d->m_layout.grooveEnd, d->m_reverse, d->m_orientation);
+    const double rawValue = SliderMath::coordinateToValue(mainCoord, d->range(), d->axis());
     addHandle(qRound(rawValue));
 }
 
@@ -2850,18 +2893,16 @@ void RangeSlider::keyPressEvent(QKeyEvent* event) {
     if (jumpToEnd) {
         targetVal = endValue;
     } else if (d->m_snapToMarksOnly) {
-        targetVal = SliderMath::stepValue(currentVal, deltaSteps, d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks, true);
+        targetVal = SliderMath::stepValue(currentVal, deltaSteps, d->constraints(true));
     } else if (usePageStep) {
         const qint64 raw = qBound(qint64(d->m_minimum), qint64(currentVal) + qint64(deltaSteps) * d->m_pageStep, qint64(d->m_maximum));
-        targetVal = SliderMath::snapValue(static_cast<int>(raw), d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks, false);
+        targetVal = SliderMath::snapValue(static_cast<int>(raw), d->constraints(false));
     } else {
-        targetVal = SliderMath::stepValue(currentVal, deltaSteps, d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks, false);
+        targetVal = SliderMath::stepValue(currentVal, deltaSteps, d->constraints(false));
     }
 
     const QVector<int> current = values();
-    const auto moved = SliderMath::moveHandle(current, enabledFlags(), d->m_activeHandle, targetVal,
-                                              d->m_minimum, d->m_maximum, d->m_singleStep, d->m_sortedMarks,
-                                              d->m_snapToMarksOnly, d->m_minimumDistance, toMathPolicy(d->m_crossingBehavior));
+    const auto moved = SliderMath::moveHandle(current, enabledFlags(), d->m_activeHandle, targetVal, d->constraints());
     if (moved.activeIndex != d->m_activeHandle) {
         d->m_activeHandle = moved.activeIndex;
         emit activeHandleChanged(d->m_activeHandle);

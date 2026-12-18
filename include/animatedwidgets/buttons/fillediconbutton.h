@@ -53,9 +53,8 @@ public:
     QSize sizeHint() const override;
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
-    virtual void drawSurface(QPainter& painter, const QRectF& rect);
-    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
+    ButtonSurfaceOptions surfaceOptions() const override;
+    void drawContent(QPainter& painter, const QRectF& contentRect) override;
     void updateAnimationTargets(bool immediate) override;
 
 private:

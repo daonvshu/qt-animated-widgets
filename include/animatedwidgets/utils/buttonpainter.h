@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/buttons/buttoncontentoptions.h"
+#include "animatedwidgets/buttons/buttonsurfaceoptions.h"
 #include "animatedwidgets/effects/surfacegeometry.h"
 
 #include <QColor>
@@ -17,21 +18,6 @@ class QPainter;
 class QWidget;
 
 namespace animatedwidgets {
-
-class SurfaceFillTransition;
-class SurfacePipeline;
-
-struct ButtonSurfaceOptions {
-    QColor background;
-    QColor border;
-    qreal borderWidth = 0.0;
-    int cornerRadius = 0;
-    bool drawBackground = false;
-    bool drawBorder = false;
-    bool circle = false;
-    SurfaceFillTransition* backgroundFill = nullptr;
-    const SurfacePipeline* surfacePipeline = nullptr;
-};
 
 class ButtonPainter final {
 public:

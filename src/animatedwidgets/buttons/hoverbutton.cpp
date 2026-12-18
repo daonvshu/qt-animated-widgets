@@ -257,24 +257,16 @@ QSize HoverButton::sizeHint() const {
     return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
 }
 
-void HoverButton::paintEvent(QPaintEvent*) {
+void HoverButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
-    QPainter painter(this);
-    const QRectF bounds(rect());
-    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(
-        painter, bounds, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
-    paintButtonLayers(
-        painter, geometry,
-        [this, &painter, &bounds] { drawSurface(painter, bounds); },
-        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
 }
 
-void HoverButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    const ButtonSurfaceOptions options{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, backgroundFillTransition(), surfacePipeline()};
-    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
-        ButtonPainter::drawSurface(painter, *active, options);
-    else
-        ButtonPainter::drawSurface(painter, rect, options);
+ButtonSurfaceOptions HoverButton::surfaceOptions() const {
+    ButtonSurfaceOptions options = baseSurfaceOptions();
+    options.background = animatedBackgroundColor();
+    options.cornerRadius = d->m_cornerRadius;
+    options.drawBackground = true;
+    return options;
 }
 
 void HoverButton::drawContent(QPainter& painter, const QRectF& contentRect) {

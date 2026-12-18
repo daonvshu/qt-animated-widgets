@@ -90,21 +90,27 @@ void SlidersTest::mathRangeAndStepEdgeCases() {
     QCOMPARE(SliderMath::normalizeStep(4), 4);
 
     // Equal min and max must never divide by zero.
+    const SliderRange equalRange{25, 25, 0};
+    SliderMath::Constraints equalConstraints;
+    equalConstraints.range = equalRange;
+    const SliderAxis equalAxis{Qt::Horizontal, false, 10.0, 100.0};
     QCOMPARE(SliderMath::valueToRatio(25.0, 25, 25), qreal(0.0));
     QCOMPARE(SliderMath::ratioToValue(0.5, 25, 25), 25.0);
-    QCOMPARE(SliderMath::snapValue(30, 25, 25, 0, {}, false), 25);
-    QCOMPARE(SliderMath::coordinateToValue(50.0, 25, 25, 10.0, 100.0, false, Qt::Horizontal), 25.0);
+    QCOMPARE(SliderMath::snapValue(30, equalConstraints), 25);
+    QCOMPARE(SliderMath::coordinateToValue(50.0, equalRange, equalAxis), 25.0);
 
     // Non-divisible step: 0..10 step 3 -> stops 0, 3, 6, 9, 10 (max always reachable).
-    QCOMPARE(SliderMath::snapValue(10, 0, 10, 3, {}, false), 10);
-    QCOMPARE(SliderMath::snapValue(9, 0, 10, 3, {}, false), 9);
-    QCOMPARE(SliderMath::snapValue(7, 0, 10, 3, {}, false), 6);
-    QCOMPARE(SliderMath::stepValue(9, 1, 0, 10, 3, {}, false), 10);
-    QCOMPARE(SliderMath::stepValue(10, -1, 0, 10, 3, {}, false), 6);
+    SliderMath::Constraints step3Constraints;
+    step3Constraints.range = {0, 10, 3};
+    QCOMPARE(SliderMath::snapValue(10, step3Constraints), 10);
+    QCOMPARE(SliderMath::snapValue(9, step3Constraints), 9);
+    QCOMPARE(SliderMath::snapValue(7, step3Constraints), 6);
+    QCOMPARE(SliderMath::stepValue(9, 1, step3Constraints), 10);
+    QCOMPARE(SliderMath::stepValue(10, -1, step3Constraints), 6);
 
     // Huge range dot generation is safely bounded (no runaway allocations).
-    QVERIFY(SliderMath::dotValues(0, 1000000, 1, 200).isEmpty());
-    QCOMPARE(SliderMath::dotValues(0, 10, 3, 200), QVector<int>({0, 3, 6, 9, 10}));
+    QVERIFY(SliderMath::dotValues({0, 1000000, 1}, 200).isEmpty());
+    QCOMPARE(SliderMath::dotValues({0, 10, 3}, 200), QVector<int>({0, 3, 6, 9, 10}));
 }
 
 void SlidersTest::mathMarksSortingAndSnapping() {
@@ -122,75 +128,99 @@ void SlidersTest::mathMarksSortingAndSnapping() {
     QCOMPARE(normalized.at(1).value, 50);
 
     // Marks-only snapping includes marks plus range endpoints [0, 20, 50, 100].
-    QCOMPARE(SliderMath::snapValue(12, 0, 100, 1, normalized, true), 20);
-    QCOMPARE(SliderMath::snapValue(8, 0, 100, 1, normalized, true), 0);
-    QCOMPARE(SliderMath::snapValue(80, 0, 100, 1, normalized, true), 100);
-    QCOMPARE(SliderMath::stepValue(20, 1, 0, 100, 1, normalized, true), 50);
-    QCOMPARE(SliderMath::stepValue(50, 1, 0, 100, 1, normalized, true), 100);
-    QCOMPARE(SliderMath::stepValue(20, -1, 0, 100, 1, normalized, true), 0);
+    SliderMath::Constraints marksOnly;
+    marksOnly.range = {0, 100, 1};
+    marksOnly.sortedMarks = &normalized;
+    marksOnly.snapToMarksOnly = true;
+    QCOMPARE(SliderMath::snapValue(12, marksOnly), 20);
+    QCOMPARE(SliderMath::snapValue(8, marksOnly), 0);
+    QCOMPARE(SliderMath::snapValue(80, marksOnly), 100);
+    QCOMPARE(SliderMath::stepValue(20, 1, marksOnly), 50);
+    QCOMPARE(SliderMath::stepValue(50, 1, marksOnly), 100);
+    QCOMPARE(SliderMath::stepValue(20, -1, marksOnly), 0);
 
     // Off-grid mark snapping with step > 1.
     const QVector<SliderMark> offGrid = SliderMath::normalizeMarks({SliderMark{37, QStringLiteral("37")}}, 0, 100);
-    QCOMPARE(SliderMath::snapValue(37, 0, 100, 10, offGrid, false), 37);
+    SliderMath::Constraints offGridConstraints;
+    offGridConstraints.range = {0, 100, 10};
+    offGridConstraints.sortedMarks = &offGrid;
+    QCOMPARE(SliderMath::snapValue(37, offGridConstraints), 37);
 }
 
 void SlidersTest::mathCoordinateMappingAndReverse() {
+    const SliderRange range{0, 100, 1};
+
     // Horizontal normal: 0 -> 10, 100 -> 210
-    QCOMPARE(SliderMath::valueToCoordinate(0, 0, 100, 10.0, 210.0, false, Qt::Horizontal), qreal(10.0));
-    QCOMPARE(SliderMath::valueToCoordinate(100, 0, 100, 10.0, 210.0, false, Qt::Horizontal), qreal(210.0));
-    QCOMPARE(SliderMath::coordinateToValue(110.0, 0, 100, 10.0, 210.0, false, Qt::Horizontal), 50.0);
+    const SliderAxis hNormal{Qt::Horizontal, false, 10.0, 210.0};
+    QCOMPARE(SliderMath::valueToCoordinate(0, range, hNormal), qreal(10.0));
+    QCOMPARE(SliderMath::valueToCoordinate(100, range, hNormal), qreal(210.0));
+    QCOMPARE(SliderMath::coordinateToValue(110.0, range, hNormal), 50.0);
 
     // Horizontal reverse: 0 -> 210, 100 -> 10
-    QCOMPARE(SliderMath::valueToCoordinate(0, 0, 100, 10.0, 210.0, true, Qt::Horizontal), qreal(210.0));
-    QCOMPARE(SliderMath::valueToCoordinate(100, 0, 100, 10.0, 210.0, true, Qt::Horizontal), qreal(10.0));
-    QCOMPARE(SliderMath::coordinateToValue(60.0, 0, 100, 10.0, 210.0, true, Qt::Horizontal), 75.0);
+    const SliderAxis hReverse{Qt::Horizontal, true, 10.0, 210.0};
+    QCOMPARE(SliderMath::valueToCoordinate(0, range, hReverse), qreal(210.0));
+    QCOMPARE(SliderMath::valueToCoordinate(100, range, hReverse), qreal(10.0));
+    QCOMPARE(SliderMath::coordinateToValue(60.0, range, hReverse), 75.0);
 
     // Vertical normal: 0 -> bottom (210), 100 -> top (10)
-    QCOMPARE(SliderMath::valueToCoordinate(0, 0, 100, 10.0, 210.0, false, Qt::Vertical), qreal(210.0));
-    QCOMPARE(SliderMath::valueToCoordinate(100, 0, 100, 10.0, 210.0, false, Qt::Vertical), qreal(10.0));
+    const SliderAxis vNormal{Qt::Vertical, false, 10.0, 210.0};
+    QCOMPARE(SliderMath::valueToCoordinate(0, range, vNormal), qreal(210.0));
+    QCOMPARE(SliderMath::valueToCoordinate(100, range, vNormal), qreal(10.0));
 
     // Vertical reverse: 0 -> top (10), 100 -> bottom (210)
-    QCOMPARE(SliderMath::valueToCoordinate(0, 0, 100, 10.0, 210.0, true, Qt::Vertical), qreal(10.0));
-    QCOMPARE(SliderMath::valueToCoordinate(100, 0, 100, 10.0, 210.0, true, Qt::Vertical), qreal(210.0));
+    const SliderAxis vReverse{Qt::Vertical, true, 10.0, 210.0};
+    QCOMPARE(SliderMath::valueToCoordinate(0, range, vReverse), qreal(10.0));
+    QCOMPARE(SliderMath::valueToCoordinate(100, range, vReverse), qreal(210.0));
 }
 
 void SlidersTest::mathMultiHandleConstraintsAndSwap() {
     // Unsorted values with minimum distance are normalized and sorted.
-    const QVector<int> normalized = SliderMath::normalizeValues({80, 20, 22}, 0, 100, 1, {}, false, 10);
+    SliderMath::Constraints clampConstraints;
+    clampConstraints.range = {0, 100, 1};
+    clampConstraints.minimumDistance = 10;
+    clampConstraints.crossingPolicy = SliderMath::CrossingPolicy::Clamp;
+    const QVector<int> normalized = SliderMath::normalizeValues({80, 20, 22}, clampConstraints);
     QCOMPARE(normalized, QVector<int>({20, 30, 80}));
 
     // Clamp mode prevents crossing neighbor and respects minimumDistance.
-    const auto clamped = SliderMath::moveHandle({20, 60}, {true, true}, 0, 75, 0, 100, 1, {}, false, 10, SliderMath::CrossingPolicy::Clamp);
+    const auto clamped = SliderMath::moveHandle({20, 60}, {true, true}, 0, 75, clampConstraints);
     QCOMPARE(clamped.values, QVector<int>({50, 60}));
     QCOMPARE(clamped.activeIndex, 0);
 
     // Swap mode allows crossing enabled neighbor and updates active index.
-    const auto swapped = SliderMath::moveHandle({20, 60}, {true, true}, 0, 80, 0, 100, 1, {}, false, 5, SliderMath::CrossingPolicy::Swap);
+    SliderMath::Constraints swapConstraints;
+    swapConstraints.range = {0, 100, 1};
+    swapConstraints.minimumDistance = 5;
+    swapConstraints.crossingPolicy = SliderMath::CrossingPolicy::Swap;
+    const auto swapped = SliderMath::moveHandle({20, 60}, {true, true}, 0, 80, swapConstraints);
     QCOMPARE(swapped.values, QVector<int>({60, 80}));
     QCOMPARE(swapped.activeIndex, 1);
 
     // Disabled barrier blocks crossing even in Swap mode.
-    const auto blocked = SliderMath::moveHandle({10, 50, 80}, {true, false, true}, 0, 90, 0, 100, 1, {}, false, 5, SliderMath::CrossingPolicy::Swap);
+    const auto blocked = SliderMath::moveHandle({10, 50, 80}, {true, false, true}, 0, 90, swapConstraints);
     QCOMPARE(blocked.values, QVector<int>({45, 50, 80}));
     QCOMPARE(blocked.activeIndex, 0);
 
     // Disabled handle itself cannot move.
-    const auto immovable = SliderMath::moveHandle({10, 50, 80}, {true, false, true}, 1, 70, 0, 100, 1, {}, false, 5, SliderMath::CrossingPolicy::Swap);
+    const auto immovable = SliderMath::moveHandle({10, 50, 80}, {true, false, true}, 1, 70, swapConstraints);
     QCOMPARE(immovable.values, QVector<int>({10, 50, 80}));
 }
 
 void SlidersTest::mathTrackDragPreservesSpan() {
-    const QVector<int> moved = SliderMath::dragTrackSegment({20, 50}, {true, true}, 0, 25, 0, 100, 1, {}, false, 0);
+    SliderMath::Constraints constraints;
+    constraints.range = {0, 100, 1};
+
+    const QVector<int> moved = SliderMath::dragTrackSegment({20, 50}, {true, true}, 0, 25, constraints);
     QCOMPARE(moved, QVector<int>({45, 75}));
     QCOMPARE(moved.at(1) - moved.at(0), 30);
 
     // Pushing past maximum clamps while preserving exact span (30).
-    const QVector<int> clamped = SliderMath::dragTrackSegment({20, 50}, {true, true}, 0, 200, 0, 100, 1, {}, false, 0);
+    const QVector<int> clamped = SliderMath::dragTrackSegment({20, 50}, {true, true}, 0, 200, constraints);
     QCOMPARE(clamped, QVector<int>({70, 100}));
     QCOMPARE(clamped.at(1) - clamped.at(0), 30);
 
     // Segment touching a disabled handle cannot be dragged.
-    const QVector<int> locked = SliderMath::dragTrackSegment({20, 50, 80}, {true, false, true}, 0, 10, 0, 100, 1, {}, false, 0);
+    const QVector<int> locked = SliderMath::dragTrackSegment({20, 50, 80}, {true, false, true}, 0, 10, constraints);
     QCOMPARE(locked, QVector<int>({20, 50, 80}));
 }
 

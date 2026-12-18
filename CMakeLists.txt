@@ -53,6 +53,15 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/surfacefilltransition.cpp
     include/animatedwidgets/style/widgettheme.h
     src/animatedwidgets/style/widgettheme.cpp
+
+    src/animatedwidgets/style/internal/aurorafillrenderer.cpp
+    src/animatedwidgets/style/internal/aurorafillrenderer.h
+    src/animatedwidgets/style/internal/imagefillrenderer.cpp
+    src/animatedwidgets/style/internal/imagefillrenderer.h
+    src/animatedwidgets/style/internal/meshfillrenderer.cpp
+    src/animatedwidgets/style/internal/meshfillrenderer.h
+    src/animatedwidgets/style/internal/surfacefillcodec.cpp
+    src/animatedwidgets/style/internal/surfacefillcodec.h
 )
 
 add_library(AnimatedWidgetsStyle ${animatedwidgets_style_sources})
@@ -60,6 +69,9 @@ add_library(AnimatedWidgets::Style ALIAS AnimatedWidgetsStyle)
 target_include_directories(AnimatedWidgetsStyle PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_include_directories(AnimatedWidgetsStyle PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_link_libraries(AnimatedWidgetsStyle PUBLIC AnimatedWidgetsCore Qt${QT_VERSION_MAJOR}::Gui)
 
@@ -89,6 +101,7 @@ set(animatedwidgets_buttons_sources
     include/animatedwidgets/buttons/buttoncontentoptions.h
     include/animatedwidgets/buttons/buttonstate.h
     include/animatedwidgets/buttons/buttonstatestyle.h
+    include/animatedwidgets/buttons/buttonsurfaceoptions.h
     include/animatedwidgets/buttons/checkableiconpainter.h
     src/animatedwidgets/buttons/checkableiconpainter.cpp
     include/animatedwidgets/buttons/checkbox.h

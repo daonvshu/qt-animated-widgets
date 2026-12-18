@@ -324,24 +324,19 @@ QSize BorderedButton::sizeHint() const {
     return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
 }
 
-void BorderedButton::paintEvent(QPaintEvent*) {
+void BorderedButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
-    QPainter painter(this);
-    const QRectF bounds(rect());
-    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(
-        painter, bounds, ButtonSurfaceOptions{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, false});
-    paintButtonLayers(
-        painter, geometry,
-        [this, &painter, &bounds] { drawSurface(painter, bounds); },
-        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
 }
 
-void BorderedButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    const ButtonSurfaceOptions options{animatedBackgroundColor(), animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, true, true, false, backgroundFillTransition(), surfacePipeline()};
-    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
-        ButtonPainter::drawSurface(painter, *active, options);
-    else
-        ButtonPainter::drawSurface(painter, rect, options);
+ButtonSurfaceOptions BorderedButton::surfaceOptions() const {
+    ButtonSurfaceOptions options = baseSurfaceOptions();
+    options.background = animatedBackgroundColor();
+    options.border = animatedBorderColor();
+    options.borderWidth = d->m_borderWidth;
+    options.cornerRadius = d->m_cornerRadius;
+    options.drawBackground = true;
+    options.drawBorder = true;
+    return options;
 }
 
 void BorderedButton::drawContent(QPainter& painter, const QRectF& contentRect) {

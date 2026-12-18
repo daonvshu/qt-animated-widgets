@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/sliders/internal/slidermath.h"
 #include "animatedwidgets/sliders/sliderstyle.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 
@@ -30,17 +31,73 @@ struct SliderLayout {
     qreal trackAreaExtent = 20.0;
 };
 
+struct SliderLayoutOptions {
+    QRect widgetRect;
+    Qt::Orientation orientation = Qt::Horizontal;
+    bool reverse = false;
+    const QVector<SliderMark>* sortedMarks = nullptr;
+    const SliderStyle* style = nullptr;
+    QFont widgetFont;
+    int tickAboveExtent = 0;
+    int tickBelowExtent = 0;
+
+    const QVector<SliderMark>& marks() const {
+        static const QVector<SliderMark> empty;
+        return sortedMarks ? *sortedMarks : empty;
+    }
+};
+
+struct SliderPaintContext {
+    const SliderLayout* layout = nullptr;
+    const SliderStyle* style = nullptr;
+    QFont widgetFont;
+    QRect widgetRect;
+    SliderRange range;
+    SliderAxis axis;
+    bool enabled = true;
+};
+
+struct SliderHandlePaintOptions {
+    QRectF rect;
+    const SliderHandleStyle* style = nullptr;
+    SurfaceFillTransition* fillTransition = nullptr;
+    QColor borderColor;
+    QColor iconColor;
+    bool focused = false;
+    bool enabled = true;
+};
+
+struct SliderMarkPaintOptions {
+    bool showDots = false;
+    const QVector<SliderMark>* sortedMarks = nullptr;
+    const QVector<QPair<double, double>>* activeRanges = nullptr;
+
+    const QVector<SliderMark>& marks() const {
+        static const QVector<SliderMark> empty;
+        return sortedMarks ? *sortedMarks : empty;
+    }
+
+    const QVector<QPair<double, double>>& ranges() const {
+        static const QVector<QPair<double, double>> empty;
+        return activeRanges ? *activeRanges : empty;
+    }
+};
+
+struct SliderDecorationPaintOptions {
+    bool startActive = false;
+    bool endActive = false;
+};
+
+struct SliderTickPaintOptions {
+    int interval = 1;
+    QSlider::TickPosition position = QSlider::NoTicks;
+};
+
 class SliderPainter final {
 public:
-    static SliderLayout computeLayout(const QRect& widgetRect, Qt::Orientation orientation, bool reverse,
-                                      const QVector<SliderMark>& sortedMarks, const SliderStyle& style,
-                                      const QFont& widgetFont, int tickAboveExtent = 0, int tickBelowExtent = 0);
-    static QSize computeSizeHint(Qt::Orientation orientation, const QVector<SliderMark>& sortedMarks,
-                                 const SliderStyle& style, const QFont& widgetFont,
-                                 int tickAboveExtent = 0, int tickBelowExtent = 0);
-    static QSize computeMinimumSizeHint(Qt::Orientation orientation, const QVector<SliderMark>& sortedMarks,
-                                        const SliderStyle& style, const QFont& widgetFont,
-                                        int tickAboveExtent = 0, int tickBelowExtent = 0);
+    static SliderLayout computeLayout(const SliderLayoutOptions& options);
+    static QSize computeSizeHint(const SliderLayoutOptions& options);
+    static QSize computeMinimumSizeHint(const SliderLayoutOptions& options);
 
     static int tickAboveSpace(QSlider::TickPosition position, const SliderTickStyle& tick);
     static int tickBelowSpace(QSlider::TickPosition position, const SliderTickStyle& tick);
@@ -52,19 +109,10 @@ public:
     static void drawRail(QPainter& painter, const QRectF& railRect, SurfaceFillTransition& fillTransition, int cornerRadius);
     static void drawTrack(QPainter& painter, const QRectF& trackRect, SurfaceFillTransition& fillTransition, int cornerRadius);
     static void drawTrack(QPainter& painter, const QRectF& trackRect, const SurfaceFill& fill, int cornerRadius);
-    static void drawHandle(QPainter& painter, const QRectF& handleRect, const SliderHandleStyle& style,
-                           SurfaceFillTransition& fillTransition, const QColor& borderColor, const QColor& iconColor,
-                           bool focused, bool enabled);
-    static void drawDotsAndMarks(QPainter& painter, const SliderLayout& layout, const QRect& widgetRect,
-                                 Qt::Orientation orientation, bool reverse, int minimum, int maximum, int step,
-                                 bool showDots, const QVector<SliderMark>& sortedMarks,
-                                 const QVector<QPair<double, double>>& activeRanges, bool enabled,
-                                 const SliderStyle& style, const QFont& widgetFont);
-    static void drawDecorations(QPainter& painter, const SliderLayout& layout, bool startActive, bool endActive,
-                                bool enabled, const SliderStyle& style, const QFont& widgetFont);
-    static void drawTicks(QPainter& painter, const SliderLayout& layout, Qt::Orientation orientation, bool reverse,
-                          int minimum, int maximum, int interval, QSlider::TickPosition position,
-                          bool enabled, const SliderStyle& style);
+    static void drawHandle(QPainter& painter, const SliderHandlePaintOptions& options);
+    static void drawDotsAndMarks(QPainter& painter, const SliderPaintContext& context, const SliderMarkPaintOptions& options);
+    static void drawDecorations(QPainter& painter, const SliderPaintContext& context, const SliderDecorationPaintOptions& options);
+    static void drawTicks(QPainter& painter, const SliderPaintContext& context, const SliderTickPaintOptions& options);
 
 private:
     static bool hasMarkLabels(const QVector<SliderMark>& sortedMarks);

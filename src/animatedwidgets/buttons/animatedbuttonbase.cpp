@@ -4,9 +4,11 @@
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
+#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
+#include <QPainter>
 #include <QStyleOptionButton>
 
 #include <array>
@@ -599,6 +601,13 @@ SurfaceFillTransition* AnimatedButtonBase::backgroundFillTransition() const {
     return &d->m_backgroundFillTransition;
 }
 
+ButtonSurfaceOptions AnimatedButtonBase::baseSurfaceOptions() const {
+    ButtonSurfaceOptions options;
+    options.backgroundFill = backgroundFillTransition();
+    options.surfacePipeline = surfacePipeline();
+    return options;
+}
+
 const SurfaceGeometry* AnimatedButtonBase::activePaintGeometry() const {
     return d->m_activePaintGeometry;
 }
@@ -617,6 +626,29 @@ void AnimatedButtonBase::paintButtonLayers(QPainter& painter, const SurfaceGeome
 
     if (d->m_pipeline && !geometry.isEmpty())
         d->m_pipeline->paintAfterContent(painter, geometry);
+}
+
+void AnimatedButtonBase::paintEvent(QPaintEvent*) {
+    preparePaint();
+    QPainter painter(this);
+    const QRectF bounds(rect());
+    const ButtonSurfaceOptions options = surfaceOptions();
+    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(painter, bounds, options);
+    paintButtonLayers(
+        painter, geometry,
+        [this, &painter, &bounds] { drawSurface(painter, bounds); },
+        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
+}
+
+void AnimatedButtonBase::preparePaint() {
+}
+
+void AnimatedButtonBase::drawSurface(QPainter& painter, const QRectF& rect) {
+    const ButtonSurfaceOptions options = surfaceOptions();
+    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
+        ButtonPainter::drawSurface(painter, *active, options);
+    else
+        ButtonPainter::drawSurface(painter, rect, options);
 }
 
 bool AnimatedButtonBase::event(QEvent* event) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/buttons/buttonstate.h"
+#include "animatedwidgets/buttons/buttonsurfaceoptions.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/glass/glassstyle.h"
@@ -10,6 +11,8 @@
 #include <QPushButton>
 
 #include <functional>
+
+class QPainter;
 
 namespace animatedwidgets {
 
@@ -161,11 +164,17 @@ protected:
     QColor solidBackgroundColor(ButtonState state) const;
     void setSolidBackgroundColor(ButtonState state, const QColor& color);
     SurfaceFillTransition* backgroundFillTransition() const;
+    ButtonSurfaceOptions baseSurfaceOptions() const;
     const SurfaceGeometry* activePaintGeometry() const;
     void paintButtonLayers(QPainter& painter, const SurfaceGeometry& geometry,
                            const std::function<void()>& drawSurfaceFn,
                            const std::function<void()>& drawContentFn);
 
+    void paintEvent(QPaintEvent* event) override;
+    virtual void preparePaint();
+    virtual ButtonSurfaceOptions surfaceOptions() const = 0;
+    virtual void drawSurface(QPainter& painter, const QRectF& rect);
+    virtual void drawContent(QPainter& painter, const QRectF& contentRect) = 0;
     virtual void updateAnimationTargets(bool immediate) = 0;
     bool event(QEvent* event) override;
 

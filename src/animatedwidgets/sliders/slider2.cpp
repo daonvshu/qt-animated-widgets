@@ -29,7 +29,8 @@ namespace animatedwidgets {
 
 struct Slider2::Private {
     explicit Private(Slider2* owner)
-        : m_position(owner)
+        : m_owner(owner)
+        , m_position(owner)
         , m_railFill(owner)
         , m_trackFill(owner)
         , m_handleFill(owner)
@@ -40,6 +41,40 @@ struct Slider2::Private {
     {
     }
 
+    SliderRange range() const {
+        return {m_owner->minimum(), m_owner->maximum(), m_owner->singleStep()};
+    }
+
+    SliderAxis axis() const {
+        return {m_owner->orientation(), m_owner->invertedAppearance(), m_layout.grooveStart, m_layout.grooveEnd};
+    }
+
+    SliderMath::Constraints constraints(bool snapToMarks) const {
+        return {range(), &m_sortedMarks, snapToMarks, 0, SliderMath::CrossingPolicy::Clamp};
+    }
+
+    SliderMath::Constraints constraints() const {
+        return constraints(m_snapToMarksOnly);
+    }
+
+    SliderLayoutOptions layoutOptions() const {
+        SliderLayoutOptions opts;
+        opts.widgetRect = m_owner->rect();
+        opts.orientation = m_owner->orientation();
+        opts.reverse = m_owner->invertedAppearance();
+        opts.sortedMarks = &m_sortedMarks;
+        opts.style = &m_style;
+        opts.widgetFont = m_owner->font();
+        opts.tickAboveExtent = SliderPainter::tickAboveSpace(m_owner->tickPosition(), m_style.tick);
+        opts.tickBelowExtent = SliderPainter::tickBelowSpace(m_owner->tickPosition(), m_style.tick);
+        return opts;
+    }
+
+    SliderPaintContext paintContext() const {
+        return {&m_layout, &m_style, m_owner->font(), m_owner->rect(), range(), axis(), m_owner->isEnabled()};
+    }
+
+    Slider2* m_owner = nullptr;
     ValueTransition m_position;
     SurfaceFillTransition m_railFill;
     SurfaceFillTransition m_trackFill;
@@ -133,7 +168,7 @@ void Slider2::initialize() {
 
     connect(this, &QSlider::valueChanged, this, [this](int currentValue) {
         if (!d->m_suppressValueSnap && d->m_snapToMarksOnly) {
-            const int snapped = SliderMath::snapValue(currentValue, minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+            const int snapped = SliderMath::snapValue(currentValue, d->constraints(true));
             if (snapped != currentValue) {
                 d->m_suppressValueSnap = true;
                 setValue(snapped);
@@ -222,7 +257,7 @@ void Slider2::setSnapToMarksOnly(bool enabled) {
         return;
     d->m_snapToMarksOnly = enabled;
     if (enabled) {
-        const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+        const int snapped = SliderMath::snapValue(value(), d->constraints(true));
         if (snapped != value())
             setValue(snapped);
     }
@@ -281,7 +316,7 @@ void Slider2::setMarks(const QVector<SliderMark>& marks) {
     d->m_rawMarks = marks;
     rebuildMarks();
     if (d->m_snapToMarksOnly) {
-        const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+        const int snapped = SliderMath::snapValue(value(), d->constraints(true));
         if (snapped != value())
             setValue(snapped);
     }
@@ -1332,15 +1367,11 @@ void Slider2::setTooltipFormatter(SliderTooltipFormatter formatter) {
 }
 
 QSize Slider2::sizeHint() const {
-    return SliderPainter::computeSizeHint(orientation(), d->m_sortedMarks, d->m_style, font(),
-                                          SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
-                                          SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+    return SliderPainter::computeSizeHint(d->layoutOptions());
 }
 
 QSize Slider2::minimumSizeHint() const {
-    return SliderPainter::computeMinimumSizeHint(orientation(), d->m_sortedMarks, d->m_style, font(),
-                                                 SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
-                                                 SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+    return SliderPainter::computeMinimumSizeHint(d->layoutOptions());
 }
 
 void Slider2::rebuildMarks() {
@@ -1348,9 +1379,7 @@ void Slider2::rebuildMarks() {
 }
 
 void Slider2::updateLayoutCache() {
-    d->m_layout = SliderPainter::computeLayout(rect(), orientation(), invertedAppearance(), d->m_sortedMarks, d->m_style, font(),
-                                               SliderPainter::tickAboveSpace(tickPosition(), d->m_style.tick),
-                                               SliderPainter::tickBelowSpace(tickPosition(), d->m_style.tick));
+    d->m_layout = SliderPainter::computeLayout(d->layoutOptions());
 }
 
 void Slider2::applyStyleUpdate(bool relayout) {
@@ -1521,7 +1550,7 @@ void Slider2::updateTooltip(bool forceHide) {
     }
 
     const int displayValue = d->m_draggingFree
-        ? SliderMath::snapValue(qRound(animatedPosition()), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly)
+        ? SliderMath::snapValue(qRound(animatedPosition()), d->constraints())
         : (isSliderDown() ? sliderPosition() : value());
     const QString text = formatTooltip(displayValue);
     if (text.isEmpty()) {
@@ -1565,9 +1594,8 @@ void Slider2::detachWindowFilter() {
 
 int Slider2::valueForPoint(const QPointF& pos) const {
     const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
-    const double raw = SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                                     invertedAppearance(), orientation());
-    return SliderMath::snapValue(qRound(raw), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+    const double raw = SliderMath::coordinateToValue(coord, d->range(), d->axis());
+    return SliderMath::snapValue(qRound(raw), d->constraints());
 }
 
 bool Slider2::hitTestHandle(const QPointF& pos) const {
@@ -1585,8 +1613,7 @@ bool Slider2::hitTestHandle(const QPointF& pos) const {
 }
 
 QPointF Slider2::handleCenterPoint(double value) const {
-    const qreal coord = SliderMath::valueToCoordinate(value, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                                      invertedAppearance(), orientation());
+    const qreal coord = SliderMath::valueToCoordinate(value, d->range(), d->axis());
     return orientation() == Qt::Horizontal ? QPointF(coord, d->m_layout.crossCenter) : QPointF(d->m_layout.crossCenter, coord);
 }
 
@@ -1679,16 +1706,14 @@ void Slider2::paintEvent(QPaintEvent*) {
 
 void Slider2::drawSlider(QPainter& painter, const QStyleOptionSlider&) {
     const double posValue = animatedPosition();
-    const qreal handleCoord = SliderMath::valueToCoordinate(posValue, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                                            invertedAppearance(), orientation());
+    const qreal handleCoord = SliderMath::valueToCoordinate(posValue, d->range(), d->axis());
 
     drawDecorations(painter);
     drawRail(painter, d->m_layout.railRect);
 
     if (d->m_included) {
         const double anchor = d->m_hasStartPoint ? double(qBound(minimum(), d->m_startPoint, maximum())) : double(minimum());
-        const qreal anchorCoord = SliderMath::valueToCoordinate(anchor, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                                                invertedAppearance(), orientation());
+        const qreal anchorCoord = SliderMath::valueToCoordinate(anchor, d->range(), d->axis());
         const QRectF trackRect = SliderPainter::trackRectForRange(d->m_layout, orientation(), anchorCoord, handleCoord, d->m_style.track.thickness);
         drawTrack(painter, trackRect);
     }
@@ -1702,8 +1727,7 @@ void Slider2::drawSlider(QPainter& painter, const QStyleOptionSlider&) {
 
 void Slider2::drawTicks(QPainter& painter, const QStyleOptionSlider& option) {
     const int interval = tickInterval() > 0 ? tickInterval() : qMax(1, pageStep());
-    SliderPainter::drawTicks(painter, d->m_layout, orientation(), invertedAppearance(), minimum(), maximum(),
-                             interval, option.tickPosition, isEnabled(), d->m_style);
+    SliderPainter::drawTicks(painter, d->paintContext(), {interval, option.tickPosition});
 }
 
 void Slider2::drawRail(QPainter& painter, const QRectF& railRect) {
@@ -1722,14 +1746,22 @@ void Slider2::drawTrack(QPainter& painter, const QRectF& trackRect) {
 void Slider2::drawMarks(QPainter& painter) {
     if (!d->m_showDots && d->m_sortedMarks.isEmpty())
         return;
-    SliderPainter::drawDotsAndMarks(painter, d->m_layout, rect(), orientation(), invertedAppearance(), minimum(), maximum(), singleStep(),
-                                    d->m_showDots, d->m_sortedMarks, activeValueRanges(animatedPosition()), isEnabled(), d->m_style, font());
+    const auto activeRanges = activeValueRanges(animatedPosition());
+    SliderPainter::drawDotsAndMarks(painter, d->paintContext(), {d->m_showDots, &d->m_sortedMarks, &activeRanges});
 }
 
 void Slider2::drawHandle(QPainter& painter, const QRectF& handleRect, bool, bool, bool focused) {
     const QColor border = d->m_handleBorderColor.current().isValid() ? d->m_handleBorderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
     const QColor iconColor = d->m_handleIconColor.current().isValid() ? d->m_handleIconColor.current().value<QColor>() : border;
-    SliderPainter::drawHandle(painter, handleRect, d->m_style.handle, d->m_handleFill, border, iconColor, focused, isEnabled());
+    SliderHandlePaintOptions options;
+    options.rect = handleRect;
+    options.style = &d->m_style.handle;
+    options.fillTransition = &d->m_handleFill;
+    options.borderColor = border;
+    options.iconColor = iconColor;
+    options.focused = focused;
+    options.enabled = isEnabled();
+    SliderPainter::drawHandle(painter, options);
 }
 
 void Slider2::drawDecorations(QPainter& painter) {
@@ -1737,7 +1769,7 @@ void Slider2::drawDecorations(QPainter& painter) {
     const double mid = (double(minimum()) + double(maximum())) / 2.0;
     const bool startActive = posValue <= mid;
     const bool endActive = posValue >= mid;
-    SliderPainter::drawDecorations(painter, d->m_layout, startActive, endActive, isEnabled(), d->m_style, font());
+    SliderPainter::drawDecorations(painter, d->paintContext(), {startActive, endActive});
 }
 
 QString Slider2::formatTooltip(int value) const {
@@ -1775,8 +1807,7 @@ void Slider2::mousePressEvent(QMouseEvent* event) {
     const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
     const double rawValue = onHandle
         ? animatedPosition()
-        : SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                        invertedAppearance(), orientation());
+        : SliderMath::coordinateToValue(coord, d->range(), d->axis());
 
     setSliderDown(true);
     d->m_position.setTarget(rawValue, true);
@@ -1813,8 +1844,7 @@ void Slider2::mouseMoveEvent(QMouseEvent* event) {
     if (isSliderDown() && (event->buttons() & Qt::LeftButton)) {
         event->accept();
         const qreal coord = orientation() == Qt::Horizontal ? pos.x() : pos.y();
-        const double rawValue = SliderMath::coordinateToValue(coord, minimum(), maximum(), d->m_layout.grooveStart, d->m_layout.grooveEnd,
-                                                              invertedAppearance(), orientation());
+        const double rawValue = SliderMath::coordinateToValue(coord, d->range(), d->axis());
         d->m_draggingFree = true;
         d->m_position.setTarget(rawValue, true);
 
@@ -1858,7 +1888,7 @@ void Slider2::mouseReleaseEvent(QMouseEvent* event) {
 #endif
 
     const double dropValue = d->m_position.current().isValid() ? d->m_position.current().toDouble() : double(sliderPosition());
-    const int snappedTarget = SliderMath::snapValue(qRound(dropValue), minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+    const int snappedTarget = SliderMath::snapValue(qRound(dropValue), d->constraints());
 
     d->m_draggingFree = false;
     d->m_pointerInput = false;
@@ -1929,12 +1959,12 @@ void Slider2::keyPressEvent(QKeyEvent* event) {
     if (jumpToEnd) {
         target = endValue;
     } else if (d->m_snapToMarksOnly) {
-        target = SliderMath::stepValue(value(), deltaSteps, minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+        target = SliderMath::stepValue(value(), deltaSteps, d->constraints(true));
     } else if (usePageStep) {
         const qint64 raw = qBound(qint64(minimum()), qint64(value()) + qint64(deltaSteps) * qMax(1, pageStep()), qint64(maximum()));
-        target = SliderMath::snapValue(static_cast<int>(raw), minimum(), maximum(), singleStep(), d->m_sortedMarks, false);
+        target = SliderMath::snapValue(static_cast<int>(raw), d->constraints(false));
     } else {
-        target = SliderMath::stepValue(value(), deltaSteps, minimum(), maximum(), singleStep(), d->m_sortedMarks, false);
+        target = SliderMath::stepValue(value(), deltaSteps, d->constraints(false));
     }
 
     if (target != value())
@@ -1953,7 +1983,7 @@ void Slider2::wheelEvent(QWheelEvent* event) {
         return;
     }
     const int sign = (raw > 0 ? 1 : -1) * (invertedAppearance() ? -1 : 1);
-    const int target = SliderMath::stepValue(value(), sign, minimum(), maximum(), singleStep(), d->m_sortedMarks, d->m_snapToMarksOnly);
+    const int target = SliderMath::stepValue(value(), sign, d->constraints());
     if (target != value())
         setValue(target);
     event->accept();
@@ -2002,7 +2032,7 @@ void Slider2::sliderChange(SliderChange change) {
         d->m_lastMaximum = maximum();
         rebuildMarks();
         if (d->m_snapToMarksOnly) {
-            const int snapped = SliderMath::snapValue(value(), minimum(), maximum(), singleStep(), d->m_sortedMarks, true);
+            const int snapped = SliderMath::snapValue(value(), d->constraints(true));
             if (snapped != value()) {
                 d->m_suppressValueSnap = true;
                 setValue(snapped);

@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QPainter>
 
+#include <array>
 #include <memory>
 
 #include "animatedwidgets/utils/colortransitionutils.h"
@@ -21,6 +22,13 @@
 namespace animatedwidgets {
 
 struct CompositeInputBase::Private {
+    struct SlotData {
+        QWidget* host = nullptr;
+        QBoxLayout* layout = nullptr;
+        QWidget* divider = nullptr;
+        QPointer<QWidget> widget;
+    };
+
     explicit Private(CompositeInputBase* owner)
         : m_borderTransition(owner)
         , m_backgroundFill(owner)
@@ -28,32 +36,36 @@ struct CompositeInputBase::Private {
     {
     }
 
+    static constexpr size_t slotIndex(Slot slot) {
+        return static_cast<size_t>(slot);
+    }
+
+    SlotData& slotData(Slot slot) {
+        return m_slots[slotIndex(slot)];
+    }
+
+    const SlotData& slotData(Slot slot) const {
+        return m_slots[slotIndex(slot)];
+    }
+
     QVBoxLayout* m_layout = nullptr;
     QHBoxLayout* m_middleLayout = nullptr;
     QWidget* m_middleHost = nullptr;
-    QWidget* m_topHost = nullptr;
-    QWidget* m_bottomHost = nullptr;
-    QWidget* m_leadingHost = nullptr;
-    QWidget* m_trailingHost = nullptr;
     QWidget* m_editorHost = nullptr;
-    QWidget* m_topDivider = nullptr;
-    QWidget* m_bottomDivider = nullptr;
-    QWidget* m_leadingDivider = nullptr;
-    QWidget* m_trailingDivider = nullptr;
     QWidget* m_editorWidget = nullptr;
-    QPointer<QWidget> m_topWidget;
-    QPointer<QWidget> m_bottomWidget;
-    QPointer<QWidget> m_leadingWidget;
-    QPointer<QWidget> m_trailingWidget;
+    std::array<SlotData, 4> m_slots;
+
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
     const SurfaceGeometry* m_activePaintGeometry = nullptr;
+
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
     QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
     QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
+
     int m_borderWidth = 1;
     int m_horizontalFrameInset = 0;
     int m_cornerRadius = 6;
@@ -90,39 +102,40 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
         return divider;
     };
 
-    d->m_topHost = makeHost();
-    d->m_topHost->hide();
-    d->m_topDivider = makeDivider();
-    d->m_layout->addWidget(d->m_topHost);
-    d->m_layout->addWidget(d->m_topDivider);
+    const auto initSlot = [&](Slot slot, bool compactHorizontal) -> Private::SlotData& {
+        auto& data = d->slotData(slot);
+        data.host = makeHost();
+        data.layout = static_cast<QBoxLayout*>(data.host->layout());
+        if (compactHorizontal)
+            data.host->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+        data.host->hide();
+        data.divider = makeDivider();
+        return data;
+    };
+
+    auto& topSlot = initSlot(Slot::Top, false);
+    d->m_layout->addWidget(topSlot.host);
+    d->m_layout->addWidget(topSlot.divider);
 
     d->m_middleHost = new QWidget(this);
     d->m_middleLayout = new QHBoxLayout(d->m_middleHost);
     d->m_middleLayout->setContentsMargins(0, 0, 0, 0);
     d->m_middleLayout->setSpacing(0);
 
-    d->m_leadingHost = makeHost();
-    d->m_leadingHost->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    d->m_leadingHost->hide();
-    d->m_leadingDivider = makeDivider();
+    auto& leadingSlot = initSlot(Slot::Leading, true);
     d->m_editorHost = makeHost();
-    d->m_trailingDivider = makeDivider();
-    d->m_trailingHost = makeHost();
-    d->m_trailingHost->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    d->m_trailingHost->hide();
+    auto& trailingSlot = initSlot(Slot::Trailing, true);
 
-    d->m_middleLayout->addWidget(d->m_leadingHost);
-    d->m_middleLayout->addWidget(d->m_leadingDivider);
+    d->m_middleLayout->addWidget(leadingSlot.host);
+    d->m_middleLayout->addWidget(leadingSlot.divider);
     d->m_middleLayout->addWidget(d->m_editorHost);
-    d->m_middleLayout->addWidget(d->m_trailingDivider);
-    d->m_middleLayout->addWidget(d->m_trailingHost);
+    d->m_middleLayout->addWidget(trailingSlot.divider);
+    d->m_middleLayout->addWidget(trailingSlot.host);
     d->m_layout->addWidget(d->m_middleHost, 1);
 
-    d->m_bottomDivider = makeDivider();
-    d->m_bottomHost = makeHost();
-    d->m_bottomHost->hide();
-    d->m_layout->addWidget(d->m_bottomDivider);
-    d->m_layout->addWidget(d->m_bottomHost);
+    auto& bottomSlot = initSlot(Slot::Bottom, false);
+    d->m_layout->addWidget(bottomSlot.divider);
+    d->m_layout->addWidget(bottomSlot.host);
 
     updateFrameMargins();
     updateDividers();
@@ -147,19 +160,19 @@ CompositeInputBase::~CompositeInputBase() {
 }
 
 QWidget* CompositeInputBase::topWidget() const {
-    return d->m_topWidget;
+    return slotWidget(Slot::Top);
 }
 
 QWidget* CompositeInputBase::bottomWidget() const {
-    return d->m_bottomWidget;
+    return slotWidget(Slot::Bottom);
 }
 
 QWidget* CompositeInputBase::leadingWidget() const {
-    return d->m_leadingWidget;
+    return slotWidget(Slot::Leading);
 }
 
 QWidget* CompositeInputBase::trailingWidget() const {
-    return d->m_trailingWidget;
+    return slotWidget(Slot::Trailing);
 }
 
 void CompositeInputBase::setTopWidget(QWidget* widget) {
@@ -179,66 +192,57 @@ void CompositeInputBase::setTrailingWidget(QWidget* widget) {
 }
 
 QWidget* CompositeInputBase::slotWidget(Slot slot) const {
-    switch (slot) {
-        case Slot::Top: return d->m_topWidget;
-        case Slot::Bottom: return d->m_bottomWidget;
-        case Slot::Leading: return d->m_leadingWidget;
-        case Slot::Trailing: return d->m_trailingWidget;
-    }
-    return nullptr;
+    return d->slotData(slot).widget;
 }
 
 QWidget* CompositeInputBase::slotHost(Slot slot) const {
-    switch (slot) {
-        case Slot::Top: return d->m_topHost;
-        case Slot::Bottom: return d->m_bottomHost;
-        case Slot::Leading: return d->m_leadingHost;
-        case Slot::Trailing: return d->m_trailingHost;
-    }
-    return nullptr;
+    return d->slotData(slot).host;
 }
 
 QBoxLayout* CompositeInputBase::slotLayout(Slot slot) const {
-    return static_cast<QBoxLayout*>(slotHost(slot)->layout());
+    return d->slotData(slot).layout;
 }
 
 void CompositeInputBase::setSlotWidget(Slot slot, QWidget* widget) {
-    QWidget* previous = slotWidget(slot);
+    auto& target = d->slotData(slot);
+    QWidget* previous = target.widget;
     if (widget == previous)
         return;
-    if (widget && (widget == this || widget == d->m_editorWidget || widget->isAncestorOf(this) || widget == d->m_topHost || widget == d->m_bottomHost ||
-                   widget == d->m_leadingHost || widget == d->m_trailingHost || widget == d->m_editorHost || widget == d->m_middleHost ||
-                   (slot != Slot::Top && widget == d->m_topWidget) || (slot != Slot::Bottom && widget == d->m_bottomWidget) ||
-                   (slot != Slot::Leading && widget == d->m_leadingWidget) || (slot != Slot::Trailing && widget == d->m_trailingWidget)))
-        return;
-    QWidget* host = slotHost(slot);
-    QBoxLayout* layout = slotLayout(slot);
+
+    if (widget) {
+        if (widget == this || widget == d->m_editorWidget || widget == d->m_editorHost
+            || widget == d->m_middleHost || widget->isAncestorOf(this))
+            return;
+
+        for (size_t i = 0; i < d->m_slots.size(); ++i) {
+            const auto& entry = d->m_slots[i];
+            if (widget == entry.host || widget == entry.divider)
+                return;
+            if (i != Private::slotIndex(slot) && widget == entry.widget)
+                return;
+        }
+    }
 
     if (widget) {
         if (widget->parentWidget() && widget->parentWidget()->layout())
             widget->parentWidget()->layout()->removeWidget(widget);
-        widget->setParent(host);
+        widget->setParent(target.host);
     }
 
     if (previous) {
-        layout->removeWidget(previous);
+        target.layout->removeWidget(previous);
         previous->hide();
         previous->deleteLater();
     }
 
-    switch (slot) {
-        case Slot::Top: d->m_topWidget = widget; break;
-        case Slot::Bottom: d->m_bottomWidget = widget; break;
-        case Slot::Leading: d->m_leadingWidget = widget; break;
-        case Slot::Trailing: d->m_trailingWidget = widget; break;
-    }
+    target.widget = widget;
 
     if (widget) {
-        layout->addWidget(widget);
+        target.layout->addWidget(widget);
         widget->show();
     }
 
-    host->setVisible(widget != nullptr);
+    target.host->setVisible(widget != nullptr);
     updateDividers();
     updateGeometry();
     refreshState();
@@ -254,8 +258,8 @@ void CompositeInputBase::setEditorWidget(QWidget* editor) {
 }
 
 void CompositeInputBase::setSlotMargins(const QMargins& top, const QMargins& bottom) {
-    d->m_topHost->layout()->setContentsMargins(top);
-    d->m_bottomHost->layout()->setContentsMargins(bottom);
+    d->slotData(Slot::Top).layout->setContentsMargins(top);
+    d->slotData(Slot::Bottom).layout->setContentsMargins(bottom);
     updateGeometry();
 }
 
@@ -671,14 +675,21 @@ void CompositeInputBase::updateFrameMargins() {
 void CompositeInputBase::updateDividers() {
     const bool visible = d->m_borderVisible && d->m_borderWidth > 0;
     const bool leftToRight = layoutDirection() == Qt::LeftToRight;
-    d->m_leadingDivider->setFixedWidth(d->m_borderWidth);
-    d->m_trailingDivider->setFixedWidth(d->m_borderWidth);
-    d->m_topDivider->setFixedHeight(d->m_borderWidth);
-    d->m_bottomDivider->setFixedHeight(d->m_borderWidth);
-    d->m_leadingDivider->setVisible(visible && d->m_leadingWidget && (leftToRight ? d->m_drawInputLeftBorder : d->m_drawInputRightBorder));
-    d->m_trailingDivider->setVisible(visible && d->m_trailingWidget && (leftToRight ? d->m_drawInputRightBorder : d->m_drawInputLeftBorder));
-    d->m_topDivider->setVisible(visible && d->m_topWidget && d->m_drawInputTopBorder);
-    d->m_bottomDivider->setVisible(visible && d->m_bottomWidget && d->m_drawInputBottomBorder);
+    auto& leading = d->slotData(Slot::Leading);
+    auto& trailing = d->slotData(Slot::Trailing);
+    auto& top = d->slotData(Slot::Top);
+    auto& bottom = d->slotData(Slot::Bottom);
+
+    leading.divider->setFixedWidth(d->m_borderWidth);
+    trailing.divider->setFixedWidth(d->m_borderWidth);
+    top.divider->setFixedHeight(d->m_borderWidth);
+    bottom.divider->setFixedHeight(d->m_borderWidth);
+
+    leading.divider->setVisible(visible && leading.widget && (leftToRight ? d->m_drawInputLeftBorder : d->m_drawInputRightBorder));
+    trailing.divider->setVisible(visible && trailing.widget && (leftToRight ? d->m_drawInputRightBorder : d->m_drawInputLeftBorder));
+    top.divider->setVisible(visible && top.widget && d->m_drawInputTopBorder);
+    bottom.divider->setVisible(visible && bottom.widget && d->m_drawInputBottomBorder);
+
     updateGeometry();
     update();
 }
@@ -755,7 +766,9 @@ void CompositeInputBase::drawDividers(QPainter& painter) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(currentBorderColor(), d->m_borderWidth));
-    for (const QWidget* divider : {d->m_leadingDivider, d->m_trailingDivider}) {
+
+    for (const Slot slot : {Slot::Leading, Slot::Trailing}) {
+        const QWidget* divider = d->slotData(slot).divider;
         if (divider->isHidden())
             continue;
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));
@@ -763,7 +776,9 @@ void CompositeInputBase::drawDividers(QPainter& painter) {
         const qreal top = d->m_middleHost->mapTo(this, QPoint(0, 0)).y();
         painter.drawLine(QPointF(x, top), QPointF(x, top + d->m_middleHost->height()));
     }
-    for (const QWidget* divider : {d->m_topDivider, d->m_bottomDivider}) {
+
+    for (const Slot slot : {Slot::Top, Slot::Bottom}) {
+        const QWidget* divider = d->slotData(slot).divider;
         if (divider->isHidden())
             continue;
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));

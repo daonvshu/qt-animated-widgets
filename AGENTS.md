@@ -9,6 +9,18 @@
 - Follow nearby comment conventions. Add comments only where they clarify non-obvious behavior, and keep code, comments, and commit messages free of conversational language.
 - Keep Qt 5 and Qt 6 compatibility when changing public widgets, examples, or Designer plugins.
 
+# Structure and Complexity Guidelines
+
+Treat the thresholds below as review triggers rather than rigid limits; relax them for declarative property tables, lookup tables, or cohesive math routines when splitting would hurt clarity.
+
+- Prefer keeping ordinary functions under ~40 lines; when a complex function exceeds ~80 lines, split distinct responsibilities into focused helpers.
+- Prefer keeping function parameter lists to 5 or fewer parameters; at 6 or more parameters, introduce a cohesive parameter or context struct.
+- Avoid consecutive unnamed `bool` parameters in call sites; prefer structs with named fields or explicit enums.
+- Keep nesting depth shallow (prefer 3 levels or fewer) using early returns and extracted helpers.
+- Keep `switch` statements for Qt event dispatch, simple enum conversions, and single-entry algorithm dispatch. Refactor repeated `switch` blocks over the same enum or parallel member variables into table-driven data structures, static strategies, or per-type helpers; extract large `case` bodies into dedicated methods.
+- Separate parsing/encoding (codecs), layout/geometry calculation, rendering, and widget interaction state cleanly.
+- Use RAII guards for temporary state restoration (such as painter state or reentrancy dispatch depth), and avoid unnecessary allocations or duplicate work on paint hot paths.
+
 # Dependency Policy
 
 - This repository is a general-purpose widget library, not a business application. The `mimir-kb` skill and its dependency baseline and selection requirements do not apply to work in this repository.
