@@ -6,17 +6,16 @@
 
 namespace animatedwidgets {
 
-void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon, const QColor& color, QIcon::Mode mode, QIcon::State state,
-                       double rotation) {
-    if (icon.isNull() || rect.isEmpty())
+void IconPainter::draw(QPainter& painter, const QRectF& rect, const IconPaintOptions& options) {
+    if (options.icon.isNull() || rect.isEmpty())
         return;
 
     const qreal ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
     const QSize pixelSize = (rect.size() * ratio).toSize();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    QPixmap pixmap = icon.pixmap(rect.size().toSize(), ratio, mode, state);
+    QPixmap pixmap = options.icon.pixmap(rect.size().toSize(), ratio, options.mode, options.state);
 #else
-    QPixmap pixmap = icon.pixmap(pixelSize, mode, state);
+    QPixmap pixmap = options.icon.pixmap(pixelSize, options.mode, options.state);
     pixmap.setDevicePixelRatio(ratio);
 #endif
     if (pixmap.isNull())
@@ -33,18 +32,18 @@ void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon,
     if (pixmap.width() <= smallIconLimit && pixmap.height() <= smallIconLimit) {
         const QSize sampleSize = pixmap.size() * 2;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        const QPixmap sampled = icon.pixmap(sampleSize, 1.0, mode, state);
+        const QPixmap sampled = options.icon.pixmap(sampleSize, 1.0, options.mode, options.state);
 #else
-        const QPixmap sampled = icon.pixmap(sampleSize, mode, state);
+        const QPixmap sampled = options.icon.pixmap(sampleSize, options.mode, options.state);
 #endif
         if (sampled.size() == sampleSize)
             pixmap = sampled;
     }
 
-    if (color.isValid()) {
+    if (options.color.isValid()) {
         QPainter tint(&pixmap);
         tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        tint.fillRect(QRectF(QPointF(0, 0), QSizeF(pixmap.size()) / pixmap.devicePixelRatio()), color);
+        tint.fillRect(QRectF(QPointF(0, 0), QSizeF(pixmap.size()) / pixmap.devicePixelRatio()), options.color);
     }
 
     QRectF target(QPointF(0, 0), targetSize);
@@ -52,9 +51,14 @@ void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon,
 
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    rotateAroundCenter(painter, target, rotation);
+    rotateAroundCenter(painter, target, options.rotation);
     painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()));
     painter.restore();
+}
+
+void IconPainter::draw(QPainter& painter, const QRectF& rect, const QIcon& icon, const QColor& color, QIcon::Mode mode, QIcon::State state,
+                       double rotation) {
+    draw(painter, rect, IconPaintOptions{icon, color, mode, state, rotation});
 }
 
 void IconPainter::rotateAroundCenter(QPainter& painter, const QRectF& rect, double rotation) {

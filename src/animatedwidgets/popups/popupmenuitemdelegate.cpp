@@ -1,23 +1,94 @@
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
-#include <QPersistentModelIndex>
-#include <QPointer>
-#include "animatedwidgets/popups/popupmenurowtype.h"
+#include "animatedwidgets/popups/internal/popupmenuitemlayout.h"
 #include "animatedwidgets/popups/internal/popupmenuresources.h"
+#include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/utils/iconpainter.h"
 
-#include <QPainter>
 #include <QAbstractItemModel>
+#include <QAbstractTextDocumentLayout>
 #include <QFontMetricsF>
+#include <QPainter>
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QTextDocument>
-#include <QAbstractTextDocumentLayout>
 #include <QTextOption>
 #include <QTimer>
 #include <QWidget>
 #include <QtMath>
 
 namespace animatedwidgets {
+namespace {
+
+void drawRowSeparator(QPainter& painter, const QRectF& rowRect, int contentPadding, const QColor& color) {
+    painter.setPen(QPen(color, 1.0, Qt::SolidLine, Qt::FlatCap));
+    const qreal padding = qMax(0, contentPadding);
+    const qreal centerY = rowRect.center().y();
+    painter.drawLine(QPointF(rowRect.left() + padding, centerY), QPointF(rowRect.right() - padding, centerY));
+}
+
+void drawGroupTitle(QPainter& painter, const QRectF& itemRect, const QStyleOptionViewItem& option,
+                    int contentPadding, const QColor& textColor) {
+    const QFontMetricsF metrics(option.font);
+    const qreal padding = qMax(0, contentPadding);
+    const QRectF content = itemRect.adjusted(padding, 0.0, -padding, 0.0);
+    painter.setPen(textColor);
+    painter.drawText(content, Qt::AlignVCenter | Qt::AlignLeft,
+                     metrics.elidedText(option.text, option.textElideMode, qMax(qreal(0), content.width())));
+}
+
+void drawItemBackground(QPainter& painter, const QRectF& itemRect, const QColor& background, int cornerRadius) {
+    if (cornerRadius > 0) {
+        painter.save();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(background);
+        painter.drawRoundedRect(itemRect, cornerRadius, cornerRadius);
+        painter.restore();
+    } else {
+        painter.fillRect(itemRect, background);
+    }
+}
+
+void drawHighlightedText(QPainter& painter, const QRectF& contentRect, const QString& html,
+                         const QFont& font, const QColor& textColor) {
+    QTextDocument document;
+    document.setDocumentMargin(0);
+    document.setDefaultFont(font);
+
+    QTextOption textOption;
+    textOption.setWrapMode(QTextOption::NoWrap);
+    document.setDefaultTextOption(textOption);
+    document.setHtml(html);
+    document.setTextWidth(contentRect.width());
+
+    QAbstractTextDocumentLayout::PaintContext context;
+    context.palette.setColor(QPalette::Text, textColor);
+
+    painter.save();
+    painter.setClipRect(contentRect, Qt::IntersectClip);
+    painter.translate(contentRect.left(), contentRect.top() + (contentRect.height() - document.size().height()) / 2.0);
+    document.documentLayout()->draw(&painter, context);
+    painter.restore();
+}
+
+void drawItemText(QPainter& painter, const PopupMenuItemGeometry& geometry, const QString& highlightedHtml,
+                  const QFont& font, const QColor& textColor) {
+    if (!highlightedHtml.isEmpty() && !geometry.textRect.isEmpty()) {
+        drawHighlightedText(painter, geometry.textRect, highlightedHtml, font, textColor);
+        return;
+    }
+    painter.drawText(geometry.textRect, Qt::AlignVCenter | Qt::AlignLeft, geometry.displayText);
+}
+
+void drawBottomSeparator(QPainter& painter, const QRectF& itemRect, const QColor& color) {
+    const QPen pen(color, 1.0, Qt::SolidLine, Qt::FlatCap);
+    const qreal y = itemRect.bottom() - pen.widthF() / 2.0;
+    painter.setPen(pen);
+    painter.drawLine(QPointF(itemRect.left(), y), QPointF(itemRect.right(), y));
+}
+
+} // namespace
 
 struct PopupMenuItemDelegate::Private {
     QPersistentModelIndex m_hoveredIndex;
@@ -64,20 +135,18 @@ QVariant PopupMenuItemDelegate::itemCheckState(const QModelIndex& index) const {
 bool PopupMenuItemDelegate::isItemSelected(const QStyleOptionViewItem& option, const QModelIndex& index) const {
     const QVariant checkState = itemCheckState(index);
     return !hasChildItems(index) && (checkState.isValid() ? checkState.toInt() == Qt::Checked
-                                                        : option.state.testFlag(QStyle::State_Selected));
+                                                         : option.state.testFlag(QStyle::State_Selected));
 }
 
 void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                                   const QModelIndex& index) const {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
+
     const QRectF rowRect(option.rect);
     painter->setClipRect(rowRect, Qt::IntersectClip);
     if (index.data(SeparatorRole).toBool()) {
-        painter->setPen(QPen(separatorColor, 1.0, Qt::SolidLine, Qt::FlatCap));
-        const qreal padding = qMax(0, contentPadding);
-        const qreal centerY = rowRect.center().y();
-        painter->drawLine(QPointF(rowRect.left() + padding, centerY), QPointF(rowRect.right() - padding, centerY));
+        drawRowSeparator(*painter, rowRect, contentPadding, separatorColor);
         painter->restore();
         return;
     }
@@ -85,21 +154,14 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
     QStyleOptionViewItem itemOption(option);
     initStyleOption(&itemOption, index);
     const int rowType = index.data(TypeRole).toInt();
-    const QFont& font = rowType == static_cast<int>(PopupMenuRowType::GroupTitle)
-        ? groupTitleFont : itemFont;
-    itemOption.font = font.resolve(itemOption.font);
-    const QFontMetricsF metrics(itemOption.font);
+    const bool isGroupTitle = rowType == static_cast<int>(PopupMenuRowType::GroupTitle);
+    itemOption.font = (isGroupTitle ? groupTitleFont : itemFont).resolve(itemOption.font);
     painter->setFont(itemOption.font);
 
     const bool hasNextItem = index.row() < index.model()->rowCount(index.parent()) - 1;
-    const qreal spacing = hasNextItem ? qBound(qreal(0), qreal(itemSpacing), qMax(qreal(0), rowRect.height() - 1.0)) : 0.0;
-    const QRectF itemRect = rowRect.adjusted(0, 0, 0, -spacing);
-
-    if (index.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::GroupTitle)) {
-        painter->setPen(groupTitleText);
-        const QRectF content = itemRect.adjusted(qMax(0, contentPadding), 0, -qMax(0, contentPadding), 0);
-        painter->drawText(content, Qt::AlignVCenter | Qt::AlignLeft,
-                          metrics.elidedText(itemOption.text, itemOption.textElideMode, qMax(qreal(0), content.width())));
+    if (isGroupTitle) {
+        const QRectF itemRect = PopupMenuItemLayout::contentItemRect(rowRect, itemSpacing, hasNextItem);
+        drawGroupTitle(*painter, itemRect, itemOption, contentPadding, groupTitleText);
         painter->restore();
         return;
     }
@@ -109,26 +171,13 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
     const bool selected = isItemSelected(option, index);
     const bool hovered = !selected
         && (d->m_hoverManaged ? d->m_hoveredIndex == index : option.state.testFlag(QStyle::State_MouseOver));
-    QColor background = itemBackground;
-    if (selected)
-        background = itemSelectedBackground;
-    else if (hovered)
-        background = itemHoverBackground;
-    if (itemCornerRadius > 0) {
-        painter->save();
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(background);
-        painter->drawRoundedRect(itemRect, itemCornerRadius, itemCornerRadius);
-        painter->restore();
-    } else {
-        painter->fillRect(itemRect, background);
-    }
+    const QColor background = selected ? itemSelectedBackground
+                                       : (hovered ? itemHoverBackground : itemBackground);
 
     if (selected && itemSelectedBold) {
         itemOption.font.setBold(true);
         painter->setFont(itemOption.font);
     }
-    const QFontMetricsF optionMetrics(itemOption.font);
 
     const bool enabled = index.flags().testFlag(Qt::ItemIsEnabled);
     QColor textColor = itemText;
@@ -138,81 +187,57 @@ void PopupMenuItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
         textColor = itemSelectedText;
     else if (hovered && itemHoverText.isValid())
         textColor = itemHoverText;
+
+    PopupMenuItemSpec spec;
+    spec.rowRect = rowRect;
+    spec.font = itemOption.font;
+    spec.text = index.data(Qt::DisplayRole).toString();
+    spec.shortcut = index.data(ShortcutRole).toString();
+    spec.textElideMode = itemOption.textElideMode;
+    spec.contentPadding = contentPadding;
+    spec.itemSpacing = itemSpacing;
+    spec.hasNextItem = hasNextItem;
+    spec.hasChildren = hasChildren;
+    spec.submenuIconSize = submenuIconSize;
+    spec.submenuIconSpacing = submenuIconSpacing;
+    spec.showCheckIndicator = drawCheckedIcon && checkState.isValid() && (!checkedIcon.isNull() || !uncheckedIcon.isNull());
+    spec.checkedIconAlignment = checkedIconAlignment;
+    spec.checkedIconSize = checkedIconSize;
+    spec.checkedIconSpacing = checkedIconSpacing;
+    spec.showItemIcon = hasItemIcons(index);
+    spec.itemIconSize = itemIconSize;
+    spec.itemIconSpacing = itemIconSpacing;
+
+    const PopupMenuItemGeometry geometry = PopupMenuItemLayout::calculate(spec);
+
+    drawItemBackground(*painter, geometry.itemRect, background, itemCornerRadius);
+
     painter->setPen(textColor);
     const QColor iconColor = iconHint ? textColor : QColor();
     const QIcon::Mode iconMode = enabled ? QIcon::Normal : QIcon::Disabled;
 
-    const qreal padding = qMax(0, contentPadding);
-    QRectF contentRect = itemRect.adjusted(padding, 0, -padding, 0);
-    if (hasChildren) {
-        const qreal iconX = contentRect.right() - submenuIconSize.width();
-        const qreal iconY = contentRect.center().y() - submenuIconSize.height() / 2.0;
-        const QRectF iconRect(iconX, iconY, submenuIconSize.width(), submenuIconSize.height());
-        IconPainter::draw(*painter, iconRect, submenuIcon, iconColor, iconMode);
-        contentRect.setRight(iconX - submenuIconSpacing);
-    } else if (drawCheckedIcon && checkState.isValid() && (!checkedIcon.isNull() || !uncheckedIcon.isNull())) {
-        const bool rightAligned = checkedIconAlignment.testFlag(Qt::AlignRight);
-        const qreal iconX = rightAligned ? contentRect.right() - checkedIconSize.width() : contentRect.left();
-        const qreal iconY = contentRect.center().y() - checkedIconSize.height() / 2.0;
-        const QRectF iconRect(iconX, iconY, checkedIconSize.width(), checkedIconSize.height());
-        const QIcon indicator = checkState.toInt() == Qt::Checked ? checkedIcon
-            : checkState.toInt() == Qt::Unchecked ? uncheckedIcon : QIcon();
-        IconPainter::draw(*painter, iconRect, indicator, iconColor, iconMode);
-        if (rightAligned)
-            contentRect.setRight(iconX - checkedIconSpacing);
-        else
-            contentRect.setLeft(iconX + checkedIconSize.width() + checkedIconSpacing);
+    if (!geometry.submenuIconRect.isEmpty())
+        IconPainter::draw(*painter, geometry.submenuIconRect, IconPaintOptions{submenuIcon, iconColor, iconMode});
+
+    if (!geometry.checkIndicatorRect.isEmpty()) {
+        const QIcon indicator = checkState.toInt() == Qt::Checked
+            ? checkedIcon
+            : (checkState.toInt() == Qt::Unchecked ? uncheckedIcon : QIcon());
+        IconPainter::draw(*painter, geometry.checkIndicatorRect, IconPaintOptions{indicator, iconColor, iconMode});
     }
 
-    if (hasItemIcons(index)) {
+    if (!geometry.itemIconRect.isEmpty()) {
         const QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-        const QSize iconSize = itemIconSize.expandedTo(QSize(1, 1));
-        const qreal iconX = contentRect.left();
-        const qreal iconY = contentRect.center().y() - iconSize.height() / 2.0;
-        const QRectF iconRect(iconX, iconY, iconSize.width(), iconSize.height());
-        IconPainter::draw(*painter, iconRect, icon, iconColor, iconMode);
-        contentRect.setLeft(iconX + iconSize.width() + itemIconSpacing);
+        IconPainter::draw(*painter, geometry.itemIconRect, IconPaintOptions{icon, iconColor, iconMode});
     }
 
-    const QString shortcut = index.data(ShortcutRole).toString();
-    if (!shortcut.isEmpty()) {
-        const qreal shortcutWidth = optionMetrics.horizontalAdvance(shortcut);
-        const QRectF shortcutRect(contentRect.right() - shortcutWidth, contentRect.top(),
-                                 shortcutWidth, contentRect.height());
-        painter->drawText(shortcutRect, Qt::AlignVCenter | Qt::AlignRight, shortcut);
-        contentRect.setRight(shortcutRect.left() - qMax(8, checkedIconSpacing));
-    }
+    if (!geometry.shortcutRect.isEmpty())
+        painter->drawText(geometry.shortcutRect, Qt::AlignVCenter | Qt::AlignRight, spec.shortcut);
 
-    const QString text = index.data(Qt::DisplayRole).toString();
-    const QString highlighted = index.data(PopupMenuItem::HighlightRole).toString();
-    if (!highlighted.isEmpty() && !contentRect.isEmpty()) {
-        QTextDocument document;
-        document.setDocumentMargin(0);
-        document.setDefaultFont(itemOption.font);
-        QTextOption textOption;
-        textOption.setWrapMode(QTextOption::NoWrap);
-        document.setDefaultTextOption(textOption);
-        document.setHtml(highlighted);
-        document.setTextWidth(contentRect.width());
+    drawItemText(*painter, geometry, index.data(PopupMenuItem::HighlightRole).toString(), itemOption.font, textColor);
 
-        QAbstractTextDocumentLayout::PaintContext context;
-        context.palette.setColor(QPalette::Text, textColor);
-        painter->save();
-        painter->setClipRect(contentRect, Qt::IntersectClip);
-        painter->translate(contentRect.left(), contentRect.top() + (contentRect.height() - document.size().height()) / 2.0);
-        document.documentLayout()->draw(painter, context);
-        painter->restore();
-    } else {
-        painter->drawText(contentRect, Qt::AlignVCenter | Qt::AlignLeft,
-                          optionMetrics.elidedText(text, itemOption.textElideMode, qMax(qreal(0), contentRect.width())));
-    }
-
-    if (drawSeparator && hasNextItem) {
-        const QPen pen(separatorColor, 1.0, Qt::SolidLine, Qt::FlatCap);
-        const qreal y = itemRect.bottom() - pen.widthF() / 2.0;
-        painter->setPen(pen);
-        painter->drawLine(QPointF(itemRect.left(), y), QPointF(itemRect.right(), y));
-    }
+    if (drawSeparator && hasNextItem)
+        drawBottomSeparator(*painter, geometry.itemRect, separatorColor);
 
     painter->restore();
 }
@@ -224,39 +249,35 @@ QSize PopupMenuItemDelegate::sizeHint(const QStyleOptionViewItem& option, const 
     QStyleOptionViewItem itemOption(option);
     initStyleOption(&itemOption, index);
     const int rowType = index.data(TypeRole).toInt();
-    const QFont& font = rowType == static_cast<int>(PopupMenuRowType::GroupTitle)
-        ? groupTitleFont : itemFont;
-    itemOption.font = font.resolve(itemOption.font);
+    const bool isGroupTitle = rowType == static_cast<int>(PopupMenuRowType::GroupTitle);
+    itemOption.font = (isGroupTitle ? groupTitleFont : itemFont).resolve(itemOption.font);
     if (itemSelectedBold && rowType == static_cast<int>(PopupMenuRowType::Option))
         itemOption.font.setBold(true);
+
     const QFontMetricsF metrics(itemOption.font);
     const QVariant explicitSize = index.data(Qt::SizeHintRole);
-    QSize size = explicitSize.isValid() ? explicitSize.toSize()
+    const QSize baseTextSize = explicitSize.isValid()
+        ? explicitSize.toSize()
         : QSize(qCeil(metrics.horizontalAdvance(itemOption.text)), qCeil(metrics.height()));
-    const QString shortcut = index.data(ShortcutRole).toString();
-    if (!shortcut.isEmpty()) {
-        size.rwidth() += qCeil(metrics.horizontalAdvance(shortcut)) + qMax(8, checkedIconSpacing);
-    }
-    const bool hasChildren = hasChildItems(index);
-    if (hasChildren) {
-        size.rwidth() += submenuIconSize.width() + submenuIconSpacing;
-        size.setHeight(qMax(size.height(), submenuIconSize.height()));
-    } else if (drawCheckedIcon && index.data(Qt::CheckStateRole).isValid()
-        && (!checkedIcon.isNull() || !uncheckedIcon.isNull())) {
-        size.rwidth() += checkedIconSize.width() + checkedIconSpacing;
-        size.setHeight(qMax(size.height(), checkedIconSize.height()));
-    }
-    if (index.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::Option) && hasItemIcons(index)) {
-        const QSize iconSize = itemIconSize.expandedTo(QSize(1, 1));
-        size.rwidth() += iconSize.width() + itemIconSpacing;
-        size.setHeight(qMax(size.height(), iconSize.height()));
-    }
-    size.rwidth() += 2 * qMax(0, contentPadding);
-    size.setHeight(qMax(index.data(TypeRole).toInt() == static_cast<int>(PopupMenuRowType::GroupTitle) ? groupTitleHeight : itemHeight,
-                        size.height()));
-    if (index.row() < index.model()->rowCount(index.parent()) - 1)
-        size.rheight() += qMax(0, itemSpacing);
-    return size;
+
+    PopupMenuItemSpec spec;
+    spec.font = itemOption.font;
+    spec.shortcut = index.data(ShortcutRole).toString();
+    spec.contentPadding = contentPadding;
+    spec.itemSpacing = itemSpacing;
+    spec.hasNextItem = index.row() < index.model()->rowCount(index.parent()) - 1;
+    spec.hasChildren = hasChildItems(index);
+    spec.submenuIconSize = submenuIconSize;
+    spec.submenuIconSpacing = submenuIconSpacing;
+    spec.showCheckIndicator = drawCheckedIcon && index.data(Qt::CheckStateRole).isValid()
+        && (!checkedIcon.isNull() || !uncheckedIcon.isNull());
+    spec.checkedIconSize = checkedIconSize;
+    spec.checkedIconSpacing = checkedIconSpacing;
+    spec.showItemIcon = rowType == static_cast<int>(PopupMenuRowType::Option) && hasItemIcons(index);
+    spec.itemIconSize = itemIconSize;
+    spec.itemIconSpacing = itemIconSpacing;
+
+    return PopupMenuItemLayout::calculateSizeHint(spec, baseTextSize, isGroupTitle ? groupTitleHeight : itemHeight);
 }
 
 bool PopupMenuItemDelegate::hasItemIcons(const QModelIndex& index) const {

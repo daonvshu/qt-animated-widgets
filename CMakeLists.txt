@@ -324,7 +324,11 @@ set(animatedwidgets_popups_sources
     src/animatedwidgets/popups/internal/popupdismissfilter.h
     src/animatedwidgets/popups/internal/popupmenuitemdata.cpp
     src/animatedwidgets/popups/internal/popupmenuitemdata.h
+    src/animatedwidgets/popups/internal/popupmenuitemlayout.cpp
+    src/animatedwidgets/popups/internal/popupmenuitemlayout.h
     src/animatedwidgets/popups/internal/popupmenuresources.h
+    src/animatedwidgets/popups/internal/popupmenusizing.cpp
+    src/animatedwidgets/popups/internal/popupmenusizing.h
     src/animatedwidgets/popups/internal/popupmenuviewportclip.cpp
     src/animatedwidgets/popups/internal/popupmenuviewportclip.h
 
@@ -381,6 +385,8 @@ set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/colortransitionutils.cpp
     include/animatedwidgets/utils/iconpainter.h
     src/animatedwidgets/utils/iconpainter.cpp
+    src/animatedwidgets/utils/icontextlayout.cpp
+    src/animatedwidgets/utils/icontextlayout.h
     include/animatedwidgets/utils/iconspin.h
     src/animatedwidgets/utils/iconspin.cpp
     src/animatedwidgets/utils/imageblurutils.cpp

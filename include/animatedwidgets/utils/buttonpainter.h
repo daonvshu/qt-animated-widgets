@@ -6,6 +6,7 @@
 #include "animatedwidgets/effects/surfacegeometry.h"
 
 #include <QColor>
+#include <QFont>
 #include <QFontMetrics>
 #include <QIcon>
 #include <QMargins>
@@ -21,6 +22,15 @@ namespace animatedwidgets {
 
 class ButtonPainter final {
 public:
+    struct CheckableLayoutOptions {
+        QSize indicatorSize;
+        int spacing = 0;
+        QFont font;
+        QString text;
+        Qt::LayoutDirection direction = Qt::LeftToRight;
+        Qt::Alignment alignment = Qt::AlignLeading | Qt::AlignVCenter;
+    };
+
     struct CheckableLayout {
         QRectF contentRect;
         QRectF indicatorRect;
@@ -40,10 +50,12 @@ public:
     static QSize iconSizeHint(const QWidget& button, const QSize& iconSize);
 
     static QSize checkableSizeHint(const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text);
+    static CheckableLayout checkableLayout(const QRectF& bounds, const CheckableLayoutOptions& options);
     static CheckableLayout checkableLayout(const QRectF& bounds, const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text,
                                            Qt::LayoutDirection direction, Qt::Alignment alignment = Qt::AlignLeading | Qt::AlignVCenter);
     static QRectF checkableIndicatorRect(const QRectF& bounds, const QSize& indicatorSize, Qt::LayoutDirection direction);
     static QRectF checkableTextRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, Qt::LayoutDirection direction);
+    static QRectF checkableHitRect(const QRectF& bounds, const CheckableLayoutOptions& options);
     static QRectF checkableHitRect(const QRectF& bounds, const QSize& indicatorSize, int spacing, const QFontMetrics& fontMetrics, const QString& text,
                                    Qt::LayoutDirection direction, Qt::Alignment alignment = Qt::AlignLeading | Qt::AlignVCenter);
 };

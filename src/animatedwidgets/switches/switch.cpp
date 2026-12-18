@@ -91,8 +91,14 @@ struct Switch::Private {
         const qreal insetX = qMin(2.0, qMax(0.0, (bounds.width() - m_trackSize.width()) / 2.0));
         const qreal insetY = qMin(2.0, qMax(0.0, (bounds.height() - m_trackSize.height()) / 2.0));
         const QRectF inner = bounds.adjusted(insetX, insetY, -insetX, -insetY);
-        return ButtonPainter::checkableLayout(inner, m_trackSize, m_textSpacing, QFontMetrics(owner.font()), owner.text(),
-                                              owner.layoutDirection(), m_contentAlignment);
+        ButtonPainter::CheckableLayoutOptions options;
+        options.indicatorSize = m_trackSize;
+        options.spacing = m_textSpacing;
+        options.font = owner.font();
+        options.text = owner.text();
+        options.direction = owner.layoutDirection();
+        options.alignment = m_contentAlignment;
+        return ButtonPainter::checkableLayout(inner, options);
     }
 };
 

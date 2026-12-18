@@ -9,6 +9,7 @@
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
+#include "animatedwidgets/popups/internal/popupmenusizing.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
@@ -892,87 +893,21 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
     ensurePolished();
     d->m_view->ensurePolished();
 
-    const QMargins listMargins = layout() ? layout()->contentsMargins() : QMargins();
-    const QMargins bodyMargins = popupStyle() ? popupStyle()->margins() : QMargins();
-    const QMargins viewMargins = d->m_view->contentsMargins();
-    const int horizontalMargins = listMargins.left() + listMargins.right() + bodyMargins.left() + bodyMargins.right();
+    PopupMenuSizingContext sizingContext;
+    sizingContext.view = d->m_view;
+    sizingContext.model = includeListInAdaptiveHeight() ? model() : nullptr;
+    sizingContext.layout = layout();
+    sizingContext.listMargins = layout() ? layout()->contentsMargins() : QMargins();
+    sizingContext.bodyMargins = popupStyle() ? popupStyle()->margins() : QMargins();
+    sizingContext.shadowMargins = shadowMargins();
+    sizingContext.screenAvailableRect = screenAvailableRectForPlacement();
+    sizingContext.overlayScrollBar = d->m_overlayScrollBar != nullptr;
+    sizingContext.maximumVisibleItems = maximumVisibleItems;
 
     int resolvedWidth = width;
     if (resolvedWidth <= 0) {
         d->m_view->doItemsLayout();
-        int contentWidth = 0;
-        if (auto* itemModel = includeListInAdaptiveHeight() ? model() : nullptr) {
-            const QModelIndex root = d->m_view->rootIndex();
-            const auto* listView = qobject_cast<QListView*>(d->m_view.data());
-            const auto* treeView = qobject_cast<QTreeView*>(d->m_view.data());
-            int viewWidth = 0;
-            int visibleRows = 0;
-            constexpr int maxMeasuredRows = 1024;
-            if (treeView) {
-                const int column = qMax(0, treeView->treePosition());
-                const int rootIndent = treeView->rootIsDecorated() ? 1 : 0;
-                const int indentation = qMax(0, treeView->indentation());
-                QModelIndex index = itemModel->index(0, 0, root);
-                while (index.isValid() && visibleRows < maxMeasuredRows) {
-                    if (!treeView->isRowHidden(index.row(), index.parent())) {
-                        int depth = 0;
-                        for (QModelIndex ancestor = index.parent(); ancestor.isValid() && ancestor != root; ancestor = ancestor.parent())
-                            ++depth;
-                        const int rowWidth = (depth + rootIndent) * indentation
-                            + qMax(0, d->m_view->sizeHintForIndex(index.sibling(index.row(), column)).width());
-                        viewWidth = qMax(viewWidth, rowWidth);
-                        ++visibleRows;
-                    }
-                    index = treeView->indexBelow(index);
-                }
-                if (index.isValid())
-                    ++visibleRows;
-            } else {
-                const int column = listView ? listView->modelColumn() : 0;
-                const int spacing = listView ? 2 * qMax(0, listView->spacing()) : 0;
-                const int rowCount = itemModel->rowCount(root);
-                int row = 0;
-                for (; row < rowCount && visibleRows < maxMeasuredRows; ++row) {
-                    if (listView && listView->isRowHidden(row))
-                        continue;
-                    const int rowWidth = qMax(0, d->m_view->sizeHintForIndex(itemModel->index(row, column, root)).width()) + spacing;
-                    viewWidth = qMax(viewWidth, rowWidth);
-                    ++visibleRows;
-                }
-                if (row < rowCount && maximumVisibleItems > 0 && visibleRows <= maximumVisibleItems)
-                    visibleRows = maximumVisibleItems + 1;
-            }
-
-            const Qt::ScrollBarPolicy policy = d->m_view->verticalScrollBarPolicy();
-            const bool hasVerticalScrollBar = !d->m_overlayScrollBar && (policy == Qt::ScrollBarAlwaysOn
-                || (policy == Qt::ScrollBarAsNeeded && maximumVisibleItems > 0 && visibleRows > maximumVisibleItems));
-            if (hasVerticalScrollBar && d->m_view->verticalScrollBar()) {
-                int scrollBarWidth = d->m_view->verticalScrollBar()->sizeHint().width();
-                if (scrollBarWidth <= 0)
-                    scrollBarWidth = d->m_view->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, d->m_view);
-                viewWidth += qMax(0, scrollBarWidth);
-            }
-            contentWidth = qMax(contentWidth, viewWidth + viewMargins.left() + viewMargins.right());
-        }
-
-        for (int item = 0; layout() && item < layout()->count(); ++item) {
-            auto* widget = layout()->itemAt(item)->widget();
-            if (!widget || widget == d->m_view || widget->isHidden())
-                continue;
-            const int widgetWidth = qBound(widget->minimumWidth(),
-                                           qMax(widget->minimumSizeHint().width(), widget->sizeHint().width()),
-                                           widget->maximumWidth());
-            contentWidth = qMax(contentWidth, widgetWidth);
-        }
-
-        resolvedWidth = qMax(1, contentWidth + horizontalMargins);
-        const QRect available = screenAvailableRectForPlacement();
-        if (available.isValid()) {
-            const QMargins shadow = shadowMargins();
-            const int maxWidth = available.width() - shadow.left() - shadow.right();
-            if (maxWidth > 0)
-                resolvedWidth = qMin(resolvedWidth, maxWidth);
-        }
+        resolvedWidth = PopupMenuSizing::measureAdaptiveWidth(sizingContext);
     }
 
     setContentFixedWidth(qMax(1, resolvedWidth));
@@ -980,47 +915,8 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
         layout()->activate();
     d->m_view->doItemsLayout();
 
-    int height = 0;
-    if (auto* itemModel = includeListInAdaptiveHeight() ? model() : nullptr) {
-        const QModelIndex root = d->m_view->rootIndex();
-        const auto* listView = qobject_cast<QListView*>(d->m_view.data());
-        const auto* treeView = qobject_cast<QTreeView*>(d->m_view.data());
-        int visibleItems = 0;
-        if (treeView) {
-            QModelIndex index = itemModel->index(0, 0, root);
-            while (index.isValid() && (maximumVisibleItems <= 0 || visibleItems < maximumVisibleItems)) {
-                if (!treeView->isRowHidden(index.row(), index.parent())) {
-                    const int column = qMax(0, treeView->treePosition());
-                    height += qMax(0, d->m_view->sizeHintForIndex(index.sibling(index.row(), column)).height());
-                    ++visibleItems;
-                }
-                index = treeView->indexBelow(index);
-            }
-        }
-        for (int row = 0; !treeView && row < itemModel->rowCount(root); ++row) {
-            if (listView && listView->isRowHidden(row))
-                continue;
-            if (maximumVisibleItems > 0 && visibleItems >= maximumVisibleItems)
-                break;
-            height += qMax(0, d->m_view->sizeHintForRow(row));
-            if (listView)
-                height += 2 * qMax(0, listView->spacing());
-            ++visibleItems;
-        }
-    }
-
-    height += listMargins.top() + listMargins.bottom() + bodyMargins.top() + bodyMargins.bottom()
-        + viewMargins.top() + viewMargins.bottom();
-    for (int item = 0; layout() && item < layout()->count(); ++item) {
-        auto* widget = layout()->itemAt(item)->widget();
-        if (!widget || widget == d->m_view || widget->isHidden())
-            continue;
-        const int availableWidth = qMax(1, resolvedWidth - horizontalMargins);
-        const int hint = widget->hasHeightForWidth() ? widget->heightForWidth(availableWidth) : widget->sizeHint().height();
-        height += qBound(widget->minimumHeight(), qMax(widget->minimumSizeHint().height(), hint), widget->maximumHeight());
-        height += qMax(0, layout()->spacing());
-    }
-    setContentFixedHeight(qMax(1, height));
+    const int height = PopupMenuSizing::measureAdaptiveHeight(sizingContext, resolvedWidth);
+    setContentFixedHeight(height);
     if (d->m_overlayScrollBar)
         d->m_overlayScrollBar->updateGeometry();
     if (isVisible() && size() != previousSize)
