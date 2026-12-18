@@ -1,6 +1,6 @@
 #include "stylepluginproperties.h"
 
-#include "animatedwidgets/style/surfaceeffectstyle.h"
+#include "animatedwidgets/effects/sheeneffect.h"
 
 #include <QDebug>
 #include <QEasingCurve>
@@ -165,15 +165,15 @@ StylePropertyGroup StylePluginProperties::glass() {
 }
 
 StylePropertyGroup StylePluginProperties::sheen() {
-    using Trigger = animatedwidgets::SurfaceEffectStyle::SheenTrigger;
+    using Trigger = animatedwidgets::SheenEffect::Trigger;
     StylePropertyGroup group;
     group.name = QStringLiteral("Sheen");
     const QString enabled = QStringLiteral("sheenEnabled");
-    auto trigger = enumeration(QStringLiteral("sheenTrigger"), QStringLiteral("Trigger"), QStringLiteral("animatedwidgets::SurfaceEffectStyle::SheenTrigger"));
+    auto trigger = enumeration(QStringLiteral("sheenTrigger"), QStringLiteral("Trigger"), QStringLiteral("animatedwidgets::SheenEffect::Trigger"));
     trigger.enumOptions = {
-        {QStringLiteral("Manual"), static_cast<int>(Trigger::Manual), QStringLiteral("animatedwidgets::SurfaceEffectStyle::SheenTrigger::Manual")},
-        {QStringLiteral("OnHover"), static_cast<int>(Trigger::OnHover), QStringLiteral("animatedwidgets::SurfaceEffectStyle::SheenTrigger::OnHover")},
-        {QStringLiteral("Loop"), static_cast<int>(Trigger::Loop), QStringLiteral("animatedwidgets::SurfaceEffectStyle::SheenTrigger::Loop")}
+        {QStringLiteral("Manual"), static_cast<int>(Trigger::Manual), QStringLiteral("animatedwidgets::SheenEffect::Trigger::Manual")},
+        {QStringLiteral("OnHover"), static_cast<int>(Trigger::OnHover), QStringLiteral("animatedwidgets::SheenEffect::Trigger::OnHover")},
+        {QStringLiteral("Loop"), static_cast<int>(Trigger::Loop), QStringLiteral("animatedwidgets::SheenEffect::Trigger::Loop")}
     };
     group.properties = {
         field(enabled, QStringLiteral("Enabled")),

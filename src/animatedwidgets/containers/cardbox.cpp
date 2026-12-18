@@ -1,25 +1,19 @@
 #include "animatedwidgets/containers/cardbox.h"
 
-#include "animatedwidgets/style/surfaceeffect.h"
+#include "animatedwidgets/effects/internal/pipelineeffectutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/paintutils.h"
 
 #include <QLayout>
 #include <QPainter>
 
-#include <memory>
-
 namespace animatedwidgets {
 
 struct CardBox::Private {
-    explicit Private(CardBox* owner)
-        : m_surfaceEffect(std::make_unique<SurfaceEffect>(owner))
-    {
-    }
-
     SurfaceFill m_backgroundFill = SurfaceFill::solid(Qt::white);
     SurfaceFillPainter::Cache m_fillCache;
-    std::unique_ptr<SurfaceEffect> m_surfaceEffect;
     QColor m_borderColor = QColor(QStringLiteral("#e2e6ec"));
     int m_borderWidth = 1;
     bool m_borderVisible = true;
@@ -29,7 +23,7 @@ struct CardBox::Private {
 
 CardBox::CardBox(QWidget* parent)
     : ShadowWidget(parent)
-    , d(new Private(this))
+    , d(new Private)
 {
     setAutoExpandShadowSize(false);
     setAutoAdjustShadowPosition(false);
@@ -175,128 +169,116 @@ void CardBox::setShadowOffsetY(int y) {
     setShadowOffset(QPoint(shadowOffset().x(), y));
 }
 
-SurfaceEffectStyle CardBox::surfaceEffectStyle() const {
-    return d->m_surfaceEffect->effectStyle();
-}
-
-void CardBox::setSurfaceEffectStyle(const SurfaceEffectStyle& style) {
-    d->m_surfaceEffect->setEffectStyle(style);
-}
-
 bool CardBox::isSheenEnabled() const {
-    return d->m_surfaceEffect->isSheenEnabled();
+    return PipelineEffectUtils::isSheenEnabled(surfacePipeline());
 }
 
 void CardBox::setSheenEnabled(bool enabled) {
-    d->m_surfaceEffect->setSheenEnabled(enabled);
+    PipelineEffectUtils::setSheenEnabled(surfacePipeline(), enabled);
 }
 
-SurfaceEffectStyle::SheenTrigger CardBox::sheenTrigger() const {
-    return d->m_surfaceEffect->sheenTrigger();
+SheenEffect::Trigger CardBox::sheenTrigger() const {
+    return PipelineEffectUtils::sheenTrigger(surfacePipeline());
 }
 
-void CardBox::setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger) {
-    d->m_surfaceEffect->setSheenTrigger(trigger);
+void CardBox::setSheenTrigger(SheenEffect::Trigger trigger) {
+    PipelineEffectUtils::setSheenTrigger(surfacePipeline(), trigger);
 }
 
 QColor CardBox::sheenColor() const {
-    return d->m_surfaceEffect->sheenColor();
+    return PipelineEffectUtils::sheenColor(surfacePipeline());
 }
 
 void CardBox::setSheenColor(const QColor& color) {
-    d->m_surfaceEffect->setSheenColor(color);
+    PipelineEffectUtils::setSheenColor(surfacePipeline(), color);
 }
 
 double CardBox::sheenAngle() const {
-    return d->m_surfaceEffect->sheenAngle();
+    return PipelineEffectUtils::sheenAngle(surfacePipeline());
 }
 
 void CardBox::setSheenAngle(double degrees) {
-    d->m_surfaceEffect->setSheenAngle(degrees);
+    PipelineEffectUtils::setSheenAngle(surfacePipeline(), degrees);
 }
 
 double CardBox::sheenWidth() const {
-    return d->m_surfaceEffect->sheenWidth();
+    return PipelineEffectUtils::sheenWidth(surfacePipeline());
 }
 
 void CardBox::setSheenWidth(double normalizedWidth) {
-    d->m_surfaceEffect->setSheenWidth(normalizedWidth);
+    PipelineEffectUtils::setSheenWidth(surfacePipeline(), normalizedWidth);
 }
 
 int CardBox::sheenDuration() const {
-    return d->m_surfaceEffect->sheenDuration();
+    return PipelineEffectUtils::sheenDuration(surfacePipeline());
 }
 
 void CardBox::setSheenDuration(int milliseconds) {
-    d->m_surfaceEffect->setSheenDuration(milliseconds);
+    PipelineEffectUtils::setSheenDuration(surfacePipeline(), milliseconds);
 }
 
 int CardBox::sheenInterval() const {
-    return d->m_surfaceEffect->sheenInterval();
+    return PipelineEffectUtils::sheenInterval(surfacePipeline());
 }
 
 void CardBox::setSheenInterval(int milliseconds) {
-    d->m_surfaceEffect->setSheenInterval(milliseconds);
+    PipelineEffectUtils::setSheenInterval(surfacePipeline(), milliseconds);
 }
 
 bool CardBox::isSpotlightEnabled() const {
-    return d->m_surfaceEffect->isSpotlightEnabled();
+    return PipelineEffectUtils::isSpotlightEnabled(surfacePipeline());
 }
 
 void CardBox::setSpotlightEnabled(bool enabled) {
-    d->m_surfaceEffect->setSpotlightEnabled(enabled);
+    PipelineEffectUtils::setSpotlightEnabled(surfacePipeline(), enabled);
 }
 
 QColor CardBox::spotlightColor() const {
-    return d->m_surfaceEffect->spotlightColor();
+    return PipelineEffectUtils::spotlightColor(surfacePipeline());
 }
 
 void CardBox::setSpotlightColor(const QColor& color) {
-    d->m_surfaceEffect->setSpotlightColor(color);
+    PipelineEffectUtils::setSpotlightColor(surfacePipeline(), color);
 }
 
 double CardBox::spotlightRadius() const {
-    return d->m_surfaceEffect->spotlightRadius();
+    return PipelineEffectUtils::spotlightRadius(surfacePipeline());
 }
 
 void CardBox::setSpotlightRadius(double radius) {
-    d->m_surfaceEffect->setSpotlightRadius(radius);
+    PipelineEffectUtils::setSpotlightRadius(surfacePipeline(), radius);
 }
 
 bool CardBox::spotlightBorderHighlight() const {
-    return d->m_surfaceEffect->spotlightBorderHighlight();
+    return PipelineEffectUtils::spotlightBorderHighlight(surfacePipeline());
 }
 
 void CardBox::setSpotlightBorderHighlight(bool enabled) {
-    d->m_surfaceEffect->setSpotlightBorderHighlight(enabled);
+    PipelineEffectUtils::setSpotlightBorderHighlight(surfacePipeline(), enabled);
 }
 
 QColor CardBox::spotlightBorderColor() const {
-    return d->m_surfaceEffect->spotlightBorderColor();
+    return PipelineEffectUtils::spotlightBorderColor(surfacePipeline());
 }
 
 void CardBox::setSpotlightBorderColor(const QColor& color) {
-    d->m_surfaceEffect->setSpotlightBorderColor(color);
+    PipelineEffectUtils::setSpotlightBorderColor(surfacePipeline(), color);
 }
 
 int CardBox::spotlightFadeDuration() const {
-    return d->m_surfaceEffect->spotlightFadeDuration();
+    return PipelineEffectUtils::spotlightFadeDuration(surfacePipeline());
 }
 
 void CardBox::setSpotlightFadeDuration(int milliseconds) {
-    d->m_surfaceEffect->setSpotlightFadeDuration(milliseconds);
-}
-
-SurfaceEffect* CardBox::surfaceEffect() const {
-    return d->m_surfaceEffect.get();
+    PipelineEffectUtils::setSpotlightFadeDuration(surfacePipeline(), milliseconds);
 }
 
 void CardBox::playSheen() {
-    d->m_surfaceEffect->playSheen();
+    PipelineEffectUtils::playSheen(surfacePipeline());
 }
 
 void CardBox::stopSheen() {
-    d->m_surfaceEffect->stopSheen();
+    PipelineEffectUtils::stopSheen(surfacePipeline());
 }
 
 QRect CardBox::contentRect() const {
@@ -329,28 +311,45 @@ qreal CardBox::glassEdgeHighlightBorderWidth() const {
     return d->m_borderVisible && d->m_borderWidth > 0 ? qreal(d->m_borderWidth) : 1.0;
 }
 
+SurfaceGeometry CardBox::contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const {
+    if (contentRect.isEmpty())
+        return {};
+    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, strokeWidth);
+    const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
+    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, strokeWidth, border.rect);
+}
+
 void CardBox::drawContentBackground(QPainter& painter, const QRect& contentRect) {
     if (contentRect.isEmpty())
         return;
+    if (d->m_backgroundFill.isEmpty()
+        || (d->m_backgroundFill.type() == SurfaceFill::Type::Solid && d->m_backgroundFill.solidColor().alpha() == 0)) {
+        return;
+    }
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
     const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, strokeWidth);
     const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    if (!d->m_backgroundFill.isEmpty()
-        && !(d->m_backgroundFill.type() == SurfaceFill::Type::Solid && d->m_backgroundFill.solidColor().alpha() == 0)) {
-        SurfaceFillPainter::paint(painter, border.rect, d->m_backgroundFill, radius, false, &d->m_fillCache);
-    }
-    if (d->m_surfaceEffect && d->m_surfaceEffect->isActive())
-        d->m_surfaceEffect->paintOverlay(painter, border.rect, radius);
-    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+    SurfaceFillPainter::paint(painter, border.rect, d->m_backgroundFill, radius, false, &d->m_fillCache);
+    painter.restore();
+}
+
+void CardBox::drawContentBorder(QPainter& painter, const QRect& contentRect) {
+    if (contentRect.isEmpty() || !d->m_borderVisible || d->m_borderWidth <= 0)
+        return;
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, qreal(d->m_borderWidth));
+    if (border.pen.style() != Qt::NoPen) {
+        const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
         painter.setBrush(Qt::NoBrush);
         painter.setPen(border.pen);
         painter.drawRoundedRect(border.rect, radius, radius);
     }
-    if (d->m_surfaceEffect && d->m_surfaceEffect->isActive())
-        d->m_surfaceEffect->paintBorderOverlay(painter, QRectF(contentRect), radius, strokeWidth > 0.0 ? strokeWidth : 1.0);
     painter.restore();
 }
 

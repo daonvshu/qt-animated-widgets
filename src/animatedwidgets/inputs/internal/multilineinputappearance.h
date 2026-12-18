@@ -24,6 +24,7 @@ class QWidget;
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class MultilineInputAppearance {
 public:
@@ -96,6 +97,7 @@ public:
     GlassStyle glassStyle() const;
     void setGlassStyle(const GlassStyle& style);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
 private:
@@ -118,7 +120,7 @@ private:
 
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

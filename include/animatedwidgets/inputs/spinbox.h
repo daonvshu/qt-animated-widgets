@@ -14,6 +14,7 @@ class QPainter;
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 class HoverIconButton;
 
 class SpinBox : public QSpinBox {
@@ -170,6 +171,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

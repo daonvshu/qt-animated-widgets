@@ -1,4 +1,5 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include <QPointer>
 
@@ -164,8 +165,8 @@ void BasePopupDlg::setVisible(bool visible) {
         }
     } else if (!visible) {
         d->m_placedBeforeShow = false;
-        if (glassSurface())
-            glassSurface()->clearPopupDesktopBackdrop();
+        if (GlassSurface* glass = surfacePipeline()->glass(false))
+            glass->clearPopupDesktopBackdrop();
     }
     ShadowWidget::setVisible(visible);
 }

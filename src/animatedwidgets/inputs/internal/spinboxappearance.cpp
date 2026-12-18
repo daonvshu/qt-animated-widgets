@@ -1,5 +1,7 @@
 #include "animatedwidgets/inputs/internal/spinboxappearance.h"
-#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
 #include <QAbstractSpinBox>
@@ -18,7 +20,7 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     : m_owner(owner)
     , m_borderTransition(owner)
     , m_backgroundFill(owner)
-    , m_glass(std::make_unique<GlassSurface>(owner))
+    , m_pipeline(std::make_unique<SurfacePipeline>(owner))
 {
     QSizePolicy policy = owner->sizePolicy();
     policy.setHorizontalPolicy(QSizePolicy::Preferred);
@@ -66,18 +68,27 @@ void SpinBoxAppearance::handleEvent(QEvent* event) {
 }
 
 void SpinBoxAppearance::paint(QPainter& painter, const QRectF& rect) const {
+    if (rect.isEmpty())
+        return;
+
     painter.setRenderHint(QPainter::Antialiasing);
-    if (m_glass && m_glass->isEnabled())
-        m_glass->paintBackdrop(painter, rect, m_cornerRadius);
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
-    m_backgroundFill.paint(painter, border.rect, m_cornerRadius);
-    if (border.pen.style() != Qt::NoPen) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
-    }
-    if (m_glass && m_glass->isEnabled())
-        m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
+    const qreal strokeWidth = m_borderVisible ? qreal(m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(rect, m_cornerRadius, false, strokeWidth, border.rect);
+
+    m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &geometry](QPainter& targetPainter) {
+            m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), m_cornerRadius);
+        },
+        [this, &border, &geometry](QPainter& targetPainter) {
+            if (border.pen.style() != Qt::NoPen) {
+                targetPainter.setBrush(Qt::NoBrush);
+                targetPainter.setPen(border.pen);
+                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), m_cornerRadius, m_cornerRadius);
+            }
+        });
+    m_pipeline->paintAfterContent(painter, geometry);
 }
 
 QColor SpinBoxAppearance::currentBorderColor() const {
@@ -317,19 +328,23 @@ void SpinBoxAppearance::setAnimationDuration(int duration) {
 }
 
 GlassStyle SpinBoxAppearance::glassStyle() const {
-    return m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(m_pipeline.get());
 }
 
 void SpinBoxAppearance::setGlassStyle(const GlassStyle& style) {
-    m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(m_pipeline.get(), style);
 }
 
 GlassSurface* SpinBoxAppearance::glassSurface() const {
-    return m_glass.get();
+    return PipelineGlassUtils::glassSurface(m_pipeline.get());
+}
+
+SurfacePipeline* SpinBoxAppearance::surfacePipeline() const {
+    return m_pipeline.get();
 }
 
 void SpinBoxAppearance::refreshGlassBackdrop() {
-    m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
 }
 
 QColor SpinBoxAppearance::targetBorderColor() const {

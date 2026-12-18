@@ -5,7 +5,9 @@
 #include <QCompleter>
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
-#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
@@ -36,7 +38,7 @@ struct ComboBox::Private {
     explicit Private(ComboBox* owner)
         : m_borderTransition(owner)
         , m_backgroundFill(owner)
-        , m_glass(std::make_unique<GlassSurface>(owner))
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
     }
 
@@ -92,7 +94,8 @@ struct ComboBox::Private {
 
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    const SurfaceGeometry* m_activePaintGeometry = nullptr;
     QPointer<QLineEdit> m_editor;
     QPointer<ComboListPopup> m_popup;
     QPointer<QCompleter> m_inlineCompleter;
@@ -589,17 +592,17 @@ void ComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
 }
 
 GlassStyle ComboBox::glassStyle() const {
-    return d->m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
     if (d->m_popup)
         d->m_popup->setGlassStyle(style);
 }
 
 bool ComboBox::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassEnabled(bool enabled) {
@@ -609,7 +612,7 @@ void ComboBox::setGlassEnabled(bool enabled) {
 }
 
 double ComboBox::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassBlurRadius(double radius) {
@@ -619,7 +622,7 @@ void ComboBox::setGlassBlurRadius(double radius) {
 }
 
 double ComboBox::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassDownsampleRatio(double ratio) {
@@ -629,7 +632,7 @@ void ComboBox::setGlassDownsampleRatio(double ratio) {
 }
 
 QColor ComboBox::glassTint() const {
-    return d->m_glass->tint();
+    return PipelineGlassUtils::tint(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassTint(const QColor& color) {
@@ -639,7 +642,7 @@ void ComboBox::setGlassTint(const QColor& color) {
 }
 
 double ComboBox::glassSaturation() const {
-    return d->m_glass->saturation();
+    return PipelineGlassUtils::saturation(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassSaturation(double saturation) {
@@ -649,7 +652,7 @@ void ComboBox::setGlassSaturation(double saturation) {
 }
 
 double ComboBox::glassBrightness() const {
-    return d->m_glass->brightness();
+    return PipelineGlassUtils::brightness(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassBrightness(double brightness) {
@@ -659,7 +662,7 @@ void ComboBox::setGlassBrightness(double brightness) {
 }
 
 double ComboBox::glassHue() const {
-    return d->m_glass->hueDegrees();
+    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassHue(double degrees) {
@@ -669,7 +672,7 @@ void ComboBox::setGlassHue(double degrees) {
 }
 
 bool ComboBox::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassEdgeHighlight(bool enabled) {
@@ -679,7 +682,7 @@ void ComboBox::setGlassEdgeHighlight(bool enabled) {
 }
 
 QColor ComboBox::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassEdgeHighlightColor(const QColor& color) {
@@ -689,7 +692,7 @@ void ComboBox::setGlassEdgeHighlightColor(const QColor& color) {
 }
 
 bool ComboBox::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
 }
 
 void ComboBox::setGlassRealtime(bool realtime) {
@@ -699,11 +702,15 @@ void ComboBox::setGlassRealtime(bool realtime) {
 }
 
 GlassSurface* ComboBox::glassSurface() const {
-    return d->m_glass.get();
+    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+}
+
+SurfacePipeline* ComboBox::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void ComboBox::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 void ComboBox::setArrowVisible(bool visible) {
@@ -1069,45 +1076,63 @@ void ComboBox::paintEvent(QPaintEvent*) {
     updateEditorMargins();
 
     QPainter painter(this);
-    drawFrame(painter, QRectF(rect()));
+    const QRectF bounds(rect());
+    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, bounds, animatedBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(bounds, d->m_cornerRadius, false, strokeWidth, border.rect);
+
+    d->m_activePaintGeometry = &geometry;
+    drawFrame(painter, bounds);
+    d->m_activePaintGeometry = nullptr;
 
     const QRectF inner = WidgetMarginUtils::contentRectF(*this);
-    if (inner.isEmpty())
-        return;
+    if (!inner.isEmpty()) {
+        const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
+        if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
+            const qreal arrowX = rightToLeft ? inner.left() + d->m_arrowRightMargin : inner.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
+            const QRectF arrowRect(arrowX, inner.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
+            drawArrow(painter, arrowRect);
+        }
 
-    const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
-    if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
-        const qreal arrowX = rightToLeft ? inner.left() + d->m_arrowRightMargin : inner.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
-        const QRectF arrowRect(arrowX, inner.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
-        drawArrow(painter, arrowRect);
+        if (!isEditable()) {
+            const qreal arrowSpace = arrowButtonWidth();
+            QRectF textRect = inner.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
+            if (rightToLeft)
+                textRect.setLeft(textRect.left() + arrowSpace);
+            else
+                textRect.setRight(textRect.right() - arrowSpace);
+
+            drawContent(painter, textRect);
+        }
     }
 
-    if (isEditable())
-        return;
-
-    const qreal arrowSpace = arrowButtonWidth();
-    QRectF textRect = inner.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
-    if (rightToLeft)
-        textRect.setLeft(textRect.left() + arrowSpace);
-    else
-        textRect.setRight(textRect.right() - arrowSpace);
-
-    drawContent(painter, textRect);
+    if (d->m_pipeline && !geometry.isEmpty())
+        d->m_pipeline->paintAfterContent(painter, geometry);
 }
 
 void ComboBox::drawFrame(QPainter& painter, const QRectF& rect) {
+    if (rect.isEmpty())
+        return;
+
     painter.setRenderHint(QPainter::Antialiasing);
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
-    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), d->m_borderVisible ? d->m_borderWidth : 0);
-    d->m_backgroundFill.paint(painter, border.rect, d->m_cornerRadius);
-    if (border.pen.style() != Qt::NoPen) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
-    }
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, d->m_borderVisible && d->m_borderWidth > 0 ? d->m_borderWidth : 1.0);
+    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
+        ? *d->m_activePaintGeometry
+        : SurfaceGeometry::fromRect(rect, d->m_cornerRadius, false, strokeWidth, border.rect);
+
+    d->m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &geometry](QPainter& targetPainter) {
+            d->m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), d->m_cornerRadius);
+        },
+        [this, &border, &geometry](QPainter& targetPainter) {
+            if (border.pen.style() != Qt::NoPen) {
+                targetPainter.setBrush(Qt::NoBrush);
+                targetPainter.setPen(border.pen);
+                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), d->m_cornerRadius, d->m_cornerRadius);
+            }
+        });
 }
 
 void ComboBox::drawArrow(QPainter& painter, const QRectF& arrowRect) {

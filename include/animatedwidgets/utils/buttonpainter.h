@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/buttons/buttoncontentoptions.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
 
 #include <QColor>
 #include <QFontMetrics>
@@ -17,9 +18,8 @@ class QWidget;
 
 namespace animatedwidgets {
 
-class GlassSurface;
-class SurfaceEffect;
 class SurfaceFillTransition;
+class SurfacePipeline;
 
 struct ButtonSurfaceOptions {
     QColor background;
@@ -29,9 +29,8 @@ struct ButtonSurfaceOptions {
     bool drawBackground = false;
     bool drawBorder = false;
     bool circle = false;
-    const GlassSurface* glass = nullptr;
     SurfaceFillTransition* backgroundFill = nullptr;
-    const SurfaceEffect* surfaceEffect = nullptr;
+    const SurfacePipeline* surfacePipeline = nullptr;
 };
 
 class ButtonPainter final {
@@ -44,7 +43,9 @@ public:
 
     static ButtonContentOptions::Placement contentPlacement(AnimatedButtonBase::IconPlacement placement);
     static QSize contentSize(const ButtonContentOptions& options);
+    static SurfaceGeometry surfaceGeometry(const QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
     static void drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options);
+    static void drawSurface(QPainter& painter, const SurfaceGeometry& geometry, const ButtonSurfaceOptions& options);
     static void drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options);
 
     static QMargins contentMargins(const QWidget& button);

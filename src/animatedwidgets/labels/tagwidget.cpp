@@ -1,5 +1,7 @@
 #include "animatedwidgets/labels/tagwidget.h"
-#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/utils/paintutils.h"
@@ -19,7 +21,7 @@ namespace animatedwidgets {
 
 struct TagWidget::Private {
     explicit Private(TagWidget* owner)
-        : m_glass(std::make_unique<GlassSurface>(owner))
+        : m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
     }
 
@@ -32,7 +34,8 @@ struct TagWidget::Private {
     QString m_text;
     QIcon m_icon;
     HoverIconButton* m_closeButton = nullptr;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    const SurfaceGeometry* m_activePaintGeometry = nullptr;
 };
 
 TagWidget::TagWidget(QWidget* parent)
@@ -280,99 +283,103 @@ void TagWidget::setCloseButtonVisible(bool visible) {
 }
 
 GlassStyle TagWidget::glassStyle() const {
-    return d->m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
 bool TagWidget::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassEnabled(bool enabled) {
-    d->m_glass->setEnabled(enabled);
+    PipelineGlassUtils::setGlassEnabled(d->m_pipeline.get(), enabled);
 }
 
 double TagWidget::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassBlurRadius(double radius) {
-    d->m_glass->setBlurRadius(radius);
+    PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), radius);
 }
 
 double TagWidget::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassDownsampleRatio(double ratio) {
-    d->m_glass->setDownsampleRatio(ratio);
+    PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), ratio);
 }
 
 QColor TagWidget::glassTint() const {
-    return d->m_glass->tint();
+    return PipelineGlassUtils::tint(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassTint(const QColor& color) {
-    d->m_glass->setTint(color);
+    PipelineGlassUtils::setTint(d->m_pipeline.get(), color);
 }
 
 double TagWidget::glassSaturation() const {
-    return d->m_glass->saturation();
+    return PipelineGlassUtils::saturation(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassSaturation(double saturation) {
-    d->m_glass->setSaturation(saturation);
+    PipelineGlassUtils::setSaturation(d->m_pipeline.get(), saturation);
 }
 
 double TagWidget::glassBrightness() const {
-    return d->m_glass->brightness();
+    return PipelineGlassUtils::brightness(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassBrightness(double brightness) {
-    d->m_glass->setBrightness(brightness);
+    PipelineGlassUtils::setBrightness(d->m_pipeline.get(), brightness);
 }
 
 double TagWidget::glassHue() const {
-    return d->m_glass->hueDegrees();
+    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassHue(double degrees) {
-    d->m_glass->setHueDegrees(degrees);
+    PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), degrees);
 }
 
 bool TagWidget::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassEdgeHighlight(bool enabled) {
-    d->m_glass->setEdgeHighlight(enabled);
+    PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled);
 }
 
 QColor TagWidget::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassEdgeHighlightColor(const QColor& color) {
-    d->m_glass->setEdgeHighlightColor(color);
+    PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color);
 }
 
 bool TagWidget::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
 }
 
 void TagWidget::setGlassRealtime(bool realtime) {
-    d->m_glass->setRealtime(realtime);
+    PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime);
 }
 
 GlassSurface* TagWidget::glassSurface() const {
-    return d->m_glass.get();
+    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+}
+
+SurfacePipeline* TagWidget::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void TagWidget::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 QSize TagWidget::sizeHint() const {
@@ -428,7 +435,16 @@ void TagWidget::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !d->m_icon.isNull());
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    drawSurface(painter, QRectF(rect()));
+
+    const QRectF surfaceRect(rect());
+    const qreal strokeWidth = d->m_style.borderWidth > 0 ? qreal(d->m_style.borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, surfaceRect, d->m_style.border, strokeWidth);
+    const qreal radius = qBound(0.0, qreal(d->m_style.cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(surfaceRect, radius, false, strokeWidth, border.rect);
+
+    d->m_activePaintGeometry = &geometry;
+    drawSurface(painter, surfaceRect);
+    d->m_activePaintGeometry = nullptr;
 
     const int padding = d->m_style.contentPadding + d->m_style.borderWidth;
     QRect bounds = WidgetMarginUtils::contentRect(*this).adjusted(padding, 3, -padding, -3);
@@ -440,28 +456,38 @@ void TagWidget::paintEvent(QPaintEvent*) {
             bounds.adjust(reserved, 0, 0, 0);
     }
     drawContent(painter, QRectF(bounds));
+
+    if (d->m_pipeline && !geometry.isEmpty())
+        d->m_pipeline->paintAfterContent(painter, geometry);
 }
 
 void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
     if (rect.isEmpty())
         return;
+
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     const qreal strokeWidth = d->m_style.borderWidth > 0 ? qreal(d->m_style.borderWidth) : 0.0;
     const auto border = PaintUtils::borderStroke(painter, rect, d->m_style.border, strokeWidth);
     const qreal radius = qBound(0.0, qreal(d->m_style.cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    if (auto* glass = glassSurface(); glass && glass->isEnabled())
-        glass->paintBackdrop(painter, rect, radius);
-    const SurfaceFill fill = d->m_style.resolvedBackgroundFill();
-    if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
-        SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_fillCache);
-    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, radius, radius);
-    }
-    if (auto* glass = glassSurface(); glass && glass->isEnabled())
-        glass->paintEdgeHighlight(painter, rect, radius, strokeWidth > 0.0 ? strokeWidth : 1.0);
+    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
+        ? *d->m_activePaintGeometry
+        : SurfaceGeometry::fromRect(rect, radius, false, strokeWidth, border.rect);
+
+    d->m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &geometry](QPainter& targetPainter) {
+            const SurfaceFill fill = d->m_style.resolvedBackgroundFill();
+            if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
+                SurfaceFillPainter::paint(targetPainter, geometry.effectiveFillRect(), fill, geometry.cornerRadius, false, &d->m_fillCache);
+        },
+        [&border, strokeWidth, &geometry](QPainter& targetPainter) {
+            if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+                targetPainter.setBrush(Qt::NoBrush);
+                targetPainter.setPen(border.pen);
+                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), geometry.cornerRadius, geometry.cornerRadius);
+            }
+        });
     painter.restore();
 }
 

@@ -45,7 +45,6 @@ target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 set(animatedwidgets_style_sources
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
-    include/animatedwidgets/style/surfaceeffectstyle.h
     include/animatedwidgets/style/surfacefill.h
     src/animatedwidgets/style/surfacefill.cpp
     include/animatedwidgets/style/surfacefillpainter.h
@@ -182,6 +181,21 @@ set(animatedwidgets_comboboxes_sources
 set(animatedwidgets_containers_sources
     include/animatedwidgets/containers/cardbox.h
     src/animatedwidgets/containers/cardbox.cpp
+)
+
+set(animatedwidgets_effects_sources
+    include/animatedwidgets/effects/sheeneffect.h
+    src/animatedwidgets/effects/sheeneffect.cpp
+    include/animatedwidgets/effects/spotlighteffect.h
+    src/animatedwidgets/effects/spotlighteffect.cpp
+    include/animatedwidgets/effects/surfacegeometry.h
+    include/animatedwidgets/effects/surfacepipeline.h
+    src/animatedwidgets/effects/surfacepipeline.cpp
+    include/animatedwidgets/effects/visualeffect.h
+    src/animatedwidgets/effects/visualeffect.cpp
+
+    src/animatedwidgets/effects/internal/pipelineeffectutils.h
+    src/animatedwidgets/effects/internal/pipelineglassutils.h
 )
 
 set(animatedwidgets_glass_sources
@@ -356,6 +370,8 @@ set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/iconpainter.cpp
     include/animatedwidgets/utils/iconspin.h
     src/animatedwidgets/utils/iconspin.cpp
+    src/animatedwidgets/utils/imageblurutils.cpp
+    src/animatedwidgets/utils/imageblurutils.h
     src/animatedwidgets/utils/inputcontextmenu.cpp
     src/animatedwidgets/utils/inputcontextmenu.h
     src/animatedwidgets/utils/inputsurfacefillstate.cpp
@@ -367,8 +383,6 @@ set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/textsearchutils.h
     src/animatedwidgets/utils/treemodelutils.cpp
     src/animatedwidgets/utils/treemodelutils.h
-    include/animatedwidgets/style/surfaceeffect.h
-    src/animatedwidgets/style/surfaceeffect.cpp
     include/animatedwidgets/utils/widgetmarginutils.h
     src/animatedwidgets/utils/widgetresources.h
 )
@@ -379,6 +393,7 @@ add_library(AnimatedWidgetsWidgets
     ${animatedwidgets_calendars_sources}
     ${animatedwidgets_comboboxes_sources}
     ${animatedwidgets_containers_sources}
+    ${animatedwidgets_effects_sources}
     ${animatedwidgets_glass_sources}
     ${animatedwidgets_inputs_sources}
     ${animatedwidgets_labels_sources}

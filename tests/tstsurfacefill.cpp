@@ -5,6 +5,10 @@
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/effects/visualeffect.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/lineedit.h"
@@ -17,12 +21,13 @@
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider2.h"
-#include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/switches/switch.h"
+#include "animatedwidgets/utils/imageblurutils.h"
 
+#include <QHoverEvent>
 #include <QImage>
 #include <QPainter>
 #include <QPixmap>
@@ -43,6 +48,8 @@ private slots:
     void auroraGradientAndGrain();
     void surfaceEffectSheenAndSpotlight();
     void controlsSurfaceFillIntegration();
+    void surfacePipelineArchitecture();
+    void surfacePipelineSafetyAndIntegration();
 };
 
 void SurfaceFillTest::cssRoundTrip() {
@@ -690,7 +697,7 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
         "}"));
     card.ensurePolished();
     QVERIFY(card.isSheenEnabled());
-    QCOMPARE(card.sheenTrigger(), SurfaceEffectStyle::SheenTrigger::Manual);
+    QCOMPARE(card.sheenTrigger(), SheenEffect::Trigger::Manual);
     QVERIFY(card.isSpotlightEnabled());
     QVERIFY(qFuzzyCompare(card.spotlightRadius() + 1.0, 61.0));
     QVERIFY(card.spotlightBorderHighlight());
@@ -698,7 +705,7 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     // Render spotlight centered at (30, 20): nearby interior & top-left border brighten while far corner stays dark.
     card.setSpotlightColor(QColor(180, 220, 255, 190));
     card.setSpotlightBorderColor(QColor(220, 240, 255, 240));
-    card.surfaceEffect()->setSpotlightState(QPointF(30.0, 20.0), 1.0);
+    card.surfacePipeline()->ensureEffect<SpotlightEffect>()->setState(QPointF(30.0, 20.0), 1.0);
     QImage spotShot(card.size(), QImage::Format_ARGB32_Premultiplied);
     spotShot.fill(Qt::transparent);
     card.render(&spotShot, QPoint(), QRegion(), QWidget::RenderFlags());
@@ -712,33 +719,35 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     // Disable spotlight and render sheen at midpoint (0.5): center band brightens while corners remain dark.
     card.setSpotlightEnabled(false);
     card.setSheenColor(QColor(255, 255, 255, 200));
-    card.surfaceEffect()->setSheenProgress(0.5);
+    card.surfacePipeline()->ensureEffect<SheenEffect>()->setProgress(0.5);
     QImage sheenShot(card.size(), QImage::Format_ARGB32_Premultiplied);
     sheenShot.fill(Qt::transparent);
     card.render(&sheenShot, QPoint(), QRegion(), QWidget::RenderFlags());
     QVERIFY(sheenShot.pixelColor(80, 40).lightness() > sheenShot.pixelColor(6, 6).lightness() + 50);
 
-    // FilledButton shares the exact same SurfaceEffect API and playSheen / stopSheen lifecycle.
+    // FilledButton shares the exact same SurfacePipeline SheenEffect API and playSheen / stopSheen lifecycle.
     FilledButton button;
     button.setAnimationDuration(0);
     button.setCornerRadius(0);
     button.setBackgroundNormal(QColor(QStringLiteral("#1e293b")));
     button.setSheenEnabled(true);
-    button.setSheenTrigger(SurfaceEffectStyle::SheenTrigger::Manual);
+    button.setSheenTrigger(SheenEffect::Trigger::Manual);
     button.setSheenDuration(60);
+    auto* buttonSheen = button.surfacePipeline()->effect<SheenEffect>();
+    QVERIFY(buttonSheen != nullptr);
     button.playSheen();
-    QVERIFY(button.surfaceEffect()->isSheenRunning());
-    QTRY_VERIFY_WITH_TIMEOUT(!button.surfaceEffect()->isSheenRunning(), 1000);
+    QVERIFY(buttonSheen->isRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(!buttonSheen->isRunning(), 1000);
 
     // Loop mode automatically restarts after sheenInterval once a sweep finishes.
     button.show();
     button.setSheenInterval(30);
-    button.setSheenTrigger(SurfaceEffectStyle::SheenTrigger::Loop);
-    QTRY_VERIFY_WITH_TIMEOUT(button.surfaceEffect()->isSheenRunning(), 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(!button.surfaceEffect()->isSheenRunning(), 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(button.surfaceEffect()->isSheenRunning(), 1000);
+    button.setSheenTrigger(SheenEffect::Trigger::Loop);
+    QTRY_VERIFY_WITH_TIMEOUT(buttonSheen->isRunning(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!buttonSheen->isRunning(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(buttonSheen->isRunning(), 1000);
     button.stopSheen();
-    QVERIFY(!button.surfaceEffect()->isSheenRunning());
+    QVERIFY(!buttonSheen->isRunning());
     button.hide();
 
     // Adaptive hover/press derivation for translucent and very dark fills.
@@ -988,6 +997,610 @@ void SurfaceFillTest::controlsSurfaceFillIntegration() {
     range.setValues({0, 0});
     range.setRailNormal(QColor(255, 255, 255, 40));
     verifyTrackGlass(range, QPoint(90, 15));
+}
+
+namespace {
+
+class RecordingEffect final : public VisualEffect {
+public:
+    RecordingEffect(QString id, RenderPasses passes, int order, QStringList* log, int* eventCount = nullptr)
+        : m_id(std::move(id))
+        , m_passes(passes)
+        , m_log(log)
+        , m_eventCount(eventCount)
+    {
+        setZOrder(order);
+    }
+
+    QString effectId() const override {
+        return m_id;
+    }
+
+    RenderPasses renderPasses() const override {
+        return m_passes;
+    }
+
+    bool wantsHoverEvents() const override {
+        return true;
+    }
+
+    void handleHostEvent(QWidget*, QEvent* event) override {
+        if (m_eventCount && event->type() == QEvent::HoverMove)
+            ++(*m_eventCount);
+    }
+
+    void paint(QPainter&, RenderPass pass, const SurfaceGeometry&) const override {
+        if (m_log)
+            m_log->push_back(QStringLiteral("%1:%2").arg(m_id).arg(static_cast<unsigned int>(pass)));
+    }
+
+private:
+    QString m_id;
+    RenderPasses m_passes;
+    QStringList* m_log = nullptr;
+    int* m_eventCount = nullptr;
+};
+
+} // namespace
+
+void SurfaceFillTest::surfacePipelineArchitecture() {
+    // FilledButton keeps GlassSurface and VisualEffects lazy until actually configured or accessed.
+    FilledButton button;
+    button.setAnimationDuration(0);
+    button.resize(120, 36);
+    QVERIFY(button.surfacePipeline() != nullptr);
+    QVERIFY(!button.surfacePipeline()->hasGlass());
+    QVERIFY(button.surfacePipeline()->effects().isEmpty());
+
+    QImage btnShot(button.size(), QImage::Format_ARGB32_Premultiplied);
+    btnShot.fill(Qt::transparent);
+    button.render(&btnShot, QPoint(), QRegion(), QWidget::RenderFlags());
+    QVERIFY(!button.surfacePipeline()->hasGlass());
+    QVERIFY(button.surfacePipeline()->effects().isEmpty());
+
+    // Setting default values does not eagerly allocate GlassSurface; enabling glass does.
+    button.setGlassBlurRadius(GlassStyle{}.blurRadius);
+    QVERIFY(!button.surfacePipeline()->hasGlass());
+    button.setGlassEnabled(true);
+    QVERIFY(button.surfacePipeline()->hasGlass());
+    QVERIFY(button.isGlassEnabled());
+
+    // CardBox properties and SurfacePipeline effects stay synchronized directly.
+    CardBox card;
+    QVERIFY(card.surfacePipeline() != nullptr);
+    QVERIFY(card.surfacePipeline()->effects().isEmpty());
+    card.setSheenEnabled(true);
+    auto* sheen = card.surfacePipeline()->effect<SheenEffect>();
+    QVERIFY(sheen != nullptr);
+    QVERIFY(sheen->isEnabled());
+    sheen->setAngle(42.0);
+    QCOMPARE(card.sheenAngle(), 42.0);
+
+    // Custom VisualEffects execute in strict pass order and zOrder within a pass, with single eventFilter dispatch.
+    QWidget host;
+    host.resize(100, 40);
+    SurfacePipeline pipeline(&host);
+    QStringList paintLog;
+    int hoverEvents = 0;
+
+    auto* lateOverlay = pipeline.addEffect(std::make_unique<RecordingEffect>(
+        QStringLiteral("late"), VisualEffect::RenderPass::FillOverlay, 25, &paintLog, &hoverEvents));
+    auto* earlyOverlay = pipeline.addEffect(std::make_unique<RecordingEffect>(
+        QStringLiteral("early"), VisualEffect::RenderPass::FillOverlay, 5, &paintLog));
+    auto* multiPass = pipeline.addEffect(std::make_unique<RecordingEffect>(
+        QStringLiteral("multi"),
+        VisualEffect::RenderPass::BehindSurface | VisualEffect::RenderPass::Backdrop
+            | VisualEffect::RenderPass::InnerOverlay | VisualEffect::RenderPass::Border
+            | VisualEffect::RenderPass::Foreground,
+        10, &paintLog));
+
+    // Disabled effects receive no events and paint nothing.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
+    QHoverEvent hoverMove(QEvent::HoverMove, QPointF(20, 20), QPointF(20, 20), QPointF(10, 10));
+#else
+    QHoverEvent hoverMove(QEvent::HoverMove, QPointF(20, 20), QPointF(10, 10));
+#endif
+    QCoreApplication::sendEvent(&host, &hoverMove);
+    QCOMPARE(hoverEvents, 0);
+
+    lateOverlay->setEnabled(true);
+    earlyOverlay->setEnabled(true);
+    multiPass->setEnabled(true);
+    QVERIFY(host.testAttribute(Qt::WA_Hover));
+
+    QCoreApplication::sendEvent(&host, &hoverMove);
+    QCOMPARE(hoverEvents, 1);
+
+    QImage canvas(100, 40, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+    QPainter painter(&canvas);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(QRectF(0, 0, 100, 40), 6.0, false, 1.0);
+    pipeline.paintBeforeContent(
+        painter, geometry,
+        [&paintLog](QPainter&) { paintLog.push_back(QStringLiteral("fill")); },
+        [&paintLog](QPainter&) { paintLog.push_back(QStringLiteral("border")); });
+    pipeline.paintAfterContent(painter, geometry);
+
+    const QStringList expected = {
+        QStringLiteral("multi:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::BehindSurface)),
+        QStringLiteral("multi:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::Backdrop)),
+        QStringLiteral("fill"),
+        QStringLiteral("early:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::FillOverlay)),
+        QStringLiteral("late:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::FillOverlay)),
+        QStringLiteral("multi:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::InnerOverlay)),
+        QStringLiteral("border"),
+        QStringLiteral("multi:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::Border)),
+        QStringLiteral("multi:%1").arg(static_cast<unsigned int>(VisualEffect::RenderPass::Foreground)),
+    };
+    QCOMPARE(paintLog, expected);
+
+    // Removing an effect detaches it and stops further event delivery.
+    QVERIFY(pipeline.removeEffect(QStringLiteral("late")));
+    QCoreApplication::sendEvent(&host, &hoverMove);
+    QCOMPARE(hoverEvents, 1);
+
+    // Shared ImageBlurUtils produces blurred pixels spreading outside a crisp rectangle.
+    QImage sharp(40, 40, QImage::Format_ARGB32_Premultiplied);
+    sharp.fill(Qt::black);
+    {
+        QPainter p(&sharp);
+        p.fillRect(14, 14, 12, 12, Qt::white);
+    }
+    const QImage blurred = ImageBlurUtils::blur(sharp, 6.0, 1.0);
+    QCOMPARE(blurred.size(), sharp.size());
+    QVERIFY(blurred.pixelColor(11, 20).red() > 15);
+    QVERIFY(blurred.pixelColor(20, 20).red() > blurred.pixelColor(11, 20).red());
+}
+
+namespace {
+
+class CallbackEffect final : public VisualEffect {
+public:
+    CallbackEffect(QString id, RenderPasses passes, int order = 0)
+        : m_id(std::move(id))
+        , m_passes(passes)
+    {
+        setZOrder(order);
+    }
+
+    QString effectId() const override {
+        return m_id;
+    }
+
+    RenderPasses renderPasses() const override {
+        return m_passes;
+    }
+
+    bool wantsHoverEvents() const override {
+        return m_wantsHover;
+    }
+
+    bool isActive() const override {
+        return isEnabled() && m_active;
+    }
+
+    void setActiveFlag(bool active) {
+        m_active = active;
+    }
+
+    void handleHostEvent(QWidget* host, QEvent* event) override {
+        if (onEvent)
+            onEvent(host, event);
+    }
+
+    void paint(QPainter& painter, RenderPass pass, const SurfaceGeometry& geometry) const override {
+        if (onPaint)
+            onPaint(painter, pass, geometry);
+    }
+
+    bool m_wantsHover = false;
+    bool m_active = true;
+    std::function<void(QWidget*, QEvent*)> onEvent;
+    std::function<void(QPainter&, RenderPass, const SurfaceGeometry&)> onPaint;
+
+private:
+    QString m_id;
+    RenderPasses m_passes;
+};
+
+} // namespace
+
+void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
+    QWidget host;
+    host.resize(120, 48);
+
+    // 1. Synchronous removal during effectsChanged() from setEnabled/setZOrder/addEffect does not UAF.
+    {
+        SurfacePipeline safePipe(&host);
+        auto* ephemeral = safePipe.addEffect(std::make_unique<CallbackEffect>(
+            QStringLiteral("ephemeral"), VisualEffect::RenderPass::FillOverlay, 10));
+        QPointer<VisualEffect> ephemeralGuard(ephemeral);
+
+        QMetaObject::Connection conn = QObject::connect(&safePipe, &SurfacePipeline::effectsChanged, [&] {
+            safePipe.removeEffect(QStringLiteral("ephemeral"));
+        });
+        ephemeral->setEnabled(true);
+        QObject::disconnect(conn);
+        QVERIFY(ephemeralGuard.isNull());
+        QVERIFY(safePipe.effect(QStringLiteral("ephemeral")) == nullptr);
+
+        // Removing an effect inside addEffect()'s effectsChanged() must return nullptr.
+        conn = QObject::connect(&safePipe, &SurfacePipeline::effectsChanged, [&] {
+            safePipe.removeEffect(QStringLiteral("ephemeral2"));
+        });
+        auto added = std::make_unique<CallbackEffect>(QStringLiteral("ephemeral2"), VisualEffect::RenderPass::FillOverlay, 10);
+        added->setEnabled(true);
+        VisualEffect* returned = safePipe.addEffect(std::move(added));
+        QObject::disconnect(conn);
+        QCOMPARE(returned, nullptr);
+        QVERIFY(safePipe.effect(QStringLiteral("ephemeral2")) == nullptr);
+
+        // Replacing an effect inside addEffect()'s effectsChanged() must also return nullptr for the superseded instance.
+        bool replacedOnce = false;
+        conn = QObject::connect(&safePipe, &SurfacePipeline::effectsChanged, [&] {
+            if (replacedOnce)
+                return;
+            replacedOnce = true;
+            auto replacement = std::make_unique<CallbackEffect>(QStringLiteral("replaceable"), VisualEffect::RenderPass::FillOverlay, 15);
+            replacement->setEnabled(true);
+            safePipe.addEffect(std::move(replacement));
+        });
+        auto original = std::make_unique<CallbackEffect>(QStringLiteral("replaceable"), VisualEffect::RenderPass::FillOverlay, 5);
+        original->setEnabled(true);
+        VisualEffect* firstReturned = safePipe.addEffect(std::move(original));
+        QObject::disconnect(conn);
+        QCOMPARE(firstReturned, nullptr);
+        QVERIFY(safePipe.effect(QStringLiteral("replaceable")) != nullptr);
+        QCOMPARE(safePipe.effect(QStringLiteral("replaceable"))->zOrder(), 15);
+    }
+
+    // 3. Removing subsequent effects or clearing during paintPass() skips removed effects and isolates painter state.
+    {
+        SurfacePipeline paintPipe(&host);
+        QStringList painted;
+        qreal observedOpacity = -1.0;
+        bool observedIdentity = false;
+
+        auto first = std::make_unique<CallbackEffect>(QStringLiteral("first"), VisualEffect::RenderPass::FillOverlay, 1);
+        first->setEnabled(true);
+        first->onPaint = [&](QPainter& p, VisualEffect::RenderPass, const SurfaceGeometry&) {
+            painted.push_back(QStringLiteral("first"));
+            p.setOpacity(0.15);
+            p.translate(20.0, 20.0);
+            paintPipe.removeEffect(QStringLiteral("second"));
+        };
+
+        auto second = std::make_unique<CallbackEffect>(QStringLiteral("second"), VisualEffect::RenderPass::FillOverlay, 2);
+        second->setEnabled(true);
+        second->onPaint = [&](QPainter&, VisualEffect::RenderPass, const SurfaceGeometry&) {
+            painted.push_back(QStringLiteral("second"));
+        };
+
+        auto third = std::make_unique<CallbackEffect>(QStringLiteral("third"), VisualEffect::RenderPass::FillOverlay, 3);
+        third->setEnabled(true);
+        third->onPaint = [&](QPainter& p, VisualEffect::RenderPass, const SurfaceGeometry&) {
+            painted.push_back(QStringLiteral("third"));
+            observedOpacity = p.opacity();
+            observedIdentity = p.transform().isIdentity();
+            paintPipe.clearEffects();
+        };
+
+        auto fourth = std::make_unique<CallbackEffect>(QStringLiteral("fourth"), VisualEffect::RenderPass::FillOverlay, 4);
+        fourth->setEnabled(true);
+        fourth->onPaint = [&](QPainter&, VisualEffect::RenderPass, const SurfaceGeometry&) {
+            painted.push_back(QStringLiteral("fourth"));
+        };
+
+        paintPipe.addEffect(std::move(first));
+        paintPipe.addEffect(std::move(second));
+        paintPipe.addEffect(std::move(third));
+        paintPipe.addEffect(std::move(fourth));
+
+        QImage canvas(120, 48, QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::transparent);
+        QPainter painter(&canvas);
+        paintPipe.paintPass(painter, VisualEffect::RenderPass::FillOverlay,
+                            SurfaceGeometry::fromRect(QRectF(0, 0, 120, 48)));
+        QCOMPARE(painted, QStringList({QStringLiteral("first"), QStringLiteral("third")}));
+        QVERIFY(qFuzzyCompare(observedOpacity, 1.0));
+        QVERIFY(observedIdentity);
+        QVERIFY(paintPipe.effects().isEmpty());
+    }
+
+    // 4. Adding and replacing a pre-enabled static effect triggers updated() immediately.
+    {
+        SurfacePipeline refreshPipe(&host);
+        int updatedCount = 0;
+        QObject::connect(&refreshPipe, &SurfacePipeline::updated, [&] { ++updatedCount; });
+
+        auto preEnabled = std::make_unique<CallbackEffect>(QStringLiteral("static"), VisualEffect::RenderPass::FillOverlay, 1);
+        preEnabled->setEnabled(true);
+        refreshPipe.addEffect(std::move(preEnabled));
+        QCOMPARE(updatedCount, 1);
+
+        auto replacement = std::make_unique<CallbackEffect>(QStringLiteral("static"), VisualEffect::RenderPass::FillOverlay, 2);
+        replacement->setEnabled(true);
+        refreshPipe.addEffect(std::move(replacement));
+        QCOMPARE(updatedCount, 2);
+    }
+
+    // 5. isEnabled() governs event dispatch while isActive() governs current-frame painting.
+    {
+        SurfacePipeline activePipe(&host);
+        int hoverCount = 0;
+        int paintCount = 0;
+
+        auto triggerable = std::make_unique<CallbackEffect>(QStringLiteral("trigger"), VisualEffect::RenderPass::FillOverlay, 1);
+        triggerable->m_wantsHover = true;
+        triggerable->setActiveFlag(false);
+        CallbackEffect* rawTrigger = triggerable.get();
+        triggerable->onEvent = [&](QWidget*, QEvent* event) {
+            if (event->type() == QEvent::HoverEnter) {
+                ++hoverCount;
+                rawTrigger->setActiveFlag(true);
+            }
+        };
+        triggerable->onPaint = [&](QPainter&, VisualEffect::RenderPass, const SurfaceGeometry&) {
+            ++paintCount;
+        };
+        triggerable->setEnabled(true);
+        activePipe.addEffect(std::move(triggerable));
+
+        QVERIFY(!activePipe.hasActiveEffects());
+        QVERIFY(!activePipe.hasEffectInPass(VisualEffect::RenderPass::FillOverlay));
+
+        QImage canvas(120, 48, QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::transparent);
+        QPainter painter(&canvas);
+        const SurfaceGeometry geo = SurfaceGeometry::fromRect(QRectF(0, 0, 120, 48));
+        activePipe.paintPass(painter, VisualEffect::RenderPass::FillOverlay, geo);
+        QCOMPARE(paintCount, 0);
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
+        QHoverEvent hoverEnter(QEvent::HoverEnter, QPointF(10, 10), QPointF(10, 10), QPointF(0, 0));
+#else
+        QHoverEvent hoverEnter(QEvent::HoverEnter, QPointF(10, 10), QPointF(0, 0));
+#endif
+        QCoreApplication::sendEvent(&host, &hoverEnter);
+        QCOMPARE(hoverCount, 1);
+        QVERIFY(activePipe.hasActiveEffects());
+        QVERIFY(activePipe.hasEffectInPass(VisualEffect::RenderPass::FillOverlay));
+        activePipe.paintPass(painter, VisualEffect::RenderPass::FillOverlay, geo);
+        QCOMPARE(paintCount, 1);
+
+        rawTrigger->setActiveFlag(false);
+        QVERIFY(!activePipe.hasActiveEffects());
+        activePipe.paintPass(painter, VisualEffect::RenderPass::FillOverlay, geo);
+        QCOMPARE(paintCount, 1);
+
+        // Built-in SheenEffect and SpotlightEffect follow the same enabled-vs-active rule.
+        auto* sheen = activePipe.ensureEffect<SheenEffect>();
+        sheen->setTrigger(SheenEffect::Trigger::Manual);
+        sheen->setEnabled(true);
+        QVERIFY(!sheen->isActive());
+        sheen->setProgress(0.5);
+        QVERIFY(sheen->isActive());
+        sheen->stop();
+        QVERIFY(!sheen->isActive());
+
+        auto* spotlight = activePipe.ensureEffect<SpotlightEffect>();
+        spotlight->setEnabled(true);
+        QVERIFY(!spotlight->isActive());
+        spotlight->setState(QPointF(20, 20), 0.8);
+        QVERIFY(spotlight->isActive());
+        spotlight->setState(QPointF(20, 20), 0.0);
+        QVERIFY(!spotlight->isActive());
+    }
+
+    // 6. CardBox and ShadowWidget share a single GlassSurface and execute the unified pipeline order once.
+    {
+        CardBox card;
+        card.setShadowVisible(true);
+        card.setShadowRadius(10);
+        card.setShadowOffset(QPoint(0, 0));
+        card.setCornerRadius(0);
+        card.setBorderVisible(true);
+        card.setBorderWidth(2);
+        card.setBorderColor(QColor(20, 20, 20, 255));
+        card.setBackgroundColor(QColor(255, 255, 255, 30));
+        card.resize(140, 80);
+
+        QVERIFY(!card.surfacePipeline()->hasGlass());
+        card.setGlassEnabled(true);
+        card.setGlassEdgeHighlight(true);
+        card.setGlassEdgeHighlightColor(QColor(0, 255, 0, 230));
+        QVERIFY(card.surfacePipeline()->hasGlass());
+        QVERIFY(card.surfacePipeline()->isGlassEnabled());
+        QCOMPARE(card.glassSurface(), card.surfacePipeline()->glass(true));
+
+        card.surfacePipeline()->glass(true)->setBlurRadius(10.0);
+        QCOMPARE(card.glassBlurRadius(), 10.0);
+
+        QImage backdrop(140, 80, QImage::Format_ARGB32_Premultiplied);
+        backdrop.fill(QColor(210, 30, 30));
+        card.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
+        card.glassSurface()->setImageAnchor(&card);
+        card.glassSurface()->setBackgroundImage(backdrop);
+        card.glassSurface()->refreshBackdropNow();
+        QVERIFY(card.glassSurface()->backdropGlobalRect().contains(
+            QRect(card.mapToGlobal(card.contentRect().topLeft()), card.contentRect().size())));
+
+        QImage cardShot(card.size(), QImage::Format_ARGB32_Premultiplied);
+        cardShot.fill(Qt::transparent);
+
+        QVector<VisualEffect::RenderPass> passes;
+        QColor pixelAtBehind;
+        QColor pixelAtBackdrop;
+        QColor edgeAtBorder;
+        QColor edgeAtForeground;
+        auto probe = std::make_unique<CallbackEffect>(
+            QStringLiteral("card-probe"),
+            VisualEffect::RenderPass::BehindSurface | VisualEffect::RenderPass::Backdrop
+                | VisualEffect::RenderPass::FillOverlay | VisualEffect::RenderPass::Border
+                | VisualEffect::RenderPass::Foreground,
+            10);
+        probe->setEnabled(true);
+        probe->onPaint = [&](QPainter&, VisualEffect::RenderPass pass, const SurfaceGeometry&) {
+            passes.push_back(pass);
+            if (pass == VisualEffect::RenderPass::BehindSurface)
+                pixelAtBehind = cardShot.pixelColor(70, 40);
+            else if (pass == VisualEffect::RenderPass::Backdrop)
+                pixelAtBackdrop = cardShot.pixelColor(70, 40);
+            else if (pass == VisualEffect::RenderPass::Border)
+                edgeAtBorder = cardShot.pixelColor(70, 10);
+            else if (pass == VisualEffect::RenderPass::Foreground)
+                edgeAtForeground = cardShot.pixelColor(70, 10);
+        };
+        card.surfacePipeline()->addEffect(std::move(probe));
+
+        card.render(&cardShot, QPoint(), QRegion(), QWidget::RenderFlags());
+
+        QCOMPARE(passes, QVector<VisualEffect::RenderPass>({
+            VisualEffect::RenderPass::BehindSurface,
+            VisualEffect::RenderPass::Backdrop,
+            VisualEffect::RenderPass::FillOverlay,
+            VisualEffect::RenderPass::Border,
+            VisualEffect::RenderPass::Foreground,
+        }));
+        // BehindSurface runs before glass backdrop, while Backdrop runs after glass backdrop.
+        QVERIFY(pixelAtBehind.red() < 50);
+        QVERIFY(pixelAtBackdrop.red() > 140);
+        QVERIFY(pixelAtBackdrop.red() > pixelAtBackdrop.blue() + 100);
+        // Border runs before glass edge highlight, while Foreground runs after glass edge highlight.
+        QVERIFY(edgeAtForeground.green() > edgeAtBorder.green() + 80);
+    }
+
+    // 7. BorderedButton passes the exact same SurfaceGeometry to FillOverlay and Foreground.
+    {
+        BorderedButton button;
+        button.setAnimationDuration(0);
+        button.setBorderWidth(4.0);
+        button.setCornerRadius(8);
+        button.resize(120, 44);
+
+        SurfaceGeometry fillOverlayGeo;
+        SurfaceGeometry foregroundGeo;
+        auto geoProbe = std::make_unique<CallbackEffect>(
+            QStringLiteral("geo-probe"),
+            VisualEffect::RenderPass::FillOverlay | VisualEffect::RenderPass::Foreground,
+            10);
+        geoProbe->setEnabled(true);
+        geoProbe->onPaint = [&](QPainter&, VisualEffect::RenderPass pass, const SurfaceGeometry& geo) {
+            if (pass == VisualEffect::RenderPass::FillOverlay)
+                fillOverlayGeo = geo;
+            else if (pass == VisualEffect::RenderPass::Foreground)
+                foregroundGeo = geo;
+        };
+        button.surfacePipeline()->addEffect(std::move(geoProbe));
+
+        QImage btnShot(button.size(), QImage::Format_ARGB32_Premultiplied);
+        btnShot.fill(Qt::transparent);
+        button.render(&btnShot, QPoint(), QRegion(), QWidget::RenderFlags());
+
+        QCOMPARE(foregroundGeo.outerRect(), fillOverlayGeo.outerRect());
+        QCOMPARE(foregroundGeo.effectiveFillRect(), fillOverlayGeo.effectiveFillRect());
+        QCOMPARE(foregroundGeo.borderWidth, 4.0);
+        QCOMPARE(fillOverlayGeo.borderWidth, 4.0);
+        QCOMPARE(foregroundGeo.cornerRadius, fillOverlayGeo.cornerRadius);
+        QCOMPARE(foregroundGeo.fillClipPath(), fillOverlayGeo.fillClipPath());
+        QVERIFY(foregroundGeo.effectiveFillRect().width() < foregroundGeo.outerRect().width());
+    }
+
+    // 8. Migrated box-model widgets (LineEdit, CompositeLineEdit, SpinBox, PlainTextEdit, ComboBox, TagWidget, PopupMenu)
+    // keep GlassSurface lazy and run unified FillOverlay + Border + Foreground SurfacePipeline passes.
+    {
+        auto verifyWidgetPipeline = [](auto& widget, int expectedBorderWidth, bool checkForegroundGeometry) {
+            QVERIFY(widget.surfacePipeline() != nullptr);
+            QVERIFY(!widget.surfacePipeline()->hasGlass());
+
+            SurfaceGeometry fillGeo;
+            SurfaceGeometry fgGeo;
+            QVector<VisualEffect::RenderPass> passes;
+            auto probe = std::make_unique<CallbackEffect>(
+                QStringLiteral("widget-probe"),
+                VisualEffect::RenderPass::FillOverlay | VisualEffect::RenderPass::Border
+                    | VisualEffect::RenderPass::Foreground,
+                10);
+            probe->setEnabled(true);
+            probe->onPaint = [&](QPainter&, VisualEffect::RenderPass pass, const SurfaceGeometry& geo) {
+                passes.push_back(pass);
+                if (pass == VisualEffect::RenderPass::FillOverlay)
+                    fillGeo = geo;
+                else if (pass == VisualEffect::RenderPass::Foreground)
+                    fgGeo = geo;
+            };
+            widget.surfacePipeline()->addEffect(std::move(probe));
+
+            QImage shot(widget.size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            widget.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
+
+            QVERIFY(!widget.surfacePipeline()->hasGlass());
+            QCOMPARE(passes, QVector<VisualEffect::RenderPass>({
+                VisualEffect::RenderPass::FillOverlay,
+                VisualEffect::RenderPass::Border,
+                VisualEffect::RenderPass::Foreground,
+            }));
+            QCOMPARE(fillGeo.borderWidth, qreal(expectedBorderWidth));
+            if (checkForegroundGeometry) {
+                QCOMPARE(fgGeo.outerRect(), fillGeo.outerRect());
+                QCOMPARE(fgGeo.effectiveFillRect(), fillGeo.effectiveFillRect());
+                QCOMPARE(fgGeo.borderWidth, fillGeo.borderWidth);
+                QCOMPARE(fgGeo.fillClipPath(), fillGeo.fillClipPath());
+            }
+
+            widget.setGlassEnabled(true);
+            QVERIFY(widget.surfacePipeline()->hasGlass());
+            QVERIFY(widget.surfacePipeline()->isGlassEnabled());
+            QCOMPARE(widget.glassSurface(), widget.surfacePipeline()->glass(true));
+        };
+
+        LineEdit lineEdit;
+        lineEdit.setAnimationDuration(0);
+        lineEdit.setBorderWidth(3);
+        lineEdit.resize(140, 34);
+        verifyWidgetPipeline(lineEdit, 3, true);
+
+        CompositeLineEdit compositeEdit;
+        compositeEdit.setAnimationDuration(0);
+        compositeEdit.setBorderWidth(2);
+        compositeEdit.resize(160, 36);
+        verifyWidgetPipeline(compositeEdit, 2, true);
+
+        SpinBox spinBox;
+        spinBox.setAnimationDuration(0);
+        spinBox.setBorderWidth(2);
+        spinBox.resize(140, 34);
+        verifyWidgetPipeline(spinBox, 2, true);
+
+        PlainTextEdit plainText;
+        plainText.setAnimationDuration(0);
+        plainText.setBorderWidth(2);
+        plainText.resize(160, 80);
+        verifyWidgetPipeline(plainText, 2, true);
+
+        ComboBox comboBox;
+        comboBox.setAnimationDuration(0);
+        comboBox.setBorderWidth(3);
+        comboBox.addItem(QStringLiteral("Item A"));
+        comboBox.resize(150, 34);
+        verifyWidgetPipeline(comboBox, 3, true);
+
+        TagWidget tag;
+        tag.setText(QStringLiteral("Tag"));
+        tag.setBorderWidth(2);
+        tag.resize(100, 28);
+        verifyWidgetPipeline(tag, 2, true);
+
+        PopupMenu menu;
+        auto* menuStyle = new DefaultPopupMenuStyle;
+        menuStyle->borderVisible = true;
+        menuStyle->popupBorderWidth = 2;
+        menu.setPopupStyle(menuStyle);
+        menu.setShadowVisible(false);
+        menu.resize(140, 80);
+        verifyWidgetPipeline(menu, 2, true);
+    }
 }
 
 QTEST_MAIN(SurfaceFillTest)

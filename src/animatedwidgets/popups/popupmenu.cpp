@@ -1084,6 +1084,19 @@ qreal PopupMenu::glassEdgeHighlightBorderWidth() const {
     return popupBorderVisible() && popupBorderWidth() > 0 ? qreal(popupBorderWidth()) : 1.0;
 }
 
+SurfaceGeometry PopupMenu::contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    if (!style)
+        return BasePopupDlg::contentSurfaceGeometry(painter, contentRect);
+    if (contentRect.isEmpty())
+        return {};
+
+    const qreal strokeWidth = style->borderVisible ? qreal(qMax(0, style->popupBorderWidth)) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, strokeWidth);
+    const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
+    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, strokeWidth, border.rect);
+}
+
 void PopupMenu::drawContentBackground(QPainter& painter, const QRect& contentRect) {
     const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
     if (!style) {
@@ -1093,15 +1106,29 @@ void PopupMenu::drawContentBackground(QPainter& painter, const QRect& contentRec
     if (contentRect.isEmpty())
         return;
 
+    const SurfaceFill fill = style->resolvedBackgroundFill();
+    if (fill.isEmpty() || (fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
+        return;
+
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     const qreal strokeWidth = style->borderVisible ? qreal(qMax(0, style->popupBorderWidth)) : 0.0;
     const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, strokeWidth);
     const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    const SurfaceFill fill = style->resolvedBackgroundFill();
-    if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
-        SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_backgroundFillCache);
-    if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
+    SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_backgroundFillCache);
+    painter.restore();
+}
+
+void PopupMenu::drawContentBorder(QPainter& painter, const QRect& contentRect) {
+    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
+    if (!style || contentRect.isEmpty() || !style->borderVisible || style->popupBorderWidth <= 0)
+        return;
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, qreal(style->popupBorderWidth));
+    if (border.pen.style() != Qt::NoPen) {
+        const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
         painter.setBrush(Qt::NoBrush);
         painter.setPen(border.pen);
         painter.drawRoundedRect(border.rect, radius, radius);

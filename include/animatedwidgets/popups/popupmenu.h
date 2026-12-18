@@ -209,7 +209,9 @@ protected:
     void hideEvent(QHideEvent* event) override;
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;
+    SurfaceGeometry contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const override;
     void drawContentBackground(QPainter& painter, const QRect& contentRect) override;
+    void drawContentBorder(QPainter& painter, const QRect& contentRect) override;
     virtual bool includeListInAdaptiveHeight() const;
     virtual void applyScrollBarStyle();
     void applyScrollBarStyleTo(QAbstractItemView& view) const;

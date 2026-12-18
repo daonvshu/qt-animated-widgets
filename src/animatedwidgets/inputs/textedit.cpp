@@ -504,6 +504,10 @@ GlassSurface* TextEdit::glassSurface() const {
     return d->m_appearance.glassSurface();
 }
 
+SurfacePipeline* TextEdit::surfacePipeline() const {
+    return d->m_appearance.surfacePipeline();
+}
+
 void TextEdit::refreshGlassBackdrop() {
     d->m_appearance.refreshGlassBackdrop();
 }

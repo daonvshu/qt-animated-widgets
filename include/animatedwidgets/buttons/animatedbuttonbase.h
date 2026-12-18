@@ -1,18 +1,21 @@
 #pragma once
 
 #include "animatedwidgets/buttons/buttonstate.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/glass/glassstyle.h"
-#include "animatedwidgets/style/surfaceeffectstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
 #include <QPushButton>
 
+#include <functional>
+
 namespace animatedwidgets {
 
 class GlassSurface;
-class SurfaceEffect;
 class SurfaceFillTransition;
+class SurfacePipeline;
 
 class AnimatedButtonBase : public QPushButton {
     Q_OBJECT
@@ -33,7 +36,7 @@ class AnimatedButtonBase : public QPushButton {
     Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
     Q_PROPERTY(bool sheenEnabled READ isSheenEnabled WRITE setSheenEnabled)
-    Q_PROPERTY(animatedwidgets::SurfaceEffectStyle::SheenTrigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
+    Q_PROPERTY(animatedwidgets::SheenEffect::Trigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
     Q_PROPERTY(QColor sheenColor READ sheenColor WRITE setSheenColor)
     Q_PROPERTY(double sheenAngle READ sheenAngle WRITE setSheenAngle)
     Q_PROPERTY(double sheenWidth READ sheenWidth WRITE setSheenWidth)
@@ -113,12 +116,10 @@ public:
     GlassSurface* glassSurface() const;
     void refreshGlassBackdrop();
 
-    SurfaceEffectStyle surfaceEffectStyle() const;
-    void setSurfaceEffectStyle(const SurfaceEffectStyle& style);
     bool isSheenEnabled() const;
     void setSheenEnabled(bool enabled);
-    SurfaceEffectStyle::SheenTrigger sheenTrigger() const;
-    void setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger);
+    SheenEffect::Trigger sheenTrigger() const;
+    void setSheenTrigger(SheenEffect::Trigger trigger);
     QColor sheenColor() const;
     void setSheenColor(const QColor& color);
     double sheenAngle() const;
@@ -141,7 +142,7 @@ public:
     void setSpotlightBorderColor(const QColor& color);
     int spotlightFadeDuration() const;
     void setSpotlightFadeDuration(int milliseconds);
-    SurfaceEffect* surfaceEffect() const;
+    SurfacePipeline* surfacePipeline() const;
 
 public slots:
     void playSheen();
@@ -160,6 +161,10 @@ protected:
     QColor solidBackgroundColor(ButtonState state) const;
     void setSolidBackgroundColor(ButtonState state, const QColor& color);
     SurfaceFillTransition* backgroundFillTransition() const;
+    const SurfaceGeometry* activePaintGeometry() const;
+    void paintButtonLayers(QPainter& painter, const SurfaceGeometry& geometry,
+                           const std::function<void()>& drawSurfaceFn,
+                           const std::function<void()>& drawContentFn);
 
     virtual void updateAnimationTargets(bool immediate) = 0;
     bool event(QEvent* event) override;

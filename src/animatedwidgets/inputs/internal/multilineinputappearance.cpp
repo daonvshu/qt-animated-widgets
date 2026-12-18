@@ -1,6 +1,8 @@
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
-#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/paintutils.h"
@@ -30,8 +32,15 @@ MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, s
         if (m_owner->viewport())
             m_owner->viewport()->update();
     })
-    , m_glass(std::make_unique<GlassSurface>(owner))
+    , m_pipeline(std::make_unique<SurfacePipeline>(owner))
 {
+    QObject::connect(m_pipeline.get(), &SurfacePipeline::updated, &m_connections, [this] {
+        if (!m_owner)
+            return;
+        m_owner->update();
+        if (m_owner->viewport())
+            m_owner->viewport()->update();
+    });
 }
 
 MultilineInputAppearance::~MultilineInputAppearance() = default;
@@ -433,11 +442,11 @@ void MultilineInputAppearance::setScrollBarStyle(const ScrollBarStyle& style) {
 }
 
 GlassStyle MultilineInputAppearance::glassStyle() const {
-    return m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(m_pipeline.get());
 }
 
 void MultilineInputAppearance::setGlassStyle(const GlassStyle& style) {
-    m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(m_pipeline.get(), style);
     if (m_owner) {
         m_owner->update();
         if (m_owner->viewport())
@@ -446,11 +455,15 @@ void MultilineInputAppearance::setGlassStyle(const GlassStyle& style) {
 }
 
 GlassSurface* MultilineInputAppearance::glassSurface() const {
-    return m_glass.get();
+    return PipelineGlassUtils::glassSurface(m_pipeline.get());
+}
+
+SurfacePipeline* MultilineInputAppearance::surfacePipeline() const {
+    return m_pipeline.get();
 }
 
 void MultilineInputAppearance::refreshGlassBackdrop() {
-    m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
 }
 
 QColor MultilineInputAppearance::targetBorderColor() const {
@@ -516,24 +529,33 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
 }
 
 void MultilineInputAppearance::paintFrame(QPainter& painter, const QRectF& rect) const {
+    if (rect.isEmpty())
+        return;
+
     // Paint the scroll area's frame and corner as one surface without reserving a corner widget.
     painter.setRenderHint(QPainter::Antialiasing);
-    if (m_glass && m_glass->isEnabled())
-        m_glass->paintBackdrop(painter, rect, m_cornerRadius);
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), m_borderVisible ? m_borderWidth : 0);
-    m_backgroundFill.paint(painter, border.rect, m_cornerRadius);
-    if (border.pen.style() != Qt::NoPen) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, m_cornerRadius, m_cornerRadius);
-    }
-    if (m_glass && m_glass->isEnabled())
-        m_glass->paintEdgeHighlight(painter, rect, m_cornerRadius, m_borderVisible && m_borderWidth > 0 ? m_borderWidth : 1.0);
+    const qreal strokeWidth = m_borderVisible ? qreal(m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(rect, m_cornerRadius, false, strokeWidth, border.rect);
+
+    m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &geometry](QPainter& targetPainter) {
+            m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), m_cornerRadius);
+        },
+        [this, &border, &geometry](QPainter& targetPainter) {
+            if (border.pen.style() != Qt::NoPen) {
+                targetPainter.setBrush(Qt::NoBrush);
+                targetPainter.setPen(border.pen);
+                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), m_cornerRadius, m_cornerRadius);
+            }
+        });
+    m_pipeline->paintAfterContent(painter, geometry);
 }
 
 void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
-    // Skip re-filling the viewport when non-solid, translucent, or glass-backed so the frame surface shows through cleanly.
-    if ((m_glass && m_glass->isEnabled()) || !m_backgroundFill.isOpaqueSolid())
+    // Skip re-filling the viewport when non-solid, translucent, glass-backed, or layered with active visual effects.
+    if (m_pipeline->isGlassEnabled() || m_pipeline->hasActiveEffects() || !m_backgroundFill.isOpaqueSolid())
         return;
     painter.fillRect(rect, currentBackgroundColor());
 }

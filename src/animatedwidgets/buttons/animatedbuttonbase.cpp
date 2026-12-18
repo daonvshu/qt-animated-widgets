@@ -1,7 +1,8 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/effects/internal/pipelineeffectutils.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
-#include "animatedwidgets/style/surfaceeffect.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
@@ -38,8 +39,7 @@ struct AnimatedButtonBase::Private {
         , m_borderTransition(owner)
         , m_contentTransition(owner)
         , m_backgroundFillTransition(owner)
-        , m_glass(std::make_unique<GlassSurface>(owner))
-        , m_surfaceEffect(std::make_unique<SurfaceEffect>(owner))
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
     }
 
@@ -99,8 +99,8 @@ struct AnimatedButtonBase::Private {
     ValueTransition m_contentTransition;
     SurfaceFillTransition m_backgroundFillTransition;
     std::array<SurfaceFill, 5> m_backgroundFills;
-    std::unique_ptr<GlassSurface> m_glass;
-    std::unique_ptr<SurfaceEffect> m_surfaceEffect;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    const SurfaceGeometry* m_activePaintGeometry = nullptr;
     int m_animationDuration = 300;
     int m_darkerStep = 15;
     bool m_animateContentColor = false;
@@ -290,223 +290,248 @@ void AnimatedButtonBase::setBackgroundChecked(const QColor& color) {
 }
 
 GlassStyle AnimatedButtonBase::glassStyle() const {
-    return d->m_glass->glassStyle();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->glassStyle() : GlassStyle{};
 }
 
 void AnimatedButtonBase::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    if (!d->m_pipeline->hasGlass() && style == GlassStyle{})
+        return;
+    d->m_pipeline->glass(true)->setGlassStyle(style);
 }
 
 bool AnimatedButtonBase::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return d->m_pipeline->isGlassEnabled();
 }
 
 void AnimatedButtonBase::setGlassEnabled(bool enabled) {
-    d->m_glass->setEnabled(enabled);
+    if (!enabled && !d->m_pipeline->hasGlass())
+        return;
+    d->m_pipeline->glass(true)->setEnabled(enabled);
 }
 
 double AnimatedButtonBase::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->blurRadius() : GlassStyle{}.blurRadius;
 }
 
 void AnimatedButtonBase::setGlassBlurRadius(double radius) {
-    d->m_glass->setBlurRadius(radius);
+    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(radius + 1.0, GlassStyle{}.blurRadius + 1.0))
+        return;
+    d->m_pipeline->glass(true)->setBlurRadius(radius);
 }
 
 double AnimatedButtonBase::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->downsampleRatio() : GlassStyle{}.downsampleRatio;
 }
 
 void AnimatedButtonBase::setGlassDownsampleRatio(double ratio) {
-    d->m_glass->setDownsampleRatio(ratio);
+    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(ratio + 1.0, GlassStyle{}.downsampleRatio + 1.0))
+        return;
+    d->m_pipeline->glass(true)->setDownsampleRatio(ratio);
 }
 
 QColor AnimatedButtonBase::glassTint() const {
-    return d->m_glass->tint();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->tint() : GlassStyle{}.tint;
 }
 
 void AnimatedButtonBase::setGlassTint(const QColor& color) {
-    d->m_glass->setTint(color);
+    if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.tint)
+        return;
+    d->m_pipeline->glass(true)->setTint(color);
 }
 
 double AnimatedButtonBase::glassSaturation() const {
-    return d->m_glass->saturation();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->saturation() : GlassStyle{}.saturation;
 }
 
 void AnimatedButtonBase::setGlassSaturation(double saturation) {
-    d->m_glass->setSaturation(saturation);
+    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(saturation + 1.0, GlassStyle{}.saturation + 1.0))
+        return;
+    d->m_pipeline->glass(true)->setSaturation(saturation);
 }
 
 double AnimatedButtonBase::glassBrightness() const {
-    return d->m_glass->brightness();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->brightness() : GlassStyle{}.brightness;
 }
 
 void AnimatedButtonBase::setGlassBrightness(double brightness) {
-    d->m_glass->setBrightness(brightness);
+    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(brightness + 1.0, GlassStyle{}.brightness + 1.0))
+        return;
+    d->m_pipeline->glass(true)->setBrightness(brightness);
 }
 
 double AnimatedButtonBase::glassHue() const {
-    return d->m_glass->hueDegrees();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->hueDegrees() : GlassStyle{}.hueDegrees;
 }
 
 void AnimatedButtonBase::setGlassHue(double degrees) {
-    d->m_glass->setHueDegrees(degrees);
+    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(degrees + 1.0, GlassStyle{}.hueDegrees + 1.0))
+        return;
+    d->m_pipeline->glass(true)->setHueDegrees(degrees);
 }
 
 bool AnimatedButtonBase::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->edgeHighlight() : GlassStyle{}.edgeHighlight;
 }
 
 void AnimatedButtonBase::setGlassEdgeHighlight(bool enabled) {
-    d->m_glass->setEdgeHighlight(enabled);
+    if (!d->m_pipeline->hasGlass() && enabled == GlassStyle{}.edgeHighlight)
+        return;
+    d->m_pipeline->glass(true)->setEdgeHighlight(enabled);
 }
 
 QColor AnimatedButtonBase::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->edgeHighlightColor() : GlassStyle{}.edgeHighlightColor;
 }
 
 void AnimatedButtonBase::setGlassEdgeHighlightColor(const QColor& color) {
-    d->m_glass->setEdgeHighlightColor(color);
+    if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.edgeHighlightColor)
+        return;
+    d->m_pipeline->glass(true)->setEdgeHighlightColor(color);
 }
 
 bool AnimatedButtonBase::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->isRealtime() : GlassStyle{}.realtime;
 }
 
 void AnimatedButtonBase::setGlassRealtime(bool realtime) {
-    d->m_glass->setRealtime(realtime);
+    if (!d->m_pipeline->hasGlass() && realtime == GlassStyle{}.realtime)
+        return;
+    d->m_pipeline->glass(true)->setRealtime(realtime);
 }
 
 GlassSurface* AnimatedButtonBase::glassSurface() const {
-    return d->m_glass.get();
+    return d->m_pipeline->glass(true);
 }
 
 void AnimatedButtonBase::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
-}
-
-SurfaceEffectStyle AnimatedButtonBase::surfaceEffectStyle() const {
-    return d->m_surfaceEffect->effectStyle();
-}
-
-void AnimatedButtonBase::setSurfaceEffectStyle(const SurfaceEffectStyle& style) {
-    d->m_surfaceEffect->setEffectStyle(style);
+    if (GlassSurface* glass = d->m_pipeline->glass(false))
+        glass->refreshBackdrop();
 }
 
 bool AnimatedButtonBase::isSheenEnabled() const {
-    return d->m_surfaceEffect->isSheenEnabled();
+    return PipelineEffectUtils::isSheenEnabled(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenEnabled(bool enabled) {
-    d->m_surfaceEffect->setSheenEnabled(enabled);
+    PipelineEffectUtils::setSheenEnabled(d->m_pipeline.get(), enabled);
 }
 
-SurfaceEffectStyle::SheenTrigger AnimatedButtonBase::sheenTrigger() const {
-    return d->m_surfaceEffect->sheenTrigger();
+SheenEffect::Trigger AnimatedButtonBase::sheenTrigger() const {
+    return PipelineEffectUtils::sheenTrigger(d->m_pipeline.get());
 }
 
-void AnimatedButtonBase::setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger) {
-    d->m_surfaceEffect->setSheenTrigger(trigger);
+void AnimatedButtonBase::setSheenTrigger(SheenEffect::Trigger trigger) {
+    PipelineEffectUtils::setSheenTrigger(d->m_pipeline.get(), trigger);
 }
 
 QColor AnimatedButtonBase::sheenColor() const {
-    return d->m_surfaceEffect->sheenColor();
+    return PipelineEffectUtils::sheenColor(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenColor(const QColor& color) {
-    d->m_surfaceEffect->setSheenColor(color);
+    PipelineEffectUtils::setSheenColor(d->m_pipeline.get(), color);
 }
 
 double AnimatedButtonBase::sheenAngle() const {
-    return d->m_surfaceEffect->sheenAngle();
+    return PipelineEffectUtils::sheenAngle(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenAngle(double degrees) {
-    d->m_surfaceEffect->setSheenAngle(degrees);
+    PipelineEffectUtils::setSheenAngle(d->m_pipeline.get(), degrees);
 }
 
 double AnimatedButtonBase::sheenWidth() const {
-    return d->m_surfaceEffect->sheenWidth();
+    return PipelineEffectUtils::sheenWidth(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenWidth(double normalizedWidth) {
-    d->m_surfaceEffect->setSheenWidth(normalizedWidth);
+    PipelineEffectUtils::setSheenWidth(d->m_pipeline.get(), normalizedWidth);
 }
 
 int AnimatedButtonBase::sheenDuration() const {
-    return d->m_surfaceEffect->sheenDuration();
+    return PipelineEffectUtils::sheenDuration(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenDuration(int milliseconds) {
-    d->m_surfaceEffect->setSheenDuration(milliseconds);
+    PipelineEffectUtils::setSheenDuration(d->m_pipeline.get(), milliseconds);
 }
 
 int AnimatedButtonBase::sheenInterval() const {
-    return d->m_surfaceEffect->sheenInterval();
+    return PipelineEffectUtils::sheenInterval(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSheenInterval(int milliseconds) {
-    d->m_surfaceEffect->setSheenInterval(milliseconds);
+    PipelineEffectUtils::setSheenInterval(d->m_pipeline.get(), milliseconds);
 }
 
 bool AnimatedButtonBase::isSpotlightEnabled() const {
-    return d->m_surfaceEffect->isSpotlightEnabled();
+    return PipelineEffectUtils::isSpotlightEnabled(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightEnabled(bool enabled) {
-    d->m_surfaceEffect->setSpotlightEnabled(enabled);
+    PipelineEffectUtils::setSpotlightEnabled(d->m_pipeline.get(), enabled);
 }
 
 QColor AnimatedButtonBase::spotlightColor() const {
-    return d->m_surfaceEffect->spotlightColor();
+    return PipelineEffectUtils::spotlightColor(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightColor(const QColor& color) {
-    d->m_surfaceEffect->setSpotlightColor(color);
+    PipelineEffectUtils::setSpotlightColor(d->m_pipeline.get(), color);
 }
 
 double AnimatedButtonBase::spotlightRadius() const {
-    return d->m_surfaceEffect->spotlightRadius();
+    return PipelineEffectUtils::spotlightRadius(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightRadius(double radius) {
-    d->m_surfaceEffect->setSpotlightRadius(radius);
+    PipelineEffectUtils::setSpotlightRadius(d->m_pipeline.get(), radius);
 }
 
 bool AnimatedButtonBase::spotlightBorderHighlight() const {
-    return d->m_surfaceEffect->spotlightBorderHighlight();
+    return PipelineEffectUtils::spotlightBorderHighlight(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightBorderHighlight(bool enabled) {
-    d->m_surfaceEffect->setSpotlightBorderHighlight(enabled);
+    PipelineEffectUtils::setSpotlightBorderHighlight(d->m_pipeline.get(), enabled);
 }
 
 QColor AnimatedButtonBase::spotlightBorderColor() const {
-    return d->m_surfaceEffect->spotlightBorderColor();
+    return PipelineEffectUtils::spotlightBorderColor(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightBorderColor(const QColor& color) {
-    d->m_surfaceEffect->setSpotlightBorderColor(color);
+    PipelineEffectUtils::setSpotlightBorderColor(d->m_pipeline.get(), color);
 }
 
 int AnimatedButtonBase::spotlightFadeDuration() const {
-    return d->m_surfaceEffect->spotlightFadeDuration();
+    return PipelineEffectUtils::spotlightFadeDuration(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::setSpotlightFadeDuration(int milliseconds) {
-    d->m_surfaceEffect->setSpotlightFadeDuration(milliseconds);
+    PipelineEffectUtils::setSpotlightFadeDuration(d->m_pipeline.get(), milliseconds);
 }
 
-SurfaceEffect* AnimatedButtonBase::surfaceEffect() const {
-    return d->m_surfaceEffect.get();
+SurfacePipeline* AnimatedButtonBase::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void AnimatedButtonBase::playSheen() {
-    d->m_surfaceEffect->playSheen();
+    PipelineEffectUtils::playSheen(d->m_pipeline.get());
 }
 
 void AnimatedButtonBase::stopSheen() {
-    d->m_surfaceEffect->stopSheen();
+    PipelineEffectUtils::stopSheen(d->m_pipeline.get());
 }
 
 ButtonState AnimatedButtonBase::buttonState() const {
@@ -572,6 +597,26 @@ void AnimatedButtonBase::setSolidBackgroundColor(ButtonState state, const QColor
 
 SurfaceFillTransition* AnimatedButtonBase::backgroundFillTransition() const {
     return &d->m_backgroundFillTransition;
+}
+
+const SurfaceGeometry* AnimatedButtonBase::activePaintGeometry() const {
+    return d->m_activePaintGeometry;
+}
+
+void AnimatedButtonBase::paintButtonLayers(QPainter& painter, const SurfaceGeometry& geometry,
+                                           const std::function<void()>& drawSurfaceFn,
+                                           const std::function<void()>& drawContentFn) {
+    const SurfaceGeometry* previous = d->m_activePaintGeometry;
+    d->m_activePaintGeometry = &geometry;
+    if (drawSurfaceFn)
+        drawSurfaceFn();
+    d->m_activePaintGeometry = previous;
+
+    if (drawContentFn)
+        drawContentFn();
+
+    if (d->m_pipeline && !geometry.isEmpty())
+        d->m_pipeline->paintAfterContent(painter, geometry);
 }
 
 bool AnimatedButtonBase::event(QEvent* event) {

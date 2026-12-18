@@ -1,8 +1,8 @@
 #pragma once
 
+#include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/popups/shadowwidget.h"
-#include "animatedwidgets/style/surfaceeffectstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
@@ -11,8 +11,6 @@
 #include <QString>
 
 namespace animatedwidgets {
-
-class SurfaceEffect;
 
 class CardBox : public ShadowWidget {
     Q_OBJECT
@@ -29,7 +27,7 @@ class CardBox : public ShadowWidget {
     Q_PROPERTY(int shadowOffsetX READ shadowOffsetX WRITE setShadowOffsetX)
     Q_PROPERTY(int shadowOffsetY READ shadowOffsetY WRITE setShadowOffsetY)
     Q_PROPERTY(bool sheenEnabled READ isSheenEnabled WRITE setSheenEnabled)
-    Q_PROPERTY(animatedwidgets::SurfaceEffectStyle::SheenTrigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
+    Q_PROPERTY(animatedwidgets::SheenEffect::Trigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
     Q_PROPERTY(QColor sheenColor READ sheenColor WRITE setSheenColor)
     Q_PROPERTY(double sheenAngle READ sheenAngle WRITE setSheenAngle)
     Q_PROPERTY(double sheenWidth READ sheenWidth WRITE setSheenWidth)
@@ -74,12 +72,10 @@ public:
     int shadowOffsetY() const;
     void setShadowOffsetY(int y);
 
-    SurfaceEffectStyle surfaceEffectStyle() const;
-    void setSurfaceEffectStyle(const SurfaceEffectStyle& style);
     bool isSheenEnabled() const;
     void setSheenEnabled(bool enabled);
-    SurfaceEffectStyle::SheenTrigger sheenTrigger() const;
-    void setSheenTrigger(SurfaceEffectStyle::SheenTrigger trigger);
+    SheenEffect::Trigger sheenTrigger() const;
+    void setSheenTrigger(SheenEffect::Trigger trigger);
     QColor sheenColor() const;
     void setSheenColor(const QColor& color);
     double sheenAngle() const;
@@ -102,7 +98,6 @@ public:
     void setSpotlightBorderColor(const QColor& color);
     int spotlightFadeDuration() const;
     void setSpotlightFadeDuration(int milliseconds);
-    SurfaceEffect* surfaceEffect() const;
 
     QRect contentRect() const;
     QSize sizeHint() const override;
@@ -115,7 +110,9 @@ public slots:
 protected:
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;
+    SurfaceGeometry contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const override;
     void drawContentBackground(QPainter& painter, const QRect& contentRect) override;
+    void drawContentBorder(QPainter& painter, const QRect& contentRect) override;
 
 private:
     struct Private;

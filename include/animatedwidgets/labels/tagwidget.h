@@ -13,6 +13,7 @@ class QPainter;
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class TagWidget : public QWidget {
     Q_OBJECT
@@ -125,6 +126,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
     QSize sizeHint() const override;

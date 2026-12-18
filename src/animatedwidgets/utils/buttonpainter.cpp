@@ -1,6 +1,6 @@
 #include "animatedwidgets/utils/buttonpainter.h"
-#include "animatedwidgets/glass/glasssurface.h"
-#include "animatedwidgets/style/surfaceeffect.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
@@ -120,52 +120,67 @@ QRectF ButtonPainter::checkableHitRect(const QRectF& bounds, const QSize& indica
     return checkableLayout(bounds, indicatorSize, spacing, fontMetrics, text, direction, alignment).contentRect;
 }
 
+SurfaceGeometry ButtonPainter::surfaceGeometry(const QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options) {
+    if (rect.isEmpty())
+        return {};
+    const qreal strokeWidth = options.drawBorder ? qMax<qreal>(0.0, options.borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, options.border, strokeWidth);
+    return SurfaceGeometry::fromRect(rect, options.cornerRadius, options.circle, strokeWidth, border.rect);
+}
+
 void ButtonPainter::drawSurface(QPainter& painter, const QRectF& rect, const ButtonSurfaceOptions& options) {
+    drawSurface(painter, surfaceGeometry(painter, rect, options), options);
+}
+
+void ButtonPainter::drawSurface(QPainter& painter, const SurfaceGeometry& geometry, const ButtonSurfaceOptions& options) {
+    if (geometry.isEmpty())
+        return;
+
     painter.setRenderHint(QPainter::Antialiasing, true);
-    if (options.glass && options.glass->isEnabled())
-        options.glass->paintBackdrop(painter, rect, options.cornerRadius, options.circle);
 
-    const auto border = PaintUtils::borderStroke(painter, rect, options.border, options.drawBorder ? options.borderWidth : 0.0);
-    const bool useSurfaceFill = options.backgroundFill && options.backgroundFill->isActive();
-    if (useSurfaceFill)
-        options.backgroundFill->paint(painter, border.rect, options.cornerRadius, options.circle);
+    const QRectF rect = geometry.outerRect();
+    const QRectF fillRect = geometry.effectiveFillRect();
+    const qreal strokeWidth = options.drawBorder ? qMax<qreal>(0.0, geometry.borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, options.border, strokeWidth);
 
-    const bool drawSolidBackground = !useSurfaceFill && options.drawBackground && options.background.isValid() && options.background.alpha() > 0;
-    if (drawSolidBackground) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QBrush(options.background));
-        if (options.circle) {
-            const qreal side = qMin(border.rect.width(), border.rect.height());
-            painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
-        } else {
-            painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
+    auto paintFill = [&options, &fillRect](QPainter& targetPainter) {
+        const bool useSurfaceFill = options.backgroundFill && options.backgroundFill->isActive();
+        if (useSurfaceFill)
+            options.backgroundFill->paint(targetPainter, fillRect, options.cornerRadius, options.circle);
+
+        const bool drawSolidBackground = !useSurfaceFill && options.drawBackground && options.background.isValid() && options.background.alpha() > 0;
+        if (drawSolidBackground) {
+            targetPainter.setPen(Qt::NoPen);
+            targetPainter.setBrush(QBrush(options.background));
+            if (options.circle) {
+                const qreal side = qMin(fillRect.width(), fillRect.height());
+                targetPainter.drawEllipse(QRectF(fillRect.center().x() - side / 2, fillRect.center().y() - side / 2, side, side));
+            } else {
+                targetPainter.drawRoundedRect(fillRect, options.cornerRadius, options.cornerRadius);
+            }
         }
-    }
+    };
 
-    if (options.surfaceEffect && options.surfaceEffect->isActive())
-        options.surfaceEffect->paintOverlay(painter, border.rect, options.cornerRadius, options.circle);
-
-    if (options.drawBorder && border.pen.style() != Qt::NoPen) {
-        painter.setPen(border.pen);
-        painter.setBrush(Qt::NoBrush);
-        if (options.circle) {
-            const qreal side = qMin(border.rect.width(), border.rect.height());
-            painter.drawEllipse(QRectF(border.rect.center().x() - side / 2, border.rect.center().y() - side / 2, side, side));
-        } else {
-            painter.drawRoundedRect(border.rect, options.cornerRadius, options.cornerRadius);
+    auto paintBorder = [&options, &border, &fillRect](QPainter& targetPainter) {
+        if (options.drawBorder && border.pen.style() != Qt::NoPen) {
+            targetPainter.setPen(border.pen);
+            targetPainter.setBrush(Qt::NoBrush);
+            if (options.circle) {
+                const qreal side = qMin(fillRect.width(), fillRect.height());
+                targetPainter.drawEllipse(QRectF(fillRect.center().x() - side / 2, fillRect.center().y() - side / 2, side, side));
+            } else {
+                targetPainter.drawRoundedRect(fillRect, options.cornerRadius, options.cornerRadius);
+            }
         }
+    };
+
+    if (options.surfacePipeline) {
+        options.surfacePipeline->paintBeforeContent(painter, geometry, paintFill, paintBorder);
+        return;
     }
 
-    if (options.surfaceEffect && options.surfaceEffect->isActive()) {
-        options.surfaceEffect->paintBorderOverlay(painter, rect, options.cornerRadius,
-                                                  options.drawBorder && options.borderWidth > 0.0 ? options.borderWidth : 1.0,
-                                                  options.circle);
-    }
-
-    if (options.glass && options.glass->isEnabled())
-        options.glass->paintEdgeHighlight(painter, rect, options.cornerRadius,
-                                          options.drawBorder && options.borderWidth > 0.0 ? options.borderWidth : 1.0,
-                                          options.circle);
+    paintFill(painter);
+    paintBorder(painter);
 }
 
 void ButtonPainter::drawContent(QPainter& painter, const QRectF& bounds, const ButtonContentOptions& options) {

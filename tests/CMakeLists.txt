@@ -30,6 +30,7 @@ add_test(NAME tstglass COMMAND tstglass)
 
 add_executable(tstsurfacefill tstsurfacefill.cpp)
 target_link_libraries(tstsurfacefill PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstsurfacefill PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstsurfacefill COMMAND tstsurfacefill)
 
 add_executable(tstbuttonstatecolors tstbuttonstatecolors.cpp)

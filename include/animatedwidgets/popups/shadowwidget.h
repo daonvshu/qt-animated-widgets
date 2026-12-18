@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/glass/glassstyle.h"
 
 #include <QColor>
@@ -15,6 +16,7 @@ class QPainter;
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class ShadowWidget : public QWidget {
     Q_OBJECT
@@ -63,6 +65,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     QWidget* glassBackdropOwner() const;
     void setGlassBackdropOwner(QWidget* owner);
     void refreshGlassBackdrop();
@@ -86,7 +89,9 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     virtual void drawShadow(QPainter& painter, const QRect& contentRect);
     virtual void drawArrow(QPainter& painter);
+    virtual SurfaceGeometry contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const;
     virtual void drawContentBackground(QPainter& painter, const QRect& contentRect);
+    virtual void drawContentBorder(QPainter& painter, const QRect& contentRect);
 
     int shadowRadius = 12;
     QColor shadowColor = QColor(QStringLiteral("#a9acb6"));

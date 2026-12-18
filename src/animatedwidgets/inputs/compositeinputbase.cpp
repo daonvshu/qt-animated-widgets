@@ -1,6 +1,8 @@
 #include "animatedwidgets/inputs/compositeinputbase.h"
 #include "animatedwidgets/core/valuetransition.h"
-#include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacegeometry.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 
 #include <QApplication>
 #include <QPointer>
@@ -22,7 +24,7 @@ struct CompositeInputBase::Private {
     explicit Private(CompositeInputBase* owner)
         : m_borderTransition(owner)
         , m_backgroundFill(owner)
-        , m_glass(std::make_unique<GlassSurface>(owner))
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
     }
 
@@ -45,7 +47,8 @@ struct CompositeInputBase::Private {
     QPointer<QWidget> m_trailingWidget;
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    const SurfaceGeometry* m_activePaintGeometry = nullptr;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
@@ -509,15 +512,15 @@ void CompositeInputBase::setAnimationDuration(int duration) {
 }
 
 GlassStyle CompositeInputBase::glassStyle() const {
-    return d->m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
 bool CompositeInputBase::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassEnabled(bool enabled) {
@@ -527,7 +530,7 @@ void CompositeInputBase::setGlassEnabled(bool enabled) {
 }
 
 double CompositeInputBase::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassBlurRadius(double radius) {
@@ -537,7 +540,7 @@ void CompositeInputBase::setGlassBlurRadius(double radius) {
 }
 
 double CompositeInputBase::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassDownsampleRatio(double ratio) {
@@ -547,7 +550,7 @@ void CompositeInputBase::setGlassDownsampleRatio(double ratio) {
 }
 
 QColor CompositeInputBase::glassTint() const {
-    return d->m_glass->tint();
+    return PipelineGlassUtils::tint(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassTint(const QColor& color) {
@@ -557,7 +560,7 @@ void CompositeInputBase::setGlassTint(const QColor& color) {
 }
 
 double CompositeInputBase::glassSaturation() const {
-    return d->m_glass->saturation();
+    return PipelineGlassUtils::saturation(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassSaturation(double saturation) {
@@ -567,7 +570,7 @@ void CompositeInputBase::setGlassSaturation(double saturation) {
 }
 
 double CompositeInputBase::glassBrightness() const {
-    return d->m_glass->brightness();
+    return PipelineGlassUtils::brightness(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassBrightness(double brightness) {
@@ -577,7 +580,7 @@ void CompositeInputBase::setGlassBrightness(double brightness) {
 }
 
 double CompositeInputBase::glassHue() const {
-    return d->m_glass->hueDegrees();
+    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassHue(double degrees) {
@@ -587,7 +590,7 @@ void CompositeInputBase::setGlassHue(double degrees) {
 }
 
 bool CompositeInputBase::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassEdgeHighlight(bool enabled) {
@@ -597,7 +600,7 @@ void CompositeInputBase::setGlassEdgeHighlight(bool enabled) {
 }
 
 QColor CompositeInputBase::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassEdgeHighlightColor(const QColor& color) {
@@ -607,7 +610,7 @@ void CompositeInputBase::setGlassEdgeHighlightColor(const QColor& color) {
 }
 
 bool CompositeInputBase::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
 }
 
 void CompositeInputBase::setGlassRealtime(bool realtime) {
@@ -617,11 +620,15 @@ void CompositeInputBase::setGlassRealtime(bool realtime) {
 }
 
 GlassSurface* CompositeInputBase::glassSurface() const {
-    return d->m_glass.get();
+    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+}
+
+SurfacePipeline* CompositeInputBase::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void CompositeInputBase::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 QColor CompositeInputBase::targetBorderColor() const {
@@ -703,25 +710,45 @@ bool CompositeInputBase::event(QEvent* event) {
 
 void CompositeInputBase::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    drawFrame(painter, QRectF(rect()));
+    const QRectF bounds(rect());
+    const qreal strokeWidth = (d->m_borderVisible && d->m_borderWidth > 0) ? qreal(d->m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, bounds, currentBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(bounds, d->m_cornerRadius, false, strokeWidth, border.rect);
+
+    d->m_activePaintGeometry = &geometry;
+    drawFrame(painter, bounds);
+    d->m_activePaintGeometry = nullptr;
+
     if (d->m_borderVisible && d->m_borderWidth > 0)
         drawDividers(painter);
+
+    if (d->m_pipeline && !geometry.isEmpty())
+        d->m_pipeline->paintAfterContent(painter, geometry);
 }
 
 void CompositeInputBase::drawFrame(QPainter& painter, const QRectF& rect) {
+    if (rect.isEmpty())
+        return;
+
     painter.setRenderHint(QPainter::Antialiasing);
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintBackdrop(painter, rect, d->m_cornerRadius);
-    const bool drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), drawBorder ? d->m_borderWidth : 0);
-    d->m_backgroundFill.paint(painter, border.rect, d->m_cornerRadius);
-    if (border.pen.style() != Qt::NoPen) {
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, d->m_cornerRadius, d->m_cornerRadius);
-    }
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintEdgeHighlight(painter, rect, d->m_cornerRadius, drawBorder ? d->m_borderWidth : 1.0);
+    const qreal strokeWidth = (d->m_borderVisible && d->m_borderWidth > 0) ? qreal(d->m_borderWidth) : 0.0;
+    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
+    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
+        ? *d->m_activePaintGeometry
+        : SurfaceGeometry::fromRect(rect, d->m_cornerRadius, false, strokeWidth, border.rect);
+
+    d->m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &geometry](QPainter& targetPainter) {
+            d->m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), d->m_cornerRadius);
+        },
+        [this, &border, &geometry](QPainter& targetPainter) {
+            if (border.pen.style() != Qt::NoPen) {
+                targetPainter.setBrush(Qt::NoBrush);
+                targetPainter.setPen(border.pen);
+                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), d->m_cornerRadius, d->m_cornerRadius);
+            }
+        });
 }
 
 void CompositeInputBase::drawDividers(QPainter& painter) {

@@ -502,6 +502,10 @@ GlassSurface* PlainTextEdit::glassSurface() const {
     return d->m_appearance.glassSurface();
 }
 
+SurfacePipeline* PlainTextEdit::surfacePipeline() const {
+    return d->m_appearance.surfacePipeline();
+}
+
 void PlainTextEdit::refreshGlassBackdrop() {
     d->m_appearance.refreshGlassBackdrop();
 }

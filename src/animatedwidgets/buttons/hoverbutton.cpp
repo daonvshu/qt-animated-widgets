@@ -260,12 +260,21 @@ QSize HoverButton::sizeHint() const {
 void HoverButton::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
     QPainter painter(this);
-    drawSurface(painter, QRectF(rect()));
-    drawContent(painter, ButtonPainter::contentRect(*this));
+    const QRectF bounds(rect());
+    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(
+        painter, bounds, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false});
+    paintButtonLayers(
+        painter, geometry,
+        [this, &painter, &bounds] { drawSurface(painter, bounds); },
+        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
 }
 
 void HoverButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, glassSurface(), backgroundFillTransition(), surfaceEffect()});
+    const ButtonSurfaceOptions options{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, false, backgroundFillTransition(), surfacePipeline()};
+    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
+        ButtonPainter::drawSurface(painter, *active, options);
+    else
+        ButtonPainter::drawSurface(painter, rect, options);
 }
 
 void HoverButton::drawContent(QPainter& painter, const QRectF& contentRect) {

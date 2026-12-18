@@ -20,6 +20,7 @@ namespace animatedwidgets {
 
 class ComboListPopup;
 class GlassSurface;
+class SurfacePipeline;
 
 class ComboBox : public QComboBox {
     Q_OBJECT
@@ -181,6 +182,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
     QSize sizeHint() const override;

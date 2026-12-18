@@ -312,13 +312,21 @@ QSize OutlineButton::sizeHint() const {
 void OutlineButton::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
     QPainter painter(this);
-    drawSurface(painter, QRectF(rect()));
-    drawContent(painter, ButtonPainter::contentRect(*this));
+    const QRectF bounds(rect());
+    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(
+        painter, bounds, ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false});
+    paintButtonLayers(
+        painter, geometry,
+        [this, &painter, &bounds] { drawSurface(painter, bounds); },
+        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
 }
 
 void OutlineButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false, glassSurface(), backgroundFillTransition(), surfaceEffect()});
+    const ButtonSurfaceOptions options{{}, animatedBorderColor(), d->m_borderWidth, d->m_cornerRadius, false, true, false, backgroundFillTransition(), surfacePipeline()};
+    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
+        ButtonPainter::drawSurface(painter, *active, options);
+    else
+        ButtonPainter::drawSurface(painter, rect, options);
 }
 
 void OutlineButton::drawContent(QPainter& painter, const QRectF& contentRect) {

@@ -1,5 +1,6 @@
 #include "animatedwidgets/popups/shadowwidget.h"
 
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 
 #include <QEvent>
@@ -18,11 +19,13 @@ namespace animatedwidgets {
 struct ShadowWidget::Private {
     explicit Private(ShadowWidget* owner)
         : m_appliedShadowEdges(owner->shadowEdges)
-        , m_glass(std::make_unique<GlassSurface>(owner))
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
-        m_glass->setTargetRectProvider([owner] {
-            const QMargins margins = owner->shadowMargins();
-            return QRectF(owner->rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom()));
+        m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
+            glass.setTargetRectProvider([owner] {
+                const QMargins margins = owner->shadowMargins();
+                return QRectF(owner->rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom()));
+            });
         });
     }
 
@@ -44,7 +47,7 @@ struct ShadowWidget::Private {
     Qt::Edge m_cachedArrowEdge = Qt::TopEdge;
     Qt::Alignment m_cachedArrowAlignment;
     bool m_cachedArrowVisible = false;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
 };
 
 ShadowWidget::ShadowWidget(QWidget* parent)
@@ -82,8 +85,8 @@ void ShadowWidget::setShadowVisible(bool visible) {
         d->m_expandedShadowMargins = newMargins;
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->refreshBackdrop();
+    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
+        glass->refreshBackdrop();
     update();
 }
 
@@ -104,21 +107,24 @@ void ShadowWidget::setShadowOffset(const QPoint& offset) {
         d->m_expandedShadowMargins = newMargins;
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->refreshBackdrop();
+    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
+        glass->refreshBackdrop();
     update();
 }
 
 GlassStyle ShadowWidget::glassStyle() const {
-    return d->m_glass->glassStyle();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->glassStyle() : GlassStyle{};
 }
 
 void ShadowWidget::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    if (!d->m_pipeline->hasGlass() && style == GlassStyle{})
+        return;
+    d->m_pipeline->glass(true)->setGlassStyle(style);
 }
 
 bool ShadowWidget::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return d->m_pipeline->isGlassEnabled();
 }
 
 void ShadowWidget::setGlassEnabled(bool enabled) {
@@ -128,7 +134,8 @@ void ShadowWidget::setGlassEnabled(bool enabled) {
 }
 
 double ShadowWidget::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->blurRadius() : GlassStyle{}.blurRadius;
 }
 
 void ShadowWidget::setGlassBlurRadius(double radius) {
@@ -138,7 +145,8 @@ void ShadowWidget::setGlassBlurRadius(double radius) {
 }
 
 double ShadowWidget::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->downsampleRatio() : GlassStyle{}.downsampleRatio;
 }
 
 void ShadowWidget::setGlassDownsampleRatio(double ratio) {
@@ -148,7 +156,8 @@ void ShadowWidget::setGlassDownsampleRatio(double ratio) {
 }
 
 QColor ShadowWidget::glassTint() const {
-    return d->m_glass->tint();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->tint() : GlassStyle{}.tint;
 }
 
 void ShadowWidget::setGlassTint(const QColor& color) {
@@ -158,7 +167,8 @@ void ShadowWidget::setGlassTint(const QColor& color) {
 }
 
 double ShadowWidget::glassSaturation() const {
-    return d->m_glass->saturation();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->saturation() : GlassStyle{}.saturation;
 }
 
 void ShadowWidget::setGlassSaturation(double saturation) {
@@ -168,7 +178,8 @@ void ShadowWidget::setGlassSaturation(double saturation) {
 }
 
 double ShadowWidget::glassBrightness() const {
-    return d->m_glass->brightness();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->brightness() : GlassStyle{}.brightness;
 }
 
 void ShadowWidget::setGlassBrightness(double brightness) {
@@ -178,7 +189,8 @@ void ShadowWidget::setGlassBrightness(double brightness) {
 }
 
 double ShadowWidget::glassHue() const {
-    return d->m_glass->hueDegrees();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->hueDegrees() : GlassStyle{}.hueDegrees;
 }
 
 void ShadowWidget::setGlassHue(double degrees) {
@@ -188,7 +200,8 @@ void ShadowWidget::setGlassHue(double degrees) {
 }
 
 bool ShadowWidget::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->edgeHighlight() : GlassStyle{}.edgeHighlight;
 }
 
 void ShadowWidget::setGlassEdgeHighlight(bool enabled) {
@@ -198,7 +211,8 @@ void ShadowWidget::setGlassEdgeHighlight(bool enabled) {
 }
 
 QColor ShadowWidget::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->edgeHighlightColor() : GlassStyle{}.edgeHighlightColor;
 }
 
 void ShadowWidget::setGlassEdgeHighlightColor(const QColor& color) {
@@ -208,7 +222,8 @@ void ShadowWidget::setGlassEdgeHighlightColor(const QColor& color) {
 }
 
 bool ShadowWidget::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->isRealtime() : GlassStyle{}.realtime;
 }
 
 void ShadowWidget::setGlassRealtime(bool realtime) {
@@ -218,19 +233,27 @@ void ShadowWidget::setGlassRealtime(bool realtime) {
 }
 
 GlassSurface* ShadowWidget::glassSurface() const {
-    return d->m_glass.get();
+    return d->m_pipeline->glass(true);
+}
+
+SurfacePipeline* ShadowWidget::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 QWidget* ShadowWidget::glassBackdropOwner() const {
-    return d->m_glass->backdropOwner();
+    const GlassSurface* glass = d->m_pipeline->glass(false);
+    return glass ? glass->backdropOwner() : nullptr;
 }
 
 void ShadowWidget::setGlassBackdropOwner(QWidget* owner) {
-    d->m_glass->setBackdropOwner(owner);
+    if (!owner && !d->m_pipeline->hasGlass())
+        return;
+    d->m_pipeline->glass(true)->setBackdropOwner(owner);
 }
 
 void ShadowWidget::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    if (GlassSurface* glass = d->m_pipeline->glass(false))
+        glass->refreshBackdrop();
 }
 
 void ShadowWidget::showArrow(bool show) {
@@ -265,8 +288,8 @@ void ShadowWidget::setShadowRadius(int radius) {
         d->m_expandedShadowMargins = newMargins;
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->refreshBackdrop();
+    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
+        glass->refreshBackdrop();
     update();
 }
 
@@ -284,8 +307,8 @@ void ShadowWidget::setShadowEdges(Qt::Edges edges) {
         adjustSizeForShadowMargins(oldMargins, newMargins);
     }
     shadowImage = QImage();
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->refreshBackdrop();
+    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
+        glass->refreshBackdrop();
     update();
 }
 
@@ -351,11 +374,17 @@ void ShadowWidget::paintEvent(QPaintEvent*) {
     if (d->m_shadowVisible && shadowRadius > 0 && !shadowImage.isNull())
         drawShadow(painter, content);
     drawArrow(painter);
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintBackdrop(painter, QRectF(content), shadowCornerRadius);
-    drawContentBackground(painter, content);
-    if (d->m_glass && d->m_glass->isEnabled())
-        d->m_glass->paintEdgeHighlight(painter, QRectF(content), shadowCornerRadius, glassEdgeHighlightBorderWidth());
+    const SurfaceGeometry geometry = contentSurfaceGeometry(painter, content);
+    d->m_pipeline->paintBeforeContent(
+        painter, geometry,
+        [this, &content](QPainter& targetPainter) {
+            drawContentBackground(targetPainter, content);
+        },
+        [this, &content](QPainter& targetPainter) {
+            drawContentBorder(targetPainter, content);
+        });
+    // Container foreground renders over the container surface before Qt paints child widgets.
+    d->m_pipeline->paintAfterContent(painter, geometry);
 }
 
 void ShadowWidget::drawShadow(QPainter& painter, const QRect&) {
@@ -377,11 +406,22 @@ void ShadowWidget::drawArrow(QPainter& painter) {
     painter.restore();
 }
 
+SurfaceGeometry ShadowWidget::contentSurfaceGeometry(const QPainter&, const QRect& contentRect) const {
+    if (contentRect.isEmpty())
+        return {};
+    const qreal radius = qBound(0.0, qreal(shadowCornerRadius),
+                                qMin(qreal(contentRect.width()), qreal(contentRect.height())) / 2.0);
+    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, glassEdgeHighlightBorderWidth());
+}
+
 void ShadowWidget::drawContentBackground(QPainter& painter, const QRect& contentRect) {
     QStyleOption option;
     option.initFrom(this);
     option.rect = contentRect;
     style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, this);
+}
+
+void ShadowWidget::drawContentBorder(QPainter&, const QRect&) {
 }
 
 QImage ShadowWidget::createShadow(qreal blurRadius, const QColor& color, const QSizeF& contentSize,

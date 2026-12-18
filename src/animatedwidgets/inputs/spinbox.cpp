@@ -519,6 +519,10 @@ GlassSurface* SpinBox::glassSurface() const {
     return d->appearance.glassSurface();
 }
 
+SurfacePipeline* SpinBox::surfacePipeline() const {
+    return d->appearance.surfacePipeline();
+}
+
 void SpinBox::refreshGlassBackdrop() {
     d->appearance.refreshGlassBackdrop();
 }

@@ -165,13 +165,21 @@ QSize FilledIconButton::sizeHint() const {
 
 void FilledIconButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    drawSurface(painter, QRectF(rect()));
-    drawContent(painter, ButtonPainter::contentRect(*this));
+    const QRectF bounds(rect());
+    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(
+        painter, bounds, ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle});
+    paintButtonLayers(
+        painter, geometry,
+        [this, &painter, &bounds] { drawSurface(painter, bounds); },
+        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
 }
 
 void FilledIconButton::drawSurface(QPainter& painter, const QRectF& rect) {
-    ButtonPainter::drawSurface(painter, rect,
-                               ButtonSurfaceOptions{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, glassSurface(), backgroundFillTransition(), surfaceEffect()});
+    const ButtonSurfaceOptions options{animatedBackgroundColor(), {}, 0.0, d->m_cornerRadius, true, false, d->m_shape == Shape::Circle, backgroundFillTransition(), surfacePipeline()};
+    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
+        ButtonPainter::drawSurface(painter, *active, options);
+    else
+        ButtonPainter::drawSurface(painter, rect, options);
 }
 
 void FilledIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {

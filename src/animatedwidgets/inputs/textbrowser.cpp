@@ -501,6 +501,10 @@ GlassSurface* TextBrowser::glassSurface() const {
     return d->m_appearance.glassSurface();
 }
 
+SurfacePipeline* TextBrowser::surfacePipeline() const {
+    return d->m_appearance.surfacePipeline();
+}
+
 void TextBrowser::refreshGlassBackdrop() {
     d->m_appearance.refreshGlassBackdrop();
 }
