@@ -6,14 +6,14 @@
 
 namespace animatedwidgets {
 
-IconTextMetrics IconTextLayout::measure(const ButtonContentOptions& options) {
+IconTextMetrics IconTextLayout::measure(const IconTextOptions& options) {
     IconTextMetrics result;
     result.hasIcon = options.iconVisible && !options.icon.isNull();
     result.hasText = !options.iconOnly && !options.text.isEmpty();
-    result.vertical = options.placement == ButtonContentOptions::Placement::AboveText
-        || options.placement == ButtonContentOptions::Placement::BelowText;
-    result.iconFirst = options.placement == ButtonContentOptions::Placement::BeforeText
-        || options.placement == ButtonContentOptions::Placement::AboveText;
+    result.vertical = options.placement == IconTextOptions::Placement::AboveText
+        || options.placement == IconTextOptions::Placement::BelowText;
+    result.iconFirst = options.placement == IconTextOptions::Placement::BeforeText
+        || options.placement == IconTextOptions::Placement::AboveText;
 
     if (result.hasIcon)
         result.iconSize = QSizeF(options.iconSize);
@@ -27,7 +27,7 @@ IconTextMetrics IconTextLayout::measure(const ButtonContentOptions& options) {
     return result;
 }
 
-QSize IconTextLayout::sizeHint(const ButtonContentOptions& options) {
+QSize IconTextLayout::sizeHint(const IconTextOptions& options) {
     const IconTextMetrics metrics = measure(options);
     const int iconWidth = metrics.hasIcon ? options.iconSize.width() : 0;
     const int iconHeight = metrics.hasIcon ? options.iconSize.height() : 0;
@@ -40,7 +40,7 @@ QSize IconTextLayout::sizeHint(const ButtonContentOptions& options) {
     return QSize(textWidth + iconWidth + gap, qMax(textHeight, iconHeight));
 }
 
-QRectF IconTextLayout::availableRect(const QRectF& bounds, const ButtonContentOptions& options) {
+QRectF IconTextLayout::availableRect(const QRectF& bounds, const IconTextOptions& options) {
     const qreal horizontalPadding = qMax(0, options.horizontalPadding);
     const qreal verticalPadding = qMax(0, options.verticalPadding);
     return bounds.adjusted(horizontalPadding, verticalPadding, -horizontalPadding, -verticalPadding);
@@ -91,7 +91,7 @@ void IconTextLayout::layoutVertical(IconTextGeometry& geometry, const IconTextMe
     }
 }
 
-IconTextGeometry IconTextLayout::calculate(const QRectF& bounds, const ButtonContentOptions& options) {
+IconTextGeometry IconTextLayout::calculate(const QRectF& bounds, const IconTextOptions& options) {
     IconTextGeometry geometry;
     geometry.clipRect = availableRect(bounds, options);
     if (geometry.clipRect.isEmpty())

@@ -749,6 +749,29 @@
         </widget>
        </item>
        <item>
+        <widget class="QGroupBox" name="rendererGroup">
+         <property name="title">
+          <string>Shared renderer</string>
+         </property>
+         <layout class="QHBoxLayout" name="rendererLayout">
+          <item>
+           <widget class="aw::BorderedButton" name="borderedBadge">
+            <property name="text">
+             <string>Bordered with sheen</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="aw::OutlineButton" name="outlineBadge">
+            <property name="text">
+             <string>Outline</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <spacer name="contentSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>

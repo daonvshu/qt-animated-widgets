@@ -1,10 +1,7 @@
 #include "animatedwidgets/buttons/outlinebutton.h"
 #include "animatedwidgets/utils/iconspin.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -226,6 +223,7 @@ int OutlineButton::cornerRadius() const {
 
 void OutlineButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -235,6 +233,7 @@ qreal OutlineButton::borderWidth() const {
 
 void OutlineButton::setBorderWidth(qreal width) {
     d->m_borderWidth = qMax(qreal(0), width);
+    updateGeometry();
     update();
 }
 
@@ -264,6 +263,7 @@ Qt::Alignment OutlineButton::contentAlignment() const {
 
 void OutlineButton::setContentAlignment(Qt::Alignment alignment) {
     d->m_contentAlignment = alignment;
+    updateGeometry();
     update();
 }
 
@@ -302,33 +302,30 @@ void OutlineButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize OutlineButton::sizeHint() const {
-    ButtonContentOptions options{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, ButtonPainter::contentPlacement(d->m_iconPlacement)};
-    options.iconVisible = d->m_iconVisible;
-    const QSize content = ButtonPainter::contentSize(options);
-    return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
-}
-
 void OutlineButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
 }
 
-ButtonSurfaceOptions OutlineButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.border = animatedBorderColor();
-    options.borderWidth = d->m_borderWidth;
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBorder = true;
-    return options;
+void OutlineButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.borderWidth = d->m_borderWidth;
+    option.cornerRadius = d->m_cornerRadius;
+
+    auto& content = option.content;
+    content.text = text();
+    content.spacing = d->m_iconSpacing;
+    content.placement = contentPlacement(d->m_iconPlacement);
+    content.alignment = d->m_contentAlignment;
+    content.horizontalPadding = d->m_contentHorizontalPadding;
+    content.verticalPadding = d->m_contentVerticalPadding;
+    content.iconVisible = d->m_iconVisible;
 }
 
-void OutlineButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
-                                 ButtonPainter::contentPlacement(d->m_iconPlacement),
-                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),
-                                 d->m_iconVisible, d->m_iconSpin.angle(d->m_iconRotation)});
+void OutlineButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBorder = true;
+    option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
 }
 
 } // namespace animatedwidgets

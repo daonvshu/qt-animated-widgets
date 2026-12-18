@@ -1,23 +1,17 @@
 #pragma once
 
-#include "animatedwidgets/buttons/buttonstate.h"
-#include "animatedwidgets/buttons/buttonsurfaceoptions.h"
+#include "animatedwidgets/buttons/buttonrenderer.h"
 #include "animatedwidgets/effects/sheeneffect.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QPushButton>
-
-#include <functional>
-
-class QPainter;
 
 namespace animatedwidgets {
 
 class GlassSurface;
-class SurfaceFillTransition;
 class SurfacePipeline;
 
 class AnimatedButtonBase : public QPushButton {
@@ -53,7 +47,17 @@ class AnimatedButtonBase : public QPushButton {
     Q_PROPERTY(int spotlightFadeDuration READ spotlightFadeDuration WRITE setSpotlightFadeDuration)
 
 public:
+    using RendererPtr = QSharedPointer<const ButtonRenderer>;
+
     ~AnimatedButtonBase() override;
+
+    // Passing a null pointer or calling resetButtonRenderer() selects the shared default renderer.
+    void setButtonRenderer(const RendererPtr& renderer);
+    RendererPtr buttonRenderer() const;
+    void resetButtonRenderer();
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
     enum IconPlacement { BeforeText, AfterText, AboveText, BelowText };
     Q_ENUM(IconPlacement)
@@ -163,18 +167,15 @@ protected:
     QColor animatedContentColor() const;
     QColor solidBackgroundColor(ButtonState state) const;
     void setSolidBackgroundColor(ButtonState state, const QColor& color);
-    SurfaceFillTransition* backgroundFillTransition() const;
-    ButtonSurfaceOptions baseSurfaceOptions() const;
-    const SurfaceGeometry* activePaintGeometry() const;
-    void paintButtonLayers(QPainter& painter, const SurfaceGeometry& geometry,
-                           const std::function<void()>& drawSurfaceFn,
-                           const std::function<void()>& drawContentFn);
 
     void paintEvent(QPaintEvent* event) override;
+    static IconTextOptions::Placement contentPlacement(IconPlacement placement);
+    // Synchronize animation inputs before taking the frame snapshot. Size queries skip this hook.
     virtual void preparePaint();
-    virtual ButtonSurfaceOptions surfaceOptions() const = 0;
-    virtual void drawSurface(QPainter& painter, const QRectF& rect);
-    virtual void drawContent(QPainter& painter, const QRectF& contentRect) = 0;
+    // Call the base implementation first. Both measurement and painting use these layout inputs.
+    virtual void initLayoutOption(ButtonLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(ButtonPaintOption& option) const;
     virtual void updateAnimationTargets(bool immediate) = 0;
     bool event(QEvent* event) override;
 

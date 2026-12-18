@@ -1,10 +1,7 @@
 #include "animatedwidgets/buttons/filledbutton.h"
 #include "animatedwidgets/utils/iconspin.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -177,6 +174,7 @@ int FilledButton::cornerRadius() const {
 
 void FilledButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -206,6 +204,7 @@ Qt::Alignment FilledButton::contentAlignment() const {
 
 void FilledButton::setContentAlignment(Qt::Alignment alignment) {
     d->m_contentAlignment = alignment;
+    updateGeometry();
     update();
 }
 
@@ -247,32 +246,29 @@ void FilledButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize FilledButton::sizeHint() const {
-    ButtonContentOptions options{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, ButtonPainter::contentPlacement(d->m_iconPlacement)};
-    options.iconVisible = d->m_iconVisible;
-    const QSize content = ButtonPainter::contentSize(options);
-    return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
-}
-
 void FilledButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
 }
 
-ButtonSurfaceOptions FilledButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.background = animatedBackgroundColor();
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBackground = true;
-    return options;
+void FilledButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.cornerRadius = d->m_cornerRadius;
+
+    auto& content = option.content;
+    content.text = text();
+    content.spacing = d->m_iconSpacing;
+    content.placement = contentPlacement(d->m_iconPlacement);
+    content.alignment = d->m_contentAlignment;
+    content.horizontalPadding = d->m_contentHorizontalPadding;
+    content.verticalPadding = d->m_contentVerticalPadding;
+    content.iconVisible = d->m_iconVisible;
 }
 
-void FilledButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
-                                 ButtonPainter::contentPlacement(d->m_iconPlacement),
-                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),
-                                 d->m_iconVisible, d->m_iconSpin.angle(d->m_iconRotation)});
+void FilledButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.background = animatedBackgroundColor();
+    option.surface.drawBackground = true;
+    option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
 }
 
 } // namespace animatedwidgets

@@ -1,6 +1,7 @@
 #include "animatedwidgets/labels/clickableiconlabel.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/iconspin.h"
+#include "animatedwidgets/utils/icontextpainter.h"
 #include "animatedwidgets/labels/internal/iconlabelcontent.h"
 #include "animatedwidgets/core/valuetransition.h"
 
@@ -122,7 +123,7 @@ ClickableIconLabel::IconPlacement ClickableIconLabel::iconPlacement() const {
 void ClickableIconLabel::setIconPlacement(IconPlacement iconPlacement) {
     if (this->iconPlacement() == iconPlacement)
         return;
-    d->m_content.placement = static_cast<ButtonContentOptions::Placement>(iconPlacement);
+    d->m_content.placement = static_cast<IconTextOptions::Placement>(iconPlacement);
     updateGeometry();
     update();
 }
@@ -299,7 +300,7 @@ void ClickableIconLabel::drawContent(QPainter& painter, const QRectF& contentRec
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
     if (d->m_underlineOnFocus && hasFocus())
         options.font.setUnderline(true);
-    ButtonPainter::drawContent(painter, contentRect, options);
+    IconTextPainter::draw(painter, contentRect, options);
 }
 
 bool ClickableIconLabel::event(QEvent* event) {

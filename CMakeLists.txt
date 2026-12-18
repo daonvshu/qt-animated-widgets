@@ -98,7 +98,11 @@ set(animatedwidgets_buttons_sources
     src/animatedwidgets/buttons/borderedbutton.cpp
     include/animatedwidgets/buttons/borderediconbutton.h
     src/animatedwidgets/buttons/borderediconbutton.cpp
-    include/animatedwidgets/buttons/buttoncontentoptions.h
+    include/animatedwidgets/buttons/buttonlayoutoption.h
+    include/animatedwidgets/buttons/buttonpaintcontext.h
+    include/animatedwidgets/buttons/buttonpaintoption.h
+    include/animatedwidgets/buttons/buttonrenderer.h
+    src/animatedwidgets/buttons/buttonrenderer.cpp
     include/animatedwidgets/buttons/buttonstate.h
     include/animatedwidgets/buttons/buttonstatestyle.h
     include/animatedwidgets/buttons/buttonsurfaceoptions.h
@@ -122,6 +126,8 @@ set(animatedwidgets_buttons_sources
     src/animatedwidgets/buttons/radiobutton.cpp
     include/animatedwidgets/buttons/variantbuttons.h
 
+    src/animatedwidgets/buttons/internal/buttonstylepainter.cpp
+    src/animatedwidgets/buttons/internal/buttonstylepainter.h
     src/animatedwidgets/buttons/internal/checkableiconanimator.cpp
     src/animatedwidgets/buttons/internal/checkableiconanimator.h
 )
@@ -377,16 +383,20 @@ set(animatedwidgets_switches_sources
 )
 
 set(animatedwidgets_utils_sources
-    include/animatedwidgets/utils/buttonpainter.h
-    src/animatedwidgets/utils/buttonpainter.cpp
+    src/animatedwidgets/utils/checkablelayout.cpp
+    src/animatedwidgets/utils/checkablelayout.h
     include/animatedwidgets/utils/buttonstatecolors.h
     src/animatedwidgets/utils/buttonstatecolors.cpp
     include/animatedwidgets/utils/colortransitionutils.h
     src/animatedwidgets/utils/colortransitionutils.cpp
     include/animatedwidgets/utils/iconpainter.h
     src/animatedwidgets/utils/iconpainter.cpp
+    include/animatedwidgets/utils/icontextgeometry.h
     src/animatedwidgets/utils/icontextlayout.cpp
     src/animatedwidgets/utils/icontextlayout.h
+    include/animatedwidgets/utils/icontextoptions.h
+    src/animatedwidgets/utils/icontextpainter.cpp
+    src/animatedwidgets/utils/icontextpainter.h
     include/animatedwidgets/utils/iconspin.h
     src/animatedwidgets/utils/iconspin.cpp
     src/animatedwidgets/utils/imageblurutils.cpp

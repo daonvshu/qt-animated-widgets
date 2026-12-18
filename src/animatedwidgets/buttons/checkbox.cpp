@@ -2,8 +2,9 @@
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/buttons/internal/checkableiconanimator.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/checkablelayout.h"
 #include "animatedwidgets/utils/iconpainter.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
 #include <QPainter>
@@ -16,6 +17,17 @@ struct CheckBox::Private {
     explicit Private(CheckBox* owner)
         : m_animator(owner)
     {
+    }
+
+    CheckableLayoutOptions layoutOptions(const CheckBox& owner) const {
+        CheckableLayoutOptions options;
+        options.indicatorSize = m_iconVisible ? m_animator.iconSize() : QSize(0, 0);
+        options.spacing = m_iconVisible ? m_iconSpacing : 0;
+        options.font = owner.font();
+        options.text = owner.text();
+        options.direction = owner.layoutDirection();
+        options.alignment = m_contentAlignment;
+        return options;
     }
 
     CheckableIconAnimator m_animator;
@@ -192,22 +204,13 @@ void CheckBox::setContentAlignment(Qt::Alignment alignment) {
 }
 
 QSize CheckBox::sizeHint() const {
-    const QSize iconSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
-    const QMargins margins = ButtonPainter::contentMargins(*this);
-    return ButtonPainter::checkableSizeHint(iconSize, d->m_iconVisible ? d->m_iconSpacing : 0, QFontMetrics(font()), text())
-        + QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
+    const QSize content = CheckableLayout::sizeHint(d->layoutOptions(*this));
+    return WidgetMarginUtils::expandByMargins(content, WidgetMarginUtils::contentMargins(*this));
 }
 
 bool CheckBox::hitButton(const QPoint& pos) const {
-    ButtonPainter::CheckableLayoutOptions options;
-    options.indicatorSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
-    options.spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
-    options.font = font();
-    options.text = text();
-    options.direction = layoutDirection();
-    options.alignment = d->m_contentAlignment;
-    const QRectF hitArea = ButtonPainter::checkableHitRect(ButtonPainter::contentRect(*this), options);
-    return hitArea.contains(QPointF(pos) + QPointF(0.5, 0.5));
+    const auto layout = CheckableLayout::calculate(WidgetMarginUtils::contentRectF(*this), d->layoutOptions(*this));
+    return layout.contentRect.contains(QPointF(pos) + QPointF(0.5, 0.5));
 }
 
 void CheckBox::paintEvent(QPaintEvent*) {
@@ -215,14 +218,7 @@ void CheckBox::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    ButtonPainter::CheckableLayoutOptions options;
-    options.indicatorSize = d->m_iconVisible ? d->m_animator.iconSize() : QSize(0, 0);
-    options.spacing = d->m_iconVisible ? d->m_iconSpacing : 0;
-    options.font = font();
-    options.text = text();
-    options.direction = layoutDirection();
-    options.alignment = d->m_contentAlignment;
-    const auto layout = ButtonPainter::checkableLayout(ButtonPainter::contentRect(*this), options);
+    const auto layout = CheckableLayout::calculate(WidgetMarginUtils::contentRectF(*this), d->layoutOptions(*this));
     if (layout.contentRect.isEmpty())
         return;
 

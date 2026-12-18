@@ -1,9 +1,6 @@
 #include "animatedwidgets/buttons/borderediconbutton.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -185,6 +182,7 @@ BorderedIconButton::Shape BorderedIconButton::shape() const {
 
 void BorderedIconButton::setShape(Shape shape) {
     d->m_shape = shape;
+    updateGeometry();
     update();
 }
 
@@ -194,6 +192,7 @@ int BorderedIconButton::cornerRadius() const {
 
 void BorderedIconButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -203,6 +202,7 @@ qreal BorderedIconButton::borderWidth() const {
 
 void BorderedIconButton::setBorderWidth(qreal width) {
     d->m_borderWidth = qMax(qreal(0), width);
+    updateGeometry();
     update();
 }
 
@@ -229,27 +229,22 @@ void BorderedIconButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize BorderedIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(*this, iconSize());
+void BorderedIconButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.borderWidth = d->m_borderWidth;
+    option.cornerRadius = d->m_cornerRadius;
+    option.circle = d->m_shape == Shape::Circle;
+
+    option.content.iconOnly = true;
+    option.content.spacing = 0;
 }
 
-ButtonSurfaceOptions BorderedIconButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.background = animatedBackgroundColor();
-    options.border = animatedBorderColor();
-    options.borderWidth = d->m_borderWidth;
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBackground = true;
-    options.drawBorder = true;
-    options.circle = d->m_shape == Shape::Circle;
-    return options;
-}
-
-void BorderedIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
-                                 Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
+void BorderedIconButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.background = animatedBackgroundColor();
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBackground = true;
+    option.surface.drawBorder = true;
 }
 
 } // namespace animatedwidgets

@@ -7,8 +7,6 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/buttons/buttonstatestyle.h"
 
-class QPainter;
-
 namespace animatedwidgets {
 
 class HoverButton : public AnimatedButtonBase {
@@ -79,12 +77,10 @@ public:
     int contentVerticalPadding() const;
     void setContentVerticalPadding(int padding);
 
-    QSize sizeHint() const override;
-
 protected:
     void preparePaint() override;
-    ButtonSurfaceOptions surfaceOptions() const override;
-    void drawContent(QPainter& painter, const QRectF& contentRect) override;
+    void initLayoutOption(ButtonLayoutOption& option) const override;
+    void initPaintOption(ButtonPaintOption& option) const override;
     void updateAnimationTargets(bool immediate) override;
 
 private:

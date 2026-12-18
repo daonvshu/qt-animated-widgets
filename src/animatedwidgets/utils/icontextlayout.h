@@ -1,6 +1,7 @@
 #pragma once
 
-#include "animatedwidgets/buttons/buttoncontentoptions.h"
+#include "animatedwidgets/utils/icontextoptions.h"
+#include "animatedwidgets/utils/icontextgeometry.h"
 
 #include <QRectF>
 #include <QSize>
@@ -10,8 +11,8 @@
 namespace animatedwidgets {
 
 struct IconTextMetrics {
-    QSizeF iconSize;
-    QSizeF textSize;
+    QSizeF iconSize{0, 0};
+    QSizeF textSize{0, 0};
     qreal spacing = 0.0;
     bool hasIcon = false;
     bool hasText = false;
@@ -19,22 +20,14 @@ struct IconTextMetrics {
     bool iconFirst = true;
 };
 
-struct IconTextGeometry {
-    QRectF clipRect;
-    QRectF contentRect;
-    QRectF iconRect;
-    QRectF textRect;
-    QString displayText;
-};
-
 class IconTextLayout final {
 public:
-    static IconTextMetrics measure(const ButtonContentOptions& options);
-    static QSize sizeHint(const ButtonContentOptions& options);
-    static IconTextGeometry calculate(const QRectF& bounds, const ButtonContentOptions& options);
+    static IconTextMetrics measure(const IconTextOptions& options);
+    static QSize sizeHint(const IconTextOptions& options);
+    static IconTextGeometry calculate(const QRectF& bounds, const IconTextOptions& options);
 
 private:
-    static QRectF availableRect(const QRectF& bounds, const ButtonContentOptions& options);
+    static QRectF availableRect(const QRectF& bounds, const IconTextOptions& options);
     static QRectF alignedRect(const QRectF& available, const QSizeF& contentSize,
                               Qt::LayoutDirection direction, Qt::Alignment alignment);
     static void layoutHorizontal(IconTextGeometry& geometry, const IconTextMetrics& metrics, qreal textWidth);

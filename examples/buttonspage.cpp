@@ -1,11 +1,46 @@
 #include "buttonspage.h"
 #include "ui_buttonspage.h"
 
+#include "animatedwidgets/buttons/buttonrenderer.h"
 #include "animatedwidgets/buttons/buttonstatestyle.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QIcon>
 #include <QVector>
+
+namespace {
+
+class DashedBadgeRenderer final : public aw::ButtonRenderer {
+public:
+    QMarginsF contentInsets(const aw::ButtonLayoutOption& option) const override {
+        if (option.content.direction == Qt::RightToLeft)
+            return QMarginsF(16, 0, 0, 0);
+        return QMarginsF(0, 0, 16, 0);
+    }
+
+    void drawBorder(const aw::ButtonPaintContext& ctx) const override {
+        QPen pen = ctx.geometry.borderPen;
+        if (pen.style() == Qt::NoPen)
+            return;
+
+        pen.setStyle(Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.borderPath, pen);
+    }
+
+    void drawOverlay(const aw::ButtonPaintContext& ctx) const override {
+        const QRectF area = ctx.option.contentRect;
+        if (area.width() < 16 || area.height() < 8)
+            return;
+
+        const bool rtl = ctx.option.content.direction == Qt::RightToLeft;
+        const qreal x = rtl ? area.left() + 8 : area.right() - 8;
+        ctx.painter.setPen(Qt::NoPen);
+        ctx.painter.setBrush(ctx.option.content.color);
+        ctx.painter.drawEllipse(QPointF(x, area.center().y()), 3.0, 3.0);
+    }
+};
+
+} // namespace
 
 ButtonsPage::ButtonsPage(QWidget* parent)
     : QWidget(parent)
@@ -13,6 +48,11 @@ ButtonsPage::ButtonsPage(QWidget* parent)
     Ui::ButtonsPage ui;
     ui.setupUi(this);
     animatedwidgets::ScrollBar::installOn(*ui.buttonsScrollArea);
+
+    const auto renderer = QSharedPointer<DashedBadgeRenderer>::create();
+    ui.borderedBadge->setButtonRenderer(renderer);
+    ui.outlineBadge->setButtonRenderer(renderer);
+    ui.borderedBadge->setSheenEnabled(true);
 
     const QVector<QPushButton*> textButtons = {ui.filledInteractive, ui.filledChecked,    ui.filledDisabled,      ui.outlineInteractive,
                                                ui.outlineChecked,    ui.outlineDisabled,  ui.borderedInteractive, ui.borderedChecked,

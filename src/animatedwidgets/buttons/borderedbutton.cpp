@@ -1,10 +1,7 @@
 #include "animatedwidgets/buttons/borderedbutton.h"
 #include "animatedwidgets/utils/iconspin.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -233,6 +230,7 @@ int BorderedButton::cornerRadius() const {
 
 void BorderedButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -242,6 +240,7 @@ qreal BorderedButton::borderWidth() const {
 
 void BorderedButton::setBorderWidth(qreal width) {
     d->m_borderWidth = qMax(qreal(0), width);
+    updateGeometry();
     update();
 }
 
@@ -271,6 +270,7 @@ Qt::Alignment BorderedButton::contentAlignment() const {
 
 void BorderedButton::setContentAlignment(Qt::Alignment alignment) {
     d->m_contentAlignment = alignment;
+    updateGeometry();
     update();
 }
 
@@ -317,35 +317,32 @@ void BorderedButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize BorderedButton::sizeHint() const {
-    ButtonContentOptions options{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, ButtonPainter::contentPlacement(d->m_iconPlacement)};
-    options.iconVisible = d->m_iconVisible;
-    const QSize content = ButtonPainter::contentSize(options);
-    return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
-}
-
 void BorderedButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
 }
 
-ButtonSurfaceOptions BorderedButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.background = animatedBackgroundColor();
-    options.border = animatedBorderColor();
-    options.borderWidth = d->m_borderWidth;
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBackground = true;
-    options.drawBorder = true;
-    return options;
+void BorderedButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.borderWidth = d->m_borderWidth;
+    option.cornerRadius = d->m_cornerRadius;
+
+    auto& content = option.content;
+    content.text = text();
+    content.spacing = d->m_iconSpacing;
+    content.placement = contentPlacement(d->m_iconPlacement);
+    content.alignment = d->m_contentAlignment;
+    content.horizontalPadding = d->m_contentHorizontalPadding;
+    content.verticalPadding = d->m_contentVerticalPadding;
+    content.iconVisible = d->m_iconVisible;
 }
 
-void BorderedButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
-                                 ButtonPainter::contentPlacement(d->m_iconPlacement),
-                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),
-                                 d->m_iconVisible, d->m_iconSpin.angle(d->m_iconRotation)});
+void BorderedButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.background = animatedBackgroundColor();
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBackground = true;
+    option.surface.drawBorder = true;
+    option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
 }
 
 } // namespace animatedwidgets

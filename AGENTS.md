@@ -21,6 +21,18 @@ Treat the thresholds below as review triggers rather than rigid limits; relax th
 - Separate parsing/encoding (codecs), layout/geometry calculation, rendering, and widget interaction state cleanly.
 - Use RAII guards for temporary state restoration (such as painter state or reentrancy dispatch depth), and avoid unnecessary allocations or duplicate work on paint hot paths.
 
+# Layered Painting
+
+- Apply these rules to new or migrated layered controls, starting with the `AnimatedButtonBase` family.
+- Each widget owns its `SurfacePipeline`, animation state, and rendering caches. Reuse the inherited pipeline when a base class already owns one. Capture current visual values once per frame in `initPaintOption()` and pass runtime resources separately by reference.
+- Share `initLayoutOption()` between measurement and painting. Resolve renderer insets from stable layout inputs before adding current bounds, interaction state, animated colors, or rotation. Call `updateGeometry()` when a property can change those insets.
+- The widget family's `StylePainter` owns the drawing sequence. Compute geometry once and share it across all layers. Call `SurfacePipeline::paintBeforeContent()` with the renderer's background and border callbacks, draw the content, call `paintAfterContent()`, then draw the topmost business overlay.
+- `SurfacePipeline` manages glass and dispatches `VisualEffect` instances in stage order. Register independent animated or interactive effects with the pipeline.
+- Give each `Renderer` element a default implementation that can be extended or replaced independently. Overriding one element must preserve every other stage. Keep pipeline dispatch out of element callbacks and drawing helpers.
+- Use the painter supplied to each callback. Apply the appropriate clip and isolate painter state with an RAII guard around each overridable drawing operation.
+- For buttons, fill the surface path directly and stroke its centerline. Avoid clipping and filling the same antialiased path twice. Intersect icon and text clips with the incoming clip. Preserve the incoming clip for overlays and let the renderer opt into clipping to the surface outline.
+- Prefer `QSharedPointer<const Renderer>` for shared renderers. Hold a strong reference for the entire frame and keep per-widget mutable state in the widget or its effects.
+
 # Dependency Policy
 
 - This repository is a general-purpose widget library, not a business application. The `mimir-kb` skill and its dependency baseline and selection requirements do not apply to work in this repository.

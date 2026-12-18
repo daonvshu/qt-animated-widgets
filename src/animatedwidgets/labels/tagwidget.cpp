@@ -7,7 +7,8 @@
 #include "animatedwidgets/utils/paintutils.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
-#include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/icontextlayout.h"
+#include "animatedwidgets/utils/icontextpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include "animatedwidgets/utils/widgetresources.h"
 
@@ -23,6 +24,20 @@ struct TagWidget::Private {
     explicit Private(TagWidget* owner)
         : m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
+    }
+
+    IconTextOptions contentOptions(const TagWidget& owner) const {
+        IconTextOptions options;
+        options.icon = m_icon;
+        options.iconSize = m_style.iconSize;
+        options.text = m_text;
+        options.font = owner.font();
+        options.spacing = m_style.iconSpacing;
+        options.iconVisible = m_iconVisible;
+        options.direction = owner.layoutDirection();
+        if (options.direction == Qt::RightToLeft)
+            options.placement = IconTextOptions::Placement::AfterText;
+        return options;
     }
 
     IconSpin m_iconSpin;
@@ -383,9 +398,7 @@ void TagWidget::refreshGlassBackdrop() {
 }
 
 QSize TagWidget::sizeHint() const {
-    ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), d->m_style.content, d->m_style.iconSpacing};
-    options.iconVisible = d->m_iconVisible;
-    QSize size = ButtonPainter::contentSize(options);
+    QSize size = IconTextLayout::sizeHint(d->contentOptions(*this));
     if (d->m_style.closeButtonVisible) {
         size.rwidth() += d->m_style.iconSpacing + d->m_style.closeButtonSize;
         size.setHeight(qMax(size.height(), d->m_style.closeButtonSize));
@@ -492,14 +505,12 @@ void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
 }
 
 void TagWidget::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonContentOptions options{d->m_icon, d->m_style.iconSize, d->m_text, font(), isEnabled() ? d->m_style.content : d->m_style.disabledContent, d->m_style.iconSpacing};
-    options.iconHint = d->m_style.iconHint;
-    options.iconVisible = d->m_iconVisible;
-    options.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
+    auto options = d->contentOptions(*this);
     options.enabled = isEnabled();
-    if (layoutDirection() == Qt::RightToLeft)
-        options.placement = ButtonContentOptions::Placement::AfterText;
-    ButtonPainter::drawContent(painter, contentRect, options);
+    options.color = options.enabled ? d->m_style.content : d->m_style.disabledContent;
+    options.iconHint = d->m_style.iconHint;
+    options.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
+    IconTextPainter::draw(painter, contentRect, options);
 }
 
 void TagWidget::resizeEvent(QResizeEvent* event) {

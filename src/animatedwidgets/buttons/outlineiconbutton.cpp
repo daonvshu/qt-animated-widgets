@@ -1,9 +1,6 @@
 #include "animatedwidgets/buttons/outlineiconbutton.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -178,6 +175,7 @@ OutlineIconButton::Shape OutlineIconButton::shape() const {
 
 void OutlineIconButton::setShape(Shape shape) {
     d->m_shape = shape;
+    updateGeometry();
     update();
 }
 
@@ -187,6 +185,7 @@ int OutlineIconButton::cornerRadius() const {
 
 void OutlineIconButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -196,6 +195,7 @@ qreal OutlineIconButton::borderWidth() const {
 
 void OutlineIconButton::setBorderWidth(qreal width) {
     d->m_borderWidth = qMax(qreal(0), width);
+    updateGeometry();
     update();
 }
 
@@ -214,25 +214,20 @@ void OutlineIconButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize OutlineIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(*this, iconSize());
+void OutlineIconButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.borderWidth = d->m_borderWidth;
+    option.cornerRadius = d->m_cornerRadius;
+    option.circle = d->m_shape == Shape::Circle;
+
+    option.content.iconOnly = true;
+    option.content.spacing = 0;
 }
 
-ButtonSurfaceOptions OutlineIconButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.border = animatedBorderColor();
-    options.borderWidth = d->m_borderWidth;
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBorder = true;
-    options.circle = d->m_shape == Shape::Circle;
-    return options;
-}
-
-void OutlineIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
-                                 Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
+void OutlineIconButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBorder = true;
 }
 
 } // namespace animatedwidgets

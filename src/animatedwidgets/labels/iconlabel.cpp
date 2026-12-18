@@ -1,5 +1,6 @@
 #include "animatedwidgets/labels/iconlabel.h"
 #include "animatedwidgets/utils/iconspin.h"
+#include "animatedwidgets/utils/icontextpainter.h"
 #include "animatedwidgets/labels/internal/iconlabelcontent.h"
 
 #include <QEvent>
@@ -133,7 +134,7 @@ IconLabel::IconPlacement IconLabel::iconPlacement() const {
 void IconLabel::setIconPlacement(IconPlacement iconPlacement) {
     if (this->iconPlacement() == iconPlacement)
         return;
-    d->m_content.placement = static_cast<ButtonContentOptions::Placement>(iconPlacement);
+    d->m_content.placement = static_cast<IconTextOptions::Placement>(iconPlacement);
     updateGeometry();
     update();
 }
@@ -213,7 +214,7 @@ void IconLabel::drawContent(QPainter& painter, const QRectF& contentRect) {
             : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
     auto options = d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color);
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
-    ButtonPainter::drawContent(painter, contentRect, options);
+    IconTextPainter::draw(painter, contentRect, options);
 }
 
 void IconLabel::changeEvent(QEvent* event) {

@@ -1,10 +1,7 @@
 #include "animatedwidgets/buttons/hoverbutton.h"
 #include "animatedwidgets/utils/iconspin.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -179,6 +176,7 @@ int HoverButton::cornerRadius() const {
 
 void HoverButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -208,6 +206,7 @@ Qt::Alignment HoverButton::contentAlignment() const {
 
 void HoverButton::setContentAlignment(Qt::Alignment alignment) {
     d->m_contentAlignment = alignment;
+    updateGeometry();
     update();
 }
 
@@ -250,32 +249,29 @@ void HoverButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize HoverButton::sizeHint() const {
-    ButtonContentOptions options{icon(), iconSize(), text(), font(), {}, d->m_iconSpacing, false, ButtonPainter::contentPlacement(d->m_iconPlacement)};
-    options.iconVisible = d->m_iconVisible;
-    const QSize content = ButtonPainter::contentSize(options);
-    return ButtonPainter::textSizeHint(*this, content, d->m_contentHorizontalPadding, d->m_contentVerticalPadding);
-}
-
 void HoverButton::preparePaint() {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !icon().isNull());
 }
 
-ButtonSurfaceOptions HoverButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.background = animatedBackgroundColor();
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBackground = true;
-    return options;
+void HoverButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.cornerRadius = d->m_cornerRadius;
+
+    auto& content = option.content;
+    content.text = text();
+    content.spacing = d->m_iconSpacing;
+    content.placement = contentPlacement(d->m_iconPlacement);
+    content.alignment = d->m_contentAlignment;
+    content.horizontalPadding = d->m_contentHorizontalPadding;
+    content.verticalPadding = d->m_contentVerticalPadding;
+    content.iconVisible = d->m_iconVisible;
 }
 
-void HoverButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), text(), font(), animatedContentColor(), d->m_iconSpacing, false,
-                                 ButtonPainter::contentPlacement(d->m_iconPlacement),
-                                 d->m_contentAlignment, d->m_contentHorizontalPadding, d->m_contentVerticalPadding, layoutDirection(), iconHint(), isEnabled(),
-                                 d->m_iconVisible, d->m_iconSpin.angle(d->m_iconRotation)});
+void HoverButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.background = animatedBackgroundColor();
+    option.surface.drawBackground = true;
+    option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
 }
 
 } // namespace animatedwidgets

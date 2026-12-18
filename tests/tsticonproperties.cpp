@@ -1,5 +1,4 @@
 #include "animatedwidgets/buttons/variantbuttons.h"
-#include "animatedwidgets/buttons/buttoncontentoptions.h"
 #include "animatedwidgets/calendars/calendarstyle.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
@@ -23,6 +22,7 @@
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/iconspin.h"
+#include "animatedwidgets/utils/icontextoptions.h"
 
 #include <QImage>
 #include <QMetaProperty>
@@ -97,7 +97,7 @@ void IconPropertiesTest::independentTintProperties() {
 }
 
 void IconPropertiesTest::originalColorsByDefault() {
-    const animatedwidgets::ButtonContentOptions content;
+    const animatedwidgets::IconTextOptions content;
     const animatedwidgets::TagStyle tag;
     const animatedwidgets::DefaultPopupMenuListStyle list;
     const animatedwidgets::CalendarStyle calendar;
@@ -158,7 +158,7 @@ void IconPropertiesTest::visibilityAndRotationProperties() {
         QCOMPARE(meta->indexOfProperty("iconRotating"), -1);
     }
 
-    const ButtonContentOptions content;
+    const IconTextOptions content;
     QVERIFY(content.iconVisible);
     QCOMPARE(content.iconRotation, 0.0);
 }

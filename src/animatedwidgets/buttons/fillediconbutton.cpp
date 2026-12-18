@@ -1,9 +1,6 @@
 #include "animatedwidgets/buttons/fillediconbutton.h"
 
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
-
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -129,6 +126,7 @@ FilledIconButton::Shape FilledIconButton::shape() const {
 
 void FilledIconButton::setShape(Shape shape) {
     d->m_shape = shape;
+    updateGeometry();
     update();
 }
 
@@ -138,6 +136,7 @@ int FilledIconButton::cornerRadius() const {
 
 void FilledIconButton::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateGeometry();
     update();
 }
 
@@ -159,24 +158,19 @@ void FilledIconButton::updateAnimationTargets(bool immediate) {
     animateContentColor(contentForState(contentState), immediate);
 }
 
-QSize FilledIconButton::sizeHint() const {
-    return ButtonPainter::iconSizeHint(*this, iconSize());
+void FilledIconButton::initLayoutOption(ButtonLayoutOption& option) const {
+    AnimatedButtonBase::initLayoutOption(option);
+    option.cornerRadius = d->m_cornerRadius;
+    option.circle = d->m_shape == Shape::Circle;
+
+    option.content.iconOnly = true;
+    option.content.spacing = 0;
 }
 
-ButtonSurfaceOptions FilledIconButton::surfaceOptions() const {
-    ButtonSurfaceOptions options = baseSurfaceOptions();
-    options.background = animatedBackgroundColor();
-    options.cornerRadius = d->m_cornerRadius;
-    options.drawBackground = true;
-    options.circle = d->m_shape == Shape::Circle;
-    return options;
-}
-
-void FilledIconButton::drawContent(QPainter& painter, const QRectF& contentRect) {
-    ButtonPainter::drawContent(
-            painter, contentRect,
-            ButtonContentOptions{icon(), iconSize(), {}, font(), animatedContentColor(), 0, true, ButtonContentOptions::Placement::BeforeText,
-                                 Qt::AlignCenter, 0, 0, layoutDirection(), iconHint(), isEnabled()});
+void FilledIconButton::initPaintOption(ButtonPaintOption& option) const {
+    AnimatedButtonBase::initPaintOption(option);
+    option.surface.background = animatedBackgroundColor();
+    option.surface.drawBackground = true;
 }
 
 } // namespace animatedwidgets

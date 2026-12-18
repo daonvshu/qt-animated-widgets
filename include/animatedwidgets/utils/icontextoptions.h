@@ -8,7 +8,7 @@
 
 namespace animatedwidgets {
 
-struct ButtonContentOptions {
+struct IconTextOptions {
     QIcon icon;
     QSize iconSize;
     QString text;

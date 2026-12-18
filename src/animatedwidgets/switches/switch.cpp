@@ -3,12 +3,11 @@
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
-#include "animatedwidgets/utils/buttonpainter.h"
+#include "animatedwidgets/utils/checkablelayout.h"
 #include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
-#include <QFontMetricsF>
 #include <QPainter>
 #include <QShowEvent>
 #include <QStyle>
@@ -84,21 +83,25 @@ struct Switch::Private {
         return color;
     }
 
-    ButtonPainter::CheckableLayout contentLayout(const Switch& owner) const {
-        const QRectF bounds = WidgetMarginUtils::contentRectF(owner);
-        if (bounds.isEmpty())
-            return {};
-        const qreal insetX = qMin(2.0, qMax(0.0, (bounds.width() - m_trackSize.width()) / 2.0));
-        const qreal insetY = qMin(2.0, qMax(0.0, (bounds.height() - m_trackSize.height()) / 2.0));
-        const QRectF inner = bounds.adjusted(insetX, insetY, -insetX, -insetY);
-        ButtonPainter::CheckableLayoutOptions options;
+    CheckableLayoutOptions layoutOptions(const Switch& owner) const {
+        CheckableLayoutOptions options;
         options.indicatorSize = m_trackSize;
         options.spacing = m_textSpacing;
         options.font = owner.font();
         options.text = owner.text();
         options.direction = owner.layoutDirection();
         options.alignment = m_contentAlignment;
-        return ButtonPainter::checkableLayout(inner, options);
+        return options;
+    }
+
+    CheckableGeometry contentLayout(const Switch& owner) const {
+        const QRectF bounds = WidgetMarginUtils::contentRectF(owner);
+        if (bounds.isEmpty())
+            return {};
+        const qreal insetX = qMin(2.0, qMax(0.0, (bounds.width() - m_trackSize.width()) / 2.0));
+        const qreal insetY = qMin(2.0, qMax(0.0, (bounds.height() - m_trackSize.height()) / 2.0));
+        const QRectF inner = bounds.adjusted(insetX, insetY, -insetX, -insetY);
+        return CheckableLayout::calculate(inner, layoutOptions(owner));
     }
 };
 
@@ -500,7 +503,7 @@ void Switch::refreshGlassBackdrop() {
 }
 
 QSize Switch::sizeHint() const {
-    const QSize baseSize = ButtonPainter::checkableSizeHint(d->m_trackSize, d->m_textSpacing, QFontMetrics(font()), text()) + QSize(4, 4);
+    const QSize baseSize = CheckableLayout::sizeHint(d->layoutOptions(*this)) + QSize(4, 4);
     return WidgetMarginUtils::expandByMargins(baseSize, WidgetMarginUtils::contentMargins(*this));
 }
 

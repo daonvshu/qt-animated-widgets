@@ -7,8 +7,6 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
 #include "animatedwidgets/buttons/buttonstatestyle.h"
 
-class QPainter;
-
 namespace animatedwidgets {
 
 class OutlineIconButton : public AnimatedButtonBase {
@@ -68,11 +66,10 @@ public:
     void setCornerRadius(int radius);
     qreal borderWidth() const;
     void setBorderWidth(qreal width);
-    QSize sizeHint() const override;
 
 protected:
-    ButtonSurfaceOptions surfaceOptions() const override;
-    void drawContent(QPainter& painter, const QRectF& contentRect) override;
+    void initLayoutOption(ButtonLayoutOption& option) const override;
+    void initPaintOption(ButtonPaintOption& option) const override;
     void updateAnimationTargets(bool immediate) override;
 
 private:

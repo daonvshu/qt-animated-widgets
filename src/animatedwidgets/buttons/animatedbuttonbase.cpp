@@ -1,11 +1,12 @@
 #include "animatedwidgets/buttons/animatedbuttonbase.h"
+#include "animatedwidgets/buttons/internal/buttonstylepainter.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/pipelineeffectutils.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
-#include "animatedwidgets/utils/buttonpainter.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
 #include <QPainter>
@@ -102,7 +103,7 @@ struct AnimatedButtonBase::Private {
     SurfaceFillTransition m_backgroundFillTransition;
     std::array<SurfaceFill, 5> m_backgroundFills;
     std::unique_ptr<SurfacePipeline> m_pipeline;
-    const SurfaceGeometry* m_activePaintGeometry = nullptr;
+    RendererPtr m_renderer;
     int m_animationDuration = 300;
     int m_darkerStep = 15;
     bool m_animateContentColor = false;
@@ -597,58 +598,82 @@ void AnimatedButtonBase::setSolidBackgroundColor(ButtonState state, const QColor
     setBackgroundFill(state, color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none());
 }
 
-SurfaceFillTransition* AnimatedButtonBase::backgroundFillTransition() const {
-    return &d->m_backgroundFillTransition;
+void AnimatedButtonBase::setButtonRenderer(const RendererPtr& renderer) {
+    const auto previous = buttonRenderer();
+    d->m_renderer = renderer;
+    if (previous != buttonRenderer()) {
+        updateGeometry();
+        update();
+    }
 }
 
-ButtonSurfaceOptions AnimatedButtonBase::baseSurfaceOptions() const {
-    ButtonSurfaceOptions options;
-    options.backgroundFill = backgroundFillTransition();
-    options.surfacePipeline = surfacePipeline();
-    return options;
+AnimatedButtonBase::RendererPtr AnimatedButtonBase::buttonRenderer() const {
+    static const RendererPtr defaultRenderer = QSharedPointer<ButtonRenderer>::create();
+    return d->m_renderer ? d->m_renderer : defaultRenderer;
 }
 
-const SurfaceGeometry* AnimatedButtonBase::activePaintGeometry() const {
-    return d->m_activePaintGeometry;
+void AnimatedButtonBase::resetButtonRenderer() {
+    setButtonRenderer({});
 }
 
-void AnimatedButtonBase::paintButtonLayers(QPainter& painter, const SurfaceGeometry& geometry,
-                                           const std::function<void()>& drawSurfaceFn,
-                                           const std::function<void()>& drawContentFn) {
-    const SurfaceGeometry* previous = d->m_activePaintGeometry;
-    d->m_activePaintGeometry = &geometry;
-    if (drawSurfaceFn)
-        drawSurfaceFn();
-    d->m_activePaintGeometry = previous;
+QSize AnimatedButtonBase::sizeHint() const {
+    ensurePolished();
+    const auto renderer = buttonRenderer();
+    ButtonLayoutOption option;
+    initLayoutOption(option);
+    return ButtonStylePainter::sizeHint(*this, option, *renderer);
+}
 
-    if (drawContentFn)
-        drawContentFn();
-
-    if (d->m_pipeline && !geometry.isEmpty())
-        d->m_pipeline->paintAfterContent(painter, geometry);
+QSize AnimatedButtonBase::minimumSizeHint() const {
+    return sizeHint();
 }
 
 void AnimatedButtonBase::paintEvent(QPaintEvent*) {
+    // Keep this renderer alive for the entire frame even if a callback replaces it.
+    const auto renderer = buttonRenderer();
     preparePaint();
+    ButtonPaintOption option;
+    initLayoutOption(option);
+    // Match sizeHint() by resolving insets before adding transient colors, rotation and interaction state.
+    option.contentInsets = ButtonStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
     QPainter painter(this);
-    const QRectF bounds(rect());
-    const ButtonSurfaceOptions options = surfaceOptions();
-    const SurfaceGeometry geometry = ButtonPainter::surfaceGeometry(painter, bounds, options);
-    paintButtonLayers(
-        painter, geometry,
-        [this, &painter, &bounds] { drawSurface(painter, bounds); },
-        [this, &painter] { drawContent(painter, ButtonPainter::contentRect(*this)); });
+    const ButtonPaintResources resources{*this, *d->m_pipeline, d->m_backgroundFillTransition};
+    ButtonStylePainter::draw(painter, option, *renderer, resources);
+}
+
+IconTextOptions::Placement AnimatedButtonBase::contentPlacement(IconPlacement placement) {
+    switch (placement) {
+        case AfterText:
+            return IconTextOptions::Placement::AfterText;
+        case AboveText:
+            return IconTextOptions::Placement::AboveText;
+        case BelowText:
+            return IconTextOptions::Placement::BelowText;
+        case BeforeText:
+            break;
+    }
+    return IconTextOptions::Placement::BeforeText;
 }
 
 void AnimatedButtonBase::preparePaint() {
 }
 
-void AnimatedButtonBase::drawSurface(QPainter& painter, const QRectF& rect) {
-    const ButtonSurfaceOptions options = surfaceOptions();
-    if (const SurfaceGeometry* active = activePaintGeometry(); active && active->outerRect() == rect)
-        ButtonPainter::drawSurface(painter, *active, options);
-    else
-        ButtonPainter::drawSurface(painter, rect, options);
+void AnimatedButtonBase::initLayoutOption(ButtonLayoutOption& option) const {
+    option.content.icon = icon();
+    option.content.iconSize = iconSize();
+    option.content.font = font();
+    option.content.direction = layoutDirection();
+}
+
+void AnimatedButtonBase::initPaintOption(ButtonPaintOption& option) const {
+    option.rect = rect();
+    option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    option.state = buttonState();
+    option.content.color = animatedContentColor();
+    option.content.iconHint = iconHint();
+    option.content.enabled = isEnabled();
 }
 
 bool AnimatedButtonBase::event(QEvent* event) {
