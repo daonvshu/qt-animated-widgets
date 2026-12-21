@@ -381,8 +381,8 @@ void CalendarDateTimeSelectPopup::setScrollBarIdleOpacity(double value) {
 void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
     d->m_calendarStyle = style;
     setStyleSheet(style.popupStyleSheet(objectName()));
-    shadowCornerRadius = qMax(0, style.popupCornerRadius);
-    shadowColor = style.shadowColor;
+    setShadowCornerRadius(qMax(0, style.popupCornerRadius));
+    setShadowColor(style.shadowColor);
     arrowFilledColor = style.popupBackground;
     setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
     setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());

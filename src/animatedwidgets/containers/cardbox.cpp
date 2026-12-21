@@ -29,10 +29,10 @@ CardBox::CardBox(QWidget* parent)
     setAutoAdjustShadowPosition(false);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-    ShadowWidget::shadowCornerRadius = d->m_cornerRadius;
+    ShadowWidget::setShadowCornerRadius(d->m_cornerRadius);
     ShadowWidget::setShadowColor(QColor(15, 23, 42, 36));
     ShadowWidget::setShadowRadius(14);
-    ShadowWidget::setShadowOffset(QPoint(0, 4));
+    ShadowWidget::setShadowOffset(QPoint(0, 0));
     updateShadowLayoutMargins();
 }
 
@@ -117,8 +117,7 @@ void CardBox::setCornerRadius(int radius) {
     if (d->m_cornerRadius == bounded)
         return;
     d->m_cornerRadius = bounded;
-    ShadowWidget::shadowCornerRadius = bounded;
-    ShadowWidget::shadowImage = QImage();
+    ShadowWidget::setShadowCornerRadius(bounded);
     update();
 }
 
@@ -137,7 +136,7 @@ void CardBox::setContentPadding(int padding) {
 }
 
 QColor CardBox::shadowColor() const {
-    return ShadowWidget::shadowColor;
+    return ShadowWidget::shadowColor();
 }
 
 void CardBox::setShadowColor(const QColor& color) {
@@ -145,7 +144,7 @@ void CardBox::setShadowColor(const QColor& color) {
 }
 
 int CardBox::shadowRadius() const {
-    return ShadowWidget::shadowRadius;
+    return ShadowWidget::shadowRadius();
 }
 
 void CardBox::setShadowRadius(int radius) {

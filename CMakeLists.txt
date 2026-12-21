@@ -210,6 +210,8 @@ set(animatedwidgets_containers_sources
 )
 
 set(animatedwidgets_effects_sources
+    include/animatedwidgets/effects/dropshadoweffect.h
+    src/animatedwidgets/effects/dropshadoweffect.cpp
     include/animatedwidgets/effects/sheeneffect.h
     src/animatedwidgets/effects/sheeneffect.cpp
     include/animatedwidgets/effects/spotlighteffect.h

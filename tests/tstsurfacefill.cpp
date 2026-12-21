@@ -5,6 +5,7 @@
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
@@ -1068,7 +1069,15 @@ void SurfaceFillTest::surfacePipelineArchitecture() {
     // CardBox properties and SurfacePipeline effects stay synchronized directly.
     CardBox card;
     QVERIFY(card.surfacePipeline() != nullptr);
-    QVERIFY(card.surfacePipeline()->effects().isEmpty());
+    auto* shadow = card.surfacePipeline()->effect<DropShadowEffect>();
+    QVERIFY(shadow != nullptr);
+    QCOMPARE(shadow, card.dropShadowEffect());
+    QVERIFY(shadow->isEnabled());
+    QCOMPARE(qRound(shadow->blurRadius()), card.shadowRadius());
+    shadow->setBlurRadius(18.0);
+    QCOMPARE(card.shadowRadius(), 18);
+    QVERIFY(card.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(card.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
     card.setSheenEnabled(true);
     auto* sheen = card.surfacePipeline()->effect<SheenEffect>();
     QVERIFY(sheen != nullptr);
@@ -1468,6 +1477,8 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         QVERIFY(pixelAtBackdrop.red() > pixelAtBackdrop.blue() + 100);
         // Border runs before glass edge highlight, while Foreground runs after glass edge highlight.
         QVERIFY(edgeAtForeground.green() > edgeAtBorder.green() + 80);
+        // DropShadowEffect renders blurred shadow pixels outside contentRect in BehindSurface.
+        QVERIFY(cardShot.pixelColor(5, 40).alpha() > 0);
     }
 
     // 7. BorderedButton passes the exact same SurfaceGeometry to FillOverlay and Foreground.

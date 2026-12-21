@@ -9,7 +9,7 @@ StylePopupDialog::StylePopupDialog(QWidget* parent)
 {
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     setWindowModality(Qt::WindowModal);
-    shadowCornerRadius = 12;
+    setShadowCornerRadius(12);
 
     connect(this, &BasePopupDlg::closeRequested, this, [this] {
         m_finishing = true;

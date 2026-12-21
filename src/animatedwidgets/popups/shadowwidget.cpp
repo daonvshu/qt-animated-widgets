@@ -1,5 +1,6 @@
 #include "animatedwidgets/popups/shadowwidget.h"
 
+#include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 
@@ -7,18 +8,15 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOption>
-#include <qmath.h>
+#include <QtMath>
 
 #include <memory>
-
-// Qt internal function (qtbase/src/widgets/effects/qpixmapfilter.cpp).
-extern void qt_blurImage(QPainter* painter, QImage& image, qreal radius, bool quality, bool alphaOnly, int transposed);
 
 namespace animatedwidgets {
 
 struct ShadowWidget::Private {
     explicit Private(ShadowWidget* owner)
-        : m_appliedShadowEdges(owner->shadowEdges)
+        : m_owner(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
         m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
@@ -29,24 +27,37 @@ struct ShadowWidget::Private {
         });
     }
 
+    void configureShadowEffect(DropShadowEffect& effect) const {
+        ShadowWidget* owner = m_owner;
+        effect.setShapePathProvider([owner](const SurfaceGeometry& geometry) {
+            QPainterPath path = geometry.outerClipPath();
+            if (owner && owner->isArrowVisible()) {
+                const QPainterPath arrow = owner->createArrowPath();
+                if (!arrow.isEmpty())
+                    path.addPath(arrow);
+            }
+            return path;
+        });
+    }
+
+    DropShadowEffect* ensureShadowEffect(bool enableIfCreated) const {
+        if (auto* existing = m_pipeline->effect<DropShadowEffect>())
+            return existing;
+
+        auto created = std::make_unique<DropShadowEffect>();
+        configureShadowEffect(*created);
+        created->setEnabled(enableIfCreated);
+        return qobject_cast<DropShadowEffect*>(m_pipeline->addEffect(std::move(created)));
+    }
+
+    ShadowWidget* m_owner = nullptr;
+    int m_shadowCornerRadius = 8;
     bool m_showArrow = false;
-    bool m_shadowVisible = true;
-    QPoint m_shadowOffset;
     bool m_autoExpandShadowSize = true;
     bool m_autoAdjustShadowPosition = true;
     bool m_shadowSizeExpanded = false;
     QMargins m_expandedShadowMargins;
-    Qt::Edges m_appliedShadowEdges;
-    QSize m_cachedSize;
-    qreal m_cachedDpr = 0;
-    QColor m_cachedColor;
-    int m_cachedRadius = -1;
-    int m_cachedCornerRadius = -1;
-    QPoint m_cachedOffset;
-    Qt::Edges m_cachedEdges;
-    Qt::Edge m_cachedArrowEdge = Qt::TopEdge;
-    Qt::Alignment m_cachedArrowAlignment;
-    bool m_cachedArrowVisible = false;
+    QMargins m_lastShadowMargins;
     std::unique_ptr<SurfacePipeline> m_pipeline;
 };
 
@@ -54,62 +65,80 @@ ShadowWidget::ShadowWidget(QWidget* parent)
     : QWidget(parent)
     , d(new Private(this))
 {
-    setContentsMargins(shadowMargins());
+    d->ensureShadowEffect(true);
+    d->m_lastShadowMargins = shadowMargins();
+    setContentsMargins(d->m_lastShadowMargins);
+    connect(d->m_pipeline.get(), &SurfacePipeline::effectsChanged, this, &ShadowWidget::syncShadowLayout);
 }
 
 ShadowWidget::~ShadowWidget() = default;
 
-void ShadowWidget::setShadowColor(const QColor& color) {
-    if (shadowColor == color)
-        return;
+QColor ShadowWidget::shadowColor() const {
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect ? effect->color() : DropShadowEffect::defaultColor();
+}
 
-    shadowColor = color;
-    shadowImage = QImage();
-    update();
+void ShadowWidget::setShadowColor(const QColor& color) {
+    if (DropShadowEffect* effect = ensureDropShadowEffect(false))
+        effect->setColor(color);
+}
+
+int ShadowWidget::shadowRadius() const {
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect ? qRound(effect->blurRadius()) : 0;
+}
+
+void ShadowWidget::setShadowRadius(int radius) {
+    if (DropShadowEffect* effect = ensureDropShadowEffect(false))
+        effect->setBlurRadius(qMax(0, radius));
 }
 
 bool ShadowWidget::isShadowVisible() const {
-    return d->m_shadowVisible;
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect && effect->isEnabled();
 }
 
 void ShadowWidget::setShadowVisible(bool visible) {
-    if (d->m_shadowVisible == visible)
+    if (visible) {
+        if (DropShadowEffect* effect = ensureDropShadowEffect(true))
+            effect->setEnabled(true);
         return;
-
-    const QMargins oldMargins = d->m_expandedShadowMargins;
-    d->m_shadowVisible = visible;
-    shadowImage = QImage();
-    const QMargins newMargins = shadowMargins();
-    updateShadowLayoutMargins();
-    if (d->m_shadowSizeExpanded) {
-        d->m_expandedShadowMargins = newMargins;
-        adjustSizeForShadowMargins(oldMargins, newMargins);
     }
-    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
-        glass->refreshBackdrop();
-    update();
+
+    if (DropShadowEffect* effect = dropShadowEffect())
+        effect->setEnabled(false);
 }
 
 QPoint ShadowWidget::shadowOffset() const {
-    return d->m_shadowOffset;
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect ? effect->offset().toPoint() : QPoint();
 }
 
 void ShadowWidget::setShadowOffset(const QPoint& offset) {
-    if (d->m_shadowOffset == offset)
+    if (DropShadowEffect* effect = ensureDropShadowEffect(false))
+        effect->setOffset(QPointF(offset));
+}
+
+int ShadowWidget::shadowCornerRadius() const {
+    return d->m_shadowCornerRadius;
+}
+
+void ShadowWidget::setShadowCornerRadius(int radius) {
+    const int bounded = qMax(0, radius);
+    if (d->m_shadowCornerRadius == bounded)
         return;
 
-    const QMargins oldMargins = d->m_expandedShadowMargins;
-    d->m_shadowOffset = offset;
-    shadowImage = QImage();
-    const QMargins newMargins = shadowMargins();
-    updateShadowLayoutMargins();
-    if (d->m_shadowSizeExpanded) {
-        d->m_expandedShadowMargins = newMargins;
-        adjustSizeForShadowMargins(oldMargins, newMargins);
-    }
-    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
-        glass->refreshBackdrop();
+    d->m_shadowCornerRadius = bounded;
     update();
+}
+
+Qt::Edges ShadowWidget::shadowEdges() const {
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect ? effect->edges() : Qt::Edges();
+}
+
+DropShadowEffect* ShadowWidget::dropShadowEffect() const {
+    return d->m_pipeline->effect<DropShadowEffect>();
 }
 
 GlassStyle ShadowWidget::glassStyle() const {
@@ -256,10 +285,19 @@ void ShadowWidget::refreshGlassBackdrop() {
         glass->refreshBackdrop();
 }
 
+bool ShadowWidget::isArrowVisible() const {
+    return d->m_showArrow;
+}
+
 void ShadowWidget::showArrow(bool show) {
+    if (d->m_showArrow == show)
+        return;
+
     d->m_showArrow = show;
-    shadowImage = QImage();
-    update();
+    if (DropShadowEffect* effect = dropShadowEffect())
+        effect->invalidateCache();
+    else
+        update();
 }
 
 void ShadowWidget::resizeContent(int width, int height) {
@@ -278,38 +316,9 @@ void ShadowWidget::setContentFixedHeight(int height) {
     setFixedHeight(outerSizeForContent(QSize(0, height)).height());
 }
 
-void ShadowWidget::setShadowRadius(int radius) {
-    const QMargins oldMargins = d->m_expandedShadowMargins;
-    shadowRadius = qMax(0, radius);
-    shadowImage = QImage();
-    const QMargins newMargins = shadowMargins();
-    updateShadowLayoutMargins();
-    if (d->m_shadowSizeExpanded) {
-        d->m_expandedShadowMargins = newMargins;
-        adjustSizeForShadowMargins(oldMargins, newMargins);
-    }
-    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
-        glass->refreshBackdrop();
-    update();
-}
-
 void ShadowWidget::setShadowEdges(Qt::Edges edges) {
-    if (shadowEdges == edges && d->m_appliedShadowEdges == edges)
-        return;
-
-    const QMargins oldMargins = d->m_expandedShadowMargins;
-    shadowEdges = edges;
-    d->m_appliedShadowEdges = edges;
-    const QMargins newMargins = shadowMargins();
-    updateShadowLayoutMargins();
-    if (d->m_shadowSizeExpanded) {
-        d->m_expandedShadowMargins = newMargins;
-        adjustSizeForShadowMargins(oldMargins, newMargins);
-    }
-    shadowImage = QImage();
-    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
-        glass->refreshBackdrop();
-    update();
+    if (DropShadowEffect* effect = ensureDropShadowEffect(false))
+        effect->setEdges(edges);
 }
 
 void ShadowWidget::setAutoExpandShadowSize(bool enabled) {
@@ -335,49 +344,20 @@ qreal ShadowWidget::glassEdgeHighlightBorderWidth() const {
 }
 
 bool ShadowWidget::event(QEvent* event) {
-    if (d && event->type() == QEvent::Show) {
-        if (shadowEdges != d->m_appliedShadowEdges)
-            setShadowEdges(shadowEdges);
+    if (d && event->type() == QEvent::Show)
         ensureShadowSizeExpanded();
-    }
     return QWidget::event(event);
 }
 
 void ShadowWidget::paintEvent(QPaintEvent*) {
     const QMargins margins = shadowMargins();
     const QRect content = rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
-    const qreal dpr = devicePixelRatioF();
-    if (d->m_shadowVisible && shadowRadius > 0) {
-        if (shadowImage.isNull() || d->m_cachedSize != size() || !qFuzzyCompare(d->m_cachedDpr, dpr)
-            || d->m_cachedColor != shadowColor || d->m_cachedRadius != shadowRadius
-            || d->m_cachedCornerRadius != shadowCornerRadius || d->m_cachedOffset != d->m_shadowOffset
-            || d->m_cachedEdges != shadowEdges
-            || d->m_cachedArrowEdge != arrowEdgeAlign || d->m_cachedArrowAlignment != arrowPosAlign
-            || d->m_cachedArrowVisible != d->m_showArrow) {
-            shadowImage = createShadow(shadowRadius, shadowColor, content.size(), shadowCornerRadius, d->m_shadowOffset);
-            d->m_cachedSize = size();
-            d->m_cachedDpr = dpr;
-            d->m_cachedColor = shadowColor;
-            d->m_cachedRadius = shadowRadius;
-            d->m_cachedCornerRadius = shadowCornerRadius;
-            d->m_cachedOffset = d->m_shadowOffset;
-            d->m_cachedEdges = shadowEdges;
-            d->m_cachedArrowEdge = arrowEdgeAlign;
-            d->m_cachedArrowAlignment = arrowPosAlign;
-            d->m_cachedArrowVisible = d->m_showArrow;
-        }
-    } else if (!shadowImage.isNull()) {
-        shadowImage = QImage();
-    }
-
     QPainter painter(this);
-    if (d->m_shadowVisible && shadowRadius > 0 && !shadowImage.isNull())
-        drawShadow(painter, content);
-    drawArrow(painter);
     const SurfaceGeometry geometry = contentSurfaceGeometry(painter, content);
     d->m_pipeline->paintBeforeContent(
         painter, geometry,
         [this, &content](QPainter& targetPainter) {
+            drawArrow(targetPainter);
             drawContentBackground(targetPainter, content);
         },
         [this, &content](QPainter& targetPainter) {
@@ -385,16 +365,6 @@ void ShadowWidget::paintEvent(QPaintEvent*) {
         });
     // Container foreground renders over the container surface before Qt paints child widgets.
     d->m_pipeline->paintAfterContent(painter, geometry);
-}
-
-void ShadowWidget::drawShadow(QPainter& painter, const QRect&) {
-    const QMargins margins = shadowMargins();
-    const qreal padLeft = shadowRadius + qMax(0, -d->m_shadowOffset.x());
-    const qreal padTop = shadowRadius + qMax(0, -d->m_shadowOffset.y());
-    painter.save();
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(QPointF(margins.left() - padLeft, margins.top() - padTop), shadowImage);
-    painter.restore();
 }
 
 void ShadowWidget::drawArrow(QPainter& painter) {
@@ -409,7 +379,7 @@ void ShadowWidget::drawArrow(QPainter& painter) {
 SurfaceGeometry ShadowWidget::contentSurfaceGeometry(const QPainter&, const QRect& contentRect) const {
     if (contentRect.isEmpty())
         return {};
-    const qreal radius = qBound(0.0, qreal(shadowCornerRadius),
+    const qreal radius = qBound(0.0, qreal(d->m_shadowCornerRadius),
                                 qMin(qreal(contentRect.width()), qreal(contentRect.height())) / 2.0);
     return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, glassEdgeHighlightBorderWidth());
 }
@@ -424,52 +394,6 @@ void ShadowWidget::drawContentBackground(QPainter& painter, const QRect& content
 void ShadowWidget::drawContentBorder(QPainter&, const QRect&) {
 }
 
-QImage ShadowWidget::createShadow(qreal blurRadius, const QColor& color, const QSizeF& contentSize,
-                                  qreal cornerRadius, const QPointF& offset) const {
-    if (contentSize.isEmpty() || blurRadius <= 0 || color.alpha() == 0)
-        return QImage();
-
-    const qreal dpr = devicePixelRatioF();
-    const qreal padLeft = blurRadius + qMax<qreal>(0.0, -offset.x());
-    const qreal padRight = blurRadius + qMax<qreal>(0.0, offset.x());
-    const qreal padTop = blurRadius + qMax<qreal>(0.0, -offset.y());
-    const qreal padBottom = blurRadius + qMax<qreal>(0.0, offset.y());
-    const QSizeF logicalSize = contentSize + QSizeF(padLeft + padRight, padTop + padBottom);
-    const QSize pixelSize(qMax(1, qCeil(logicalSize.width() * dpr)),
-                          qMax(1, qCeil(logicalSize.height() * dpr)));
-    QImage mask(pixelSize, QImage::Format_ARGB32_Premultiplied);
-    mask.fill(Qt::transparent);
-
-    QPainterPath path;
-    path.addRoundedRect(QRectF(QPointF(padLeft, padTop) + offset, contentSize), cornerRadius, cornerRadius);
-    QPainterPath arrow = createArrowPath();
-    const QMargins margins = shadowMargins();
-    arrow.translate(padLeft - margins.left() + offset.x(), padTop - margins.top() + offset.y());
-    path.addPath(arrow);
-    {
-        QPainter painter(&mask);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.scale(dpr, dpr);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        painter.drawPath(path);
-    }
-
-    QImage shadow(pixelSize, QImage::Format_ARGB32_Premultiplied);
-    shadow.fill(Qt::transparent);
-    {
-        QPainter painter(&shadow);
-        qt_blurImage(&painter, mask, blurRadius * dpr, false, true, 0);
-    }
-    {
-        QPainter painter(&shadow);
-        painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(shadow.rect(), color);
-    }
-    shadow.setDevicePixelRatio(dpr);
-    return shadow;
-}
-
 QPainterPath ShadowWidget::createArrowPath() const {
     QPainterPath path;
     if (!d->m_showArrow)
@@ -477,7 +401,7 @@ QPainterPath ShadowWidget::createArrowPath() const {
 
     const QMargins margins = shadowMargins();
     const QRectF content = QRectF(rect()).adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
-    const qreal inset = shadowCornerRadius + 12;
+    const qreal inset = d->m_shadowCornerRadius + 12;
     const qreal halfWidth = 7;
     const qreal tipRadius = 2;
     QPointF base;
@@ -528,12 +452,28 @@ QPainterPath ShadowWidget::createArrowPath() const {
 }
 
 QMargins ShadowWidget::shadowMargins() const {
-    if (!d->m_shadowVisible || shadowRadius <= 0)
-        return QMargins();
-    return QMargins(shadowEdges & Qt::LeftEdge ? shadowRadius + qMax(0, -d->m_shadowOffset.x()) : 0,
-                    shadowEdges & Qt::TopEdge ? shadowRadius + qMax(0, -d->m_shadowOffset.y()) : 0,
-                    shadowEdges & Qt::RightEdge ? shadowRadius + qMax(0, d->m_shadowOffset.x()) : 0,
-                    shadowEdges & Qt::BottomEdge ? shadowRadius + qMax(0, d->m_shadowOffset.y()) : 0);
+    const DropShadowEffect* effect = dropShadowEffect();
+    return effect ? effect->requiredMargins() : QMargins();
+}
+
+DropShadowEffect* ShadowWidget::ensureDropShadowEffect(bool enableIfCreated) const {
+    return d->ensureShadowEffect(enableIfCreated);
+}
+
+void ShadowWidget::syncShadowLayout() {
+    const QMargins newMargins = shadowMargins();
+    if (newMargins == d->m_lastShadowMargins)
+        return;
+
+    const QMargins oldMargins = d->m_expandedShadowMargins;
+    d->m_lastShadowMargins = newMargins;
+    updateShadowLayoutMargins();
+    if (d->m_shadowSizeExpanded) {
+        d->m_expandedShadowMargins = newMargins;
+        adjustSizeForShadowMargins(oldMargins, newMargins);
+    }
+    if (GlassSurface* glass = d->m_pipeline->glass(false); glass && glass->isEnabled())
+        glass->refreshBackdrop();
 }
 
 QSize ShadowWidget::outerSizeForContent(const QSize& contentSize) const {

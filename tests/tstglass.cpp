@@ -167,7 +167,11 @@ void GlassTest::cardBoxShadowAndGlassProperties() {
     CardBox card;
     QVERIFY(card.isShadowVisible());
     QCOMPARE(card.shadowRadius(), 14);
-    QCOMPARE(card.shadowOffset(), QPoint(0, 4));
+    QCOMPARE(card.shadowOffset(), QPoint(0, 0));
+    const QMargins defaultMargins = card.contentsMargins();
+    QCOMPARE(defaultMargins.left(), defaultMargins.right());
+    QCOMPARE(defaultMargins.top(), defaultMargins.bottom());
+    QCOMPARE(defaultMargins.left(), defaultMargins.top());
     QCOMPARE(card.cornerRadius(), 12);
     QCOMPARE(card.contentPadding(), 16);
 

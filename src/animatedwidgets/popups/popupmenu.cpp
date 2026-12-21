@@ -247,8 +247,7 @@ void PopupMenu::refreshStyle() {
 
 void PopupMenu::setSurfaceMetrics(int radius, int cornerRadius) {
     setShadowRadius(qMax(0, radius));
-    shadowCornerRadius = qMax(0, cornerRadius);
-    shadowImage = QImage();
+    setShadowCornerRadius(qMax(0, cornerRadius));
     if (d->m_overlayScrollBar)
         d->m_overlayScrollBar->updateGeometry();
     update();
@@ -1243,10 +1242,10 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
                              + submenu->layout()->contentsMargins().right());
     const QScreen* screen = QGuiApplication::screenAt(d->m_view->viewport()->mapToGlobal(d->m_view->visualRect(index).topRight()));
     const QRect available = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
-    submenu->setAdaptiveHeight(qMax(1, qMin(width, available.width() - 2 * submenu->shadowRadius)));
+    submenu->setAdaptiveHeight(qMax(1, qMin(width, available.width() - 2 * submenu->shadowRadius())));
     submenu->setContentFixedHeight(qMin(submenu->height() - submenu->shadowMargins().top()
                                        - submenu->shadowMargins().bottom(),
-                                       qMax(1, available.height() - 2 * submenu->shadowRadius)));
+                                       qMax(1, available.height() - 2 * submenu->shadowRadius())));
     const QRect rowRect(d->m_view->viewport()->mapToGlobal(d->m_view->visualRect(index).topLeft()),
                         d->m_view->visualRect(index).size());
     // Inherit the parent's resolved placement; BasePopupDlg flips again only at a screen edge.
