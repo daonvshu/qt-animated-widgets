@@ -1,23 +1,21 @@
 #include "animatedwidgets/inputs/compositeinputbase.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QApplication>
-#include <QPointer>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QPointer>
+#include <QVBoxLayout>
 
 #include <array>
 #include <memory>
-
-#include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/inputsurfacefillstate.h"
-#include "animatedwidgets/utils/paintutils.h"
-#include "animatedwidgets/utils/widgetmarginutils.h"
-#include <QVBoxLayout>
 
 namespace animatedwidgets {
 
@@ -58,7 +56,7 @@ struct CompositeInputBase::Private {
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
-    const SurfaceGeometry* m_activePaintGeometry = nullptr;
+    RendererPtr m_renderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
@@ -157,6 +155,23 @@ CompositeInputBase::CompositeInputBase(QWidget* parent)
 
 CompositeInputBase::~CompositeInputBase() {
     disconnect(qApp, nullptr, this, nullptr);
+}
+
+void CompositeInputBase::setInputRenderer(const RendererPtr& renderer) {
+    const auto previous = inputRenderer();
+    d->m_renderer = renderer;
+    if (previous != inputRenderer()) {
+        updateFrameMargins();
+        update();
+    }
+}
+
+CompositeInputBase::RendererPtr CompositeInputBase::inputRenderer() const {
+    return d->m_renderer ? d->m_renderer : InputStylePainter::defaultRenderer();
+}
+
+void CompositeInputBase::resetInputRenderer() {
+    setInputRenderer({});
 }
 
 QWidget* CompositeInputBase::topWidget() const {
@@ -454,6 +469,7 @@ int CompositeInputBase::cornerRadius() const {
 
 void CompositeInputBase::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateFrameMargins();
     update();
 }
 
@@ -663,12 +679,17 @@ void CompositeInputBase::refreshState(bool immediate) {
 }
 
 void CompositeInputBase::updateFrameMargins() {
+    const auto renderer = inputRenderer();
+    InputLayoutOption option;
+    initLayoutOption(option);
+    const QMargins extra = InputStylePainter::roundedInsets(InputStylePainter::contentInsets(option, *renderer));
+
     const int frame = d->m_borderVisible ? d->m_borderWidth : 0;
     const QMargins styled = WidgetMarginUtils::styleMargins(*this);
-    d->m_layout->setContentsMargins(frame + d->m_horizontalFrameInset + styled.left(),
-                                    frame + styled.top(),
-                                    frame + d->m_horizontalFrameInset + styled.right(),
-                                    frame + styled.bottom());
+    d->m_layout->setContentsMargins(frame + d->m_horizontalFrameInset + styled.left() + extra.left(),
+                                    frame + styled.top() + extra.top(),
+                                    frame + d->m_horizontalFrameInset + styled.right() + extra.right(),
+                                    frame + styled.bottom() + extra.bottom());
     updateGeometry();
 }
 
@@ -707,6 +728,7 @@ bool CompositeInputBase::event(QEvent* event) {
             refreshState();
             break;
         case QEvent::LayoutDirectionChange:
+            updateFrameMargins();
             updateDividers();
             break;
         case QEvent::StyleChange:
@@ -719,53 +741,26 @@ bool CompositeInputBase::event(QEvent* event) {
     return handled;
 }
 
-void CompositeInputBase::paintEvent(QPaintEvent*) {
-    QPainter painter(this);
-    const QRectF bounds(rect());
-    const qreal strokeWidth = (d->m_borderVisible && d->m_borderWidth > 0) ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, bounds, currentBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(bounds, d->m_cornerRadius, false, strokeWidth, border.rect);
-
-    d->m_activePaintGeometry = &geometry;
-    drawFrame(painter, bounds);
-    d->m_activePaintGeometry = nullptr;
-
-    if (d->m_borderVisible && d->m_borderWidth > 0)
-        drawDividers(painter);
-
-    if (d->m_pipeline && !geometry.isEmpty())
-        d->m_pipeline->paintAfterContent(painter, geometry);
+void CompositeInputBase::initLayoutOption(InputLayoutOption& option) const {
+    option.kind = InputKind::Composite;
+    option.borderWidth = d->m_borderWidth;
+    option.borderVisible = d->m_borderVisible;
+    option.cornerRadius = d->m_cornerRadius;
+    option.contentPadding = d->m_horizontalFrameInset;
+    option.direction = layoutDirection();
 }
 
-void CompositeInputBase::drawFrame(QPainter& painter, const QRectF& rect) {
-    if (rect.isEmpty())
+void CompositeInputBase::initPaintOption(InputPaintOption& option) const {
+    option.rect = rect();
+    option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    QWidget* focused = QApplication::focusWidget();
+    const bool hasChildFocus = focused && isAncestorOf(focused);
+    option.state = InputStylePainter::resolveState(isEnabled(), d->m_hasError, hasChildFocus, d->m_hovered);
+    option.surface.border = currentBorderColor();
+    option.surface.drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
+
+    if (!option.surface.drawBorder)
         return;
-
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal strokeWidth = (d->m_borderVisible && d->m_borderWidth > 0) ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
-        ? *d->m_activePaintGeometry
-        : SurfaceGeometry::fromRect(rect, d->m_cornerRadius, false, strokeWidth, border.rect);
-
-    d->m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            d->m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), d->m_cornerRadius);
-        },
-        [this, &border, &geometry](QPainter& targetPainter) {
-            if (border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), d->m_cornerRadius, d->m_cornerRadius);
-            }
-        });
-}
-
-void CompositeInputBase::drawDividers(QPainter& painter) {
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(currentBorderColor(), d->m_borderWidth));
 
     for (const Slot slot : {Slot::Leading, Slot::Trailing}) {
         const QWidget* divider = d->slotData(slot).divider;
@@ -774,7 +769,7 @@ void CompositeInputBase::drawDividers(QPainter& painter) {
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));
         const qreal x = origin.x() + divider->width() / 2.0;
         const qreal top = d->m_middleHost->mapTo(this, QPoint(0, 0)).y();
-        painter.drawLine(QPointF(x, top), QPointF(x, top + d->m_middleHost->height()));
+        option.dividers.append(QLineF(x, top, x, top + d->m_middleHost->height()));
     }
 
     for (const Slot slot : {Slot::Top, Slot::Bottom}) {
@@ -783,8 +778,20 @@ void CompositeInputBase::drawDividers(QPainter& painter) {
             continue;
         const QPoint origin = divider->mapTo(this, QPoint(0, 0));
         const qreal y = origin.y() + divider->height() / 2.0;
-        painter.drawLine(QPointF(origin.x(), y), QPointF(origin.x() + divider->width(), y));
+        option.dividers.append(QLineF(origin.x(), y, origin.x() + divider->width(), y));
     }
+}
+
+void CompositeInputBase::paintEvent(QPaintEvent*) {
+    const auto renderer = inputRenderer();
+    InputPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
+    QPainter painter(this);
+    const InputPaintResources resources{*this, *d->m_pipeline, d->m_backgroundFill};
+    InputStylePainter::draw(painter, option, *renderer, resources);
 }
 
 QColor CompositeInputBase::animatedBackgroundColor() const {

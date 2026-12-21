@@ -233,6 +233,14 @@
            <property name="text"><string>Click a branch to browse the next column. Use arrows to navigate and Enter to confirm.</string></property>
           </widget>
          </item>
+         <item row="20" column="0">
+          <widget class="QLabel" name="customRendererLabel">
+           <property name="text"><string>Custom renderer</string></property>
+          </widget>
+         </item>
+         <item row="20" column="1">
+          <widget class="aw::ComboBox" name="comboCustomRenderer"/>
+         </item>
         </layout>
        </item>
        <item>

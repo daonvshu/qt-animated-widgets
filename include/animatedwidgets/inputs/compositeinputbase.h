@@ -1,17 +1,18 @@
 #pragma once
 
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/style/surfacefill.h"
 
-#include <QScopedPointer>
 #include <QColor>
 #include <QMargins>
+#include <QScopedPointer>
+#include <QSharedPointer>
 #include <QString>
 #include <QWidget>
 
 class QBoxLayout;
-class QPainter;
 
 namespace animatedwidgets {
 
@@ -52,8 +53,15 @@ class CompositeInputBase : public QWidget {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const InputRenderer>;
+
     explicit CompositeInputBase(QWidget* parent = nullptr);
     ~CompositeInputBase() override;
+
+    // Passing a null pointer or calling resetInputRenderer() selects the shared default renderer.
+    void setInputRenderer(const RendererPtr& renderer);
+    RendererPtr inputRenderer() const;
+    void resetInputRenderer();
 
     QWidget* topWidget() const;
     QWidget* bottomWidget() const;
@@ -158,8 +166,10 @@ protected:
     void setHorizontalFrameInset(int extra);
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawFrame(QPainter& painter, const QRectF& rect);
-    virtual void drawDividers(QPainter& painter);
+    // Call the base implementation first. Both measurement and painting use these layout inputs.
+    virtual void initLayoutOption(InputLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(InputPaintOption& option) const;
     QColor animatedBackgroundColor() const;
 
 private:

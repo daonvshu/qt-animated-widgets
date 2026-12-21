@@ -104,6 +104,12 @@ void InputSurfaceFillState::paint(QPainter& painter, const QRectF& rect, qreal c
     m_transition.paint(painter, rect, cornerRadius, false);
 }
 
+void InputSurfaceFillState::paint(QPainter& painter, const QPainterPath& shapePath, const QRectF& bounds) {
+    if (!m_transition.isActive() || shapePath.isEmpty() || bounds.isEmpty())
+        return;
+    m_transition.paint(painter, shapePath, bounds);
+}
+
 QColor InputSurfaceFillState::currentSolidColor() const {
     const SurfaceFill active = m_transition.currentFill();
     if (active.type() != SurfaceFill::Type::Solid)

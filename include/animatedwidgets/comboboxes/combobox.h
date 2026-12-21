@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animatedwidgets/comboboxes/comboboxrenderer.h"
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 
@@ -8,13 +9,13 @@
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/style/surfacefill.h"
 
-#include <QScopedPointer>
 #include <QColor>
 #include <QComboBox>
 #include <QIcon>
+#include <QMargins>
+#include <QScopedPointer>
+#include <QSharedPointer>
 #include <QString>
-
-class QPainter;
 
 namespace animatedwidgets {
 
@@ -67,8 +68,15 @@ class ComboBox : public QComboBox {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const ComboBoxRenderer>;
+
     explicit ComboBox(QWidget* parent = nullptr);
     ~ComboBox() override;
+
+    // Passing a null pointer or calling resetComboBoxRenderer() selects the shared default renderer.
+    void setComboBoxRenderer(const RendererPtr& renderer);
+    RendererPtr comboBoxRenderer() const;
+    void resetComboBoxRenderer();
 
     bool addGroupTitle(const QString& text);
     bool insertGroupTitle(int index, const QString& text);
@@ -198,9 +206,10 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawFrame(QPainter& painter, const QRectF& rect);
-    virtual void drawArrow(QPainter& painter, const QRectF& arrowRect);
-    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
+    // Call the base implementation first. Size hints, hit-testing, and painting use these layout inputs.
+    virtual void initLayoutOption(ComboBoxLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(ComboBoxPaintOption& option) const;
     QColor animatedBorderColor() const;
     QColor animatedBackgroundColor() const;
     void mousePressEvent(QMouseEvent* event) override;
@@ -218,8 +227,8 @@ protected:
     virtual void popupClosed();
 
 private:
+    QMargins rendererInsets() const;
     QColor targetBorderColor() const;
-    QColor targetBackgroundColor() const;
     void refreshState(bool immediate = false);
     void syncEditor();
     void updateCompleter();

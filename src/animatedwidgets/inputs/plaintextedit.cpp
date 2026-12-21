@@ -1,17 +1,19 @@
 #include "animatedwidgets/inputs/plaintextedit.h"
-#include <utility>
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
-
 #include "animatedwidgets/utils/inputcontextmenu.h"
 
+#include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QTextDocument>
 
+#include <utility>
+
 namespace animatedwidgets {
 
 struct PlainTextEdit::Private {
-    explicit Private(PlainTextEdit* owner, std::function<void(int)> applyMargin)
+    explicit Private(PlainTextEdit* owner, std::function<void(const QMargins&)> applyMargin)
         : m_appearance(owner, std::move(applyMargin))
     {
     }
@@ -21,8 +23,8 @@ struct PlainTextEdit::Private {
 
 PlainTextEdit::PlainTextEdit(QWidget* parent)
     : QPlainTextEdit(parent)
-    , d(new Private(this, [this](int margin) {
-        setViewportMargins(margin, margin, margin, margin);
+    , d(new Private(this, [this](const QMargins& margins) {
+        setViewportMargins(margins);
         document()->setDocumentMargin(0);
     }))
 {
@@ -32,6 +34,18 @@ PlainTextEdit::PlainTextEdit(QWidget* parent)
 }
 
 PlainTextEdit::~PlainTextEdit() = default;
+
+void PlainTextEdit::setInputRenderer(const RendererPtr& renderer) {
+    d->m_appearance.setInputRenderer(renderer);
+}
+
+PlainTextEdit::RendererPtr PlainTextEdit::inputRenderer() const {
+    return d->m_appearance.inputRenderer();
+}
+
+void PlainTextEdit::resetInputRenderer() {
+    d->m_appearance.resetInputRenderer();
+}
 
 bool PlainTextEdit::hasError() const {
     return d->m_appearance.hasError();
@@ -520,8 +534,14 @@ QSize PlainTextEdit::minimumSizeHint() const {
 
 bool PlainTextEdit::event(QEvent* event) {
     if (event->type() == QEvent::Paint) {
+        const auto renderer = inputRenderer();
+        InputPaintOption option;
+        initLayoutOption(option);
+        option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+        initPaintOption(option);
+
         QPainter painter(this);
-        drawFrame(painter, QRectF(rect()));
+        d->m_appearance.paintFrame(painter, option, *renderer);
         return true;
     }
 
@@ -532,17 +552,17 @@ bool PlainTextEdit::event(QEvent* event) {
 
 void PlainTextEdit::paintEvent(QPaintEvent* event) {
     QPainter painter(viewport());
-    drawViewportBackground(painter, event->rect());
+    d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QPlainTextEdit::paintEvent(event);
 }
 
-void PlainTextEdit::drawFrame(QPainter& painter, const QRectF& rect) {
-    d->m_appearance.paintFrame(painter, rect);
+void PlainTextEdit::initLayoutOption(InputLayoutOption& option) const {
+    d->m_appearance.initLayoutOption(option);
 }
 
-void PlainTextEdit::drawViewportBackground(QPainter& painter, const QRect& rect) {
-    d->m_appearance.paintViewportBackground(painter, rect);
+void PlainTextEdit::initPaintOption(InputPaintOption& option) const {
+    d->m_appearance.initPaintOption(option);
 }
 
 QColor PlainTextEdit::animatedBorderColor() const {

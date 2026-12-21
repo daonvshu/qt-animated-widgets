@@ -652,6 +652,34 @@
            </property>
           </widget>
          </item>
+         <item row="19" column="0">
+          <widget class="QLabel" name="inputCustomRendererLabel">
+           <property name="text">
+            <string>Custom renderer</string>
+           </property>
+          </widget>
+         </item>
+         <item row="19" column="1">
+          <layout class="QHBoxLayout" name="inputCustomRendererLayout">
+           <item>
+            <widget class="aw::LineEdit" name="inputCustomRenderer">
+             <property name="placeholderText">
+              <string>Shared InputRenderer</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="aw::SpinBox" name="inputSpinCustomRenderer">
+             <property name="maximum">
+              <number>200</number>
+             </property>
+             <property name="value">
+              <number>42</number>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
         </layout>
        </item>
        <item>

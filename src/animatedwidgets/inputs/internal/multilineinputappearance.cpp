@@ -1,11 +1,10 @@
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QAbstractScrollArea>
@@ -22,7 +21,7 @@
 
 namespace animatedwidgets {
 
-MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(int)> applyMargin)
+MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(const QMargins&)> applyMargin)
     : m_owner(owner)
     , m_applyMargin(std::move(applyMargin))
     , m_backgroundFill(owner, [this] {
@@ -196,6 +195,52 @@ QWidget[awScrollBarSurface="true"] {
 )"));
     widget->setAutoFillBackground(false);
     widget->setAttribute(Qt::WA_OpaquePaintEvent, false);
+}
+
+void MultilineInputAppearance::setInputRenderer(const RendererPtr& renderer) {
+    const auto previous = inputRenderer();
+    m_renderer = renderer;
+    if (previous != inputRenderer()) {
+        updateContentMargins();
+        m_owner->updateGeometry();
+        m_owner->update();
+        if (m_owner->viewport())
+            m_owner->viewport()->update();
+    }
+}
+
+MultilineInputAppearance::RendererPtr MultilineInputAppearance::inputRenderer() const {
+    return m_renderer ? m_renderer : InputStylePainter::defaultRenderer();
+}
+
+void MultilineInputAppearance::resetInputRenderer() {
+    setInputRenderer({});
+}
+
+void MultilineInputAppearance::initLayoutOption(InputLayoutOption& option) const {
+    option.kind = InputKind::Multiline;
+    option.borderWidth = m_borderWidth;
+    option.borderVisible = m_borderVisible;
+    option.cornerRadius = m_cornerRadius;
+    option.contentPadding = m_contentPadding;
+    option.direction = m_owner ? m_owner->layoutDirection() : Qt::LeftToRight;
+}
+
+void MultilineInputAppearance::initPaintOption(InputPaintOption& option) const {
+    option.rect = m_owner ? QRectF(m_owner->rect()) : QRectF();
+    option.contentRect = m_owner ? WidgetMarginUtils::contentRectF(*m_owner) : QRectF();
+    const bool enabled = m_owner && m_owner->isEnabled();
+    const bool focused = m_owner && m_owner->hasFocus();
+    option.state = InputStylePainter::resolveState(enabled, m_hasError, focused, m_hovered);
+    option.surface.border = currentBorderColor();
+    option.surface.drawBorder = m_borderVisible;
+}
+
+QMargins MultilineInputAppearance::rendererInsets() const {
+    const auto renderer = inputRenderer();
+    InputLayoutOption option;
+    initLayoutOption(option);
+    return InputStylePainter::roundedInsets(InputStylePainter::contentInsets(option, *renderer));
 }
 
 bool MultilineInputAppearance::hasError() const {
@@ -401,7 +446,9 @@ int MultilineInputAppearance::cornerRadius() const {
 
 void MultilineInputAppearance::setCornerRadius(int radius) {
     m_cornerRadius = qMax(0, radius);
+    updateContentMargins();
     updateScrollBarStyles();
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -496,8 +543,9 @@ void MultilineInputAppearance::updateTextPalette() {
 }
 
 void MultilineInputAppearance::updateContentMargins() {
-    const int margin = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
-    m_applyMargin(margin);
+    const int base = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    const QMargins extra = rendererInsets();
+    m_applyMargin(QMargins(base + extra.left(), base + extra.top(), base + extra.right(), base + extra.bottom()));
 }
 
 void MultilineInputAppearance::handleEvent(QEvent* event) {
@@ -511,6 +559,10 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
         case QEvent::FocusOut:
         case QEvent::EnabledChange:
             refreshInputState();
+            break;
+        case QEvent::LayoutDirectionChange:
+            updateContentMargins();
+            m_owner->updateGeometry();
             break;
         case QEvent::Resize:
             updateScrollBarStyles();
@@ -528,34 +580,18 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
     }
 }
 
-void MultilineInputAppearance::paintFrame(QPainter& painter, const QRectF& rect) const {
-    if (rect.isEmpty())
+void MultilineInputAppearance::paintFrame(QPainter& painter, const InputPaintOption& option, const InputRenderer& renderer) const {
+    if (!m_owner || option.rect.isEmpty())
         return;
 
     // Paint the scroll area's frame and corner as one surface without reserving a corner widget.
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal strokeWidth = m_borderVisible ? qreal(m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(rect, m_cornerRadius, false, strokeWidth, border.rect);
-
-    m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), m_cornerRadius);
-        },
-        [this, &border, &geometry](QPainter& targetPainter) {
-            if (border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), m_cornerRadius, m_cornerRadius);
-            }
-        });
-    m_pipeline->paintAfterContent(painter, geometry);
+    const InputPaintResources resources{*m_owner, *m_pipeline, m_backgroundFill};
+    InputStylePainter::draw(painter, option, renderer, resources);
 }
 
 void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
-    // Skip re-filling the viewport when non-solid, translucent, glass-backed, or layered with active visual effects.
-    if (m_pipeline->isGlassEnabled() || m_pipeline->hasActiveEffects() || !m_backgroundFill.isOpaqueSolid())
+    // Skip re-filling the viewport when non-solid, translucent, glass-backed, custom-rendered, or layered with active visual effects.
+    if (m_renderer || m_pipeline->isGlassEnabled() || m_pipeline->hasActiveEffects() || !m_backgroundFill.isOpaqueSolid())
         return;
     painter.fillRect(rect, currentBackgroundColor());
 }
@@ -577,17 +613,21 @@ QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& t
         for (const QString& line : lines)
             textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
     }
+    const QMargins extra = rendererInsets();
     const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
-    const int width = textWidth + 2 * frameInset + margins.left() + margins.right() + 4;
-    return QSize(qMax(1, width), baseHint.height());
+    const int width = textWidth + 2 * frameInset + margins.left() + margins.right() + extra.left() + extra.right() + 4;
+    const int height = baseHint.height() + extra.top() + extra.bottom();
+    return QSize(qMax(1, width), height);
 }
 
 QSize MultilineInputAppearance::minimumSizeHint(const QSize& baseHint) const {
+    const QMargins extra = rendererInsets();
     const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
-    const int width = 2 * frameInset + margins.left() + margins.right() + 4;
-    return QSize(qMax(1, width), baseHint.height());
+    const int width = 2 * frameInset + margins.left() + margins.right() + extra.left() + extra.right() + 4;
+    const int height = baseHint.height() + extra.top() + extra.bottom();
+    return QSize(qMax(1, width), height);
 }
 
 } // namespace animatedwidgets

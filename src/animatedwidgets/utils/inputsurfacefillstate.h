@@ -4,6 +4,7 @@
 #include "animatedwidgets/style/surfacefilltransition.h"
 
 #include <QColor>
+#include <QPainterPath>
 #include <QRectF>
 #include <QString>
 
@@ -39,6 +40,7 @@ public:
     SurfaceFill resolve(bool enabled, bool hasError, bool focused, bool hovered) const;
     void refresh(bool enabled, bool hasError, bool focused, bool hovered, bool immediate = false);
     void paint(QPainter& painter, const QRectF& rect, qreal cornerRadius);
+    void paint(QPainter& painter, const QPainterPath& shapePath, const QRectF& bounds);
 
     QColor currentSolidColor() const;
     bool isOpaqueSolid() const;

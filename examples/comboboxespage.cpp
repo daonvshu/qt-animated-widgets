@@ -1,6 +1,7 @@
 #include "comboboxespage.h"
 #include "ui_comboboxespage.h"
 
+#include "animatedwidgets/comboboxes/comboboxrenderer.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
@@ -11,6 +12,61 @@
 #include <QLineEdit>
 #include <QStringList>
 #include <QStandardItemModel>
+
+namespace {
+
+class AccentChevronComboRenderer final : public aw::ComboBoxRenderer {
+public:
+    QMarginsF contentInsets(const aw::ComboBoxLayoutOption& option) const override {
+        if (option.direction == Qt::RightToLeft)
+            return QMarginsF(0, 0, 14, 0);
+        return QMarginsF(14, 0, 0, 0);
+    }
+
+    void drawBorder(const aw::ComboBoxPaintContext& ctx) const override {
+        QPen pen = ctx.geometry.borderPen;
+        if (pen.style() == Qt::NoPen)
+            return;
+
+        pen.setStyle(Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.borderPath, pen);
+    }
+
+    void drawArrow(const aw::ComboBoxPaintContext& ctx) const override {
+        const QRectF rect = ctx.geometry.arrowRect;
+        if (rect.isEmpty())
+            return;
+
+        const QPointF center = rect.center();
+        const qreal dx = qMin(rect.width(), rect.height()) * 0.28;
+        const qreal dy = dx * 0.65;
+        const qreal sign = ctx.option.popupOpen ? -1.0 : 1.0;
+
+        QPainterPath chevron;
+        chevron.moveTo(center.x() - dx, center.y() - sign * dy * 0.5);
+        chevron.lineTo(center.x(), center.y() + sign * dy * 0.5);
+        chevron.lineTo(center.x() + dx, center.y() - sign * dy * 0.5);
+
+        QPen pen(ctx.option.surface.border, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        ctx.painter.setBrush(Qt::NoBrush);
+        ctx.painter.setPen(pen);
+        ctx.painter.drawPath(chevron);
+    }
+
+    void drawOverlay(const aw::ComboBoxPaintContext& ctx) const override {
+        const QRectF area = ctx.option.contentRect;
+        if (area.width() < 14 || area.height() < 8)
+            return;
+
+        const bool rtl = ctx.option.direction == Qt::RightToLeft;
+        const qreal x = rtl ? area.right() - 8.0 : area.left() + 8.0;
+        ctx.painter.setPen(Qt::NoPen);
+        ctx.painter.setBrush(ctx.option.surface.border);
+        ctx.painter.drawEllipse(QPointF(x, area.center().y()), 3.0, 3.0);
+    }
+};
+
+} // namespace
 
 ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     : QWidget(parent)
@@ -36,6 +92,9 @@ ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     ui.comboEditable->setMaxVisibleItems(3);
     ui.comboDisabled->addItems(choices);
     ui.comboComposite->editor()->addItems(choices);
+    ui.comboCustomRenderer->addItems(choices);
+    ui.comboCustomRenderer->setCurrentIndex(1);
+    ui.comboCustomRenderer->setComboBoxRenderer(QSharedPointer<AccentChevronComboRenderer>::create());
 
     ui.comboSearch->addGroupTitle(QStringLiteral("Local assets"));
     ui.comboSearch->addItem(QStringLiteral("Orchard"), QStringLiteral("orchard"));
@@ -139,6 +198,7 @@ ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     });
 
     connect(ui.errorCheck, &QCheckBox::toggled, ui.comboNormal, &ComboBox::setHasError);
+    connect(ui.errorCheck, &QCheckBox::toggled, ui.comboCustomRenderer, &ComboBox::setHasError);
     connect(ui.popupOnEditCheck, &QCheckBox::toggled, ui.comboEditable, &ComboBox::setPopupOnEdit);
     connect(ui.popupOnEditCheck, &QCheckBox::toggled, ui.comboSearch, &ComboBox::setPopupOnEdit);
     connect(ui.popupOnEditCheck, &QCheckBox::toggled, ui.comboComposite, &CompositeComboBox::setPopupOnEdit);
@@ -146,10 +206,12 @@ ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     connect(ui.arrowCheck, &QCheckBox::toggled, ui.comboEditable, &ComboBox::setArrowVisible);
     connect(ui.arrowCheck, &QCheckBox::toggled, ui.comboSearch, &ComboBox::setArrowVisible);
     connect(ui.arrowCheck, &QCheckBox::toggled, ui.comboComposite, &CompositeComboBox::setArrowVisible);
+    connect(ui.arrowCheck, &QCheckBox::toggled, ui.comboCustomRenderer, &ComboBox::setArrowVisible);
     connect(ui.durationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.comboNormal, &ComboBox::setAnimationDuration);
     connect(ui.durationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.comboEditable, &ComboBox::setAnimationDuration);
     connect(ui.durationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.comboSearch, &ComboBox::setAnimationDuration);
     connect(ui.durationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.comboComposite, &CompositeComboBox::setAnimationDuration);
+    connect(ui.durationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.comboCustomRenderer, &ComboBox::setAnimationDuration);
 }
 
 void ComboBoxesPage::setupTreeExamples(const Ui::ComboBoxesPage& ui) {

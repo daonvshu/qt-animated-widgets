@@ -1,18 +1,20 @@
 #include "animatedwidgets/inputs/textedit.h"
-#include <utility>
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
-
 #include "animatedwidgets/utils/inputcontextmenu.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
+#include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QTextDocument>
 
+#include <utility>
+
 namespace animatedwidgets {
 
 struct TextEdit::Private {
-    explicit Private(TextEdit* owner, std::function<void(int)> applyMargin)
+    explicit Private(TextEdit* owner, std::function<void(const QMargins&)> applyMargin)
         : m_appearance(owner, std::move(applyMargin))
     {
     }
@@ -22,8 +24,8 @@ struct TextEdit::Private {
 
 TextEdit::TextEdit(QWidget* parent)
     : QTextEdit(parent)
-    , d(new Private(this, [this](int margin) {
-        setViewportMargins(margin, margin, margin, margin);
+    , d(new Private(this, [this](const QMargins& margins) {
+        setViewportMargins(margins);
     }))
 {
     setFocusPolicy(Qt::ClickFocus);
@@ -34,6 +36,18 @@ TextEdit::TextEdit(QWidget* parent)
 }
 
 TextEdit::~TextEdit() = default;
+
+void TextEdit::setInputRenderer(const RendererPtr& renderer) {
+    d->m_appearance.setInputRenderer(renderer);
+}
+
+TextEdit::RendererPtr TextEdit::inputRenderer() const {
+    return d->m_appearance.inputRenderer();
+}
+
+void TextEdit::resetInputRenderer() {
+    d->m_appearance.resetInputRenderer();
+}
 
 bool TextEdit::hasError() const {
     return d->m_appearance.hasError();
@@ -522,8 +536,14 @@ QSize TextEdit::minimumSizeHint() const {
 
 bool TextEdit::event(QEvent* event) {
     if (event->type() == QEvent::Paint) {
+        const auto renderer = inputRenderer();
+        InputPaintOption option;
+        initLayoutOption(option);
+        option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+        initPaintOption(option);
+
         QPainter painter(this);
-        drawFrame(painter, QRectF(rect()));
+        d->m_appearance.paintFrame(painter, option, *renderer);
         return true;
     }
 
@@ -534,17 +554,17 @@ bool TextEdit::event(QEvent* event) {
 
 void TextEdit::paintEvent(QPaintEvent* event) {
     QPainter painter(viewport());
-    drawViewportBackground(painter, event->rect());
+    d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QTextEdit::paintEvent(event);
 }
 
-void TextEdit::drawFrame(QPainter& painter, const QRectF& rect) {
-    d->m_appearance.paintFrame(painter, rect);
+void TextEdit::initLayoutOption(InputLayoutOption& option) const {
+    d->m_appearance.initLayoutOption(option);
 }
 
-void TextEdit::drawViewportBackground(QPainter& painter, const QRect& rect) {
-    d->m_appearance.paintViewportBackground(painter, rect);
+void TextEdit::initPaintOption(InputPaintOption& option) const {
+    d->m_appearance.initPaintOption(option);
 }
 
 QColor TextEdit::animatedBorderColor() const {

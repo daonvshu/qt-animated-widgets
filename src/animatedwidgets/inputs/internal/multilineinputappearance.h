@@ -2,11 +2,14 @@
 
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
 
 #include <QColor>
+#include <QMargins>
 #include <QObject>
+#include <QSharedPointer>
 #include <QSize>
 #include <QString>
 
@@ -18,7 +21,6 @@ class QEvent;
 class QPaintEvent;
 class QPainter;
 class QRect;
-class QRectF;
 class QWidget;
 
 namespace animatedwidgets {
@@ -28,17 +30,26 @@ class SurfacePipeline;
 
 class MultilineInputAppearance {
 public:
-    explicit MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(int)> applyMargin);
+    using RendererPtr = QSharedPointer<const InputRenderer>;
+
+    explicit MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(const QMargins&)> applyMargin);
     ~MultilineInputAppearance();
 
     void initialize();
     void handleEvent(QEvent* event);
-    void paintFrame(QPainter& painter, const QRectF& rect) const;
+    void initLayoutOption(InputLayoutOption& option) const;
+    void initPaintOption(InputPaintOption& option) const;
+    void paintFrame(QPainter& painter, const InputPaintOption& option, const InputRenderer& renderer) const;
     void paintViewportBackground(QPainter& painter, const QRect& rect) const;
+    QMargins rendererInsets() const;
     QColor currentBorderColor() const;
     QColor currentBackgroundColor() const;
     QSize sizeHint(const QSize& baseHint, const QString& text, const QString& placeholder) const;
     QSize minimumSizeHint(const QSize& baseHint) const;
+
+    void setInputRenderer(const RendererPtr& renderer);
+    RendererPtr inputRenderer() const;
+    void resetInputRenderer();
 
     bool hasError() const;
     bool setHasError(bool error);
@@ -114,13 +125,14 @@ private:
     void updateContentMargins();
 
     QAbstractScrollArea* m_owner;
-    std::function<void(int)> m_applyMargin;
+    std::function<void(const QMargins&)> m_applyMargin;
 
     ScrollBarStyle m_scrollBarStyle;
 
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

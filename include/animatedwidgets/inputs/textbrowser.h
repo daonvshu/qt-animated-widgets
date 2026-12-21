@@ -1,16 +1,16 @@
 #pragma once
 
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
-#include <QScopedPointer>
 #include <QColor>
+#include <QScopedPointer>
+#include <QSharedPointer>
 #include <QString>
 #include <QTextBrowser>
-
-class QPainter;
 
 namespace animatedwidgets {
 
@@ -64,8 +64,15 @@ class TextBrowser : public QTextBrowser {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const InputRenderer>;
+
     explicit TextBrowser(QWidget* parent = nullptr);
     ~TextBrowser() override;
+
+    // Passing a null pointer or calling resetInputRenderer() selects the shared default renderer.
+    void setInputRenderer(const RendererPtr& renderer);
+    RendererPtr inputRenderer() const;
+    void resetInputRenderer();
 
     bool hasError() const;
     void setHasError(bool error);
@@ -191,8 +198,10 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawFrame(QPainter& painter, const QRectF& rect);
-    virtual void drawViewportBackground(QPainter& painter, const QRect& rect);
+    // Call the base implementation first. Both measurement and painting use these layout inputs.
+    virtual void initLayoutOption(InputLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(InputPaintOption& option) const;
     QColor animatedBorderColor() const;
     QColor animatedBackgroundColor() const;
 

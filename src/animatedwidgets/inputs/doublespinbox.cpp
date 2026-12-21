@@ -1,4 +1,5 @@
 #include "animatedwidgets/inputs/doublespinbox.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/spinboxappearance.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
@@ -58,6 +59,19 @@ DoubleSpinBox::DoubleSpinBox(QWidget* parent)
 }
 
 DoubleSpinBox::~DoubleSpinBox() = default;
+
+void DoubleSpinBox::setInputRenderer(const RendererPtr& renderer) {
+    d->appearance.setInputRenderer(renderer);
+    updateStepButtonGeometry();
+}
+
+DoubleSpinBox::RendererPtr DoubleSpinBox::inputRenderer() const {
+    return d->appearance.inputRenderer();
+}
+
+void DoubleSpinBox::resetInputRenderer() {
+    setInputRenderer({});
+}
 
 bool DoubleSpinBox::hasError() const {
     return d->appearance.hasError();
@@ -205,6 +219,7 @@ int DoubleSpinBox::borderWidth() const {
 
 void DoubleSpinBox::setBorderWidth(int width) {
     d->appearance.setBorderWidth(width);
+    updateStepButtonGeometry();
 }
 
 bool DoubleSpinBox::isBorderVisible() const {
@@ -213,6 +228,7 @@ bool DoubleSpinBox::isBorderVisible() const {
 
 void DoubleSpinBox::setBorderVisible(bool visible) {
     d->appearance.setBorderVisible(visible);
+    updateStepButtonGeometry();
 }
 
 int DoubleSpinBox::cornerRadius() const {
@@ -221,6 +237,7 @@ int DoubleSpinBox::cornerRadius() const {
 
 void DoubleSpinBox::setCornerRadius(int radius) {
     d->appearance.setCornerRadius(radius);
+    updateStepButtonGeometry();
 }
 
 int DoubleSpinBox::contentPadding() const {
@@ -540,17 +557,29 @@ QSize DoubleSpinBox::minimumSizeHint() const {
 bool DoubleSpinBox::event(QEvent* event) {
     const bool handled = QDoubleSpinBox::event(event);
     d->appearance.handleEvent(event);
+    if (event->type() == QEvent::LayoutDirectionChange)
+        updateStepButtonGeometry();
     return handled;
 }
 
 void DoubleSpinBox::paintEvent(QPaintEvent*) {
     updateStepButtons();
+    const auto renderer = inputRenderer();
+    InputPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
     QPainter painter(this);
-    drawFrame(painter, QRectF(rect()));
+    d->appearance.paint(painter, option, *renderer);
 }
 
-void DoubleSpinBox::drawFrame(QPainter& painter, const QRectF& rect) {
-    d->appearance.paint(painter, rect);
+void DoubleSpinBox::initLayoutOption(InputLayoutOption& option) const {
+    d->appearance.initLayoutOption(option);
+}
+
+void DoubleSpinBox::initPaintOption(InputPaintOption& option) const {
+    d->appearance.initPaintOption(option);
 }
 
 QColor DoubleSpinBox::animatedBorderColor() const {
@@ -570,12 +599,16 @@ void DoubleSpinBox::updateStepButtonGeometry() {
     if (!d->m_upButton)
         return;
 
-    const int buttonWidth = qMin(d->m_stepButtonSize.width(), qMax(0, width() - d->m_stepButtonRightMargin));
-    const int availableHeight = qMax(0, height() - stepButtonsVerticalClearance);
+    const QMargins extra = d->appearance.rendererInsets();
+    const int availableWidth = qMax(0, width() - d->m_stepButtonRightMargin - extra.right());
+    const int buttonWidth = qMin(d->m_stepButtonSize.width(), availableWidth);
+    const int innerTop = extra.top();
+    const int innerHeight = qMax(0, height() - extra.top() - extra.bottom());
+    const int availableHeight = qMax(0, innerHeight - stepButtonsVerticalClearance);
     const int spacing = qMin(d->m_stepButtonSpacing, availableHeight);
     const int buttonHeight = qMin(d->m_stepButtonSize.height(), (availableHeight - spacing) / 2);
-    const int top = (height() - 2 * buttonHeight - spacing) / 2;
-    const int left = width() - d->m_stepButtonRightMargin - buttonWidth;
+    const int top = innerTop + (innerHeight - 2 * buttonHeight - spacing) / 2;
+    const int left = width() - d->m_stepButtonRightMargin - extra.right() - buttonWidth;
     d->m_upButton->setGeometry(left, top, buttonWidth, buttonHeight);
     d->m_downButton->setGeometry(left, top + buttonHeight + spacing, buttonWidth, buttonHeight);
 }

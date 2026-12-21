@@ -172,6 +172,11 @@ set(animatedwidgets_comboboxes_sources
     src/animatedwidgets/comboboxes/cascadercombobox.cpp
     include/animatedwidgets/comboboxes/combobox.h
     src/animatedwidgets/comboboxes/combobox.cpp
+    include/animatedwidgets/comboboxes/comboboxlayoutoption.h
+    include/animatedwidgets/comboboxes/comboboxpaintcontext.h
+    include/animatedwidgets/comboboxes/comboboxpaintoption.h
+    include/animatedwidgets/comboboxes/comboboxrenderer.h
+    src/animatedwidgets/comboboxes/comboboxrenderer.cpp
     include/animatedwidgets/comboboxes/combolistpopup.h
     src/animatedwidgets/comboboxes/combolistpopup.cpp
     include/animatedwidgets/comboboxes/combopopupmodel.h
@@ -189,6 +194,8 @@ set(animatedwidgets_comboboxes_sources
     include/animatedwidgets/comboboxes/treecombobox.h
     src/animatedwidgets/comboboxes/treecombobox.cpp
 
+    src/animatedwidgets/comboboxes/internal/comboboxstylepainter.cpp
+    src/animatedwidgets/comboboxes/internal/comboboxstylepainter.h
     src/animatedwidgets/comboboxes/internal/combocreationutils.cpp
     src/animatedwidgets/comboboxes/internal/combocreationutils.h
     src/animatedwidgets/comboboxes/internal/treepopupmodel.cpp
@@ -243,6 +250,12 @@ set(animatedwidgets_inputs_sources
     src/animatedwidgets/inputs/doublespinbox.cpp
     include/animatedwidgets/inputs/iconlineedit.h
     src/animatedwidgets/inputs/iconlineedit.cpp
+    include/animatedwidgets/inputs/inputlayoutoption.h
+    include/animatedwidgets/inputs/inputpaintcontext.h
+    include/animatedwidgets/inputs/inputpaintoption.h
+    include/animatedwidgets/inputs/inputrenderer.h
+    src/animatedwidgets/inputs/inputrenderer.cpp
+    include/animatedwidgets/inputs/inputstate.h
     include/animatedwidgets/inputs/lineedit.h
     src/animatedwidgets/inputs/lineedit.cpp
     include/animatedwidgets/inputs/passwordlineedit.h
@@ -258,6 +271,8 @@ set(animatedwidgets_inputs_sources
     include/animatedwidgets/inputs/textedit.h
     src/animatedwidgets/inputs/textedit.cpp
 
+    src/animatedwidgets/inputs/internal/inputstylepainter.cpp
+    src/animatedwidgets/inputs/internal/inputstylepainter.h
     src/animatedwidgets/inputs/internal/multilineinputappearance.cpp
     src/animatedwidgets/inputs/internal/multilineinputappearance.h
     src/animatedwidgets/inputs/internal/spinboxappearance.cpp

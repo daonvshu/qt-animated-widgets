@@ -2,6 +2,7 @@
 #include "ui_inputspage.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
+#include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
@@ -12,6 +13,42 @@
 #include <QPalette>
 #include <QTextCursor>
 #include <QVector>
+
+namespace {
+
+class AccentBarInputRenderer final : public aw::InputRenderer {
+public:
+    QMarginsF contentInsets(const aw::InputLayoutOption& option) const override {
+        if (option.direction == Qt::RightToLeft)
+            return QMarginsF(0, 0, 12, 0);
+        return QMarginsF(12, 0, 0, 0);
+    }
+
+    void drawBorder(const aw::InputPaintContext& ctx) const override {
+        QPen pen = ctx.geometry.borderPen;
+        if (pen.style() == Qt::NoPen)
+            return;
+
+        pen.setStyle(Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.borderPath, pen);
+    }
+
+    void drawOverlay(const aw::InputPaintContext& ctx) const override {
+        const QRectF area = ctx.option.contentRect;
+        if (area.width() < 12 || area.height() < 12)
+            return;
+
+        const bool rtl = ctx.option.direction == Qt::RightToLeft;
+        const qreal x = rtl ? area.right() - 8.0 : area.left() + 5.0;
+        const qreal barHeight = qMin(area.height() - 10.0, 16.0);
+        const QRectF bar(x, area.center().y() - barHeight / 2.0, 3.0, barHeight);
+        ctx.painter.setPen(Qt::NoPen);
+        ctx.painter.setBrush(ctx.option.surface.border);
+        ctx.painter.drawRoundedRect(bar, 1.5, 1.5);
+    }
+};
+
+} // namespace
 
 InputsPage::InputsPage(QWidget* parent)
     : QWidget(parent)
@@ -29,9 +66,16 @@ InputsPage::InputsPage(QWidget* parent)
 
 void InputsPage::initializeBasicInputs(Ui::InputsPage& ui) {
     const QVector<animatedwidgets::LineEdit*> inputs = {ui.inputNormal,      ui.inputError,        ui.inputDisabled, ui.inputReadOnly,
-                                                        ui.inputLeadingIcon, ui.inputTrailingIcon, ui.inputPassword, ui.inputStateColors};
+                                                        ui.inputLeadingIcon, ui.inputTrailingIcon, ui.inputPassword, ui.inputStateColors,
+                                                        ui.inputCustomRenderer};
+
+    const auto customRenderer = QSharedPointer<AccentBarInputRenderer>::create();
+    ui.inputCustomRenderer->setInputRenderer(customRenderer);
+    ui.inputSpinCustomRenderer->setInputRenderer(customRenderer);
 
     connect(ui.inputErrorCheck, &QCheckBox::toggled, ui.inputError, &LineEdit::setHasError);
+    connect(ui.inputErrorCheck, &QCheckBox::toggled, ui.inputCustomRenderer, &LineEdit::setHasError);
+    connect(ui.inputErrorCheck, &QCheckBox::toggled, ui.inputSpinCustomRenderer, &SpinBox::setHasError);
     connect(ui.inputStateErrorCheck, &QCheckBox::toggled, ui.inputStateColors, &LineEdit::setHasError);
     connect(ui.inputStateDisabledCheck, &QCheckBox::toggled, ui.inputStateColors,
             [input = ui.inputStateColors](bool disabled) { input->setEnabled(!disabled); });
@@ -181,6 +225,8 @@ void InputsPage::initializeNumericInputs(Ui::InputsPage& ui) {
     connect(ui.inputStepButtonsCheck, &QCheckBox::toggled, ui.inputCompositeDoubleSpin, &CompositeDoubleSpinBox::setStepButtonsVisible);
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputSpin,
             [input = ui.inputSpin](int duration) { input->setAnimationDuration(duration); });
+    connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputSpinCustomRenderer,
+            [input = ui.inputSpinCustomRenderer](int duration) { input->setAnimationDuration(duration); });
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputDoubleSpin,
             [input = ui.inputDoubleSpin](int duration) { input->setAnimationDuration(duration); });
     connect(ui.inputDurationSpin, QOverload<int>::of(&QSpinBox::valueChanged), ui.inputCompositeSpin,

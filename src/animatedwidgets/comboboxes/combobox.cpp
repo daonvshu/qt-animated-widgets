@@ -5,18 +5,16 @@
 #include <QCompleter>
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
+#include "animatedwidgets/comboboxes/internal/comboboxstylepainter.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
-#include "animatedwidgets/utils/iconpainter.h"
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
 
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QEvent>
 #include <QFontMetrics>
-#include <QFontMetricsF>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -25,7 +23,6 @@
 
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
-#include "animatedwidgets/utils/paintutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include <QSignalBlocker>
 #include <QStandardItemModel>
@@ -95,7 +92,7 @@ struct ComboBox::Private {
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
-    const SurfaceGeometry* m_activePaintGeometry = nullptr;
+    RendererPtr m_renderer;
     QPointer<QLineEdit> m_editor;
     QPointer<ComboListPopup> m_popup;
     QPointer<QCompleter> m_inlineCompleter;
@@ -173,6 +170,24 @@ ComboBox::~ComboBox() {
     }
     for (auto* popup : findChildren<ComboListPopup*>(QString(), Qt::FindDirectChildrenOnly))
         disconnect(popup, nullptr, this, nullptr);
+}
+
+void ComboBox::setComboBoxRenderer(const RendererPtr& renderer) {
+    const auto previous = comboBoxRenderer();
+    d->m_renderer = renderer;
+    if (previous != comboBoxRenderer()) {
+        updateEditorMargins();
+        updateGeometry();
+        update();
+    }
+}
+
+ComboBox::RendererPtr ComboBox::comboBoxRenderer() const {
+    return d->m_renderer ? d->m_renderer : ComboBoxStylePainter::defaultRenderer();
+}
+
+void ComboBox::resetComboBoxRenderer() {
+    setComboBoxRenderer({});
 }
 
 bool ComboBox::addGroupTitle(const QString& text) {
@@ -433,6 +448,7 @@ int ComboBox::borderWidth() const {
 
 void ComboBox::setBorderWidth(int width) {
     d->m_borderWidth = qMax(0, width);
+    updateEditorMargins();
     updateGeometry();
     update();
 }
@@ -445,6 +461,7 @@ void ComboBox::setBorderVisible(bool visible) {
     if (d->m_borderVisible == visible)
         return;
     d->m_borderVisible = visible;
+    updateEditorMargins();
     updateGeometry();
     update();
 }
@@ -455,6 +472,8 @@ int ComboBox::cornerRadius() const {
 
 void ComboBox::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateEditorMargins();
+    updateGeometry();
     update();
 }
 
@@ -750,20 +769,26 @@ QSize ComboBox::sizeHint() const {
         contentWidth = iconSize().width();
     }
 
+    const QMargins extra = rendererInsets();
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
-    const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right()
+    const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border
+        + margins.left() + margins.right() + extra.left() + extra.right()
         + (d->m_fitPopupItems && contentWidth > 0 ? 4 : 0);
-    const int requiredHeight = qMax(metrics.height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
-    const int height = qMax(QComboBox::sizeHint().height(), requiredHeight);
+    const int requiredHeight = qMax(metrics.height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0)
+        + margins.top() + margins.bottom() + extra.top() + extra.bottom();
+    const int height = qMax(QComboBox::sizeHint().height() + extra.top() + extra.bottom(), requiredHeight);
     return QSize(qMax(1, width), height);
 }
 
 QSize ComboBox::minimumSizeHint() const {
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
+    const QMargins extra = rendererInsets();
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
-    const int width = 2 * d->m_contentPadding + arrowButtonWidth() + border + margins.left() + margins.right();
-    const int requiredHeight = qMax(QFontMetrics(font()).height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0) + margins.top() + margins.bottom();
-    const int height = qMax(QComboBox::minimumSizeHint().height(), requiredHeight);
+    const int width = 2 * d->m_contentPadding + arrowButtonWidth() + border
+        + margins.left() + margins.right() + extra.left() + extra.right();
+    const int requiredHeight = qMax(QFontMetrics(font()).height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0)
+        + margins.top() + margins.bottom() + extra.top() + extra.bottom();
+    const int height = qMax(QComboBox::minimumSizeHint().height() + extra.top() + extra.bottom(), requiredHeight);
     return QSize(qMax(1, width), height);
 }
 
@@ -893,6 +918,13 @@ void ComboBox::hidePopup() {
     refreshState();
 }
 
+QMargins ComboBox::rendererInsets() const {
+    const auto renderer = comboBoxRenderer();
+    ComboBoxLayoutOption option;
+    initLayoutOption(option);
+    return ComboBoxStylePainter::roundedInsets(ComboBoxStylePainter::contentInsets(option, *renderer));
+}
+
 QColor ComboBox::targetBorderColor() const {
     if (!isEnabled())
         return d->m_disabledBorderColor;
@@ -904,13 +936,6 @@ QColor ComboBox::targetBorderColor() const {
     if (d->m_hovered)
         return d->m_hoverBorderColor;
     return d->m_normalBorderColor;
-}
-
-QColor ComboBox::targetBackgroundColor() const {
-    QWidget* focused = QApplication::focusWidget();
-    const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
-    const SurfaceFill fill = d->m_backgroundFill.resolve(isEnabled(), d->m_hasError, isFocused, d->m_hovered);
-    return fill.type() == SurfaceFill::Type::Solid ? fill.solidColor() : QColor();
 }
 
 void ComboBox::refreshState(bool immediate) {
@@ -986,8 +1011,11 @@ void ComboBox::updateEditorMargins() {
 
     const int inset = d->m_borderVisible ? d->m_borderWidth : 0;
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
-    QRect editorRect = rect().adjusted(qMax(inset, margins.left()), qMax(inset, margins.top()),
-                                       -qMax(inset, margins.right()), -qMax(inset, margins.bottom()));
+    const QMargins extra = rendererInsets();
+    QRect editorRect = rect().adjusted(qMax(inset, margins.left()) + extra.left(),
+                                       qMax(inset, margins.top()) + extra.top(),
+                                       -(qMax(inset, margins.right()) + extra.right()),
+                                       -(qMax(inset, margins.bottom()) + extra.bottom()));
     const QRect buttonRect = arrowButtonRect();
     if (!buttonRect.isEmpty()) {
         if (layoutDirection() == Qt::RightToLeft)
@@ -1008,7 +1036,9 @@ QRect ComboBox::arrowButtonRect() const {
     if (!d->m_arrowVisible)
         return QRect();
 
-    const QRect inner = WidgetMarginUtils::contentRect(*this);
+    const QMargins extra = rendererInsets();
+    const QRect inner = WidgetMarginUtils::contentRect(*this).adjusted(
+        extra.left(), extra.top(), -extra.right(), -extra.bottom());
     const int buttonWidth = qMin(inner.width(), arrowButtonWidth());
     if (buttonWidth <= 0 || inner.height() <= 0)
         return QRect();
@@ -1053,11 +1083,11 @@ bool ComboBox::event(QEvent* event) {
             updateGeometry();
             break;
         case QEvent::ContentsRectChange:
+        case QEvent::LayoutDirectionChange:
             syncEditor();
             updateEditorMargins();
             updateGeometry();
             break;
-        case QEvent::LayoutDirectionChange:
         case QEvent::Resize:
         case QEvent::FontChange:
         case QEvent::LayoutRequest:
@@ -1075,90 +1105,47 @@ void ComboBox::paintEvent(QPaintEvent*) {
     syncEditor();
     updateEditorMargins();
 
+    const auto renderer = comboBoxRenderer();
+    ComboBoxPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = ComboBoxStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
     QPainter painter(this);
-    const QRectF bounds(rect());
-    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, bounds, animatedBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(bounds, d->m_cornerRadius, false, strokeWidth, border.rect);
-
-    d->m_activePaintGeometry = &geometry;
-    drawFrame(painter, bounds);
-    d->m_activePaintGeometry = nullptr;
-
-    const QRectF inner = WidgetMarginUtils::contentRectF(*this);
-    if (!inner.isEmpty()) {
-        const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
-        if (d->m_arrowVisible && !d->m_arrowIcon.isNull()) {
-            const qreal arrowX = rightToLeft ? inner.left() + d->m_arrowRightMargin : inner.right() - d->m_arrowRightMargin - d->m_arrowIconSize.width();
-            const QRectF arrowRect(arrowX, inner.center().y() - d->m_arrowIconSize.height() / 2.0, d->m_arrowIconSize.width(), d->m_arrowIconSize.height());
-            drawArrow(painter, arrowRect);
-        }
-
-        if (!isEditable()) {
-            const qreal arrowSpace = arrowButtonWidth();
-            QRectF textRect = inner.adjusted(d->m_contentPadding, 0, -d->m_contentPadding, 0);
-            if (rightToLeft)
-                textRect.setLeft(textRect.left() + arrowSpace);
-            else
-                textRect.setRight(textRect.right() - arrowSpace);
-
-            drawContent(painter, textRect);
-        }
-    }
-
-    if (d->m_pipeline && !geometry.isEmpty())
-        d->m_pipeline->paintAfterContent(painter, geometry);
+    const ComboBoxPaintResources resources{*this, *d->m_pipeline, d->m_backgroundFill};
+    ComboBoxStylePainter::draw(painter, option, *renderer, resources);
 }
 
-void ComboBox::drawFrame(QPainter& painter, const QRectF& rect) {
-    if (rect.isEmpty())
-        return;
-
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
-        ? *d->m_activePaintGeometry
-        : SurfaceGeometry::fromRect(rect, d->m_cornerRadius, false, strokeWidth, border.rect);
-
-    d->m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            d->m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), d->m_cornerRadius);
-        },
-        [this, &border, &geometry](QPainter& targetPainter) {
-            if (border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), d->m_cornerRadius, d->m_cornerRadius);
-            }
-        });
+void ComboBox::initLayoutOption(ComboBoxLayoutOption& option) const {
+    option.borderWidth = d->m_borderWidth;
+    option.borderVisible = d->m_borderVisible;
+    option.cornerRadius = d->m_cornerRadius;
+    option.contentPadding = d->m_contentPadding;
+    option.editable = isEditable();
+    option.arrowVisible = d->m_arrowVisible;
+    option.arrowIconSize = d->m_arrowIconSize;
+    option.arrowRightMargin = d->m_arrowRightMargin;
+    option.iconSize = iconSize();
+    option.font = font();
+    option.direction = layoutDirection();
 }
 
-void ComboBox::drawArrow(QPainter& painter, const QRectF& arrowRect) {
-    IconPainter::draw(painter, arrowRect, d->m_arrowIcon, d->m_arrowIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
-                      isEnabled() ? QIcon::Normal : QIcon::Disabled);
-}
-
-void ComboBox::drawContent(QPainter& painter, const QRectF& contentRect) {
-    const bool rightToLeft = layoutDirection() == Qt::RightToLeft;
-    QRectF textRect = contentRect;
-    const QIcon itemIcon = currentIndex() >= 0 ? this->itemIcon(currentIndex()) : QIcon();
-    if (!itemIcon.isNull() && !textRect.isEmpty()) {
-        const QSizeF itemSize = QSizeF(iconSize()).boundedTo(textRect.size());
-        const qreal iconX = rightToLeft ? textRect.right() - itemSize.width() : textRect.left();
-        IconPainter::draw(painter, QRectF(QPointF(iconX, textRect.center().y() - itemSize.height() / 2.0), itemSize), itemIcon,
-                          d->m_itemIconHint ? (isEnabled() ? d->m_textColor : d->m_disabledTextColor) : QColor(),
-                          isEnabled() ? QIcon::Normal : QIcon::Disabled);
-        if (rightToLeft)
-            textRect.setRight(iconX - 6);
-        else
-            textRect.setLeft(iconX + itemSize.width() + 6);
-    }
-
-    painter.setPen(isEnabled() ? d->m_textColor : d->m_disabledTextColor);
-    const QString label = QFontMetricsF(font()).elidedText(displayText(), Qt::ElideRight, qMax(qreal(0), textRect.width()));
-    painter.drawText(textRect, Qt::AlignVCenter | (rightToLeft ? Qt::AlignRight : Qt::AlignLeft), label);
+void ComboBox::initPaintOption(ComboBoxPaintOption& option) const {
+    option.rect = QRectF(rect());
+    option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    QWidget* focused = QApplication::focusWidget();
+    const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
+    option.state = ComboBoxStylePainter::resolveState(isEnabled(), d->m_hasError, isFocused, d->m_hovered);
+    option.popupOpen = d->m_popupOpen;
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBorder = d->m_borderVisible;
+    option.content.icon = (!isEditable() && currentIndex() >= 0) ? itemIcon(currentIndex()) : QIcon();
+    option.content.text = isEditable() ? QString() : displayText();
+    option.content.textColor = isEnabled() ? d->m_textColor : d->m_disabledTextColor;
+    option.content.itemIconHint = d->m_itemIconHint;
+    option.content.arrowIcon = d->m_arrowIcon;
+    option.content.arrowIconHint = d->m_arrowIconHint;
+    option.content.enabled = isEnabled();
 }
 
 QColor ComboBox::animatedBorderColor() const {

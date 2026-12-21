@@ -1,18 +1,16 @@
 #include "animatedwidgets/inputs/internal/spinboxappearance.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QAbstractSpinBox>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QLineEdit>
 #include <QPainter>
-
-#include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/paintutils.h"
-#include "animatedwidgets/utils/widgetmarginutils.h"
 
 namespace animatedwidgets {
 
@@ -58,37 +56,70 @@ void SpinBoxAppearance::handleEvent(QEvent* event) {
         case QEvent::EnabledChange:
             refresh();
             break;
+        case QEvent::LayoutDirectionChange:
+            updateEditorMargins();
+            m_owner->updateGeometry();
+            break;
         case QEvent::StyleChange:
         case QEvent::Polish:
             updateEditorPalette();
+            updateEditorMargins();
             break;
         default:
             break;
     }
 }
 
-void SpinBoxAppearance::paint(QPainter& painter, const QRectF& rect) const {
-    if (rect.isEmpty())
+void SpinBoxAppearance::setInputRenderer(const RendererPtr& renderer) {
+    const auto previous = inputRenderer();
+    m_renderer = renderer;
+    if (previous != inputRenderer()) {
+        updateEditorMargins();
+        m_owner->updateGeometry();
+        m_owner->update();
+    }
+}
+
+SpinBoxAppearance::RendererPtr SpinBoxAppearance::inputRenderer() const {
+    return m_renderer ? m_renderer : InputStylePainter::defaultRenderer();
+}
+
+void SpinBoxAppearance::resetInputRenderer() {
+    setInputRenderer({});
+}
+
+void SpinBoxAppearance::initLayoutOption(InputLayoutOption& option) const {
+    option.kind = InputKind::SpinBox;
+    option.borderWidth = m_borderWidth;
+    option.borderVisible = m_borderVisible;
+    option.cornerRadius = m_cornerRadius;
+    option.contentPadding = m_contentPadding;
+    option.direction = m_owner ? m_owner->layoutDirection() : Qt::LeftToRight;
+}
+
+void SpinBoxAppearance::initPaintOption(InputPaintOption& option) const {
+    option.rect = m_owner ? QRectF(m_owner->rect()) : QRectF();
+    option.contentRect = m_owner ? WidgetMarginUtils::contentRectF(*m_owner) : QRectF();
+    const bool enabled = m_owner && m_owner->isEnabled();
+    const bool focused = m_owner && m_owner->hasFocus();
+    option.state = InputStylePainter::resolveState(enabled, m_hasError, focused, m_hovered);
+    option.surface.border = currentBorderColor();
+    option.surface.drawBorder = m_borderVisible;
+}
+
+QMargins SpinBoxAppearance::rendererInsets() const {
+    const auto renderer = inputRenderer();
+    InputLayoutOption option;
+    initLayoutOption(option);
+    return InputStylePainter::roundedInsets(InputStylePainter::contentInsets(option, *renderer));
+}
+
+void SpinBoxAppearance::paint(QPainter& painter, const InputPaintOption& option, const InputRenderer& renderer) const {
+    if (!m_owner || option.rect.isEmpty())
         return;
 
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal strokeWidth = m_borderVisible ? qreal(m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, currentBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(rect, m_cornerRadius, false, strokeWidth, border.rect);
-
-    m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), m_cornerRadius);
-        },
-        [this, &border, &geometry](QPainter& targetPainter) {
-            if (border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), m_cornerRadius, m_cornerRadius);
-            }
-        });
-    m_pipeline->paintAfterContent(painter, geometry);
+    const InputPaintResources resources{*m_owner, *m_pipeline, m_backgroundFill};
+    InputStylePainter::draw(painter, option, renderer, resources);
 }
 
 QColor SpinBoxAppearance::currentBorderColor() const {
@@ -274,6 +305,7 @@ int SpinBoxAppearance::borderWidth() const {
 
 void SpinBoxAppearance::setBorderWidth(int width) {
     m_borderWidth = qMax(0, width);
+    updateEditorMargins();
     m_owner->updateGeometry();
     m_owner->update();
 }
@@ -286,6 +318,7 @@ void SpinBoxAppearance::setBorderVisible(bool visible) {
     if (m_borderVisible == visible)
         return;
     m_borderVisible = visible;
+    updateEditorMargins();
     m_owner->updateGeometry();
     m_owner->update();
 }
@@ -296,6 +329,8 @@ int SpinBoxAppearance::cornerRadius() const {
 
 void SpinBoxAppearance::setCornerRadius(int radius) {
     m_cornerRadius = qMax(0, radius);
+    updateEditorMargins();
+    m_owner->updateGeometry();
     m_owner->update();
 }
 
@@ -379,25 +414,34 @@ void SpinBoxAppearance::updateEditorPalette() {
 }
 
 void SpinBoxAppearance::updateEditorMargins() {
-    if (m_editor)
-        m_editor->setTextMargins(m_contentPadding, 0, m_trailingControlWidth + m_contentPadding, 0);
+    if (!m_editor)
+        return;
+    const QMargins extra = rendererInsets();
+    m_editor->setTextMargins(m_contentPadding + extra.left(), extra.top(),
+                             m_trailingControlWidth + m_contentPadding + extra.right(), extra.bottom());
 }
 
 QSize SpinBoxAppearance::sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const {
     const QString content = m_editor ? m_editor->text() : m_owner->text();
     const int textWidth = content.isEmpty() ? 0 : QFontMetrics(m_owner->font()).horizontalAdvance(content);
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const QMargins extra = rendererInsets();
     const int border = m_borderVisible ? 2 * m_borderWidth : 0;
-    const int width = textWidth + 2 * m_contentPadding + m_trailingControlWidth + border + margins.left() + margins.right() + 4;
-    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom());
+    const int width = textWidth + 2 * m_contentPadding + m_trailingControlWidth + border
+        + margins.left() + margins.right() + extra.left() + extra.right() + 4;
+    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom())
+        + extra.top() + extra.bottom();
     return QSize(qMax(1, width), height);
 }
 
 QSize SpinBoxAppearance::minimumSizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const {
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
+    const QMargins extra = rendererInsets();
     const int border = m_borderVisible ? 2 * m_borderWidth : 0;
-    const int width = 2 * m_contentPadding + m_trailingControlWidth + border + margins.left() + margins.right() + 4;
-    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom());
+    const int width = 2 * m_contentPadding + m_trailingControlWidth + border
+        + margins.left() + margins.right() + extra.left() + extra.right() + 4;
+    const int height = qMax(baseHint.height(), stepButtonsHeight + margins.top() + margins.bottom())
+        + extra.top() + extra.bottom();
     return QSize(qMax(1, width), height);
 }
 

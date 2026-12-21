@@ -1,20 +1,18 @@
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
 #include <QFontMetrics>
 #include <QPainter>
 
 #include <memory>
-
-#include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/inputsurfacefillstate.h"
-#include "animatedwidgets/utils/paintutils.h"
-#include "animatedwidgets/utils/widgetmarginutils.h"
 
 namespace animatedwidgets {
 
@@ -29,7 +27,7 @@ struct LineEdit::Private {
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
-    const SurfaceGeometry* m_activePaintGeometry = nullptr;
+    RendererPtr m_renderer;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
     QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
@@ -70,6 +68,24 @@ LineEdit::LineEdit(QWidget* parent)
 }
 
 LineEdit::~LineEdit() = default;
+
+void LineEdit::setInputRenderer(const RendererPtr& renderer) {
+    const auto previous = inputRenderer();
+    d->m_renderer = renderer;
+    if (previous != inputRenderer()) {
+        updateContentMargins();
+        updateGeometry();
+        update();
+    }
+}
+
+LineEdit::RendererPtr LineEdit::inputRenderer() const {
+    return d->m_renderer ? d->m_renderer : InputStylePainter::defaultRenderer();
+}
+
+void LineEdit::resetInputRenderer() {
+    setInputRenderer({});
+}
 
 bool LineEdit::hasError() const {
     return d->m_hasError;
@@ -247,6 +263,7 @@ int LineEdit::borderWidth() const {
 
 void LineEdit::setBorderWidth(int width) {
     d->m_borderWidth = qMax(0, width);
+    updateContentMargins();
     updateGeometry();
     update();
 }
@@ -259,6 +276,7 @@ void LineEdit::setBorderVisible(bool visible) {
     if (d->m_borderVisible == visible)
         return;
     d->m_borderVisible = visible;
+    updateContentMargins();
     updateGeometry();
     update();
 }
@@ -269,6 +287,8 @@ int LineEdit::cornerRadius() const {
 
 void LineEdit::setCornerRadius(int radius) {
     d->m_cornerRadius = qMax(0, radius);
+    updateContentMargins();
+    updateGeometry();
     update();
 }
 
@@ -282,8 +302,17 @@ void LineEdit::setContentPadding(int padding) {
     updateGeometry();
 }
 
+QMargins LineEdit::rendererInsets() const {
+    const auto renderer = inputRenderer();
+    InputLayoutOption option;
+    initLayoutOption(option);
+    return InputStylePainter::roundedInsets(InputStylePainter::contentInsets(option, *renderer));
+}
+
 void LineEdit::updateContentMargins() {
-    setTextMargins(d->m_contentPadding, 0, d->m_contentPadding, 0);
+    const QMargins extra = rendererInsets();
+    setTextMargins(d->m_contentPadding + extra.left(), extra.top(),
+                   d->m_contentPadding + extra.right(), extra.bottom());
 }
 
 int LineEdit::animationDuration() const {
@@ -425,7 +454,8 @@ QSize LineEdit::sizeHint() const {
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
     const int width = textWidth + textInset.left() + textInset.right() + margins.left() + margins.right() + border + 4;
-    return QSize(qMax(1, width), QLineEdit::sizeHint().height());
+    const int height = QLineEdit::sizeHint().height() + textInset.top() + textInset.bottom();
+    return QSize(qMax(1, width), height);
 }
 
 QSize LineEdit::minimumSizeHint() const {
@@ -433,7 +463,8 @@ QSize LineEdit::minimumSizeHint() const {
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
     const int width = textInset.left() + textInset.right() + margins.left() + margins.right() + border + 4;
-    return QSize(qMax(1, width), QLineEdit::minimumSizeHint().height());
+    const int height = QLineEdit::minimumSizeHint().height() + textInset.top() + textInset.bottom();
+    return QSize(qMax(1, width), height);
 }
 
 QColor LineEdit::targetBorderColor() const {
@@ -484,9 +515,14 @@ bool LineEdit::event(QEvent* event) {
         case QEvent::EnabledChange:
             refreshInputState();
             break;
+        case QEvent::LayoutDirectionChange:
+            updateContentMargins();
+            updateGeometry();
+            break;
         case QEvent::StyleChange:
         case QEvent::Polish:
             updateTextPalette();
+            updateContentMargins();
             break;
         default:
             break;
@@ -494,48 +530,44 @@ bool LineEdit::event(QEvent* event) {
     return handled;
 }
 
-void LineEdit::paintEvent(QPaintEvent* event) {
-    const QRectF bounds(rect());
-    SurfaceGeometry geometry;
-    {
-        QPainter painter(this);
-        const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-        const auto border = PaintUtils::borderStroke(painter, bounds, animatedBorderColor(), strokeWidth);
-        geometry = SurfaceGeometry::fromRect(bounds, d->m_cornerRadius, false, strokeWidth, border.rect);
-        d->m_activePaintGeometry = &geometry;
-        drawFrame(painter, bounds);
-        d->m_activePaintGeometry = nullptr;
-    }
-    QLineEdit::paintEvent(event);
-    if (d->m_pipeline && d->m_pipeline->hasEffectInPass(VisualEffect::RenderPass::Foreground) && !geometry.isEmpty()) {
-        QPainter foregroundPainter(this);
-        d->m_pipeline->paintAfterContent(foregroundPainter, geometry);
-    }
+void LineEdit::initLayoutOption(InputLayoutOption& option) const {
+    option.kind = InputKind::SingleLine;
+    option.borderWidth = d->m_borderWidth;
+    option.borderVisible = d->m_borderVisible;
+    option.cornerRadius = d->m_cornerRadius;
+    option.contentPadding = d->m_contentPadding;
+    option.direction = layoutDirection();
 }
 
-void LineEdit::drawFrame(QPainter& painter, const QRectF& rect) {
-    if (rect.isEmpty())
-        return;
+void LineEdit::initPaintOption(InputPaintOption& option) const {
+    option.rect = rect();
+    option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    option.state = InputStylePainter::resolveState(isEnabled(), d->m_hasError, hasFocus(), d->m_hovered);
+    option.surface.border = animatedBorderColor();
+    option.surface.drawBorder = d->m_borderVisible;
+}
 
-    painter.setRenderHint(QPainter::Antialiasing);
-    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, animatedBorderColor(), strokeWidth);
-    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
-        ? *d->m_activePaintGeometry
-        : SurfaceGeometry::fromRect(rect, d->m_cornerRadius, false, strokeWidth, border.rect);
+void LineEdit::paintEvent(QPaintEvent* event) {
+    const auto renderer = inputRenderer();
+    InputPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
 
-    d->m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            d->m_backgroundFill.paint(targetPainter, geometry.effectiveFillRect(), d->m_cornerRadius);
-        },
-        [this, &border, &geometry](QPainter& targetPainter) {
-            if (border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), d->m_cornerRadius, d->m_cornerRadius);
-            }
-        });
+    const InputPaintResources resources{*this, *d->m_pipeline, d->m_backgroundFill};
+    InputGeometry geometry;
+    {
+        QPainter painter(this);
+        geometry = InputStylePainter::drawBeforeContent(painter, option, *renderer, resources);
+    }
+
+    QLineEdit::paintEvent(event);
+
+    const bool hasForegroundEffects = d->m_pipeline && d->m_pipeline->hasEffectInPass(VisualEffect::RenderPass::Foreground);
+    if (!geometry.surface.isEmpty() && (hasForegroundEffects || d->m_renderer)) {
+        QPainter foregroundPainter(this);
+        InputStylePainter::drawAfterContent(foregroundPainter, option, geometry, *renderer, resources);
+    }
 }
 
 QColor LineEdit::animatedBorderColor() const {

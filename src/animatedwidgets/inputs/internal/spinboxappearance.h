@@ -2,9 +2,12 @@
 
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
 
 #include <QColor>
+#include <QMargins>
+#include <QSharedPointer>
 #include <QSize>
 #include <QString>
 
@@ -22,16 +25,25 @@ class SurfacePipeline;
 
 class SpinBoxAppearance {
 public:
+    using RendererPtr = QSharedPointer<const InputRenderer>;
+
     explicit SpinBoxAppearance(QAbstractSpinBox* owner);
     ~SpinBoxAppearance();
 
     void setEditor(QLineEdit* editor);
     void handleEvent(QEvent* event);
-    void paint(QPainter& painter, const QRectF& rect) const;
+    void initLayoutOption(InputLayoutOption& option) const;
+    void initPaintOption(InputPaintOption& option) const;
+    void paint(QPainter& painter, const InputPaintOption& option, const InputRenderer& renderer) const;
+    QMargins rendererInsets() const;
     QColor currentBorderColor() const;
     QColor currentBackgroundColor() const;
     QSize sizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
     QSize minimumSizeHintWithControls(const QSize& baseHint, int stepButtonsHeight) const;
+
+    void setInputRenderer(const RendererPtr& renderer);
+    RendererPtr inputRenderer() const;
+    void resetInputRenderer();
 
     bool hasError() const;
     void setHasError(bool error);
@@ -102,6 +114,7 @@ private:
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

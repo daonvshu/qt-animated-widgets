@@ -344,6 +344,7 @@ QSize IconLineEdit::minimumSizeHint() const {
 }
 
 QSize IconLineEdit::expandHintForIcons(QSize hint) const {
+    const QMargins extra = rendererInsets();
     int iconHeight = 0;
     int leadingWidth = contentPadding();
     int trailingWidth = contentPadding();
@@ -356,11 +357,12 @@ QSize IconLineEdit::expandHintForIcons(QSize hint) const {
         trailingWidth += d->m_trailingIconSize.width() + d->m_iconSpacing;
     }
     const QMargins currentMargins = textMargins();
-    const int extraWidth = (leadingWidth + trailingWidth) - (currentMargins.left() + currentMargins.right());
+    const int desiredHorizontal = leadingWidth + trailingWidth + extra.left() + extra.right();
+    const int extraWidth = desiredHorizontal - (currentMargins.left() + currentMargins.right());
     if (extraWidth > 0)
         hint.setWidth(hint.width() + extraWidth);
     if (iconHeight > 0)
-        hint.setHeight(qMax(hint.height(), iconHeight + iconButtonPadding + iconButtonVerticalClearance));
+        hint.setHeight(qMax(hint.height(), iconHeight + iconButtonPadding + iconButtonVerticalClearance + extra.top() + extra.bottom()));
     return hint;
 }
 
@@ -378,7 +380,8 @@ bool IconLineEdit::event(QEvent* event) {
 }
 
 QSize IconLineEdit::effectiveIconSize(const QSize& requested) const {
-    const int available = qMax(0, height() - iconButtonPadding - iconButtonVerticalClearance);
+    const QMargins extra = rendererInsets();
+    const int available = qMax(0, height() - extra.top() - extra.bottom() - iconButtonPadding - iconButtonVerticalClearance);
     if (available == 0)
         return QSize(0, 0);
     if (requested.width() <= available && requested.height() <= available)
@@ -388,32 +391,38 @@ QSize IconLineEdit::effectiveIconSize(const QSize& requested) const {
 }
 
 void IconLineEdit::updateIconGeometry() {
+    const QMargins extra = rendererInsets();
+    const int innerHeight = qMax(0, height() - extra.top() - extra.bottom());
     const QSize sizes[] = {effectiveIconSize(d->m_leadingIconSize), effectiveIconSize(d->m_trailingIconSize)};
     HoverIconButton* buttons[] = {d->m_leadingButton, d->m_trailingButton};
     for (int i = 0; i < 2; ++i) {
         const QSize iconSize = sizes[i];
         const int desiredSide = qMax(iconSize.width(), iconSize.height()) + iconButtonPadding;
         const int buttonWidth = qMin(desiredSide, iconSize.width() + 2 * contentPadding());
-        const int buttonHeight = qMin(desiredSide, qMax(0, height() - iconButtonVerticalClearance));
+        const int buttonHeight = qMin(desiredSide, qMax(0, innerHeight - iconButtonVerticalClearance));
         const int inset = (buttonWidth - iconSize.width()) / 2;
         const bool onLeft = (i == 0) == (layoutDirection() == Qt::LeftToRight);
-        const int x = onLeft ? contentPadding() - inset : width() - contentPadding() - iconSize.width() - inset;
+        const int x = onLeft
+            ? contentPadding() + extra.left() - inset
+            : width() - contentPadding() - extra.right() - iconSize.width() - inset;
+        const int y = extra.top() + (innerHeight - buttonHeight) / 2;
         buttons[i]->setIconSize(iconSize);
-        buttons[i]->setGeometry(x, (height() - buttonHeight) / 2, buttonWidth, buttonHeight);
+        buttons[i]->setGeometry(x, y, buttonWidth, buttonHeight);
     }
 }
 
 void IconLineEdit::updateContentMargins() {
     if (d->m_leadingButton && d->m_trailingButton)
         updateIconGeometry();
+    const QMargins extra = rendererInsets();
     const QSize leadingSize = effectiveIconSize(d->m_leadingIconSize);
     const QSize trailingSize = effectiveIconSize(d->m_trailingIconSize);
     const int leadingMargin = contentPadding() + (d->m_leadingButton && !d->m_leadingButton->isHidden() ? leadingSize.width() + d->m_iconSpacing : 0);
     const int trailingMargin = contentPadding() + (d->m_trailingButton && !d->m_trailingButton->isHidden() ? trailingSize.width() + d->m_iconSpacing : 0);
     if (layoutDirection() == Qt::RightToLeft) {
-        setTextMargins(trailingMargin, 0, leadingMargin, 0);
+        setTextMargins(trailingMargin + extra.left(), extra.top(), leadingMargin + extra.right(), extra.bottom());
     } else {
-        setTextMargins(leadingMargin, 0, trailingMargin, 0);
+        setTextMargins(leadingMargin + extra.left(), extra.top(), trailingMargin + extra.right(), extra.bottom());
     }
 }
 

@@ -1,17 +1,19 @@
 #include "animatedwidgets/inputs/textbrowser.h"
-#include <utility>
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
-
 #include "animatedwidgets/utils/smoothscrolling.h"
 
+#include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QTextDocument>
 
+#include <utility>
+
 namespace animatedwidgets {
 
 struct TextBrowser::Private {
-    explicit Private(TextBrowser* owner, std::function<void(int)> applyMargin)
+    explicit Private(TextBrowser* owner, std::function<void(const QMargins&)> applyMargin)
         : m_appearance(owner, std::move(applyMargin))
     {
     }
@@ -21,8 +23,8 @@ struct TextBrowser::Private {
 
 TextBrowser::TextBrowser(QWidget* parent)
     : QTextBrowser(parent)
-    , d(new Private(this, [this](int margin) {
-        setViewportMargins(margin, margin, margin, margin);
+    , d(new Private(this, [this](const QMargins& margins) {
+        setViewportMargins(margins);
     }))
 {
     document()->setDocumentMargin(0);
@@ -31,6 +33,18 @@ TextBrowser::TextBrowser(QWidget* parent)
 }
 
 TextBrowser::~TextBrowser() = default;
+
+void TextBrowser::setInputRenderer(const RendererPtr& renderer) {
+    d->m_appearance.setInputRenderer(renderer);
+}
+
+TextBrowser::RendererPtr TextBrowser::inputRenderer() const {
+    return d->m_appearance.inputRenderer();
+}
+
+void TextBrowser::resetInputRenderer() {
+    d->m_appearance.resetInputRenderer();
+}
 
 bool TextBrowser::hasError() const {
     return d->m_appearance.hasError();
@@ -519,8 +533,14 @@ QSize TextBrowser::minimumSizeHint() const {
 
 bool TextBrowser::event(QEvent* event) {
     if (event->type() == QEvent::Paint) {
+        const auto renderer = inputRenderer();
+        InputPaintOption option;
+        initLayoutOption(option);
+        option.contentInsets = InputStylePainter::contentInsets(option, *renderer);
+        initPaintOption(option);
+
         QPainter painter(this);
-        drawFrame(painter, QRectF(rect()));
+        d->m_appearance.paintFrame(painter, option, *renderer);
         return true;
     }
 
@@ -531,17 +551,17 @@ bool TextBrowser::event(QEvent* event) {
 
 void TextBrowser::paintEvent(QPaintEvent* event) {
     QPainter painter(viewport());
-    drawViewportBackground(painter, event->rect());
+    d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QTextBrowser::paintEvent(event);
 }
 
-void TextBrowser::drawFrame(QPainter& painter, const QRectF& rect) {
-    d->m_appearance.paintFrame(painter, rect);
+void TextBrowser::initLayoutOption(InputLayoutOption& option) const {
+    d->m_appearance.initLayoutOption(option);
 }
 
-void TextBrowser::drawViewportBackground(QPainter& painter, const QRect& rect) {
-    d->m_appearance.paintViewportBackground(painter, rect);
+void TextBrowser::initPaintOption(InputPaintOption& option) const {
+    d->m_appearance.initPaintOption(option);
 }
 
 QColor TextBrowser::animatedBorderColor() const {
