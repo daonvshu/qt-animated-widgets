@@ -1630,6 +1630,26 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         toggle.setText(QStringLiteral("Switch"));
         toggle.resize(120, 32);
         verifyWidgetPipeline(toggle, 1, true);
+
+        ProgressBar2 progressBar;
+        progressBar.setAnimationEnabled(false);
+        progressBar.setTrackBorder(QColor(QStringLiteral("#334155")));
+        progressBar.setTrackBorderWidth(2);
+        progressBar.setValue(45);
+        progressBar.resize(180, 24);
+        verifyWidgetPipeline(progressBar, 2, true);
+
+        Slider2 slider2(Qt::Horizontal);
+        slider2.setAnimationEnabled(false);
+        slider2.setValue(40);
+        slider2.resize(160, 28);
+        verifyWidgetPipeline(slider2, 1, true);
+
+        RangeSlider rangeSlider(Qt::Horizontal);
+        rangeSlider.setAnimationEnabled(false);
+        rangeSlider.setValues({25, 75});
+        rangeSlider.resize(160, 28);
+        verifyWidgetPipeline(rangeSlider, 1, true);
     }
 }
 

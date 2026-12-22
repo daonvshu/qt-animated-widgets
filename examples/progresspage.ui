@@ -331,6 +331,20 @@
         </widget>
        </item>
        <item>
+        <widget class="QLabel" name="progress2CustomRendererLabel">
+         <property name="text">
+          <string>ProgressBar2 — Custom Renderer (milestone markers + dashed border)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::ProgressBar2" name="progress2CustomRenderer">
+         <property name="value">
+          <number>35</number>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QLabel" name="progress2StatusesLabel">
          <property name="text">
           <string>ProgressBar2 — Status states (Success / Warning / Error) &amp; Indeterminate</string>

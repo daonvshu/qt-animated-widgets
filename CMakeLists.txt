@@ -368,7 +368,15 @@ set(animatedwidgets_progressbars_sources
     src/animatedwidgets/progressbars/progressbar.cpp
     include/animatedwidgets/progressbars/progressbar2.h
     src/animatedwidgets/progressbars/progressbar2.cpp
+    include/animatedwidgets/progressbars/progressbarlayoutoption.h
+    include/animatedwidgets/progressbars/progressbarpaintcontext.h
+    include/animatedwidgets/progressbars/progressbarpaintoption.h
+    include/animatedwidgets/progressbars/progressbarrenderer.h
+    src/animatedwidgets/progressbars/progressbarrenderer.cpp
     include/animatedwidgets/progressbars/progressbarstyle.h
+
+    src/animatedwidgets/progressbars/internal/progressbarstylepainter.cpp
+    src/animatedwidgets/progressbars/internal/progressbarstylepainter.h
 )
 
 set(animatedwidgets_scrollbars_sources
@@ -402,12 +410,19 @@ set(animatedwidgets_sliders_sources
     src/animatedwidgets/sliders/slider.cpp
     include/animatedwidgets/sliders/slider2.h
     src/animatedwidgets/sliders/slider2.cpp
+    include/animatedwidgets/sliders/sliderlayoutoption.h
+    include/animatedwidgets/sliders/sliderpaintcontext.h
+    include/animatedwidgets/sliders/sliderpaintoption.h
+    include/animatedwidgets/sliders/sliderrenderer.h
+    src/animatedwidgets/sliders/sliderrenderer.cpp
     include/animatedwidgets/sliders/sliderstyle.h
 
     src/animatedwidgets/sliders/internal/slidermath.cpp
     src/animatedwidgets/sliders/internal/slidermath.h
     src/animatedwidgets/sliders/internal/sliderpainter.cpp
     src/animatedwidgets/sliders/internal/sliderpainter.h
+    src/animatedwidgets/sliders/internal/sliderstylepainter.cpp
+    src/animatedwidgets/sliders/internal/sliderstylepainter.h
     src/animatedwidgets/sliders/internal/slidertooltip.cpp
     src/animatedwidgets/sliders/internal/slidertooltip.h
 )

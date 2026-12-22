@@ -1,16 +1,16 @@
 #include "animatedwidgets/progressbars/progressbar2.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/progressbars/internal/progressbarstylepainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/iconpainter.h"
 
 #include <QEvent>
 #include <QFontMetricsF>
-#include <QLinearGradient>
 #include <QLocale>
 #include <QPainter>
-#include <QPainterPath>
 #include <QVariantAnimation>
 #include <QtMath>
 
@@ -22,9 +22,43 @@ namespace animatedwidgets {
 
 namespace {
 
-constexpr int kDefaultHorizontalWidth = 240;
-constexpr int kDefaultVerticalHeight = 180;
-constexpr int kIconTextGap = 4;
+ProgressBarTextPlacement toOptionTextPlacement(ProgressBar2::TextPlacement placement) {
+    switch (placement) {
+        case ProgressBar2::TextPlacement::Inside:
+            return ProgressBarTextPlacement::Inside;
+        case ProgressBar2::TextPlacement::InsideFollow:
+            return ProgressBarTextPlacement::InsideFollow;
+        case ProgressBar2::TextPlacement::Outside:
+            break;
+    }
+    return ProgressBarTextPlacement::Outside;
+}
+
+ProgressBarStatus toOptionStatus(ProgressBar2::Status status) {
+    switch (status) {
+        case ProgressBar2::Status::Success:
+            return ProgressBarStatus::Success;
+        case ProgressBar2::Status::Warning:
+            return ProgressBarStatus::Warning;
+        case ProgressBar2::Status::Error:
+            return ProgressBarStatus::Error;
+        case ProgressBar2::Status::Normal:
+            break;
+    }
+    return ProgressBarStatus::Normal;
+}
+
+ProgressBarMotionEffect toOptionMotionEffect(ProgressBar2::MotionEffect effect) {
+    switch (effect) {
+        case ProgressBar2::MotionEffect::Shimmer:
+            return ProgressBarMotionEffect::Shimmer;
+        case ProgressBar2::MotionEffect::Stripes:
+            return ProgressBarMotionEffect::Stripes;
+        case ProgressBar2::MotionEffect::None:
+            break;
+    }
+    return ProgressBarMotionEffect::None;
+}
 
 QColor representativeColor(const SurfaceFill& fill, const QColor& fallback) {
     switch (fill.type()) {
@@ -59,8 +93,13 @@ QColor representativeColor(const SurfaceFill& fill, const QColor& fallback) {
 
 struct ProgressBar2::Private {
     explicit Private(ProgressBar2* owner)
-        : m_glass(std::make_unique<GlassSurface>(owner))
+        : m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
+        m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
+            glass.setTargetRectProvider([owner] {
+                return owner->currentTrackRect();
+            });
+        });
     }
 
     ValueTransition m_valueTransition;
@@ -71,7 +110,8 @@ struct ProgressBar2::Private {
     SurfaceFillTransition m_bufferFill;
     ValueTransition m_textColor;
     QVariantAnimation m_motion;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
 
     ProgressBarStyle m_style;
     ProgressBarTextFormatter m_textFormatter;
@@ -99,13 +139,6 @@ ProgressBar2::ProgressBar2(QWidget* parent)
     : QProgressBar(parent)
     , d(new Private(this))
 {
-    d->m_glass->setTargetRectProvider([this] {
-        QRectF trackRect;
-        QRectF infoRect;
-        QRectF iconRect;
-        computeLayoutRects(trackRect, infoRect, iconRect);
-        return trackRect;
-    });
     d->m_valueTransition.setParent(this);
     d->m_secondaryTransition.setParent(this);
     d->m_trackFill.setParent(this);
@@ -172,6 +205,25 @@ ProgressBar2::ProgressBar2(QWidget* parent)
 }
 
 ProgressBar2::~ProgressBar2() = default;
+
+void ProgressBar2::setProgressBarRenderer(const RendererPtr& renderer) {
+    const auto previous = progressBarRenderer();
+    d->m_renderer = renderer;
+    if (previous != progressBarRenderer()) {
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+        updateGeometry();
+        update();
+    }
+}
+
+ProgressBar2::RendererPtr ProgressBar2::progressBarRenderer() const {
+    return d->m_renderer ? d->m_renderer : ProgressBarStylePainter::defaultRenderer();
+}
+
+void ProgressBar2::resetProgressBarRenderer() {
+    setProgressBarRenderer({});
+}
 
 bool ProgressBar2::animationEnabled() const {
     return d->m_animationEnabled;
@@ -340,6 +392,7 @@ void ProgressBar2::setStepCount(int count) {
     if (d->m_stepCount == clamped)
         return;
     d->m_stepCount = clamped;
+    updateGeometry();
     update();
 }
 
@@ -352,6 +405,7 @@ void ProgressBar2::setStepSpacing(int spacing) {
     if (d->m_stepSpacing == clamped)
         return;
     d->m_stepSpacing = clamped;
+    updateGeometry();
     update();
 }
 
@@ -487,7 +541,7 @@ void ProgressBar2::setTrackCornerRadius(int radius) {
     if (d->m_style.track.cornerRadius == clamped)
         return;
     d->m_style.track.cornerRadius = clamped;
-    applyStyleUpdate(false);
+    applyStyleUpdate(true);
 }
 
 QString ProgressBar2::fillNormal() const {
@@ -831,153 +885,117 @@ void ProgressBar2::setMotionIndeterminateSpan(double span) {
 }
 
 GlassStyle ProgressBar2::glassStyle() const {
-    return d->m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
 bool ProgressBar2::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassEnabled(bool enabled) {
-    d->m_glass->setEnabled(enabled);
+    PipelineGlassUtils::setGlassEnabled(d->m_pipeline.get(), enabled);
 }
 
 double ProgressBar2::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassBlurRadius(double radius) {
-    d->m_glass->setBlurRadius(radius);
+    PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), radius);
 }
 
 double ProgressBar2::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassDownsampleRatio(double ratio) {
-    d->m_glass->setDownsampleRatio(ratio);
+    PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), ratio);
 }
 
 QColor ProgressBar2::glassTint() const {
-    return d->m_glass->tint();
+    return PipelineGlassUtils::tint(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassTint(const QColor& color) {
-    d->m_glass->setTint(color);
+    PipelineGlassUtils::setTint(d->m_pipeline.get(), color);
 }
 
 double ProgressBar2::glassSaturation() const {
-    return d->m_glass->saturation();
+    return PipelineGlassUtils::saturation(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassSaturation(double saturation) {
-    d->m_glass->setSaturation(saturation);
+    PipelineGlassUtils::setSaturation(d->m_pipeline.get(), saturation);
 }
 
 double ProgressBar2::glassBrightness() const {
-    return d->m_glass->brightness();
+    return PipelineGlassUtils::brightness(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassBrightness(double brightness) {
-    d->m_glass->setBrightness(brightness);
+    PipelineGlassUtils::setBrightness(d->m_pipeline.get(), brightness);
 }
 
 double ProgressBar2::glassHue() const {
-    return d->m_glass->hueDegrees();
+    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassHue(double degrees) {
-    d->m_glass->setHueDegrees(degrees);
+    PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), degrees);
 }
 
 bool ProgressBar2::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassEdgeHighlight(bool enabled) {
-    d->m_glass->setEdgeHighlight(enabled);
+    PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled);
 }
 
 QColor ProgressBar2::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassEdgeHighlightColor(const QColor& color) {
-    d->m_glass->setEdgeHighlightColor(color);
+    PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color);
 }
 
 bool ProgressBar2::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
 }
 
 void ProgressBar2::setGlassRealtime(bool realtime) {
-    d->m_glass->setRealtime(realtime);
+    PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime);
 }
 
 GlassSurface* ProgressBar2::glassSurface() const {
-    return d->m_glass.get();
+    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+}
+
+SurfacePipeline* ProgressBar2::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void ProgressBar2::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 QSize ProgressBar2::sizeHint() const {
-    const QFontMetricsF fm(font());
-    const int textH = qCeil(fm.height());
-    const bool showText = isTextVisible() && !isIndeterminate();
-    const bool showIcon = showsStatusIcon();
-    const QSize iconSz(qMax(1, d->m_style.icon.size.width()), qMax(1, d->m_style.icon.size.height()));
-    const int spacing = qMax(0, d->m_style.text.spacing);
-    const bool insideText = showText && (d->m_textPlacement == TextPlacement::Inside || d->m_textPlacement == TextPlacement::InsideFollow);
-
-    int trackExtent = qMax(2, d->m_style.track.thickness);
-    if (orientation() == Qt::Horizontal) {
-        if (insideText)
-            trackExtent = qMax(trackExtent, textH + 4);
-        int cross = trackExtent;
-        if (showText && d->m_textPlacement == TextPlacement::Outside)
-            cross = qMax(cross, textH);
-        if (showIcon)
-            cross = qMax(cross, iconSz.height());
-        return QSize(kDefaultHorizontalWidth, cross + 2);
-    }
-
-    const QSize outsideText = (showText && d->m_textPlacement == TextPlacement::Outside) ? measureOutsideText() : QSize();
-    int cross = trackExtent;
-    if (outsideText.isValid())
-        cross = qMax(cross, outsideText.width());
-    if (showIcon)
-        cross = qMax(cross, iconSz.width());
-    int extraH = 0;
-    if (outsideText.isValid() || showIcon) {
-        extraH += spacing;
-        if (outsideText.isValid())
-            extraH += outsideText.height();
-        if (showIcon)
-            extraH += (outsideText.isValid() ? kIconTextGap : 0) + iconSz.height();
-    }
-    return QSize(cross + 2, kDefaultVerticalHeight + extraH);
+    const RendererPtr renderer = progressBarRenderer();
+    ProgressBarLayoutOption option;
+    initLayoutOption(option);
+    return ProgressBarStylePainter::sizeHint(*this, option, *renderer);
 }
 
 QSize ProgressBar2::minimumSizeHint() const {
-    const QSize hint = sizeHint();
-    if (orientation() == Qt::Horizontal) {
-        const bool showText = isTextVisible() && !isIndeterminate();
-        const bool showIcon = showsStatusIcon();
-        int minW = 60;
-        if (showText && d->m_textPlacement == TextPlacement::Outside)
-            minW += qMax(0, d->m_style.text.spacing) + measureOutsideText().width();
-        if (showIcon)
-            minW += (showText && d->m_textPlacement == TextPlacement::Outside ? kIconTextGap : qMax(0, d->m_style.text.spacing))
-                + qMax(1, d->m_style.icon.size.width());
-        return QSize(minW, hint.height());
-    }
-    return QSize(hint.width(), 60);
+    const RendererPtr renderer = progressBarRenderer();
+    ProgressBarLayoutOption option;
+    initLayoutOption(option);
+    return ProgressBarStylePainter::minimumSizeHint(*this, option, *renderer);
 }
 
 bool ProgressBar2::event(QEvent* event) {
@@ -1016,9 +1034,42 @@ void ProgressBar2::paintEvent(QPaintEvent*) {
     if (d->m_lastMinimum != minimum() || d->m_lastMaximum != maximum())
         synchronizeRange();
 
+    const RendererPtr renderer = progressBarRenderer();
+    ProgressBarPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = ProgressBarStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
+    QPainter painter(this);
+    ProgressBarPaintResources resources{*this, *d->m_pipeline, d->m_trackFill, d->m_bufferFill, d->m_fill};
+    ProgressBarStylePainter::draw(painter, option, *renderer, resources);
+}
+
+void ProgressBar2::initLayoutOption(ProgressBarLayoutOption& option) const {
     const bool indeterminate = isIndeterminate();
-    const bool showText = isTextVisible() && !indeterminate;
-    const bool showIcon = showsStatusIcon();
+    const bool outsideText = isTextVisible() && !indeterminate && d->m_textPlacement == TextPlacement::Outside;
+
+    option.orientation = orientation();
+    option.invertedAppearance = invertedAppearance();
+    option.indeterminate = indeterminate;
+    option.textVisible = isTextVisible();
+    option.statusIconVisible = showsStatusIcon();
+    option.textPlacement = toOptionTextPlacement(d->m_textPlacement);
+    option.stepCount = d->m_stepCount;
+    option.stepSpacing = d->m_stepSpacing;
+    option.trackThickness = d->m_style.track.thickness;
+    option.trackCornerRadius = d->m_style.track.cornerRadius;
+    option.trackBorderWidth = d->m_style.track.borderWidth;
+    option.textSpacing = d->m_style.text.spacing;
+    option.textInsidePadding = d->m_style.text.insidePadding;
+    option.iconSize = d->m_style.icon.size;
+    option.outsideTextSize = outsideText ? measureOutsideText() : QSize();
+    option.font = font();
+    option.direction = layoutDirection();
+}
+
+void ProgressBar2::initPaintOption(ProgressBarPaintOption& option) const {
+    const bool indeterminate = option.indeterminate;
     const double displayed = indeterminate ? 0.0 : qBound(double(minimum()), animatedValue(), double(maximum()));
     const double span = double(maximum()) - double(minimum());
     const double ratio = (!indeterminate && span > 0.0) ? qBound(0.0, (displayed - double(minimum())) / span, 1.0) : 0.0;
@@ -1028,368 +1079,49 @@ void ProgressBar2::paintEvent(QPaintEvent*) {
     const double bufRatio = (!indeterminate && d->m_secondaryValueVisible && span > 0.0)
         ? qBound(0.0, (bufVal - double(minimum())) / span, 1.0)
         : 0.0;
-    const QString text = showText ? formatDisplayText(displayed) : QString();
 
-    QRectF trackRect;
-    QRectF infoRect;
-    QRectF iconRect;
-    computeLayoutRects(trackRect, infoRect, iconRect);
+    option.rect = QRectF(rect());
+    option.contentRect = QRectF(contentsRect());
+    option.enabled = isEnabled();
+    option.status = toOptionStatus(d->m_status);
+    option.motionEffect = toOptionMotionEffect(d->m_motionEffect);
+    option.bufferVisible = d->m_secondaryValueVisible;
+    option.progressRatio = ratio;
+    option.bufferRatio = bufRatio;
+    option.motionPhase = d->m_motionPhase;
+    option.indeterminateSpan = d->m_style.motion.indeterminateSpan;
+    option.displayText = (option.textVisible && !indeterminate) ? formatDisplayText(displayed) : QString();
+    option.borderColor = d->m_borderColor.current().isValid() ? d->m_borderColor.current().value<QColor>() : d->m_style.track.border;
+    option.textColor = d->m_textColor.current().isValid() ? d->m_textColor.current().value<QColor>() : d->m_style.text.normal;
+    option.textInsideColor = option.enabled ? d->m_style.text.inside : d->m_style.text.disabled;
+    option.statusColor = representativeColor(d->m_fill.currentFill(), d->m_style.fill.normal);
+    option.iconHint = d->m_style.icon.iconHint;
+    option.motionHighlightColor = d->m_style.motion.highlightColor;
+    option.motionStripeWidth = d->m_style.motion.stripeWidth;
 
-    const qreal radius = resolvedCornerRadius(trackRect);
-    const QRectF fillRect = indeterminate ? QRectF() : subProgressRect(trackRect, 0.0, ratio);
-
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-
-    if (d->m_stepCount >= 2 && !indeterminate) {
-        const int steps = d->m_stepCount;
-        const qreal gap = qreal(qMax(0, d->m_stepSpacing));
-        const qreal totalLen = orientation() == Qt::Horizontal ? trackRect.width() : trackRect.height();
-        const qreal segLen = qMax(2.0, (totalLen - gap * (steps - 1)) / qreal(steps));
-
-        for (int i = 0; i < steps; ++i) {
-            const int visualIdx = invertedAppearance() ? (steps - 1 - i) : i;
-            QRectF segRect;
-            if (orientation() == Qt::Horizontal) {
-                const qreal x = trackRect.left() + visualIdx * (segLen + gap);
-                segRect = QRectF(x, trackRect.top(), segLen, trackRect.height());
-            } else {
-                const qreal y = trackRect.bottom() - (visualIdx + 1) * segLen - visualIdx * gap;
-                segRect = QRectF(trackRect.left(), y, trackRect.width(), segLen);
-            }
-            const qreal segRadius = resolvedCornerRadius(segRect);
-            drawTrack(painter, segRect, segRadius);
-
-            const double segBuf = d->m_secondaryValueVisible ? qBound(0.0, bufRatio * steps - i, 1.0) : 0.0;
-            if (segBuf > 0.0)
-                drawBuffer(painter, segRect, segRadius, segBuf);
-
-            const double segFill = qBound(0.0, ratio * steps - i, 1.0);
-            if (segFill > 0.0)
-                drawFill(painter, segRect, segRadius, segFill);
-        }
-    } else {
-        drawTrack(painter, trackRect, radius);
-        if (indeterminate) {
-            drawIndeterminate(painter, trackRect, radius, d->m_motionPhase);
-        } else {
-            if (d->m_secondaryValueVisible && bufRatio > 0.0)
-                drawBuffer(painter, trackRect, radius, bufRatio);
-            if (ratio > 0.0)
-                drawFill(painter, trackRect, radius, ratio);
-        }
-    }
-
-    if (showIcon && !iconRect.isEmpty())
-        drawStatusIcon(painter, iconRect);
-    if (showText && !text.isEmpty())
-        drawText(painter, trackRect, fillRect, infoRect, text);
-}
-
-void ProgressBar2::drawTrack(QPainter& painter, const QRectF& trackRect, qreal radius) {
-    const QColor borderCol = d->m_borderColor.current().isValid() ? d->m_borderColor.current().value<QColor>() : d->m_style.track.border;
-    const int bw = (borderCol.isValid() && borderCol.alpha() > 0) ? qMax(0, d->m_style.track.borderWidth) : 0;
-
-    painter.save();
-    if (bw > 0) {
-        const qreal inset = bw / 2.0;
-        const QRectF stroked = trackRect.adjusted(inset, inset, -inset, -inset);
-        const qreal strokedRadius = qMax(0.0, radius - inset);
-        if (d->m_glass->isEnabled())
-            d->m_glass->paintBackdrop(painter, stroked, strokedRadius, false);
-        if (d->m_trackFill.isActive())
-            d->m_trackFill.paint(painter, stroked, strokedRadius, false);
-        painter.setPen(QPen(borderCol, qreal(bw)));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(stroked, strokedRadius, strokedRadius);
-        if (d->m_glass->isEnabled())
-            d->m_glass->paintEdgeHighlight(painter, stroked, strokedRadius, qreal(bw), false);
-    } else {
-        if (d->m_glass->isEnabled())
-            d->m_glass->paintBackdrop(painter, trackRect, radius, false);
-        if (d->m_trackFill.isActive())
-            d->m_trackFill.paint(painter, trackRect, radius, false);
-        if (d->m_glass->isEnabled())
-            d->m_glass->paintEdgeHighlight(painter, trackRect, radius, 1.0, false);
-    }
-    painter.restore();
-}
-
-void ProgressBar2::drawBuffer(QPainter& painter, const QRectF& trackRect, qreal radius, double bufferRatio) {
-    const QColor borderCol = d->m_borderColor.current().isValid() ? d->m_borderColor.current().value<QColor>() : d->m_style.track.border;
-    const qreal bw = (borderCol.isValid() && borderCol.alpha() > 0) ? qreal(qMax(0, d->m_style.track.borderWidth)) : 0.0;
-    const QRectF innerRect = trackRect.adjusted(bw, bw, -bw, -bw);
-    if (innerRect.width() <= 0.0 || innerRect.height() <= 0.0)
-        return;
-
-    const qreal innerRadius = qMax(0.0, radius - bw);
-    const QRectF bufRect = subProgressRect(innerRect, 0.0, bufferRatio);
-    if (bufRect.width() <= 0.0 || bufRect.height() <= 0.0 || !d->m_bufferFill.isActive())
-        return;
-
-    painter.save();
-    QPainterPath clip;
-    clip.addRoundedRect(innerRect, innerRadius, innerRadius);
-    painter.setClipPath(clip);
-    const qreal bufRadius = qMin(innerRadius, qMin(bufRect.width(), bufRect.height()) / 2.0);
-    QPainterPath bufPath;
-    bufPath.addRoundedRect(bufRect, bufRadius, bufRadius);
-    d->m_bufferFill.paint(painter, bufPath, innerRect);
-    painter.restore();
-}
-
-void ProgressBar2::drawFill(QPainter& painter, const QRectF& trackRect, qreal radius, double progressRatio) {
-    const QColor borderCol = d->m_borderColor.current().isValid() ? d->m_borderColor.current().value<QColor>() : d->m_style.track.border;
-    const qreal bw = (borderCol.isValid() && borderCol.alpha() > 0) ? qreal(qMax(0, d->m_style.track.borderWidth)) : 0.0;
-    const QRectF innerRect = trackRect.adjusted(bw, bw, -bw, -bw);
-    if (innerRect.width() <= 0.0 || innerRect.height() <= 0.0)
-        return;
-
-    const qreal innerRadius = qMax(0.0, radius - bw);
-    const QRectF fillRect = subProgressRect(innerRect, 0.0, progressRatio);
-    if (fillRect.width() <= 0.0 || fillRect.height() <= 0.0)
-        return;
-
-    const qreal fillRadius = qMin(innerRadius, qMin(fillRect.width(), fillRect.height()) / 2.0);
-    QPainterPath clip;
-    clip.addRoundedRect(innerRect, innerRadius, innerRadius);
-    QPainterPath fillPath;
-    fillPath.addRoundedRect(fillRect, fillRadius, fillRadius);
-
-    if (d->m_fill.isActive()) {
-        painter.save();
-        painter.setClipPath(clip);
-        d->m_fill.paint(painter, fillPath, innerRect);
-        painter.restore();
-    }
-
-    if (d->m_motionEffect != MotionEffect::None && isEnabled() && d->m_status != Status::Success && d->m_status != Status::Error) {
-        drawMotionOverlay(painter, fillRect, clip.intersected(fillPath));
-    }
-}
-
-void ProgressBar2::drawMotionOverlay(QPainter& painter, const QRectF& fillClipRect, const QPainterPath& trackClipPath) {
-    if (fillClipRect.width() <= 0.0 || fillClipRect.height() <= 0.0)
-        return;
-
-    const QColor highlight = d->m_style.motion.highlightColor;
-    if (!highlight.isValid() || highlight.alpha() <= 0)
-        return;
-
-    painter.save();
-    painter.setClipPath(trackClipPath);
-    painter.setPen(Qt::NoPen);
-
-    if (d->m_motionEffect == MotionEffect::Shimmer) {
-        const qreal len = orientation() == Qt::Horizontal ? fillClipRect.width() : fillClipRect.height();
-        const qreal band = qMax(24.0, len * 0.45);
-        const qreal pos = -band + d->m_motionPhase * (len + band * 2.0);
-        QColor edgeColor = highlight;
-        edgeColor.setAlpha(0);
-
-        QLinearGradient grad;
-        if (orientation() == Qt::Horizontal) {
-            const qreal startX = invertedAppearance() ? (fillClipRect.right() - pos) : (fillClipRect.left() + pos);
-            const qreal endX = invertedAppearance() ? (startX - band) : (startX + band);
-            grad = QLinearGradient(startX, fillClipRect.center().y(), endX, fillClipRect.center().y());
-        } else {
-            const qreal startY = invertedAppearance() ? (fillClipRect.top() + pos) : (fillClipRect.bottom() - pos);
-            const qreal endY = invertedAppearance() ? (startY + band) : (startY - band);
-            grad = QLinearGradient(fillClipRect.center().x(), startY, fillClipRect.center().x(), endY);
-        }
-        grad.setColorAt(0.0, edgeColor);
-        grad.setColorAt(0.5, highlight);
-        grad.setColorAt(1.0, edgeColor);
-        painter.fillRect(fillClipRect, grad);
-    } else if (d->m_motionEffect == MotionEffect::Stripes) {
-        const qreal stripeW = qreal(qMax(4, d->m_style.motion.stripeWidth));
-        const qreal period = stripeW * 2.0;
-        const qreal offset = d->m_motionPhase * period;
-        const qreal slant = fillClipRect.height();
-
-        painter.setBrush(highlight);
-        if (orientation() == Qt::Horizontal) {
-            const qreal dirOffset = invertedAppearance() ? (period - offset) : offset;
-            for (qreal x = fillClipRect.left() - slant - period + dirOffset; x < fillClipRect.right() + slant + period; x += period) {
-                QPolygonF quad;
-                quad << QPointF(x, fillClipRect.bottom())
-                     << QPointF(x + stripeW, fillClipRect.bottom())
-                     << QPointF(x + stripeW + slant, fillClipRect.top())
-                     << QPointF(x + slant, fillClipRect.top());
-                painter.drawPolygon(quad);
-            }
-        } else {
-            const qreal vSlant = fillClipRect.width();
-            const qreal dirOffset = invertedAppearance() ? offset : (period - offset);
-            for (qreal y = fillClipRect.top() - vSlant - period + dirOffset; y < fillClipRect.bottom() + vSlant + period; y += period) {
-                QPolygonF quad;
-                quad << QPointF(fillClipRect.left(), y)
-                     << QPointF(fillClipRect.left(), y + stripeW)
-                     << QPointF(fillClipRect.right(), y + stripeW + vSlant)
-                     << QPointF(fillClipRect.right(), y + vSlant);
-                painter.drawPolygon(quad);
-            }
-        }
-    }
-
-    painter.restore();
-}
-
-void ProgressBar2::drawIndeterminate(QPainter& painter, const QRectF& trackRect, qreal radius, double phase) {
-    const QColor borderCol = d->m_borderColor.current().isValid() ? d->m_borderColor.current().value<QColor>() : d->m_style.track.border;
-    const qreal bw = (borderCol.isValid() && borderCol.alpha() > 0) ? qreal(qMax(0, d->m_style.track.borderWidth)) : 0.0;
-    const QRectF innerRect = trackRect.adjusted(bw, bw, -bw, -bw);
-    if (innerRect.width() <= 0.0 || innerRect.height() <= 0.0)
-        return;
-
-    const qreal innerRadius = qMax(0.0, radius - bw);
-    const double span = qBound(0.1, d->m_style.motion.indeterminateSpan, 0.8);
-    const double start = -span + phase * (1.0 + span);
-    const double end = start + span;
-    const QRectF barRect = subProgressRect(innerRect, start, end);
-    if (!d->m_fill.isActive())
-        return;
-
-    painter.save();
-    QPainterPath clip;
-    clip.addRoundedRect(innerRect, innerRadius, innerRadius);
-    painter.setClipPath(clip);
-    const qreal barRadius = qMin(innerRadius, qMin(barRect.width(), barRect.height()) / 2.0);
-    d->m_fill.paint(painter, barRect, barRadius, false);
-    painter.restore();
-}
-
-void ProgressBar2::drawText(QPainter& painter, const QRectF& trackRect, const QRectF& fillRect, const QRectF& infoRect, const QString& text) {
-    const QColor outsideColor = d->m_textColor.current().isValid() ? d->m_textColor.current().value<QColor>() : d->m_style.text.normal;
-    const QColor insideColor = isEnabled() ? d->m_style.text.inside : d->m_style.text.disabled;
-
-    painter.save();
-    painter.setFont(font());
-
-    if (d->m_textPlacement == TextPlacement::Outside) {
-        if (!infoRect.isEmpty()) {
-            painter.setPen(outsideColor);
-            const Qt::Alignment align = orientation() == Qt::Horizontal ? (Qt::AlignLeft | Qt::AlignVCenter) : Qt::AlignCenter;
-            painter.drawText(infoRect, align, text);
-        }
-        painter.restore();
-        return;
-    }
-
-    const QFontMetricsF fm(font());
-    const qreal textW = fm.horizontalAdvance(text);
-    const qreal pad = qreal(qMax(0, d->m_style.text.insidePadding));
-
-    if (d->m_textPlacement == TextPlacement::InsideFollow && orientation() == Qt::Horizontal) {
-        if (fillRect.width() >= textW + pad * 2.0) {
-            painter.setPen(insideColor);
-            const QRectF textBox = fillRect.adjusted(pad, 0.0, -pad, 0.0);
-            const Qt::Alignment align = invertedAppearance() ? (Qt::AlignLeft | Qt::AlignVCenter) : (Qt::AlignRight | Qt::AlignVCenter);
-            painter.drawText(textBox, align, text);
-        } else {
-            painter.setPen(outsideColor);
-            QRectF textBox;
-            if (!invertedAppearance()) {
-                const qreal left = qMin(fillRect.right() + pad, qMax(trackRect.left() + pad, trackRect.right() - textW - pad));
-                textBox = QRectF(left, trackRect.top(), qMax(0.0, trackRect.right() - left - pad), trackRect.height());
-                painter.drawText(textBox, Qt::AlignLeft | Qt::AlignVCenter, text);
-            } else {
-                const qreal right = qMax(fillRect.left() - pad, qMin(trackRect.right() - pad, trackRect.left() + textW + pad));
-                textBox = QRectF(trackRect.left() + pad, trackRect.top(), qMax(0.0, right - trackRect.left() - pad), trackRect.height());
-                painter.drawText(textBox, Qt::AlignRight | Qt::AlignVCenter, text);
-            }
-        }
-        painter.restore();
-        return;
-    }
-
-    // TextPlacement::Inside (centered inside track with dual-clip contrast across fill boundary).
-    const QRectF textRect = trackRect.adjusted(pad, 0.0, -pad, 0.0);
-    if (!fillRect.isEmpty()) {
-        painter.save();
-        painter.setClipRect(fillRect);
-        painter.setPen(insideColor);
-        painter.drawText(textRect, Qt::AlignCenter, text);
-        painter.restore();
-
-        QPainterPath trackPath;
-        trackPath.addRect(trackRect);
-        QPainterPath fillPath;
-        fillPath.addRect(fillRect);
-        painter.save();
-        painter.setClipPath(trackPath.subtracted(fillPath));
-        painter.setPen(outsideColor);
-        painter.drawText(textRect, Qt::AlignCenter, text);
-        painter.restore();
-    } else {
-        painter.setPen(outsideColor);
-        painter.drawText(textRect, Qt::AlignCenter, text);
-    }
-
-    painter.restore();
-}
-
-void ProgressBar2::drawStatusIcon(QPainter& painter, const QRectF& iconRect) {
-    QIcon customIcon;
     switch (d->m_status) {
         case Status::Success:
-            customIcon = d->m_style.icon.successIcon;
+            option.statusIcon = d->m_style.icon.successIcon;
             break;
         case Status::Warning:
-            customIcon = d->m_style.icon.warningIcon;
+            option.statusIcon = d->m_style.icon.warningIcon;
             break;
         case Status::Error:
-            customIcon = d->m_style.icon.errorIcon;
+            option.statusIcon = d->m_style.icon.errorIcon;
             break;
         case Status::Normal:
-            return;
+            option.statusIcon = QIcon();
+            break;
     }
+}
 
-    const QColor statusColor = representativeColor(d->m_fill.currentFill(), d->m_style.fill.normal);
-    if (!customIcon.isNull()) {
-        const QColor tint = d->m_style.icon.iconHint ? statusColor : QColor();
-        IconPainter::draw(painter, iconRect, customIcon, tint, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-        return;
-    }
-
-    const qreal side = qMin(iconRect.width(), iconRect.height());
-    const QRectF circle(iconRect.center().x() - side / 2.0, iconRect.center().y() - side / 2.0, side, side);
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    if (d->m_fill.isActive()) {
-        d->m_fill.paint(painter, circle, 0.0, true);
-    } else {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(statusColor);
-        painter.drawEllipse(circle);
-    }
-
-    QPen glyphPen(QColor(Qt::white), qMax(1.4, side * 0.12), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    painter.setPen(glyphPen);
-    painter.setBrush(Qt::NoBrush);
-
-    const QPointF c = circle.center();
-    const qreal r = side * 0.28;
-    if (d->m_status == Status::Success) {
-        QPainterPath check;
-        check.moveTo(c.x() - r * 0.95, c.y() + r * 0.05);
-        check.lineTo(c.x() - r * 0.2, c.y() + r * 0.8);
-        check.lineTo(c.x() + r * 1.0, c.y() - r * 0.65);
-        painter.drawPath(check);
-    } else if (d->m_status == Status::Error) {
-        const qreal dxy = r * 0.75;
-        painter.drawLine(QPointF(c.x() - dxy, c.y() - dxy), QPointF(c.x() + dxy, c.y() + dxy));
-        painter.drawLine(QPointF(c.x() + dxy, c.y() - dxy), QPointF(c.x() - dxy, c.y() + dxy));
-    } else if (d->m_status == Status::Warning) {
-        painter.drawLine(QPointF(c.x(), c.y() - r * 0.85), QPointF(c.x(), c.y() + r * 0.2));
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        const qreal dotR = qMax(1.0, side * 0.075);
-        painter.drawEllipse(QPointF(c.x(), c.y() + r * 0.78), dotR, dotR);
-    }
-
-    painter.restore();
+QRectF ProgressBar2::currentTrackRect() const {
+    const RendererPtr renderer = progressBarRenderer();
+    ProgressBarPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = ProgressBarStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+    return ProgressBarStylePainter::layout(option).trackRect;
 }
 
 QString ProgressBar2::formatDisplayText(double displayedValue) const {
@@ -1427,8 +1159,8 @@ void ProgressBar2::synchronizeRange() {
 void ProgressBar2::applyStyleUpdate(bool relayout) {
     if (relayout) {
         updateGeometry();
-        if (d->m_glass->isEnabled())
-            d->m_glass->refreshBackdrop();
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
     }
     refreshStateTargets(true);
     updateMotionState();
@@ -1548,107 +1280,6 @@ bool ProgressBar2::isIndeterminate() const {
 
 bool ProgressBar2::showsStatusIcon() const {
     return d->m_statusIconVisible && d->m_status != Status::Normal;
-}
-
-qreal ProgressBar2::resolvedCornerRadius(const QRectF& rect) const {
-    const qreal maxR = qMin(rect.width(), rect.height()) / 2.0;
-    if (d->m_style.track.cornerRadius < 0)
-        return maxR;
-    return qBound(0.0, qreal(d->m_style.track.cornerRadius), maxR);
-}
-
-QRectF ProgressBar2::subProgressRect(const QRectF& trackRect, double startRatio, double endRatio) const {
-    const double s = qMin(startRatio, endRatio);
-    const double e = qMax(startRatio, endRatio);
-    if (orientation() == Qt::Horizontal) {
-        const qreal len = trackRect.width();
-        if (!invertedAppearance())
-            return QRectF(trackRect.left() + len * s, trackRect.top(), len * (e - s), trackRect.height());
-        return QRectF(trackRect.right() - len * e, trackRect.top(), len * (e - s), trackRect.height());
-    }
-    const qreal len = trackRect.height();
-    if (!invertedAppearance())
-        return QRectF(trackRect.left(), trackRect.bottom() - len * e, trackRect.width(), len * (e - s));
-    return QRectF(trackRect.left(), trackRect.top() + len * s, trackRect.width(), len * (e - s));
-}
-
-void ProgressBar2::computeLayoutRects(QRectF& trackRect, QRectF& infoRect, QRectF& iconRect) const {
-    const bool indeterminate = isIndeterminate();
-    const bool showText = isTextVisible() && !indeterminate;
-    const bool showIcon = showsStatusIcon();
-    const QRectF bounds(rect());
-    const QSize iconSz(qMax(1, d->m_style.icon.size.width()), qMax(1, d->m_style.icon.size.height()));
-    const int spacing = qMax(0, d->m_style.text.spacing);
-    const bool outsideText = showText && d->m_textPlacement == TextPlacement::Outside;
-
-    trackRect = QRectF();
-    infoRect = QRectF();
-    iconRect = QRectF();
-
-    if (orientation() == Qt::Horizontal) {
-        const QFontMetricsF fm(font());
-        const int textH = qCeil(fm.height());
-        const int desiredThickness = (showText && !outsideText)
-            ? qMax(qMax(2, d->m_style.track.thickness), textH + 4)
-            : qMax(2, d->m_style.track.thickness);
-        const qreal trackH = qMin(bounds.height(), qreal(desiredThickness));
-        const qreal trackY = bounds.center().y() - trackH / 2.0;
-
-        qreal trailingW = 0.0;
-        const QSize measuredText = outsideText ? measureOutsideText() : QSize();
-        if (outsideText)
-            trailingW += measuredText.width();
-        if (showIcon)
-            trailingW += (outsideText ? kIconTextGap : 0) + iconSz.width();
-
-        const qreal trackW = trailingW > 0.0 ? qMax(8.0, bounds.width() - trailingW - spacing) : bounds.width();
-        trackRect = QRectF(bounds.left(), trackY, trackW, trackH);
-
-        if (trailingW > 0.0) {
-            qreal x = trackRect.right() + spacing;
-            if (showIcon) {
-                iconRect = QRectF(x, bounds.center().y() - iconSz.height() / 2.0, iconSz.width(), iconSz.height());
-                x += iconSz.width() + (outsideText ? kIconTextGap : 0);
-            }
-            if (outsideText)
-                infoRect = QRectF(x, bounds.top(), qMax(0.0, bounds.right() - x), bounds.height());
-        }
-        return;
-    }
-
-    const qreal trackW = qMin(bounds.width(), qreal(qMax(2, d->m_style.track.thickness)));
-    const qreal trackX = bounds.center().x() - trackW / 2.0;
-    const QSize measuredText = outsideText ? measureOutsideText() : QSize();
-
-    qreal infoH = 0.0;
-    if (showIcon)
-        infoH += iconSz.height();
-    if (outsideText)
-        infoH += (showIcon ? kIconTextGap : 0) + measuredText.height();
-
-    const qreal trackH = infoH > 0.0 ? qMax(8.0, bounds.height() - infoH - spacing) : bounds.height();
-    if (!invertedAppearance()) {
-        qreal y = bounds.top();
-        if (showIcon) {
-            iconRect = QRectF(bounds.center().x() - iconSz.width() / 2.0, y, iconSz.width(), iconSz.height());
-            y += iconSz.height() + (outsideText ? kIconTextGap : 0);
-        }
-        if (outsideText) {
-            infoRect = QRectF(bounds.left(), y, bounds.width(), measuredText.height());
-            y += measuredText.height();
-        }
-        const qreal topY = infoH > 0.0 ? (bounds.top() + infoH + spacing) : bounds.top();
-        trackRect = QRectF(trackX, topY, trackW, trackH);
-    } else {
-        trackRect = QRectF(trackX, bounds.top(), trackW, trackH);
-        qreal y = trackRect.bottom() + spacing;
-        if (showIcon) {
-            iconRect = QRectF(bounds.center().x() - iconSz.width() / 2.0, y, iconSz.width(), iconSz.height());
-            y += iconSz.height() + (outsideText ? kIconTextGap : 0);
-        }
-        if (outsideText)
-            infoRect = QRectF(bounds.left(), y, bounds.width(), qMax(0.0, bounds.bottom() - y));
-    }
 }
 
 QSize ProgressBar2::measureOutsideText() const {

@@ -2,19 +2,18 @@
 
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/progressbars/progressbarrenderer.h"
 #include "animatedwidgets/progressbars/progressbarstyle.h"
 
 #include <QEasingCurve>
 #include <QProgressBar>
 #include <QScopedPointer>
-
-class QPainter;
-class QPainterPath;
-class QRectF;
+#include <QSharedPointer>
 
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class ProgressBar2 : public QProgressBar {
     Q_OBJECT
@@ -80,6 +79,8 @@ class ProgressBar2 : public QProgressBar {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const ProgressBarRenderer>;
+
     enum class Status {
         Normal,
         Success,
@@ -104,6 +105,11 @@ public:
 
     explicit ProgressBar2(QWidget* parent = nullptr);
     ~ProgressBar2() override;
+
+    // Passing a null pointer or calling resetProgressBarRenderer() selects the shared default renderer.
+    void setProgressBarRenderer(const RendererPtr& renderer);
+    RendererPtr progressBarRenderer() const;
+    void resetProgressBarRenderer();
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);
@@ -269,6 +275,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
@@ -285,28 +292,23 @@ protected:
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
-    virtual void drawTrack(QPainter& painter, const QRectF& trackRect, qreal radius);
-    virtual void drawBuffer(QPainter& painter, const QRectF& trackRect, qreal radius, double bufferRatio);
-    virtual void drawFill(QPainter& painter, const QRectF& trackRect, qreal radius, double progressRatio);
-    virtual void drawMotionOverlay(QPainter& painter, const QRectF& fillClipRect, const QPainterPath& trackClipPath);
-    virtual void drawIndeterminate(QPainter& painter, const QRectF& trackRect, qreal radius, double phase);
-    virtual void drawText(QPainter& painter, const QRectF& trackRect, const QRectF& fillRect, const QRectF& infoRect, const QString& text);
-    virtual void drawStatusIcon(QPainter& painter, const QRectF& iconRect);
+    // Call the base implementation first. Both measurement and painting use these layout inputs.
+    virtual void initLayoutOption(ProgressBarLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(ProgressBarPaintOption& option) const;
     virtual QString formatDisplayText(double displayedValue) const;
 
     double animatedValue() const;
     double animatedSecondaryValue() const;
 
 private:
+    QRectF currentTrackRect() const;
     void synchronizeRange();
     void applyStyleUpdate(bool relayout);
     void refreshStateTargets(bool immediate = false);
     void updateMotionState();
     bool isIndeterminate() const;
     bool showsStatusIcon() const;
-    qreal resolvedCornerRadius(const QRectF& rect) const;
-    QRectF subProgressRect(const QRectF& trackRect, double startRatio, double endRatio) const;
-    void computeLayoutRects(QRectF& trackRect, QRectF& infoRect, QRectF& iconRect) const;
     QSize measureOutsideText() const;
 
     struct Private;

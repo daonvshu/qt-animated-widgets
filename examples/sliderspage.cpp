@@ -5,14 +5,61 @@
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider.h"
 #include "animatedwidgets/sliders/slider2.h"
+#include "animatedwidgets/sliders/sliderrenderer.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 
 #include <QFont>
 #include <QIcon>
+#include <QPolygonF>
 #include <QStringList>
 #include <QVector>
 
 namespace {
+
+class DiamondThumbSliderRenderer final : public aw::SliderRenderer {
+public:
+    QMarginsF contentInsets(const aw::SliderLayoutOption&) const override {
+        return QMarginsF(0.0, 3.0, 0.0, 3.0);
+    }
+
+    void drawRailBorder(const aw::SliderPaintContext& ctx) const override {
+        if (ctx.geometry.railPath.isEmpty())
+            return;
+        QPen pen(QColor(QStringLiteral("#94a3b8")), 1.0, Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.railPath, pen);
+    }
+
+    void drawHandle(const aw::SliderPaintContext& ctx) const override {
+        const auto* handle = ctx.currentHandle();
+        const auto* state = ctx.currentHandleState();
+        if (!handle || !state || handle->rect.isEmpty())
+            return;
+
+        const QPointF c = handle->center;
+        const qreal r = qMin(handle->rect.width(), handle->rect.height()) / 2.0;
+
+        if (state->focused && state->enabled) {
+            const qreal ringR = r + 3.0;
+            QPolygonF ring;
+            ring << QPointF(c.x(), c.y() - ringR)
+                 << QPointF(c.x() + ringR, c.y())
+                 << QPointF(c.x(), c.y() + ringR)
+                 << QPointF(c.x() - ringR, c.y());
+            ctx.painter.setPen(Qt::NoPen);
+            ctx.painter.setBrush(ctx.option.style.handle.focusRingColor);
+            ctx.painter.drawPolygon(ring);
+        }
+
+        QPolygonF diamond;
+        diamond << QPointF(c.x(), c.y() - r)
+                << QPointF(c.x() + r, c.y())
+                << QPointF(c.x(), c.y() + r)
+                << QPointF(c.x() - r, c.y());
+        ctx.painter.setBrush(state->pressed ? QColor(QStringLiteral("#e0f2fe")) : QColor(Qt::white));
+        ctx.painter.setPen(QPen(state->borderColor.isValid() ? state->borderColor : QColor(QStringLiteral("#0284c7")), 2.0));
+        ctx.painter.drawPolygon(diamond);
+    }
+};
 
 QVector<animatedwidgets::SliderMark> temperatureMarks() {
     animatedwidgets::SliderMark m0;
@@ -64,10 +111,12 @@ SlidersPage::SlidersPage(QWidget* parent)
     };
     const QVector<animatedwidgets::Slider2*> allSliders2 = {
         ui.sliderHorizontal, ui.sliderReverse, ui.sliderDots, ui.sliderMarks, ui.sliderMarksOnly,
-        ui.sliderStartPoint, ui.sliderTooltip, ui.sliderIcons, ui.sliderCustomStyle, ui.sliderDisabled, ui.sliderVertical
+        ui.sliderStartPoint, ui.sliderTooltip, ui.sliderIcons, ui.sliderCustomStyle, ui.sliderCustomRenderer,
+        ui.sliderDisabled, ui.sliderVertical
     };
     const QVector<animatedwidgets::RangeSlider*> allRanges = {
-        ui.rangeDual, ui.rangeMulti, ui.rangeDraggable, ui.rangeDisabledHandle, ui.rangeEditable, ui.rangeVertical
+        ui.rangeDual, ui.rangeMulti, ui.rangeDraggable, ui.rangeDisabledHandle, ui.rangeEditable,
+        ui.rangeCustomRenderer, ui.rangeVertical
     };
 
     // 2. Reverse axis
@@ -162,6 +211,20 @@ SlidersPage::SlidersPage(QWidget* parent)
         ui.sliderCustomStyle->setTooltipFormatter([](int value, int) {
             return QStringLiteral("Level %1").arg(value);
         });
+    }
+
+    // 16. Shared custom renderer across Slider2 and RangeSlider
+    {
+        auto sharedRenderer = QSharedPointer<DiamondThumbSliderRenderer>::create();
+        ui.sliderCustomRenderer->setTrackNormal(QStringLiteral("linear-gradient(90deg, #0ea5e9 0%, #6366f1 100%)"));
+        ui.sliderCustomRenderer->setHandleBorderNormal(QColor(QStringLiteral("#0284c7")));
+        ui.sliderCustomRenderer->setSliderRenderer(sharedRenderer);
+
+        ui.rangeCustomRenderer->setValues({25, 75});
+        ui.rangeCustomRenderer->setDraggableTrack(true);
+        ui.rangeCustomRenderer->setTrackNormal(QStringLiteral("linear-gradient(90deg, #0ea5e9 0%, #6366f1 100%)"));
+        ui.rangeCustomRenderer->setHandleBorderNormal(QColor(QStringLiteral("#0284c7")));
+        ui.rangeCustomRenderer->setSliderRenderer(sharedRenderer);
     }
 
     // Vertical range slider

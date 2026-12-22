@@ -118,6 +118,26 @@ void ProgressBarsTest::progressBar2SizingAndLayoutModes() {
 
     bar.setOrientation(Qt::Vertical);
     QVERIFY(bar.sizeHint().height() > bar.sizeHint().width());
+
+    class InsetProgressBarRenderer final : public ProgressBarRenderer {
+    public:
+        QMarginsF contentInsets(const ProgressBarLayoutOption&) const override {
+            return QMarginsF(6.0, 4.0, 6.0, 4.0);
+        }
+    };
+
+    const auto defaultRenderer = bar.progressBarRenderer();
+    const QSize beforeInsets = bar.sizeHint();
+    const QSize beforeMinInsets = bar.minimumSizeHint();
+    auto customRenderer = QSharedPointer<InsetProgressBarRenderer>::create();
+    bar.setProgressBarRenderer(customRenderer);
+    QCOMPARE(bar.progressBarRenderer(), customRenderer);
+    QCOMPARE(bar.sizeHint(), beforeInsets + QSize(12, 8));
+    QCOMPARE(bar.minimumSizeHint(), beforeMinInsets + QSize(12, 8));
+
+    bar.resetProgressBarRenderer();
+    QCOMPARE(bar.progressBarRenderer(), defaultRenderer);
+    QCOMPARE(bar.sizeHint(), beforeInsets);
 }
 
 void ProgressBarsTest::progressBar2StyleSheetProperties() {

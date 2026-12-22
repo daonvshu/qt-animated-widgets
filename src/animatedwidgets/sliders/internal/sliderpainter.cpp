@@ -239,7 +239,7 @@ void computeVerticalLayout(const SliderLayoutOptions& options, const LayoutMetri
     }
 }
 
-void drawMarkDot(QPainter& painter, const SliderPaintContext& context, const SliderMarkPaintOptions& options,
+void drawMarkDot(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options,
                  int val, const QColor& customNormal, const QColor& customActive) {
     const SliderLayout& layout = *context.layout;
     const SliderStyle& style = *context.style;
@@ -296,7 +296,7 @@ QColor resolveMarkLabelColor(const SliderMark& mark, const SliderMarkStyle& styl
     return style.labelColor;
 }
 
-void drawMarkLabels(QPainter& painter, const SliderPaintContext& context, const SliderMarkPaintOptions& options) {
+void drawMarkLabels(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options) {
     const SliderLayout& layout = *context.layout;
     const SliderStyle& style = *context.style;
     const QVector<SliderMark>& sortedMarks = options.marks();
@@ -638,7 +638,7 @@ void SliderPainter::drawHandle(QPainter& painter, const SliderHandlePaintOptions
     painter.restore();
 }
 
-void SliderPainter::drawDotsAndMarks(QPainter& painter, const SliderPaintContext& context, const SliderMarkPaintOptions& options) {
+void SliderPainter::drawDotsAndMarks(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options) {
     if (!context.layout || !context.style)
         return;
     const SliderLayout& layout = *context.layout;
@@ -664,7 +664,7 @@ void SliderPainter::drawDotsAndMarks(QPainter& painter, const SliderPaintContext
     painter.restore();
 }
 
-void SliderPainter::drawDecorations(QPainter& painter, const SliderPaintContext& context, const SliderDecorationPaintOptions& options) {
+void SliderPainter::drawDecorations(QPainter& painter, const SliderDrawContext& context, const SliderDecorationPaintOptions& options) {
     if (!context.layout || !context.style)
         return;
     const SliderLayout& layout = *context.layout;
@@ -711,7 +711,7 @@ int SliderPainter::tickBelowSpace(QSlider::TickPosition position, const SliderTi
     return (position == QSlider::TicksBelow || position == QSlider::TicksBothSides) ? (qMax(0, tick.spacing) + tick.height) : 0;
 }
 
-void SliderPainter::drawTicks(QPainter& painter, const SliderPaintContext& context, const SliderTickPaintOptions& options) {
+void SliderPainter::drawTicks(QPainter& painter, const SliderDrawContext& context, const SliderTickPaintOptions& options) {
     if (!context.layout || !context.style || options.position == QSlider::NoTicks || context.range.maximum <= context.range.minimum)
         return;
 

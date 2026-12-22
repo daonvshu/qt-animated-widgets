@@ -628,6 +628,38 @@ void SlidersTest::sliderAndRangeSliderStyleSheetProperties() {
     const int baseMinH = plainRange.minimumSizeHint().height();
     plainRange.setTickPosition(QSlider::TicksAbove);
     QVERIFY(plainRange.minimumSizeHint().height() > baseMinH);
+
+    class InsetSliderRenderer final : public SliderRenderer {
+    public:
+        QMarginsF contentInsets(const SliderLayoutOption&) const override {
+            return QMarginsF(5.0, 4.0, 5.0, 4.0);
+        }
+    };
+
+    auto sharedRenderer = QSharedPointer<InsetSliderRenderer>::create();
+
+    Slider2 singleBar(Qt::Horizontal);
+    const auto defaultSingleRenderer = singleBar.sliderRenderer();
+    const QSize singleHintBefore = singleBar.sizeHint();
+    const QSize singleMinBefore = singleBar.minimumSizeHint();
+    singleBar.setSliderRenderer(sharedRenderer);
+    QCOMPARE(singleBar.sliderRenderer(), sharedRenderer);
+    QCOMPARE(singleBar.sizeHint(), singleHintBefore + QSize(10, 8));
+    QCOMPARE(singleBar.minimumSizeHint(), singleMinBefore + QSize(10, 8));
+    singleBar.resetSliderRenderer();
+    QCOMPARE(singleBar.sliderRenderer(), defaultSingleRenderer);
+    QCOMPARE(singleBar.sizeHint(), singleHintBefore);
+
+    const auto defaultRangeRenderer = plainRange.sliderRenderer();
+    const QSize rangeHintBefore = plainRange.sizeHint();
+    const QSize rangeMinBefore = plainRange.minimumSizeHint();
+    plainRange.setSliderRenderer(sharedRenderer);
+    QCOMPARE(plainRange.sliderRenderer(), sharedRenderer);
+    QCOMPARE(plainRange.sizeHint(), rangeHintBefore + QSize(10, 8));
+    QCOMPARE(plainRange.minimumSizeHint(), rangeMinBefore + QSize(10, 8));
+    plainRange.resetSliderRenderer();
+    QCOMPARE(plainRange.sliderRenderer(), defaultRangeRenderer);
+    QCOMPARE(plainRange.sizeHint(), rangeHintBefore);
 }
 
 QTEST_MAIN(SlidersTest)

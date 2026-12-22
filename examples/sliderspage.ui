@@ -449,6 +449,33 @@
         </widget>
        </item>
        <item>
+        <widget class="QLabel" name="sliderCustomRendererLabel">
+         <property name="text">
+          <string>Custom Renderer (shared diamond thumb + dashed rail on Slider2 &amp; RangeSlider)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::Slider2" name="sliderCustomRenderer">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="maximum">
+          <number>100</number>
+         </property>
+         <property name="value">
+          <number>55</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="aw::RangeSlider" name="rangeCustomRenderer">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QLabel" name="sliderVerticalLabel">
          <property name="text">
           <string>Vertical sliders</string>

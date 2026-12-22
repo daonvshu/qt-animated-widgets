@@ -1,8 +1,11 @@
 #include "animatedwidgets/sliders/slider2.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/sliders/internal/slidermath.h"
 #include "animatedwidgets/sliders/internal/sliderpainter.h"
+#include "animatedwidgets/sliders/internal/sliderstylepainter.h"
 #include "animatedwidgets/sliders/internal/slidertooltip.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
@@ -17,8 +20,6 @@
 #include <QPointer>
 #include <QResizeEvent>
 #include <QShowEvent>
-#include <QStyle>
-#include <QStyleOptionSlider>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -37,8 +38,15 @@ struct Slider2::Private {
         , m_handleBorderColor(owner)
         , m_handleIconColor(owner)
         , m_handleSize(owner)
-        , m_glass(std::make_unique<GlassSurface>(owner))
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
+        m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
+            glass.setTargetRectProvider([owner] {
+                if (owner->d->m_layout.railRect.isEmpty())
+                    owner->updateLayoutCache();
+                return owner->d->m_layout.railRect;
+            });
+        });
     }
 
     SliderRange range() const {
@@ -57,23 +65,6 @@ struct Slider2::Private {
         return constraints(m_snapToMarksOnly);
     }
 
-    SliderLayoutOptions layoutOptions() const {
-        SliderLayoutOptions opts;
-        opts.widgetRect = m_owner->rect();
-        opts.orientation = m_owner->orientation();
-        opts.reverse = m_owner->invertedAppearance();
-        opts.sortedMarks = &m_sortedMarks;
-        opts.style = &m_style;
-        opts.widgetFont = m_owner->font();
-        opts.tickAboveExtent = SliderPainter::tickAboveSpace(m_owner->tickPosition(), m_style.tick);
-        opts.tickBelowExtent = SliderPainter::tickBelowSpace(m_owner->tickPosition(), m_style.tick);
-        return opts;
-    }
-
-    SliderPaintContext paintContext() const {
-        return {&m_layout, &m_style, m_owner->font(), m_owner->rect(), range(), axis(), m_owner->isEnabled()};
-    }
-
     Slider2* m_owner = nullptr;
     ValueTransition m_position;
     SurfaceFillTransition m_railFill;
@@ -82,7 +73,8 @@ struct Slider2::Private {
     ValueTransition m_handleBorderColor;
     ValueTransition m_handleIconColor;
     ValueTransition m_handleSize;
-    std::unique_ptr<GlassSurface> m_glass;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
 
     SliderStyle m_style;
     QVector<SliderMark> m_rawMarks;
@@ -129,15 +121,31 @@ Slider2::~Slider2() {
         d->m_tooltip->hideTooltip();
 }
 
+void Slider2::setSliderRenderer(const RendererPtr& renderer) {
+    const auto previous = sliderRenderer();
+    d->m_renderer = renderer;
+    if (previous != sliderRenderer()) {
+        updateLayoutCache();
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+        updateGeometry();
+        update();
+        updateTooltip();
+    }
+}
+
+Slider2::RendererPtr Slider2::sliderRenderer() const {
+    return d->m_renderer ? d->m_renderer : SliderStylePainter::defaultRenderer();
+}
+
+void Slider2::resetSliderRenderer() {
+    setSliderRenderer({});
+}
+
 void Slider2::initialize() {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover, true);
     setFocusPolicy(Qt::StrongFocus);
-    d->m_glass->setTargetRectProvider([this] {
-        if (d->m_layout.railRect.isEmpty())
-            updateLayoutCache();
-        return d->m_layout.railRect;
-    });
 
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
@@ -1367,11 +1375,17 @@ void Slider2::setTooltipFormatter(SliderTooltipFormatter formatter) {
 }
 
 QSize Slider2::sizeHint() const {
-    return SliderPainter::computeSizeHint(d->layoutOptions());
+    const RendererPtr renderer = sliderRenderer();
+    SliderLayoutOption option;
+    initLayoutOption(option);
+    return SliderStylePainter::sizeHint(*this, option, *renderer);
 }
 
 QSize Slider2::minimumSizeHint() const {
-    return SliderPainter::computeMinimumSizeHint(d->layoutOptions());
+    const RendererPtr renderer = sliderRenderer();
+    SliderLayoutOption option;
+    initLayoutOption(option);
+    return SliderStylePainter::minimumSizeHint(*this, option, *renderer);
 }
 
 void Slider2::rebuildMarks() {
@@ -1379,15 +1393,18 @@ void Slider2::rebuildMarks() {
 }
 
 void Slider2::updateLayoutCache() {
-    d->m_layout = SliderPainter::computeLayout(d->layoutOptions());
+    const RendererPtr renderer = sliderRenderer();
+    SliderLayoutOption option;
+    initLayoutOption(option);
+    d->m_layout = SliderStylePainter::computeLayout(QRectF(contentsRect()), option, *renderer);
 }
 
 void Slider2::applyStyleUpdate(bool relayout) {
     if (relayout) {
         updateLayoutCache();
         updateGeometry();
-        if (d->m_glass->isEnabled())
-            d->m_glass->refreshBackdrop();
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
     }
     refreshStateTargets(true);
     update();
@@ -1395,99 +1412,103 @@ void Slider2::applyStyleUpdate(bool relayout) {
 }
 
 GlassStyle Slider2::glassStyle() const {
-    return d->m_glass->glassStyle();
+    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
 }
 
 void Slider2::setGlassStyle(const GlassStyle& style) {
-    d->m_glass->setGlassStyle(style);
+    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
 bool Slider2::isGlassEnabled() const {
-    return d->m_glass->isEnabled();
+    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
 }
 
 void Slider2::setGlassEnabled(bool enabled) {
-    d->m_glass->setEnabled(enabled);
+    PipelineGlassUtils::setGlassEnabled(d->m_pipeline.get(), enabled);
 }
 
 double Slider2::glassBlurRadius() const {
-    return d->m_glass->blurRadius();
+    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
 }
 
 void Slider2::setGlassBlurRadius(double radius) {
-    d->m_glass->setBlurRadius(radius);
+    PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), radius);
 }
 
 double Slider2::glassDownsampleRatio() const {
-    return d->m_glass->downsampleRatio();
+    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
 }
 
 void Slider2::setGlassDownsampleRatio(double ratio) {
-    d->m_glass->setDownsampleRatio(ratio);
+    PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), ratio);
 }
 
 QColor Slider2::glassTint() const {
-    return d->m_glass->tint();
+    return PipelineGlassUtils::tint(d->m_pipeline.get());
 }
 
 void Slider2::setGlassTint(const QColor& color) {
-    d->m_glass->setTint(color);
+    PipelineGlassUtils::setTint(d->m_pipeline.get(), color);
 }
 
 double Slider2::glassSaturation() const {
-    return d->m_glass->saturation();
+    return PipelineGlassUtils::saturation(d->m_pipeline.get());
 }
 
 void Slider2::setGlassSaturation(double saturation) {
-    d->m_glass->setSaturation(saturation);
+    PipelineGlassUtils::setSaturation(d->m_pipeline.get(), saturation);
 }
 
 double Slider2::glassBrightness() const {
-    return d->m_glass->brightness();
+    return PipelineGlassUtils::brightness(d->m_pipeline.get());
 }
 
 void Slider2::setGlassBrightness(double brightness) {
-    d->m_glass->setBrightness(brightness);
+    PipelineGlassUtils::setBrightness(d->m_pipeline.get(), brightness);
 }
 
 double Slider2::glassHue() const {
-    return d->m_glass->hueDegrees();
+    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
 }
 
 void Slider2::setGlassHue(double degrees) {
-    d->m_glass->setHueDegrees(degrees);
+    PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), degrees);
 }
 
 bool Slider2::glassEdgeHighlight() const {
-    return d->m_glass->edgeHighlight();
+    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
 }
 
 void Slider2::setGlassEdgeHighlight(bool enabled) {
-    d->m_glass->setEdgeHighlight(enabled);
+    PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled);
 }
 
 QColor Slider2::glassEdgeHighlightColor() const {
-    return d->m_glass->edgeHighlightColor();
+    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
 }
 
 void Slider2::setGlassEdgeHighlightColor(const QColor& color) {
-    d->m_glass->setEdgeHighlightColor(color);
+    PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color);
 }
 
 bool Slider2::isGlassRealtime() const {
-    return d->m_glass->isRealtime();
+    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
 }
 
 void Slider2::setGlassRealtime(bool realtime) {
-    d->m_glass->setRealtime(realtime);
+    PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime);
 }
 
 GlassSurface* Slider2::glassSurface() const {
-    return d->m_glass.get();
+    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+}
+
+SurfacePipeline* Slider2::surfacePipeline() const {
+    return d->m_pipeline.get();
 }
 
 void Slider2::refreshGlassBackdrop() {
-    d->m_glass->refreshBackdrop();
+    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 void Slider2::refreshStateTargets(bool immediate) {
@@ -1685,91 +1706,82 @@ void Slider2::paintEvent(QPaintEvent*) {
         d->m_position.setTarget(double(sliderPosition()), true);
     }
 
-    updateLayoutCache();
+    const RendererPtr renderer = sliderRenderer();
+    SliderPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = SliderStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
 
-    QStyleOptionSlider option;
-    initStyleOption(&option);
-    const QStyleOptionSlider original = option;
-    option.tickPosition = QSlider::NoTicks;
-    option.subControls = QStyle::SC_SliderGroove | QStyle::SC_SliderHandle;
+    d->m_layout = SliderStylePainter::computeLayout(option.contentRect, option, *renderer);
 
     QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-
-    drawSlider(painter, option);
-    if (original.tickPosition != QSlider::NoTicks) {
-        QStyleOptionSlider ticks = original;
-        ticks.subControls = QStyle::SC_SliderTickmarks;
-        drawTicks(painter, ticks);
-    }
+    SliderPaintResources resources{*this, *d->m_pipeline, d->m_railFill, d->m_trackFill, {&d->m_handleFill}};
+    SliderStylePainter::draw(painter, option, *renderer, resources);
 }
 
-void Slider2::drawSlider(QPainter& painter, const QStyleOptionSlider&) {
-    const double posValue = animatedPosition();
-    const qreal handleCoord = SliderMath::valueToCoordinate(posValue, d->range(), d->axis());
-
-    drawDecorations(painter);
-    drawRail(painter, d->m_layout.railRect);
-
-    if (d->m_included) {
-        const double anchor = d->m_hasStartPoint ? double(qBound(minimum(), d->m_startPoint, maximum())) : double(minimum());
-        const qreal anchorCoord = SliderMath::valueToCoordinate(anchor, d->range(), d->axis());
-        const QRectF trackRect = SliderPainter::trackRectForRange(d->m_layout, orientation(), anchorCoord, handleCoord, d->m_style.track.thickness);
-        drawTrack(painter, trackRect);
-    }
-
-    drawMarks(painter);
-
-    const qreal handleSize = d->m_handleSize.current().isValid() ? d->m_handleSize.current().toDouble() : double(d->m_style.handle.normalSize);
-    const QRectF handleRect = SliderPainter::handleRectAt(d->m_layout, orientation(), handleCoord, handleSize);
-    drawHandle(painter, handleRect, d->m_handleHovered, isSliderDown(), hasFocus());
+void Slider2::initLayoutOption(SliderLayoutOption& option) const {
+    option.kind = SliderKind::Single;
+    option.orientation = orientation();
+    option.reverse = invertedAppearance();
+    option.tickPosition = tickPosition();
+    option.tickInterval = tickInterval();
+    option.marks = d->m_sortedMarks;
+    option.style = d->m_style;
+    option.font = font();
+    option.direction = layoutDirection();
 }
 
-void Slider2::drawTicks(QPainter& painter, const QStyleOptionSlider& option) {
-    const int interval = tickInterval() > 0 ? tickInterval() : qMax(1, pageStep());
-    SliderPainter::drawTicks(painter, d->paintContext(), {interval, option.tickPosition});
-}
-
-void Slider2::drawRail(QPainter& painter, const QRectF& railRect) {
-    const qreal radius = qMin(qreal(qMax(0, d->m_style.rail.cornerRadius)), qMin(railRect.width(), railRect.height()) / 2.0);
-    if (d->m_glass->isEnabled())
-        d->m_glass->paintBackdrop(painter, railRect, radius, false);
-    SliderPainter::drawRail(painter, railRect, d->m_railFill, d->m_style.rail.cornerRadius);
-    if (d->m_glass->isEnabled())
-        d->m_glass->paintEdgeHighlight(painter, railRect, radius, 1.0, false);
-}
-
-void Slider2::drawTrack(QPainter& painter, const QRectF& trackRect) {
-    SliderPainter::drawTrack(painter, trackRect, d->m_trackFill, d->m_style.track.cornerRadius);
-}
-
-void Slider2::drawMarks(QPainter& painter) {
-    if (!d->m_showDots && d->m_sortedMarks.isEmpty())
-        return;
-    const auto activeRanges = activeValueRanges(animatedPosition());
-    SliderPainter::drawDotsAndMarks(painter, d->paintContext(), {d->m_showDots, &d->m_sortedMarks, &activeRanges});
-}
-
-void Slider2::drawHandle(QPainter& painter, const QRectF& handleRect, bool, bool, bool focused) {
-    const QColor border = d->m_handleBorderColor.current().isValid() ? d->m_handleBorderColor.current().value<QColor>() : d->m_style.handle.borderNormal;
-    const QColor iconColor = d->m_handleIconColor.current().isValid() ? d->m_handleIconColor.current().value<QColor>() : border;
-    SliderHandlePaintOptions options;
-    options.rect = handleRect;
-    options.style = &d->m_style.handle;
-    options.fillTransition = &d->m_handleFill;
-    options.borderColor = border;
-    options.iconColor = iconColor;
-    options.focused = focused;
-    options.enabled = isEnabled();
-    SliderPainter::drawHandle(painter, options);
-}
-
-void Slider2::drawDecorations(QPainter& painter) {
+void Slider2::initPaintOption(SliderPaintOption& option) const {
     const double posValue = animatedPosition();
     const double mid = (double(minimum()) + double(maximum())) / 2.0;
-    const bool startActive = posValue <= mid;
-    const bool endActive = posValue >= mid;
-    SliderPainter::drawDecorations(painter, d->paintContext(), {startActive, endActive});
+    const bool enabled = isEnabled();
+
+    option.rect = QRectF(rect());
+    option.contentRect = QRectF(contentsRect());
+    option.enabled = enabled;
+    option.hovered = enabled && (d->m_hovered || d->m_handleHovered);
+    option.included = d->m_included;
+    option.showDots = d->m_showDots;
+    option.draggableTrack = false;
+    option.minimum = minimum();
+    option.maximum = maximum();
+    option.singleStep = singleStep();
+    option.pageStep = pageStep();
+    option.startDecorationActive = posValue <= mid;
+    option.endDecorationActive = posValue >= mid;
+    option.topHandleIndex = 0;
+    option.activeRanges = activeValueRanges(posValue);
+
+    option.trackSegments.clear();
+    if (d->m_included) {
+        const double anchor = d->m_hasStartPoint ? double(qBound(minimum(), d->m_startPoint, maximum())) : double(minimum());
+        SliderTrackSegmentState seg;
+        seg.index = 0;
+        seg.startValue = anchor;
+        seg.endValue = posValue;
+        seg.hovered = option.hovered;
+        seg.pressed = enabled && isSliderDown();
+        option.trackSegments.push_back(seg);
+    }
+
+    const QColor border = d->m_handleBorderColor.current().isValid()
+        ? d->m_handleBorderColor.current().value<QColor>()
+        : d->m_style.handle.borderNormal;
+    const QColor iconColor = d->m_handleIconColor.current().isValid()
+        ? d->m_handleIconColor.current().value<QColor>()
+        : border;
+
+    SliderHandlePaintState handle;
+    handle.index = 0;
+    handle.value = posValue;
+    handle.size = d->m_handleSize.current().isValid() ? d->m_handleSize.current().toDouble() : double(d->m_style.handle.normalSize);
+    handle.enabled = enabled;
+    handle.hovered = enabled && d->m_handleHovered;
+    handle.pressed = enabled && isSliderDown();
+    handle.focused = hasFocus();
+    handle.borderColor = border;
+    handle.iconColor = iconColor;
+    option.handles = {handle};
 }
 
 QString Slider2::formatTooltip(int value) const {

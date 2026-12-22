@@ -47,7 +47,7 @@ struct SliderLayoutOptions {
     }
 };
 
-struct SliderPaintContext {
+struct SliderDrawContext {
     const SliderLayout* layout = nullptr;
     const SliderStyle* style = nullptr;
     QFont widgetFont;
@@ -110,9 +110,9 @@ public:
     static void drawTrack(QPainter& painter, const QRectF& trackRect, SurfaceFillTransition& fillTransition, int cornerRadius);
     static void drawTrack(QPainter& painter, const QRectF& trackRect, const SurfaceFill& fill, int cornerRadius);
     static void drawHandle(QPainter& painter, const SliderHandlePaintOptions& options);
-    static void drawDotsAndMarks(QPainter& painter, const SliderPaintContext& context, const SliderMarkPaintOptions& options);
-    static void drawDecorations(QPainter& painter, const SliderPaintContext& context, const SliderDecorationPaintOptions& options);
-    static void drawTicks(QPainter& painter, const SliderPaintContext& context, const SliderTickPaintOptions& options);
+    static void drawDotsAndMarks(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options);
+    static void drawDecorations(QPainter& painter, const SliderDrawContext& context, const SliderDecorationPaintOptions& options);
+    static void drawTicks(QPainter& painter, const SliderDrawContext& context, const SliderTickPaintOptions& options);
 
 private:
     static bool hasMarkLabels(const QVector<SliderMark>& sortedMarks);

@@ -2,22 +2,22 @@
 
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/sliders/sliderrenderer.h"
 #include "animatedwidgets/sliders/sliderstyle.h"
 
 #include <QEasingCurve>
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QSlider>
 #include <QVector>
 
 class QKeyEvent;
 class QMouseEvent;
-class QPainter;
-class QRectF;
-class QStyleOptionSlider;
 
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class Slider2 : public QSlider {
     Q_OBJECT
@@ -129,9 +129,16 @@ class Slider2 : public QSlider {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const SliderRenderer>;
+
     explicit Slider2(QWidget* parent = nullptr);
     explicit Slider2(Qt::Orientation orientation, QWidget* parent = nullptr);
     ~Slider2() override;
+
+    // Passing a null pointer or calling resetSliderRenderer() selects the shared default renderer.
+    void setSliderRenderer(const RendererPtr& renderer);
+    RendererPtr sliderRenderer() const;
+    void resetSliderRenderer();
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);
@@ -401,6 +408,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
@@ -410,13 +418,10 @@ protected:
     bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawSlider(QPainter& painter, const QStyleOptionSlider& option);
-    virtual void drawTicks(QPainter& painter, const QStyleOptionSlider& option);
-    virtual void drawRail(QPainter& painter, const QRectF& railRect);
-    virtual void drawTrack(QPainter& painter, const QRectF& trackRect);
-    virtual void drawMarks(QPainter& painter);
-    virtual void drawHandle(QPainter& painter, const QRectF& handleRect, bool hovered, bool pressed, bool focused);
-    virtual void drawDecorations(QPainter& painter);
+    // Call the base implementation first. Size hints, hit-testing, and painting use these layout inputs.
+    virtual void initLayoutOption(SliderLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(SliderPaintOption& option) const;
     virtual QString formatTooltip(int value) const;
 
     double animatedPosition() const;
