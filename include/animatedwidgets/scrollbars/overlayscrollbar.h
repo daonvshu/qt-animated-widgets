@@ -1,11 +1,13 @@
 #pragma once
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/scrollbars/scrollbarrenderer.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QObject>
 #include <QRect>
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QString>
 
 #include <functional>
@@ -23,6 +25,7 @@ class OverlayScrollBar : public QObject {
 
 public:
     using BoundsProvider = std::function<QRect()>;
+    using RendererPtr = QSharedPointer<const ScrollBarRenderer>;
 
     static OverlayScrollBar* installOn(QAbstractScrollArea& area,
                                        Qt::Orientations orientations = Qt::Horizontal | Qt::Vertical,
@@ -37,6 +40,9 @@ public:
     ScrollBar* horizontalScrollBar() const;
 
     void setScrollBarStyle(const ScrollBarStyle& style);
+    void setScrollBarRenderer(const RendererPtr& renderer);
+    RendererPtr scrollBarRenderer() const;
+    void resetScrollBarRenderer();
     void setCustomStyleSheet(const QString& styleSheet);
     void setBoundsProvider(BoundsProvider boundsProvider);
 

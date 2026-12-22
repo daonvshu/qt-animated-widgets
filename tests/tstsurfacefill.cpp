@@ -19,6 +19,7 @@
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/progressbars/progressbar2.h"
+#include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider2.h"
@@ -32,6 +33,7 @@
 #include <QImage>
 #include <QPainter>
 #include <QPixmap>
+#include <QScrollArea>
 #include <QtTest>
 
 using namespace animatedwidgets;
@@ -1650,6 +1652,102 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         rangeSlider.setValues({25, 75});
         rangeSlider.resize(160, 28);
         verifyWidgetPipeline(rangeSlider, 1, true);
+
+        ScrollBar scrollBar(Qt::Horizontal);
+        ScrollBarStyle sbStyle = scrollBar.scrollBarStyle();
+        sbStyle.animationDuration = 0;
+        sbStyle.autoHideEnabled = false;
+        sbStyle.extent = 16;
+        sbStyle.handleThickness = 12;
+        sbStyle.setHandleNormalFillValue(SurfaceFill::solid(QColor(QStringLiteral("#3b82f6"))));
+        sbStyle.setHandleHoverFillValue(SurfaceFill::solid(QColor(QStringLiteral("#2563eb"))));
+        sbStyle.setHandlePressedFillValue(SurfaceFill::solid(QColor(QStringLiteral("#1d4ed8"))));
+        sbStyle.setHandleDisabledFillValue(SurfaceFill::solid(QColor(QStringLiteral("#94a3b8"))));
+        scrollBar.setScrollBarStyle(sbStyle);
+        scrollBar.setRange(0, 100);
+        scrollBar.setPageStep(50);
+        scrollBar.setValue(25);
+        scrollBar.resize(140, 16);
+
+        QVERIFY(scrollBar.surfacePipeline() != nullptr);
+        SurfaceGeometry sbFillGeo;
+        SurfaceGeometry sbFgGeo;
+        QVector<VisualEffect::RenderPass> sbPasses;
+        auto sbProbe = std::make_unique<CallbackEffect>(
+            QStringLiteral("scrollbar-probe"),
+            VisualEffect::RenderPass::FillOverlay | VisualEffect::RenderPass::Border
+                | VisualEffect::RenderPass::Foreground,
+            10);
+        sbProbe->setEnabled(true);
+        sbProbe->onPaint = [&](QPainter&, VisualEffect::RenderPass pass, const SurfaceGeometry& geo) {
+            sbPasses.push_back(pass);
+            if (pass == VisualEffect::RenderPass::FillOverlay)
+                sbFillGeo = geo;
+            else if (pass == VisualEffect::RenderPass::Foreground)
+                sbFgGeo = geo;
+        };
+        scrollBar.surfacePipeline()->addEffect(std::move(sbProbe));
+
+        QImage sbShot(scrollBar.size(), QImage::Format_ARGB32_Premultiplied);
+        sbShot.fill(Qt::transparent);
+        scrollBar.render(&sbShot, QPoint(), QRegion(), QWidget::RenderFlags());
+        QCOMPARE(sbPasses, QVector<VisualEffect::RenderPass>({
+            VisualEffect::RenderPass::FillOverlay,
+            VisualEffect::RenderPass::Border,
+            VisualEffect::RenderPass::Foreground,
+        }));
+        QCOMPARE(sbFillGeo.borderWidth, qreal(1));
+        QCOMPARE(sbFgGeo.outerRect(), sbFillGeo.outerRect());
+        QCOMPARE(sbFgGeo.fillClipPath(), sbFillGeo.fillClipPath());
+
+        class TrackingScrollBarRenderer final : public ScrollBarRenderer {
+        public:
+            mutable int trackCalls = 0;
+            mutable int handleCalls = 0;
+            mutable int borderCalls = 0;
+            mutable int overlayCalls = 0;
+
+            void drawTrack(const ScrollBarPaintContext& ctx) const override {
+                ++trackCalls;
+                ctx.paintDefaultTrack();
+            }
+
+            void drawHandle(const ScrollBarPaintContext& ctx) const override {
+                ++handleCalls;
+                ctx.paintDefaultHandleFill();
+            }
+
+            void drawHandleBorder(const ScrollBarPaintContext&) const override {
+                ++borderCalls;
+            }
+
+            void drawOverlay(const ScrollBarPaintContext&) const override {
+                ++overlayCalls;
+            }
+        };
+
+        const auto defaultScrollRenderer = scrollBar.scrollBarRenderer();
+        auto customScrollRenderer = QSharedPointer<TrackingScrollBarRenderer>::create();
+        scrollBar.setScrollBarRenderer(customScrollRenderer);
+        QCOMPARE(scrollBar.scrollBarRenderer(), customScrollRenderer);
+        sbShot.fill(Qt::transparent);
+        scrollBar.render(&sbShot, QPoint(), QRegion(), QWidget::RenderFlags());
+        QCOMPARE(customScrollRenderer->trackCalls, 1);
+        QCOMPARE(customScrollRenderer->handleCalls, 1);
+        QCOMPARE(customScrollRenderer->borderCalls, 1);
+        QCOMPARE(customScrollRenderer->overlayCalls, 1);
+        scrollBar.resetScrollBarRenderer();
+        QCOMPARE(scrollBar.scrollBarRenderer(), defaultScrollRenderer);
+
+        QScrollArea scrollArea;
+        auto* overlay = OverlayScrollBar::installOn(scrollArea);
+        QVERIFY(overlay != nullptr);
+        overlay->setScrollBarRenderer(customScrollRenderer);
+        QCOMPARE(overlay->scrollBarRenderer(), customScrollRenderer);
+        QCOMPARE(overlay->verticalScrollBar()->scrollBarRenderer(), customScrollRenderer);
+        QCOMPARE(overlay->horizontalScrollBar()->scrollBarRenderer(), customScrollRenderer);
+        overlay->resetScrollBarRenderer();
+        QCOMPARE(overlay->scrollBarRenderer(), defaultScrollRenderer);
     }
 }
 

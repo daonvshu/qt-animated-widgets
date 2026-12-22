@@ -384,10 +384,17 @@ set(animatedwidgets_scrollbars_sources
     src/animatedwidgets/scrollbars/overlayscrollbar.cpp
     include/animatedwidgets/scrollbars/scrollbar.h
     src/animatedwidgets/scrollbars/scrollbar.cpp
+    include/animatedwidgets/scrollbars/scrollbarlayoutoption.h
+    include/animatedwidgets/scrollbars/scrollbarpaintcontext.h
+    include/animatedwidgets/scrollbars/scrollbarpaintoption.h
+    include/animatedwidgets/scrollbars/scrollbarrenderer.h
+    src/animatedwidgets/scrollbars/scrollbarrenderer.cpp
     include/animatedwidgets/scrollbars/scrollbarstyle.h
 
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.cpp
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h
+    src/animatedwidgets/scrollbars/internal/scrollbarstylepainter.cpp
+    src/animatedwidgets/scrollbars/internal/scrollbarstylepainter.h
 )
 
 set(animatedwidgets_shadow_sources

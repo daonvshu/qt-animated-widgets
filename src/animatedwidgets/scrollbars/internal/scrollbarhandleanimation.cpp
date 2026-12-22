@@ -1,9 +1,14 @@
 #include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
 
+#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/scrollbars/internal/scrollbarstylepainter.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
+
 #include <QCursor>
 #include <QEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QStyle>
 #include <QStyleOptionSlider>
 
 namespace animatedwidgets {
@@ -11,6 +16,8 @@ namespace animatedwidgets {
 ScrollBarHandleAnimation::ScrollBarHandleAnimation(QScrollBar& bar)
     : QObject(&bar)
     , m_bar(bar)
+    , m_scrollBar(qobject_cast<ScrollBar*>(&bar))
+    , m_renderer(ScrollBarStylePainter::defaultRenderer())
     , m_fill(this)
 {
     connect(&m_fill, &SurfaceFillTransition::updated, &m_bar, qOverload<>(&QWidget::update));
@@ -37,8 +44,14 @@ ScrollBarHandleAnimation::ScrollBarHandleAnimation(QScrollBar& bar)
     m_bar.installEventFilter(this);
 }
 
-void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarStyle& style, bool useNativeHandle) {
-    const bool enabled = !useNativeHandle && (style.animationDuration > 0 || style.autoHideEnabled || style.usesSurfaceFill());
+void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarStyle& style, bool useNativeHandle,
+                                     const RendererPtr& renderer, SurfacePipeline* pipeline) {
+    const RendererPtr resolvedRenderer = renderer ? renderer : ScrollBarStylePainter::defaultRenderer();
+    const bool hasCustomRenderer = resolvedRenderer != ScrollBarStylePainter::defaultRenderer();
+    const bool hasPipelineEffects = pipeline && (pipeline->hasActiveEffects() || pipeline->isGlassEnabled());
+    const bool enabled = !useNativeHandle
+        && (style.animationDuration > 0 || style.autoHideEnabled || style.usesSurfaceFill()
+            || hasCustomRenderer || hasPipelineEffects);
     auto* animation = bar.findChild<ScrollBarHandleAnimation*>(QString(), Qt::FindDirectChildrenOnly);
     if (!animation) {
         if (!enabled)
@@ -47,10 +60,11 @@ void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarStyle& styl
         animation = new ScrollBarHandleAnimation(bar);
     }
 
-    animation->setStyle(style, enabled);
+    animation->setStyle(style, enabled, resolvedRenderer, pipeline);
 }
 
-void ScrollBarHandleAnimation::setStyle(const ScrollBarStyle& style, bool enabled) {
+void ScrollBarHandleAnimation::setStyle(const ScrollBarStyle& style, bool enabled,
+                                        const RendererPtr& renderer, SurfacePipeline* pipeline) {
     const bool wasAutoHideEnabled = m_enabled && m_style.autoHideEnabled;
     const bool autoHideEnabled = enabled && style.autoHideEnabled;
     const bool delayChanged = m_style.autoHideDelay != style.autoHideDelay;
@@ -60,6 +74,8 @@ void ScrollBarHandleAnimation::setStyle(const ScrollBarStyle& style, bool enable
     m_style = style;
     m_style.idleOpacity = idleOpacity;
     m_enabled = enabled;
+    m_renderer = renderer ? renderer : ScrollBarStylePainter::defaultRenderer();
+    m_pipeline = pipeline;
 
     const int fillDuration = qMax(0, style.animationDuration);
     if (m_fill.duration() != fillDuration) {
@@ -169,6 +185,7 @@ void ScrollBarHandleAnimation::paintScrollBar() {
     const auto* style = m_bar.style();
     option.subControls = QStyle::SC_All;
     option.activeSubControls = QStyle::SC_None;
+    const QRect groove = style->subControlRect(QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarGroove, &m_bar);
     const QRect slider = style->subControlRect(QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarSlider, &m_bar);
     if (m_bar.underMouse())
         option.activeSubControls = style->hitTestComplexControl(QStyle::CC_ScrollBar, &option, m_bar.mapFromGlobal(QCursor::pos()), &m_bar);
@@ -177,31 +194,46 @@ void ScrollBarHandleAnimation::paintScrollBar() {
         option.state |= QStyle::State_Sunken;
     }
 
-    const int extent = qMax(1, m_style.extent);
-    const int thickness = qBound(1, m_style.handleThickness, extent);
-    QRectF handleRect(slider);
-    if (vertical)
-        handleRect.setWidth(qMin<qreal>(thickness, handleRect.width()));
-    else
-        handleRect.setHeight(qMin<qreal>(thickness, handleRect.height()));
-    handleRect.moveCenter(QRectF(slider).center());
+    ScrollBarPaintOption paintOption;
+    if (m_scrollBar) {
+        m_scrollBar->initLayoutOption(paintOption);
+    } else {
+        paintOption.orientation = option.orientation;
+        paintOption.direction = m_bar.layoutDirection();
+    }
+    paintOption.extent = m_style.extent;
+    paintOption.handleThickness = m_style.handleThickness;
+    paintOption.minimumHandleLength = m_style.minimumHandleLength;
+    paintOption.cornerRadius = m_style.cornerRadius;
+    paintOption.endInset = m_style.endInset;
+    paintOption.rect = QRectF(m_bar.rect());
+    paintOption.enabled = m_bar.isEnabled();
+    paintOption.hovered = m_bar.underMouse();
+    paintOption.handleHovered = option.activeSubControls == QStyle::SC_ScrollBarSlider;
+    paintOption.pressed = m_bar.isSliderDown();
+    paintOption.scrollable = m_bar.minimum() != m_bar.maximum();
+    paintOption.invertedAppearance = m_bar.invertedAppearance();
+    paintOption.minimum = m_bar.minimum();
+    paintOption.maximum = m_bar.maximum();
+    paintOption.value = m_bar.value();
+    paintOption.sliderPosition = m_bar.sliderPosition();
+    paintOption.singleStep = m_bar.singleStep();
+    paintOption.pageStep = m_bar.pageStep();
+    paintOption.handleOpacity = m_style.autoHideEnabled ? m_opacity.current().toDouble() : 1.0;
+    paintOption.trackRect = QRectF(groove);
+    paintOption.sliderRect = QRectF(slider);
+    if (m_scrollBar)
+        m_scrollBar->initPaintOption(paintOption);
 
-    const SurfaceFill fill = targetFill(option.activeSubControls == QStyle::SC_ScrollBarSlider);
-    m_fill.setTarget(fill, m_style.animationDuration <= 0 || !m_bar.isVisible(), handleRect.size(), m_bar.devicePixelRatioF());
+    const ScrollBarGeometry geometry = ScrollBarStylePainter::layout(paintOption);
+    const SurfaceFill fill = targetFill(paintOption.handleHovered);
+    m_fill.setTarget(fill, m_style.animationDuration <= 0 || !m_bar.isVisible(),
+                     geometry.handleRect.size(), m_bar.devicePixelRatioF());
 
+    const RendererPtr renderer = m_renderer ? m_renderer : ScrollBarStylePainter::defaultRenderer();
     QPainter painter(&m_bar);
-    option.subControls &= ~QStyle::SC_ScrollBarSlider;
-    style->drawComplexControl(QStyle::CC_ScrollBar, &option, &painter, &m_bar);
-    const qreal opacity = m_style.autoHideEnabled ? m_opacity.current().toDouble() : 1.0;
-    if (slider.isEmpty() || opacity <= 0 || !m_fill.isActive())
-        return;
-
-    const qreal radius = qBound<qreal>(0, m_style.cornerRadius, qMin(handleRect.width(), handleRect.height()) / 2);
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setOpacity(opacity);
-    m_fill.paint(painter, handleRect, radius, false);
-    painter.restore();
+    ScrollBarPaintResources resources{m_bar, option, m_pipeline.data(), m_fill};
+    ScrollBarStylePainter::draw(painter, paintOption, *renderer, resources);
 }
 
 SurfaceFill ScrollBarHandleAnimation::targetFill(bool hovered) const {

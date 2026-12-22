@@ -1,6 +1,9 @@
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
+#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
+#include "animatedwidgets/scrollbars/internal/scrollbarstylepainter.h"
 
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
@@ -10,14 +13,36 @@
 #include <QRegularExpression>
 #include <QTimer>
 
+#include <memory>
 #include <typeinfo>
 
 namespace animatedwidgets {
 
+namespace {
+
+bool hasNativeHandleSelector(const QString& customStyleSheet) {
+    static const QRegularExpression handleSelector(QStringLiteral(R"(::\s*handle\b)"), QRegularExpression::CaseInsensitiveOption);
+    return handleSelector.match(customStyleSheet).hasMatch();
+}
+
+} // namespace
+
 struct ScrollBar::Private {
+    explicit Private(ScrollBar* owner)
+        : m_pipeline(std::make_unique<SurfacePipeline>(owner))
+    {
+        m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
+            glass.setTargetRectProvider([owner] {
+                return QRectF(owner->rect());
+            });
+        });
+    }
+
     ScrollBarStyle m_scrollBarStyle;
     QString m_customStyleSheet;
     QString m_generatedStyleSheet;
+    std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
     bool m_managedByMultilineInput = false;
     bool m_styleUpdatePending = false;
 };
@@ -29,15 +54,51 @@ ScrollBar::ScrollBar(QWidget* parent)
 
 ScrollBar::ScrollBar(Qt::Orientation orientation, QWidget* parent)
     : QScrollBar(orientation, parent)
-    , d(new Private)
+    , d(new Private(this))
 {
+    connect(d->m_pipeline.get(), &SurfacePipeline::effectsChanged, this, [this] {
+        if (d->m_managedByMultilineInput)
+            emit scrollBarStyleChanged();
+        else
+            syncHandleAnimation();
+        update();
+    });
     applyStyleSheet(*this, d->m_scrollBarStyle);
 }
 
 ScrollBar::~ScrollBar() = default;
 
+void ScrollBar::setScrollBarRenderer(const RendererPtr& renderer) {
+    const auto previous = scrollBarRenderer();
+    d->m_renderer = renderer;
+    if (previous != scrollBarRenderer()) {
+        if (d->m_managedByMultilineInput)
+            emit scrollBarStyleChanged();
+        else
+            syncHandleAnimation();
+        update();
+    }
+}
+
+ScrollBar::RendererPtr ScrollBar::scrollBarRenderer() const {
+    return d->m_renderer ? d->m_renderer : ScrollBarStylePainter::defaultRenderer();
+}
+
+void ScrollBar::resetScrollBarRenderer() {
+    setScrollBarRenderer({});
+}
+
+SurfacePipeline* ScrollBar::surfacePipeline() const {
+    return d->m_pipeline.get();
+}
+
 void ScrollBar::setManagedByMultilineInput() {
     d->m_managedByMultilineInput = true;
+}
+
+void ScrollBar::syncHandleAnimation() {
+    ScrollBarHandleAnimation::apply(*this, d->m_scrollBarStyle, hasNativeHandleSelector(d->m_customStyleSheet),
+                                    scrollBarRenderer(), d->m_pipeline.get());
 }
 
 const ScrollBarStyle& ScrollBar::scrollBarStyle() const {
@@ -258,6 +319,19 @@ bool ScrollBar::event(QEvent* event) {
     return handled;
 }
 
+void ScrollBar::initLayoutOption(ScrollBarLayoutOption& option) const {
+    option.orientation = orientation();
+    option.extent = d->m_scrollBarStyle.extent;
+    option.handleThickness = d->m_scrollBarStyle.handleThickness;
+    option.minimumHandleLength = d->m_scrollBarStyle.minimumHandleLength;
+    option.cornerRadius = d->m_scrollBarStyle.cornerRadius;
+    option.endInset = d->m_scrollBarStyle.endInset;
+    option.direction = layoutDirection();
+}
+
+void ScrollBar::initPaintOption(ScrollBarPaintOption&) const {
+}
+
 void ScrollBar::scheduleStyleUpdate() {
     if (d->m_styleUpdatePending)
         return;
@@ -404,9 +478,12 @@ QScrollBar::sub-line {
                               .arg(fallbackCssColor(pressedFill, style.handlePressed))
                               .arg(fallbackCssColor(disabledFill, style.handleDisabled));
     bool useNativeHandle = false;
+    RendererPtr renderer = ScrollBarStylePainter::defaultRenderer();
+    SurfacePipeline* pipeline = nullptr;
     if (auto* scrollBar = qobject_cast<ScrollBar*>(&bar)) {
-        static const QRegularExpression handleSelector(QStringLiteral(R"(::\s*handle\b)"), QRegularExpression::CaseInsensitiveOption);
-        useNativeHandle = handleSelector.match(scrollBar->d->m_customStyleSheet).hasMatch();
+        useNativeHandle = hasNativeHandleSelector(scrollBar->d->m_customStyleSheet);
+        renderer = scrollBar->scrollBarRenderer();
+        pipeline = scrollBar->surfacePipeline();
         scrollBar->d->m_generatedStyleSheet = sheet;
         sheet += scrollBar->d->m_customStyleSheet;
     }
@@ -416,7 +493,7 @@ QScrollBar::sub-line {
         bar.setAttribute(Qt::WA_OpaquePaintEvent, false);
         bar.updateGeometry();
     }
-    ScrollBarHandleAnimation::apply(bar, style, useNativeHandle);
+    ScrollBarHandleAnimation::apply(bar, style, useNativeHandle, renderer, pipeline);
 }
 
 } // namespace animatedwidgets

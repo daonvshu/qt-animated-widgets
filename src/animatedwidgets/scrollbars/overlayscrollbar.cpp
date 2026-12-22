@@ -1,5 +1,6 @@
 #include "animatedwidgets/scrollbars/overlayscrollbar.h"
 
+#include "animatedwidgets/scrollbars/internal/scrollbarstylepainter.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QAbstractScrollArea>
@@ -52,6 +53,7 @@ struct OverlayScrollBar::Private {
     BoundsProvider m_boundsProvider;
 
     std::optional<ScrollBarStyle> m_style;
+    RendererPtr m_renderer;
     QString m_customStyleSheet;
 
     Axis m_vertical;
@@ -81,6 +83,11 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
         axis.overlayBar->setScrollBarStyle(*m_style);
     } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
         axis.overlayBar->setScrollBarStyle(styledSource->scrollBarStyle());
+    }
+    if (m_renderer) {
+        axis.overlayBar->setScrollBarRenderer(m_renderer);
+    } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
+        axis.overlayBar->setScrollBarRenderer(styledSource->scrollBarRenderer());
     }
     if (!m_customStyleSheet.isNull()) {
         axis.overlayBar->setCustomStyleSheet(m_customStyleSheet);
@@ -270,6 +277,22 @@ void OverlayScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
             axis->overlayBar->setScrollBarStyle(style);
     }
     updateGeometry();
+}
+
+void OverlayScrollBar::setScrollBarRenderer(const RendererPtr& renderer) {
+    d->m_renderer = renderer;
+    for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
+        if (axis->overlayBar)
+            axis->overlayBar->setScrollBarRenderer(renderer);
+    }
+}
+
+OverlayScrollBar::RendererPtr OverlayScrollBar::scrollBarRenderer() const {
+    return d->m_renderer ? d->m_renderer : ScrollBarStylePainter::defaultRenderer();
+}
+
+void OverlayScrollBar::resetScrollBarRenderer() {
+    setScrollBarRenderer({});
 }
 
 void OverlayScrollBar::setCustomStyleSheet(const QString& styleSheet) {

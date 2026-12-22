@@ -1,16 +1,20 @@
 #pragma once
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/scrollbars/scrollbarrenderer.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 
 #include <QScopedPointer>
 #include <QScrollBar>
+#include <QSharedPointer>
 
 class QAbstractScrollArea;
 
 namespace animatedwidgets {
 
 class MultilineInputAppearance;
+class ScrollBarHandleAnimation;
+class SurfacePipeline;
 
 class ScrollBar : public QScrollBar {
     Q_OBJECT
@@ -30,9 +34,18 @@ class ScrollBar : public QScrollBar {
     Q_PROPERTY(double idleOpacity READ idleOpacity WRITE setIdleOpacity NOTIFY scrollBarStyleChanged)
 
 public:
+    using RendererPtr = QSharedPointer<const ScrollBarRenderer>;
+
     explicit ScrollBar(QWidget* parent);
     explicit ScrollBar(Qt::Orientation orientation = Qt::Vertical, QWidget* parent = nullptr);
     ~ScrollBar() override;
+
+    // Passing a null pointer or calling resetScrollBarRenderer() selects the shared default renderer.
+    void setScrollBarRenderer(const RendererPtr& renderer);
+    RendererPtr scrollBarRenderer() const;
+    void resetScrollBarRenderer();
+
+    SurfacePipeline* surfacePipeline() const;
 
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
@@ -93,11 +106,17 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
+    // Call the base implementation first. Subclasses can override scrollbar layout inputs here.
+    virtual void initLayoutOption(ScrollBarLayoutOption& option) const;
+    // Extend the base paint state before the renderer runs. Keep layout fields intact.
+    virtual void initPaintOption(ScrollBarPaintOption& option) const;
 
 private:
     friend class MultilineInputAppearance;
+    friend class ScrollBarHandleAnimation;
 
     void setManagedByMultilineInput();
+    void syncHandleAnimation();
     static void applyStyleSheet(QScrollBar& bar, const ScrollBarStyle& style);
     void scheduleStyleUpdate();
 
