@@ -21,6 +21,14 @@ Treat the thresholds below as review triggers rather than rigid limits; relax th
 - Separate parsing/encoding (codecs), layout/geometry calculation, rendering, and widget interaction state cleanly.
 - Use RAII guards for temporary state restoration (such as painter state or reentrancy dispatch depth), and avoid unnecessary allocations or duplicate work on paint hot paths.
 
+# Lifetime and Reentrancy
+
+- Prefer explicit ownership and callback contracts. Before adding a self-guard or reentrancy flag, identify the call that can destroy the object or invalidate state and the subsequent access that needs protection.
+- Use `QPointer` for non-owning QObject references that may outlive their targets. For asynchronous callbacks, prefer a QObject context that cancels delivery on destruction. Guard other borrowed objects as needed.
+- Direct signal handlers and nested event loops can destroy objects synchronously. When a supported callback can do so, check liveness before the next access, including RAII cleanup. Avoid repeating checks across helper calls that cannot invalidate the object.
+- Keep new layout, theme customization, and renderer or effect factory callbacks focused on computing values or constructing objects. Keep widget-tree mutations, theme changes, and nested event loops outside these callbacks. Preserve existing callback guarantees until explicitly revised.
+- Review theme-system lifetimes and reentrancy across all modules once all stages are complete. During each stage, address concrete risks in the affected paths and defer speculative hardening to that review.
+
 # Layered Painting
 
 - Apply these rules to new or migrated layered controls, starting with the `AnimatedButtonBase` family.
