@@ -53,11 +53,12 @@ QPainterPath surfaceShapePath(const QRectF& rect, qreal cornerRadius, bool circl
 }
 
 GlassStyle sanitizedStyle(GlassStyle style) {
-    style.blurRadius = qBound(0.0, style.blurRadius, qreal(GlassStyle::maxBlurRadius));
-    style.downsampleRatio = qBound(0.125, style.downsampleRatio, 1.0);
-    style.saturation = qBound(0.0, style.saturation, 3.0);
-    style.brightness = qBound(0.0, style.brightness, 3.0);
-    style.hueDegrees = qBound(-360.0, style.hueDegrees, 360.0);
+    style.blurRadius = qBound(GlassConstraints::minBlurRadius, style.blurRadius, GlassConstraints::maxBlurRadius);
+    style.downsampleRatio =
+        qBound(GlassConstraints::minDownsampleRatio, style.downsampleRatio, GlassConstraints::maxDownsampleRatio);
+    style.saturation = qBound(GlassConstraints::minSaturation, style.saturation, GlassConstraints::maxSaturation);
+    style.brightness = qBound(GlassConstraints::minBrightness, style.brightness, GlassConstraints::maxBrightness);
+    style.hueDegrees = qBound(GlassConstraints::minHueDegrees, style.hueDegrees, GlassConstraints::maxHueDegrees);
     return style;
 }
 

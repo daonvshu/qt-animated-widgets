@@ -1,5 +1,7 @@
 #pragma once
 
+#include "animatedwidgets/style/glasspatch.h"
+
 #include <QColor>
 #include <QMetaType>
 #include <QObject>
@@ -33,7 +35,7 @@ public:
     };
     Q_ENUM(BackdropMode)
 
-    static constexpr int maxBlurRadius = 48;
+    static constexpr int maxBlurRadius = static_cast<int>(GlassConstraints::maxBlurRadius);
 
     static constexpr BlurAlgorithm defaultBlurAlgorithm() {
 #ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2

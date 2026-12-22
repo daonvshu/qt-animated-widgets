@@ -13,6 +13,10 @@ add_executable(tstvaluetransition tstvaluetransition.cpp)
 target_link_libraries(tstvaluetransition PRIVATE AnimatedWidgets::Core Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstvaluetransition COMMAND tstvaluetransition)
 
+add_executable(tstthemeresolver tstthemeresolver.cpp)
+target_link_libraries(tstthemeresolver PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tstthemeresolver COMMAND tstthemeresolver)
+
 add_executable(tstsliders tstsliders.cpp)
 target_link_libraries(tstsliders PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstsliders PRIVATE "${PROJECT_SOURCE_DIR}/src")

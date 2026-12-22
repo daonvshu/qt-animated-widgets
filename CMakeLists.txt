@@ -45,12 +45,32 @@ target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 set(animatedwidgets_style_sources
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
+    include/animatedwidgets/style/effectschema.h
+    src/animatedwidgets/style/effectschema.cpp
+    include/animatedwidgets/style/effectspec.h
+    src/animatedwidgets/style/effectspec.cpp
+    include/animatedwidgets/style/glasspatch.h
+    include/animatedwidgets/style/patchvalue.h
+    include/animatedwidgets/style/rendererspec.h
+    include/animatedwidgets/style/resolvedstyle.h
+    src/animatedwidgets/style/resolvedstyle.cpp
+    include/animatedwidgets/style/shadowpatch.h
+    include/animatedwidgets/style/styleresolver.h
+    src/animatedwidgets/style/styleresolver.cpp
+    include/animatedwidgets/style/stylerule.h
+    src/animatedwidgets/style/stylerule.cpp
     include/animatedwidgets/style/surfacefill.h
     src/animatedwidgets/style/surfacefill.cpp
     include/animatedwidgets/style/surfacefillpainter.h
     src/animatedwidgets/style/surfacefillpainter.cpp
     include/animatedwidgets/style/surfacefilltransition.h
     src/animatedwidgets/style/surfacefilltransition.cpp
+    include/animatedwidgets/style/theme.h
+    src/animatedwidgets/style/theme.cpp
+    include/animatedwidgets/style/themepatch.h
+    src/animatedwidgets/style/themepatch.cpp
+    include/animatedwidgets/style/themetokens.h
+    src/animatedwidgets/style/themetokens.cpp
     include/animatedwidgets/style/widgettheme.h
     src/animatedwidgets/style/widgettheme.cpp
 
@@ -60,6 +80,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/internal/imagefillrenderer.h
     src/animatedwidgets/style/internal/meshfillrenderer.cpp
     src/animatedwidgets/style/internal/meshfillrenderer.h
+    src/animatedwidgets/style/internal/stylesnapshotutils.cpp
+    src/animatedwidgets/style/internal/stylesnapshotutils.h
     src/animatedwidgets/style/internal/surfacefillcodec.cpp
     src/animatedwidgets/style/internal/surfacefillcodec.h
 )
