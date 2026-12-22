@@ -294,12 +294,19 @@ set(animatedwidgets_labels_sources
     src/animatedwidgets/labels/marqueelabel.cpp
     include/animatedwidgets/labels/multilinelabel.h
     src/animatedwidgets/labels/multilinelabel.cpp
+    include/animatedwidgets/labels/taglayoutoption.h
+    include/animatedwidgets/labels/tagpaintcontext.h
+    include/animatedwidgets/labels/tagpaintoption.h
+    include/animatedwidgets/labels/tagrenderer.h
+    src/animatedwidgets/labels/tagrenderer.cpp
     include/animatedwidgets/labels/tagstyle.h
     include/animatedwidgets/labels/tagwidget.h
     src/animatedwidgets/labels/tagwidget.cpp
 
     src/animatedwidgets/labels/internal/iconlabelcontent.h
     src/animatedwidgets/labels/internal/labellayoututils.h
+    src/animatedwidgets/labels/internal/tagstylepainter.cpp
+    src/animatedwidgets/labels/internal/tagstylepainter.h
 )
 
 set(animatedwidgets_popups_sources
@@ -408,6 +415,14 @@ set(animatedwidgets_sliders_sources
 set(animatedwidgets_switches_sources
     include/animatedwidgets/switches/switch.h
     src/animatedwidgets/switches/switch.cpp
+    include/animatedwidgets/switches/switchlayoutoption.h
+    include/animatedwidgets/switches/switchpaintcontext.h
+    include/animatedwidgets/switches/switchpaintoption.h
+    include/animatedwidgets/switches/switchrenderer.h
+    src/animatedwidgets/switches/switchrenderer.cpp
+
+    src/animatedwidgets/switches/internal/switchstylepainter.cpp
+    src/animatedwidgets/switches/internal/switchstylepainter.h
 )
 
 set(animatedwidgets_utils_sources

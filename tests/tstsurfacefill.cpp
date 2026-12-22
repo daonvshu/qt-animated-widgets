@@ -1624,6 +1624,12 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         menu.setShadowVisible(false);
         menu.resize(140, 80);
         verifyWidgetPipeline(menu, 2, true);
+
+        Switch toggle;
+        toggle.setAnimationDuration(0);
+        toggle.setText(QStringLiteral("Switch"));
+        toggle.resize(120, 32);
+        verifyWidgetPipeline(toggle, 1, true);
     }
 }
 

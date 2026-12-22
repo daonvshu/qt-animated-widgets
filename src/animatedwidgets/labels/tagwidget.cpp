@@ -1,14 +1,10 @@
 #include "animatedwidgets/labels/tagwidget.h"
+#include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/labels/internal/tagstylepainter.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/utils/iconspin.h"
-#include "animatedwidgets/utils/paintutils.h"
-
-#include "animatedwidgets/buttons/hovericonbutton.h"
-#include "animatedwidgets/utils/icontextlayout.h"
-#include "animatedwidgets/utils/icontextpainter.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 #include "animatedwidgets/utils/widgetresources.h"
 
@@ -50,7 +46,7 @@ struct TagWidget::Private {
     QIcon m_icon;
     HoverIconButton* m_closeButton = nullptr;
     std::unique_ptr<SurfacePipeline> m_pipeline;
-    const SurfaceGeometry* m_activePaintGeometry = nullptr;
+    RendererPtr m_renderer;
 };
 
 TagWidget::TagWidget(QWidget* parent)
@@ -68,6 +64,24 @@ TagWidget::TagWidget(QWidget* parent)
 }
 
 TagWidget::~TagWidget() = default;
+
+void TagWidget::setTagRenderer(const RendererPtr& renderer) {
+    const auto previous = tagRenderer();
+    d->m_renderer = renderer;
+    if (previous != tagRenderer()) {
+        updateCloseGeometry();
+        updateGeometry();
+        update();
+    }
+}
+
+TagWidget::RendererPtr TagWidget::tagRenderer() const {
+    return d->m_renderer ? d->m_renderer : TagStylePainter::defaultRenderer();
+}
+
+void TagWidget::resetTagRenderer() {
+    setTagRenderer({});
+}
 
 double TagWidget::iconRotationSpeed() const {
     return d->m_iconSpin.speed();
@@ -398,17 +412,21 @@ void TagWidget::refreshGlassBackdrop() {
 }
 
 QSize TagWidget::sizeHint() const {
-    QSize size = IconTextLayout::sizeHint(d->contentOptions(*this));
-    if (d->m_style.closeButtonVisible) {
-        size.rwidth() += d->m_style.iconSpacing + d->m_style.closeButtonSize;
-        size.setHeight(qMax(size.height(), d->m_style.closeButtonSize));
-    }
-    const QSize baseSize = size + QSize(2 * (d->m_style.contentPadding + d->m_style.borderWidth), 2 * (3 + d->m_style.borderWidth));
-    return WidgetMarginUtils::expandByMargins(baseSize, WidgetMarginUtils::contentMargins(*this));
+    const auto renderer = tagRenderer();
+    TagLayoutOption option;
+    initLayoutOption(option);
+    return TagStylePainter::sizeHint(*this, option, *renderer);
 }
 
 QSize TagWidget::minimumSizeHint() const {
     return sizeHint();
+}
+
+QMargins TagWidget::rendererInsets() const {
+    const auto renderer = tagRenderer();
+    TagLayoutOption option;
+    initLayoutOption(option);
+    return TagStylePainter::roundedInsets(TagStylePainter::contentInsets(option, *renderer));
 }
 
 void TagWidget::applyStyle() {
@@ -426,7 +444,9 @@ void TagWidget::applyStyle() {
 }
 
 void TagWidget::updateCloseGeometry() {
-    const QRect inner = WidgetMarginUtils::contentRect(*this);
+    const QMargins extra = rendererInsets();
+    const QRect inner = WidgetMarginUtils::contentRect(*this).adjusted(
+        extra.left(), extra.top(), -extra.right(), -extra.bottom());
     const int inset = d->m_style.contentPadding + d->m_style.borderWidth;
     const int x = layoutDirection() == Qt::LeftToRight ? inner.right() + 1 - inset - d->m_style.closeButtonSize : inner.left() + inset;
     const int y = inner.top() + (inner.height() - d->m_style.closeButtonSize) / 2;
@@ -444,73 +464,39 @@ bool TagWidget::event(QEvent* event) {
     return handled;
 }
 
+void TagWidget::initLayoutOption(TagLayoutOption& option) const {
+    option.content = d->contentOptions(*this);
+    option.borderWidth = d->m_style.borderWidth;
+    option.cornerRadius = d->m_style.cornerRadius;
+    option.contentPadding = d->m_style.contentPadding;
+    option.closeButtonVisible = d->m_style.closeButtonVisible;
+    option.closeButtonSize = d->m_style.closeButtonSize;
+}
+
+void TagWidget::initPaintOption(TagPaintOption& option) const {
+    option.rect = QRectF(rect());
+    option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    option.enabled = isEnabled();
+    option.surface.backgroundFill = d->m_style.resolvedBackgroundFill();
+    option.surface.border = d->m_style.border;
+    option.surface.drawBorder = d->m_style.borderWidth > 0;
+    option.content.enabled = option.enabled;
+    option.content.color = option.enabled ? d->m_style.content : d->m_style.disabledContent;
+    option.content.iconHint = d->m_style.iconHint;
+    option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
+}
+
 void TagWidget::paintEvent(QPaintEvent*) {
     d->m_iconSpin.setIconVisible(d->m_iconVisible && !d->m_icon.isNull());
+    const auto renderer = tagRenderer();
+    TagPaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = TagStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
     QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    const QRectF surfaceRect(rect());
-    const qreal strokeWidth = d->m_style.borderWidth > 0 ? qreal(d->m_style.borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, surfaceRect, d->m_style.border, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(d->m_style.cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    const SurfaceGeometry geometry = SurfaceGeometry::fromRect(surfaceRect, radius, false, strokeWidth, border.rect);
-
-    d->m_activePaintGeometry = &geometry;
-    drawSurface(painter, surfaceRect);
-    d->m_activePaintGeometry = nullptr;
-
-    const int padding = d->m_style.contentPadding + d->m_style.borderWidth;
-    QRect bounds = WidgetMarginUtils::contentRect(*this).adjusted(padding, 3, -padding, -3);
-    if (d->m_style.closeButtonVisible) {
-        const int reserved = d->m_style.closeButtonSize + d->m_style.iconSpacing;
-        if (layoutDirection() == Qt::LeftToRight)
-            bounds.adjust(0, 0, -reserved, 0);
-        else
-            bounds.adjust(reserved, 0, 0, 0);
-    }
-    drawContent(painter, QRectF(bounds));
-
-    if (d->m_pipeline && !geometry.isEmpty())
-        d->m_pipeline->paintAfterContent(painter, geometry);
-}
-
-void TagWidget::drawSurface(QPainter& painter, const QRectF& rect) {
-    if (rect.isEmpty())
-        return;
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const qreal strokeWidth = d->m_style.borderWidth > 0 ? qreal(d->m_style.borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, rect, d->m_style.border, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(d->m_style.cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    const SurfaceGeometry geometry = (d->m_activePaintGeometry && d->m_activePaintGeometry->outerRect() == rect)
-        ? *d->m_activePaintGeometry
-        : SurfaceGeometry::fromRect(rect, radius, false, strokeWidth, border.rect);
-
-    d->m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &geometry](QPainter& targetPainter) {
-            const SurfaceFill fill = d->m_style.resolvedBackgroundFill();
-            if (!fill.isEmpty() && !(fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
-                SurfaceFillPainter::paint(targetPainter, geometry.effectiveFillRect(), fill, geometry.cornerRadius, false, &d->m_fillCache);
-        },
-        [&border, strokeWidth, &geometry](QPainter& targetPainter) {
-            if (strokeWidth > 0.0 && border.pen.style() != Qt::NoPen) {
-                targetPainter.setBrush(Qt::NoBrush);
-                targetPainter.setPen(border.pen);
-                targetPainter.drawRoundedRect(geometry.effectiveFillRect(), geometry.cornerRadius, geometry.cornerRadius);
-            }
-        });
-    painter.restore();
-}
-
-void TagWidget::drawContent(QPainter& painter, const QRectF& contentRect) {
-    auto options = d->contentOptions(*this);
-    options.enabled = isEnabled();
-    options.color = options.enabled ? d->m_style.content : d->m_style.disabledContent;
-    options.iconHint = d->m_style.iconHint;
-    options.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
-    IconTextPainter::draw(painter, contentRect, options);
+    const TagPaintResources resources{*this, *d->m_pipeline, &d->m_fillCache};
+    TagStylePainter::draw(painter, option, *renderer, resources);
 }
 
 void TagWidget::resizeEvent(QResizeEvent* event) {

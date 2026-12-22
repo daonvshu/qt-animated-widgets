@@ -43,6 +43,16 @@
     </widget>
    </item>
    <item>
+    <widget class="aw::Switch" name="switchCustomRenderer">
+     <property name="text">
+      <string>Custom renderer</string>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="aw::Switch" name="switchDisabled">
      <property name="text">
       <string>Disabled</string>

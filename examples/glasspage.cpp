@@ -86,6 +86,36 @@ public:
     }
 };
 
+class AccentDotTagRenderer final : public animatedwidgets::TagRenderer {
+public:
+    QMarginsF contentInsets(const animatedwidgets::TagLayoutOption& option) const override {
+        if (option.content.direction == Qt::RightToLeft)
+            return QMarginsF(0, 0, 10, 0);
+        return QMarginsF(10, 0, 0, 0);
+    }
+
+    void drawBorder(const animatedwidgets::TagPaintContext& ctx) const override {
+        QPen pen = ctx.geometry.borderPen;
+        if (pen.style() == Qt::NoPen)
+            return;
+
+        pen.setStyle(Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.borderPath, pen);
+    }
+
+    void drawOverlay(const animatedwidgets::TagPaintContext& ctx) const override {
+        const QRectF area = ctx.option.contentRect;
+        if (area.width() < 12 || area.height() < 8)
+            return;
+
+        const bool rtl = ctx.option.content.direction == Qt::RightToLeft;
+        const qreal x = rtl ? area.right() - 8.0 : area.left() + 8.0;
+        ctx.painter.setPen(Qt::NoPen);
+        ctx.painter.setBrush(QColor(QStringLiteral("#3478f6")));
+        ctx.painter.drawEllipse(QPointF(x, area.center().y()), 3.0, 3.0);
+    }
+};
+
 } // namespace
 
 GlassPage::GlassPage(QWidget* parent)
@@ -235,6 +265,11 @@ void GlassPage::applySettings() {
     m_outlineButton->setBorderNormal(controlBorder);
     m_outlineButton->setContentNormal(textColor);
 
+    static const auto tagRenderer = QSharedPointer<AccentDotTagRenderer>::create();
+    if (customRenderer)
+        m_tagWidget->setTagRenderer(tagRenderer);
+    else
+        m_tagWidget->resetTagRenderer();
     m_tagWidget->setGlassStyle(style);
     m_tagWidget->setBackground(controlBg);
     m_tagWidget->setBorder(controlBorder);

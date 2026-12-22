@@ -3,18 +3,19 @@
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/switches/switchrenderer.h"
 
-#include <QScopedPointer>
 #include <QCheckBox>
 #include <QColor>
 #include <QIcon>
+#include <QScopedPointer>
+#include <QSharedPointer>
 #include <QString>
-
-class QPainter;
 
 namespace animatedwidgets {
 
 class GlassSurface;
+class SurfacePipeline;
 
 class Switch : public QCheckBox {
     Q_OBJECT
@@ -48,8 +49,15 @@ class Switch : public QCheckBox {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const SwitchRenderer>;
+
     explicit Switch(QWidget* parent = nullptr);
     ~Switch() override;
+
+    // Passing a null pointer or calling resetSwitchRenderer() selects the shared default renderer.
+    void setSwitchRenderer(const RendererPtr& renderer);
+    RendererPtr switchRenderer() const;
+    void resetSwitchRenderer();
 
     QString uncheckedTrackColor() const;
     void setUncheckedTrackColor(const QString& css);
@@ -134,6 +142,7 @@ public:
     bool isGlassRealtime() const;
     void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
+    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
@@ -141,10 +150,10 @@ public:
 protected:
     bool hitButton(const QPoint& pos) const override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawTrack(QPainter& painter, const QRectF& trackRect);
-    virtual void drawHandle(QPainter& painter, const QRectF& handleRect);
-    virtual void drawText(QPainter& painter, const QRectF& textRect);
-    virtual void drawFocusFrame(QPainter& painter, const QRectF& trackRect);
+    // Call the base implementation first. Size hints, hit-testing, and painting use these layout inputs.
+    virtual void initLayoutOption(SwitchLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(SwitchPaintOption& option) const;
     QColor animatedTrackColor() const;
     QColor animatedThumbColor() const;
     qreal animatedPosition() const;
@@ -154,6 +163,7 @@ protected:
     void nextCheckState() override;
 
 private:
+    SwitchGeometry currentGeometry() const;
     void updateTargets(bool immediate = false);
     struct Private;
     QScopedPointer<Private> d;

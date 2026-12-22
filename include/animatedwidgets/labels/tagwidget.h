@@ -1,14 +1,14 @@
 #pragma once
 
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/labels/tagrenderer.h"
+#include "animatedwidgets/labels/tagstyle.h"
 #include "animatedwidgets/namespacealias.h"
 
-#include "animatedwidgets/labels/tagstyle.h"
-
+#include <QMargins>
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QWidget>
-
-class QPainter;
 
 namespace animatedwidgets {
 
@@ -49,8 +49,15 @@ class TagWidget : public QWidget {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const TagRenderer>;
+
     explicit TagWidget(QWidget* parent = nullptr);
     ~TagWidget() override;
+
+    // Passing a null pointer or calling resetTagRenderer() selects the shared default renderer.
+    void setTagRenderer(const RendererPtr& renderer);
+    RendererPtr tagRenderer() const;
+    void resetTagRenderer();
 
     QString text() const;
     void setText(const QString& text);
@@ -138,11 +145,14 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawSurface(QPainter& painter, const QRectF& rect);
-    virtual void drawContent(QPainter& painter, const QRectF& contentRect);
+    // Call the base implementation first. Both measurement and painting use these layout inputs.
+    virtual void initLayoutOption(TagLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(TagPaintOption& option) const;
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    QMargins rendererInsets() const;
     void applyStyle();
     void updateCloseGeometry();
     struct Private;
