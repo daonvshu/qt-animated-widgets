@@ -1085,6 +1085,19 @@ void SurfaceFillTest::surfacePipelineArchitecture() {
     sheen->setAngle(42.0);
     QCOMPARE(card.sheenAngle(), 42.0);
 
+    // ShadowSurfaceRenderer insets expand CardBox contentsMargins and restore on reset.
+    class InsetSurfaceRenderer final : public ShadowSurfaceRenderer {
+    public:
+        QMarginsF contentInsets(const ShadowSurfaceLayoutOption&) const override {
+            return QMarginsF(4, 10, 6, 8);
+        }
+    };
+    const QMargins baseCardMargins = card.contentsMargins();
+    card.setSurfaceRenderer(QSharedPointer<InsetSurfaceRenderer>::create());
+    QCOMPARE(card.contentsMargins(), baseCardMargins + QMargins(4, 10, 6, 8));
+    card.resetSurfaceRenderer();
+    QCOMPARE(card.contentsMargins(), baseCardMargins);
+
     // Custom VisualEffects execute in strict pass order and zOrder within a pass, with single eventFilter dispatch.
     QWidget host;
     host.resize(100, 40);

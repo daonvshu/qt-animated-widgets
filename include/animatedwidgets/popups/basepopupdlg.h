@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/popups/shadowwidget.h"
+#include "animatedwidgets/shadow/shadowwidget.h"
 
 #include <QScopedPointer>
 #include <QRect>

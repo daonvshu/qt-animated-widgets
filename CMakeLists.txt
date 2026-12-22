@@ -336,8 +336,6 @@ set(animatedwidgets_popups_sources
     include/animatedwidgets/popups/popupmenustyle.h
     include/animatedwidgets/popups/searchpopupmenu.h
     src/animatedwidgets/popups/searchpopupmenu.cpp
-    include/animatedwidgets/popups/shadowwidget.h
-    src/animatedwidgets/popups/shadowwidget.cpp
     include/animatedwidgets/popups/treepopupmenu.h
     src/animatedwidgets/popups/treepopupmenu.cpp
 
@@ -375,6 +373,19 @@ set(animatedwidgets_scrollbars_sources
 
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.cpp
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h
+)
+
+set(animatedwidgets_shadow_sources
+    include/animatedwidgets/shadow/shadowsurfacelayoutoption.h
+    include/animatedwidgets/shadow/shadowsurfacepaintcontext.h
+    include/animatedwidgets/shadow/shadowsurfacepaintoption.h
+    include/animatedwidgets/shadow/shadowsurfacerenderer.h
+    src/animatedwidgets/shadow/shadowsurfacerenderer.cpp
+    include/animatedwidgets/shadow/shadowwidget.h
+    src/animatedwidgets/shadow/shadowwidget.cpp
+
+    src/animatedwidgets/shadow/internal/shadowsurfacestylepainter.cpp
+    src/animatedwidgets/shadow/internal/shadowsurfacestylepainter.h
 )
 
 set(animatedwidgets_sliders_sources
@@ -446,6 +457,7 @@ add_library(AnimatedWidgetsWidgets
     ${animatedwidgets_popups_sources}
     ${animatedwidgets_progressbars_sources}
     ${animatedwidgets_scrollbars_sources}
+    ${animatedwidgets_shadow_sources}
     ${animatedwidgets_sliders_sources}
     ${animatedwidgets_switches_sources}
     ${animatedwidgets_utils_sources}

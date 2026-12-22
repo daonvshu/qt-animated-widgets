@@ -59,6 +59,33 @@ protected:
     }
 };
 
+class AccentHeaderCardRenderer final : public animatedwidgets::ShadowSurfaceRenderer {
+public:
+    QMarginsF contentInsets(const animatedwidgets::ShadowSurfaceLayoutOption&) const override {
+        return QMarginsF(0, 12, 0, 0);
+    }
+
+    void drawBorder(const animatedwidgets::ShadowSurfacePaintContext& ctx) const override {
+        QPen pen = ctx.geometry.borderPen;
+        if (pen.style() == Qt::NoPen)
+            return;
+
+        pen.setStyle(Qt::DashLine);
+        ctx.painter.strokePath(ctx.geometry.borderPath, pen);
+    }
+
+    void drawOverlay(const animatedwidgets::ShadowSurfacePaintContext& ctx) const override {
+        const QRectF area = ctx.option.contentRect;
+        if (area.width() < 24 || ctx.option.contentInsets.top() < 6)
+            return;
+
+        const QRectF bar(area.left(), area.top(), qMin(area.width(), 56.0), 4.0);
+        ctx.painter.setPen(Qt::NoPen);
+        ctx.painter.setBrush(QColor(QStringLiteral("#3478f6")));
+        ctx.painter.drawRoundedRect(bar, 2.0, 2.0);
+    }
+};
+
 } // namespace
 
 GlassPage::GlassPage(QWidget* parent)
@@ -72,6 +99,7 @@ GlassPage::GlassPage(QWidget* parent)
     connect(m_ui->glassEnabledCheck, &QCheckBox::toggled, this, &GlassPage::applySettings);
     connect(m_ui->shadowEnabledCheck, &QCheckBox::toggled, this, &GlassPage::applySettings);
     connect(m_ui->darkOverlayCheck, &QCheckBox::toggled, this, &GlassPage::applySettings);
+    connect(m_ui->customRendererCheck, &QCheckBox::toggled, this, &GlassPage::applySettings);
     connect(m_ui->blurSlider, &QSlider::valueChanged, this, &GlassPage::applySettings);
     connect(m_ui->opacitySlider, &QSlider::valueChanged, this, &GlassPage::applySettings);
 }
@@ -159,6 +187,7 @@ void GlassPage::applySettings() {
     const bool enabled = m_ui->glassEnabledCheck->isChecked();
     const bool shadowVisible = m_ui->shadowEnabledCheck->isChecked();
     const bool dark = m_ui->darkOverlayCheck->isChecked();
+    const bool customRenderer = m_ui->customRendererCheck->isChecked();
     const int blurRadius = m_ui->blurSlider->value();
     const int opacityPercent = m_ui->opacitySlider->value();
     const int alpha = qRound(opacityPercent * 2.55);
@@ -179,7 +208,12 @@ void GlassPage::applySettings() {
     const QColor controlBorder = dark ? QColor(255, 255, 255, 72) : QColor(255, 255, 255, 150);
     const QColor textColor = dark ? QColor(QStringLiteral("#f1f5f9")) : QColor(QStringLiteral("#1e293b"));
 
+    static const auto cardRenderer = QSharedPointer<AccentHeaderCardRenderer>::create();
     for (auto* card : {m_leftCard, m_rightCard}) {
+        if (customRenderer)
+            card->setSurfaceRenderer(cardRenderer);
+        else
+            card->resetSurfaceRenderer();
         card->setShadowVisible(shadowVisible);
         card->setBackgroundColor(cardBg);
         card->setBorderColor(cardBorder);

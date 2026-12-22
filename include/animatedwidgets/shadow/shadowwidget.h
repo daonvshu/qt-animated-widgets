@@ -1,16 +1,16 @@
 #pragma once
 
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/shadow/shadowsurfacerenderer.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
 
 #include <QColor>
 #include <QMargins>
 #include <QPainterPath>
 #include <QPoint>
 #include <QScopedPointer>
+#include <QSharedPointer>
 #include <QWidget>
-
-class QPainter;
 
 namespace animatedwidgets {
 
@@ -32,8 +32,15 @@ class ShadowWidget : public QWidget {
     Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
+    using RendererPtr = QSharedPointer<const ShadowSurfaceRenderer>;
+
     explicit ShadowWidget(QWidget* parent = nullptr);
     ~ShadowWidget() override;
+
+    // Passing a null pointer or calling resetSurfaceRenderer() selects the shared default renderer.
+    void setSurfaceRenderer(const RendererPtr& renderer);
+    RendererPtr surfaceRenderer() const;
+    void resetSurfaceRenderer();
 
     QColor shadowColor() const;
     void setShadowColor(const QColor& color);
@@ -94,10 +101,11 @@ protected:
 
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
-    virtual void drawArrow(QPainter& painter);
-    virtual SurfaceGeometry contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const;
-    virtual void drawContentBackground(QPainter& painter, const QRect& contentRect);
-    virtual void drawContentBorder(QPainter& painter, const QRect& contentRect);
+    // Call the base implementation first. Layout margins and painting use these layout inputs.
+    virtual void initLayoutOption(ShadowSurfaceLayoutOption& option) const;
+    // Extend the base paint state after insets have been resolved. Keep layout fields intact.
+    virtual void initPaintOption(ShadowSurfacePaintOption& option) const;
+    virtual SurfaceFillPainter::Cache* surfaceFillCache() const;
 
     Qt::Alignment arrowPosAlign = Qt::AlignHCenter;
     Qt::Edge arrowEdgeAlign = Qt::TopEdge;
@@ -105,6 +113,7 @@ protected:
 
     QPainterPath createArrowPath() const;
     QMargins shadowMargins() const;
+    QMargins rendererInsets() const;
 
 private:
     using QWidget::setFixedHeight;

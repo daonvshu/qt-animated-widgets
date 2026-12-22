@@ -51,6 +51,13 @@
       </widget>
      </item>
      <item>
+      <widget class="animatedwidgets::CheckBox" name="customRendererCheck">
+       <property name="text">
+        <string>Custom Renderer</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QLabel" name="blurLabel">
        <property name="text">
         <string>Blur: 22 px</string>

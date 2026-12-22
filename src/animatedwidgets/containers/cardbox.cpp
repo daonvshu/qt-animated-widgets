@@ -1,13 +1,10 @@
 #include "animatedwidgets/containers/cardbox.h"
 
 #include "animatedwidgets/effects/internal/pipelineeffectutils.h"
-#include "animatedwidgets/effects/surfacegeometry.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
-#include "animatedwidgets/utils/paintutils.h"
 
 #include <QLayout>
-#include <QPainter>
 
 namespace animatedwidgets {
 
@@ -302,54 +299,35 @@ QSize CardBox::minimumSizeHint() const {
 
 QMargins CardBox::effectiveContentsMargins() const {
     const QMargins shadow = shadowMargins();
+    const QMargins extra = rendererInsets();
     const int inset = d->m_contentPadding + (d->m_borderVisible ? d->m_borderWidth : 0);
-    return QMargins(shadow.left() + inset, shadow.top() + inset, shadow.right() + inset, shadow.bottom() + inset);
+    return QMargins(shadow.left() + inset + extra.left(), shadow.top() + inset + extra.top(),
+                    shadow.right() + inset + extra.right(), shadow.bottom() + inset + extra.bottom());
 }
 
 qreal CardBox::glassEdgeHighlightBorderWidth() const {
     return d->m_borderVisible && d->m_borderWidth > 0 ? qreal(d->m_borderWidth) : 1.0;
 }
 
-SurfaceGeometry CardBox::contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const {
-    if (contentRect.isEmpty())
-        return {};
-    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, strokeWidth, border.rect);
+void CardBox::initLayoutOption(ShadowSurfaceLayoutOption& option) const {
+    ShadowWidget::initLayoutOption(option);
+    option.kind = ShadowSurfaceKind::Card;
+    option.borderWidth = d->m_borderWidth;
+    option.borderVisible = d->m_borderVisible;
+    option.cornerRadius = d->m_cornerRadius;
+    option.contentPadding = d->m_contentPadding;
 }
 
-void CardBox::drawContentBackground(QPainter& painter, const QRect& contentRect) {
-    if (contentRect.isEmpty())
-        return;
-    if (d->m_backgroundFill.isEmpty()
-        || (d->m_backgroundFill.type() == SurfaceFill::Type::Solid && d->m_backgroundFill.solidColor().alpha() == 0)) {
-        return;
-    }
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const qreal strokeWidth = d->m_borderVisible ? qreal(d->m_borderWidth) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    SurfaceFillPainter::paint(painter, border.rect, d->m_backgroundFill, radius, false, &d->m_fillCache);
-    painter.restore();
+void CardBox::initPaintOption(ShadowSurfacePaintOption& option) const {
+    ShadowWidget::initPaintOption(option);
+    option.surface.useSurfaceFill = true;
+    option.surface.backgroundFill = d->m_backgroundFill;
+    option.surface.border = d->m_borderColor;
+    option.surface.drawBorder = d->m_borderVisible && d->m_borderWidth > 0;
 }
 
-void CardBox::drawContentBorder(QPainter& painter, const QRect& contentRect) {
-    if (contentRect.isEmpty() || !d->m_borderVisible || d->m_borderWidth <= 0)
-        return;
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), d->m_borderColor, qreal(d->m_borderWidth));
-    if (border.pen.style() != Qt::NoPen) {
-        const qreal radius = qBound(0.0, qreal(d->m_cornerRadius), qMin(border.rect.width(), border.rect.height()) / 2.0);
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, radius, radius);
-    }
-    painter.restore();
+SurfaceFillPainter::Cache* CardBox::surfaceFillCache() const {
+    return &d->m_fillCache;
 }
 
 } // namespace animatedwidgets

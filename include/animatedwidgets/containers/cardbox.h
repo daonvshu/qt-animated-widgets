@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/namespacealias.h"
-#include "animatedwidgets/popups/shadowwidget.h"
+#include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
@@ -110,9 +110,9 @@ public slots:
 protected:
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;
-    SurfaceGeometry contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const override;
-    void drawContentBackground(QPainter& painter, const QRect& contentRect) override;
-    void drawContentBorder(QPainter& painter, const QRect& contentRect) override;
+    void initLayoutOption(ShadowSurfaceLayoutOption& option) const override;
+    void initPaintOption(ShadowSurfacePaintOption& option) const override;
+    SurfaceFillPainter::Cache* surfaceFillCache() const override;
 
 private:
     struct Private;

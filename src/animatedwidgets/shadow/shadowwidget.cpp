@@ -1,13 +1,13 @@
-#include "animatedwidgets/popups/shadowwidget.h"
+#include "animatedwidgets/shadow/shadowwidget.h"
 
 #include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/shadow/internal/shadowsurfacestylepainter.h"
 
 #include <QEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QStyleOption>
 #include <QtMath>
 
 #include <memory>
@@ -59,6 +59,7 @@ struct ShadowWidget::Private {
     QMargins m_expandedShadowMargins;
     QMargins m_lastShadowMargins;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    RendererPtr m_renderer;
 };
 
 ShadowWidget::ShadowWidget(QWidget* parent)
@@ -72,6 +73,23 @@ ShadowWidget::ShadowWidget(QWidget* parent)
 }
 
 ShadowWidget::~ShadowWidget() = default;
+
+void ShadowWidget::setSurfaceRenderer(const RendererPtr& renderer) {
+    const auto previous = surfaceRenderer();
+    d->m_renderer = renderer;
+    if (previous != surfaceRenderer()) {
+        updateShadowLayoutMargins();
+        update();
+    }
+}
+
+ShadowWidget::RendererPtr ShadowWidget::surfaceRenderer() const {
+    return d->m_renderer ? d->m_renderer : ShadowSurfaceStylePainter::defaultRenderer();
+}
+
+void ShadowWidget::resetSurfaceRenderer() {
+    setSurfaceRenderer({});
+}
 
 QColor ShadowWidget::shadowColor() const {
     const DropShadowEffect* effect = dropShadowEffect();
@@ -129,6 +147,7 @@ void ShadowWidget::setShadowCornerRadius(int radius) {
         return;
 
     d->m_shadowCornerRadius = bounded;
+    updateShadowLayoutMargins();
     update();
 }
 
@@ -294,6 +313,7 @@ void ShadowWidget::showArrow(bool show) {
         return;
 
     d->m_showArrow = show;
+    updateShadowLayoutMargins();
     if (DropShadowEffect* effect = dropShadowEffect())
         effect->invalidateCache();
     else
@@ -336,7 +356,7 @@ void ShadowWidget::updateShadowLayoutMargins() {
 }
 
 QMargins ShadowWidget::effectiveContentsMargins() const {
-    return shadowMargins();
+    return shadowMargins() + rendererInsets();
 }
 
 qreal ShadowWidget::glassEdgeHighlightBorderWidth() const {
@@ -346,52 +366,57 @@ qreal ShadowWidget::glassEdgeHighlightBorderWidth() const {
 bool ShadowWidget::event(QEvent* event) {
     if (d && event->type() == QEvent::Show)
         ensureShadowSizeExpanded();
-    return QWidget::event(event);
+    const bool handled = QWidget::event(event);
+    if (d && event->type() == QEvent::LayoutDirectionChange) {
+        updateShadowLayoutMargins();
+        update();
+    }
+    return handled;
 }
 
 void ShadowWidget::paintEvent(QPaintEvent*) {
-    const QMargins margins = shadowMargins();
-    const QRect content = rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom());
+    const auto renderer = surfaceRenderer();
+    ShadowSurfacePaintOption option;
+    initLayoutOption(option);
+    option.contentInsets = ShadowSurfaceStylePainter::contentInsets(option, *renderer);
+    initPaintOption(option);
+
+    const QPainterPath arrow = option.arrowVisible ? createArrowPath() : QPainterPath();
     QPainter painter(this);
-    const SurfaceGeometry geometry = contentSurfaceGeometry(painter, content);
-    d->m_pipeline->paintBeforeContent(
-        painter, geometry,
-        [this, &content](QPainter& targetPainter) {
-            drawArrow(targetPainter);
-            drawContentBackground(targetPainter, content);
-        },
-        [this, &content](QPainter& targetPainter) {
-            drawContentBorder(targetPainter, content);
-        });
-    // Container foreground renders over the container surface before Qt paints child widgets.
-    d->m_pipeline->paintAfterContent(painter, geometry);
+    const ShadowSurfacePaintResources resources{
+        *this,
+        *d->m_pipeline,
+        surfaceFillCache(),
+        arrow.isEmpty() ? nullptr : &arrow,
+        glassEdgeHighlightBorderWidth()
+    };
+    ShadowSurfaceStylePainter::draw(painter, option, *renderer, resources);
 }
 
-void ShadowWidget::drawArrow(QPainter& painter) {
-    if (!d->m_showArrow)
-        return;
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillPath(createArrowPath(), arrowFilledColor);
-    painter.restore();
+void ShadowWidget::initLayoutOption(ShadowSurfaceLayoutOption& option) const {
+    option.kind = ShadowSurfaceKind::Plain;
+    option.borderWidth = 0;
+    option.borderVisible = false;
+    option.cornerRadius = d->m_shadowCornerRadius;
+    option.contentPadding = 0;
+    option.arrowVisible = d->m_showArrow;
+    option.arrowEdge = arrowEdgeAlign;
+    option.arrowAlignment = arrowPosAlign;
+    option.direction = layoutDirection();
 }
 
-SurfaceGeometry ShadowWidget::contentSurfaceGeometry(const QPainter&, const QRect& contentRect) const {
-    if (contentRect.isEmpty())
-        return {};
-    const qreal radius = qBound(0.0, qreal(d->m_shadowCornerRadius),
-                                qMin(qreal(contentRect.width()), qreal(contentRect.height())) / 2.0);
-    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, glassEdgeHighlightBorderWidth());
+void ShadowWidget::initPaintOption(ShadowSurfacePaintOption& option) const {
+    const QMargins margins = shadowMargins();
+    option.rect = QRectF(rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom()));
+    const QMargins baseMargins = effectiveContentsMargins() - ShadowSurfaceStylePainter::roundedInsets(option.contentInsets);
+    option.contentRect = QRectF(rect().marginsRemoved(baseMargins));
+    option.surface.useSurfaceFill = false;
+    option.surface.drawBorder = false;
+    option.surface.arrowColor = arrowFilledColor;
 }
 
-void ShadowWidget::drawContentBackground(QPainter& painter, const QRect& contentRect) {
-    QStyleOption option;
-    option.initFrom(this);
-    option.rect = contentRect;
-    style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, this);
-}
-
-void ShadowWidget::drawContentBorder(QPainter&, const QRect&) {
+SurfaceFillPainter::Cache* ShadowWidget::surfaceFillCache() const {
+    return nullptr;
 }
 
 QPainterPath ShadowWidget::createArrowPath() const {
@@ -454,6 +479,13 @@ QPainterPath ShadowWidget::createArrowPath() const {
 QMargins ShadowWidget::shadowMargins() const {
     const DropShadowEffect* effect = dropShadowEffect();
     return effect ? effect->requiredMargins() : QMargins();
+}
+
+QMargins ShadowWidget::rendererInsets() const {
+    const auto renderer = surfaceRenderer();
+    ShadowSurfaceLayoutOption option;
+    initLayoutOption(option);
+    return ShadowSurfaceStylePainter::roundedInsets(ShadowSurfaceStylePainter::contentInsets(option, *renderer));
 }
 
 DropShadowEffect* ShadowWidget::ensureDropShadowEffect(bool enableIfCreated) const {

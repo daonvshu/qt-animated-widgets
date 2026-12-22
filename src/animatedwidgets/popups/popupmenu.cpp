@@ -969,66 +969,38 @@ void PopupMenu::hideEvent(QHideEvent* event) {
 }
 
 QMargins PopupMenu::effectiveContentsMargins() const {
-    const QMargins shadow = shadowMargins();
+    const QMargins base = shadowMargins() + rendererInsets();
     if (const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle()))
-        return shadow + style->margins();
-    return shadow;
+        return base + style->margins();
+    return base;
 }
 
 qreal PopupMenu::glassEdgeHighlightBorderWidth() const {
     return popupBorderVisible() && popupBorderWidth() > 0 ? qreal(popupBorderWidth()) : 1.0;
 }
 
-SurfaceGeometry PopupMenu::contentSurfaceGeometry(const QPainter& painter, const QRect& contentRect) const {
-    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
-    if (!style)
-        return BasePopupDlg::contentSurfaceGeometry(painter, contentRect);
-    if (contentRect.isEmpty())
-        return {};
-
-    const qreal strokeWidth = style->borderVisible ? qreal(qMax(0, style->popupBorderWidth)) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    return SurfaceGeometry::fromRect(QRectF(contentRect), radius, false, strokeWidth, border.rect);
+void PopupMenu::initLayoutOption(ShadowSurfaceLayoutOption& option) const {
+    BasePopupDlg::initLayoutOption(option);
+    option.kind = ShadowSurfaceKind::Popup;
+    if (const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle())) {
+        option.borderWidth = qMax(0, style->popupBorderWidth);
+        option.borderVisible = style->borderVisible;
+        option.cornerRadius = qMax(0, style->popupCornerRadius);
+    }
 }
 
-void PopupMenu::drawContentBackground(QPainter& painter, const QRect& contentRect) {
-    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
-    if (!style) {
-        BasePopupDlg::drawContentBackground(painter, contentRect);
-        return;
+void PopupMenu::initPaintOption(ShadowSurfacePaintOption& option) const {
+    BasePopupDlg::initPaintOption(option);
+    if (const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle())) {
+        option.surface.useSurfaceFill = true;
+        option.surface.backgroundFill = style->resolvedBackgroundFill();
+        option.surface.border = style->popupBorder;
+        option.surface.drawBorder = style->borderVisible && style->popupBorderWidth > 0;
     }
-    if (contentRect.isEmpty())
-        return;
-
-    const SurfaceFill fill = style->resolvedBackgroundFill();
-    if (fill.isEmpty() || (fill.type() == SurfaceFill::Type::Solid && fill.solidColor().alpha() == 0))
-        return;
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const qreal strokeWidth = style->borderVisible ? qreal(qMax(0, style->popupBorderWidth)) : 0.0;
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, strokeWidth);
-    const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
-    SurfaceFillPainter::paint(painter, border.rect, fill, radius, false, &d->m_backgroundFillCache);
-    painter.restore();
 }
 
-void PopupMenu::drawContentBorder(QPainter& painter, const QRect& contentRect) {
-    const auto* style = dynamic_cast<DefaultPopupMenuStyle*>(popupStyle());
-    if (!style || contentRect.isEmpty() || !style->borderVisible || style->popupBorderWidth <= 0)
-        return;
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const auto border = PaintUtils::borderStroke(painter, QRectF(contentRect), style->popupBorder, qreal(style->popupBorderWidth));
-    if (border.pen.style() != Qt::NoPen) {
-        const qreal radius = qBound(0.0, qreal(qMax(0, style->popupCornerRadius)), qMin(border.rect.width(), border.rect.height()) / 2.0);
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(border.pen);
-        painter.drawRoundedRect(border.rect, radius, radius);
-    }
-    painter.restore();
+SurfaceFillPainter::Cache* PopupMenu::surfaceFillCache() const {
+    return &d->m_backgroundFillCache;
 }
 
 bool PopupMenu::includeListInAdaptiveHeight() const {
