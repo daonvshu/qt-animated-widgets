@@ -48,12 +48,113 @@ ThemePtr Theme::dark() {
     return darkBuilder().build();
 }
 
+namespace {
+
+class BuiltInThemeRules {
+public:
+    static void populateButtons(ThemeBuilder& builder) {
+        builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
+            r.surface().cornerRadius = TokenId::CornerRadius;
+            r.surface().borderWidth = TokenId::BorderWidth;
+            r.surface().animationDuration = TokenId::AnimationDuration;
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+        });
+
+        const auto configureBordered = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Surface;
+            r.surface().background.hover = TokenId::SurfaceHover;
+            r.surface().background.pressed = TokenId::SurfacePressed;
+            r.surface().background.disabled = TokenId::Canvas;
+            r.surface().border.normal = TokenId::Border;
+            r.surface().border.hover = TokenId::BorderHover;
+            r.surface().border.disabled = TokenId::Border;
+        };
+        builder.rule(QStringLiteral("button:bordered"), configureBordered);
+        builder.rule(QStringLiteral("button:bordered-icon"), configureBordered);
+
+        const auto configureFilled = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Accent;
+            r.surface().background.hover = TokenId::AccentHover;
+            r.surface().background.pressed = TokenId::AccentPressed;
+            r.surface().background.disabled = TokenId::SurfacePressed;
+            r.surface().content.normal = QColor(QStringLiteral("#ffffff"));
+            r.surface().content.disabled = TokenId::TextDisabled;
+        };
+        builder.rule(QStringLiteral("button:filled"), configureFilled);
+        builder.rule(QStringLiteral("button:filled-icon"), configureFilled);
+
+        const auto configureOutline = [](StyleRulePatch& r) {
+            r.surface().border.normal = TokenId::Accent;
+            r.surface().border.hover = TokenId::AccentHover;
+            r.surface().border.pressed = TokenId::AccentPressed;
+            r.surface().border.disabled = TokenId::Border;
+            r.surface().content.normal = TokenId::Accent;
+            r.surface().content.hover = TokenId::AccentHover;
+            r.surface().content.pressed = TokenId::AccentPressed;
+            r.surface().content.disabled = TokenId::TextDisabled;
+        };
+        builder.rule(QStringLiteral("button:outline"), configureOutline);
+        builder.rule(QStringLiteral("button:outline-icon"), configureOutline);
+
+        const auto configureHover = [](StyleRulePatch& r) {
+            r.surface().background.hover = TokenId::SurfaceHover;
+            r.surface().background.pressed = TokenId::SurfacePressed;
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+        };
+        builder.rule(QStringLiteral("button:hover"), configureHover);
+        builder.rule(QStringLiteral("button:hover-icon"), configureHover);
+
+        const auto configureFilledPrimary = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Accent;
+            r.surface().background.hover = TokenId::AccentHover;
+            r.surface().background.pressed = TokenId::AccentPressed;
+        };
+        builder.rule(QStringLiteral("button:filled.primary"), configureFilledPrimary);
+        builder.rule(QStringLiteral("button:filled-icon.primary"), configureFilledPrimary);
+
+        const auto configureFilledDanger = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Error;
+            r.surface().background.hover = StylePatchValue<SurfaceFill>::clear();
+            r.surface().background.pressed = StylePatchValue<SurfaceFill>::clear();
+        };
+        builder.rule(QStringLiteral("button:filled.danger"), configureFilledDanger);
+        builder.rule(QStringLiteral("button:filled-icon.danger"), configureFilledDanger);
+
+        const auto configureFilledSuccess = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Success;
+            r.surface().background.hover = StylePatchValue<SurfaceFill>::clear();
+            r.surface().background.pressed = StylePatchValue<SurfaceFill>::clear();
+        };
+        builder.rule(QStringLiteral("button:filled.success"), configureFilledSuccess);
+        builder.rule(QStringLiteral("button:filled-icon.success"), configureFilledSuccess);
+
+        const auto configureOutlineDanger = [](StyleRulePatch& r) {
+            r.surface().border.normal = TokenId::Error;
+            r.surface().border.hover = StylePatchValue<QColor>::clear();
+            r.surface().border.pressed = StylePatchValue<QColor>::clear();
+            r.surface().content.normal = TokenId::Error;
+            r.surface().content.hover = StylePatchValue<QColor>::clear();
+            r.surface().content.pressed = StylePatchValue<QColor>::clear();
+        };
+        builder.rule(QStringLiteral("button:outline.danger"), configureOutlineDanger);
+        builder.rule(QStringLiteral("button:outline-icon.danger"), configureOutlineDanger);
+    }
+};
+
+} // namespace
+
 ThemeBuilder Theme::lightBuilder() {
-    return ThemeBuilder(QStringLiteral("light"), false, ThemeTokens::light());
+    ThemeBuilder builder(QStringLiteral("light"), false, ThemeTokens::light());
+    BuiltInThemeRules::populateButtons(builder);
+    return builder;
 }
 
 ThemeBuilder Theme::darkBuilder() {
-    return ThemeBuilder(QStringLiteral("dark"), true, ThemeTokens::dark());
+    ThemeBuilder builder(QStringLiteral("dark"), true, ThemeTokens::dark());
+    BuiltInThemeRules::populateButtons(builder);
+    return builder;
 }
 
 bool Theme::operator==(const Theme& other) const {

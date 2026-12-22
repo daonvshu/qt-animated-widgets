@@ -13,9 +13,14 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
+struct ResolvedStyle;
+struct StyleDiff;
 
 class AnimatedButtonBase : public QPushButton {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
     Q_PROPERTY(QString backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
     Q_PROPERTY(QString backgroundHover READ backgroundHover WRITE setBackgroundHover)
@@ -55,6 +60,21 @@ public:
     void setButtonRenderer(const RendererPtr& renderer);
     RendererPtr buttonRenderer() const;
     void resetButtonRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearBackgroundOverride(ButtonState state);
+    void clearBorderOverride(ButtonState state);
+    void clearContentOverride(ButtonState state);
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride();
+    void clearAnimationDurationOverride();
+    void clearRendererOverride();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -167,6 +187,18 @@ protected:
     QColor animatedContentColor() const;
     QColor solidBackgroundColor(ButtonState state) const;
     void setSolidBackgroundColor(ButtonState state, const QColor& color);
+
+    void initThemeBinding();
+    bool isApplyingTheme() const;
+    void recordExplicitCornerRadius(int radius);
+    void recordExplicitBorderWidth(qreal width);
+    void recordExplicitBorderColor(ButtonState state, const QColor& color);
+    void recordExplicitContentColor(ButtonState state, const QColor& color);
+
+    virtual QString themeVariant() const;
+    virtual void captureButtonThemeDefaults(ResolvedStyle& defaults) const;
+    virtual void applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff& diff,
+                                         bool& geometryChanged, bool& visualChanged);
 
     void paintEvent(QPaintEvent* event) override;
     static IconTextOptions::Placement contentPlacement(IconPlacement placement);

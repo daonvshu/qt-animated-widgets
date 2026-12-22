@@ -1,0 +1,499 @@
+#include "animatedwidgets/theme/themebinding.h"
+
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/theme/themescope.h"
+
+#include <QCoreApplication>
+#include <QEvent>
+#include <QWidget>
+
+#include <algorithm>
+#include <utility>
+
+namespace animatedwidgets {
+
+namespace {
+
+class SafeFlagGuard final {
+public:
+    SafeFlagGuard(ThemeBinding* binding, bool& flagRef)
+        : m_binding(binding)
+        , m_flagPtr(&flagRef)
+        , m_previous(flagRef)
+    {
+        flagRef = true;
+    }
+
+    ~SafeFlagGuard() {
+        if (m_binding && m_flagPtr)
+            *m_flagPtr = m_previous;
+    }
+
+private:
+    QPointer<ThemeBinding> m_binding;
+    bool* m_flagPtr = nullptr;
+    bool m_previous = false;
+};
+
+class ScopeHashUtils final {
+public:
+    static quint64 mix(quint64 seed, quint64 value) {
+        seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
+        return seed;
+    }
+};
+
+} // namespace
+
+ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleAdapter* adapter,
+                           ThemeContext* explicitContext)
+    : QObject(widget)
+    , m_widget(widget)
+    , m_adapter(adapter)
+    , m_explicitManager(explicitContext ? &explicitContext->themeManager() : nullptr)
+    , m_selector(std::move(selector))
+{
+    if (m_adapter) {
+        m_defaults = m_adapter->captureThemeDefaults();
+        m_lastAppliedStyle = m_defaults;
+    }
+
+    if (m_widget)
+        m_widget->installEventFilter(this);
+
+    refreshContextBinding();
+
+    const ScopeSnapshot snapshot = captureScopeSnapshot();
+    if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches) {
+        m_localDirty = true;
+        if (m_widget && m_widget->isVisible())
+            syncNow(true);
+    } else {
+        m_appliedGlobalRevision = m_boundManager ? m_boundManager->revision() : 0;
+        m_appliedScopeHash = snapshot.scopeHash;
+        m_appliedContext = snapshot.context;
+        m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+        m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
+        m_localDirty = false;
+    }
+}
+
+ThemeBinding::~ThemeBinding() {
+    if (m_boundManager)
+        m_boundManager->unregisterBinding(this);
+}
+
+QWidget* ThemeBinding::widget() const {
+    return m_widget;
+}
+
+ThemeContext* ThemeBinding::context() const {
+    if (m_boundManager)
+        return &m_boundManager->context();
+    return captureScopeSnapshot().context;
+}
+
+void ThemeBinding::setExplicitContext(ThemeContext* context) {
+    ThemeManager* nextManager = context ? &context->themeManager() : nullptr;
+    if (m_explicitManager.data() == nextManager)
+        return;
+
+    m_explicitManager = nextManager;
+    markLocalDirty();
+    refreshContextBinding();
+    if (m_widget && m_widget->isVisible())
+        syncNow(true);
+}
+
+const StyleSelector& ThemeBinding::selector() const {
+    return m_selector;
+}
+
+QString ThemeBinding::role() const {
+    return m_selector.role;
+}
+
+void ThemeBinding::setRole(const QString& role) {
+    if (m_selector.role == role)
+        return;
+    m_selector.role = role;
+    markLocalDirty();
+    if (m_widget && m_widget->isVisible())
+        syncNow(false);
+}
+
+const ResolvedStyle& ThemeBinding::defaults() const {
+    return m_defaults;
+}
+
+const ResolvedStyle& ThemeBinding::lastAppliedStyle() const {
+    return m_lastAppliedStyle;
+}
+
+bool ThemeBinding::hasAppliedStyle() const {
+    return m_hasAppliedStyle;
+}
+
+const StyleRulePatch& ThemeBinding::explicitOverrides() const {
+    return m_explicitOverrides;
+}
+
+void ThemeBinding::editExplicitOverrides(const std::function<void(StyleRulePatch&)>& editor,
+                                         bool syncImmediately) {
+    if (!editor)
+        return;
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    editor(m_explicitOverrides);
+    if (!selfGuard || !widgetGuard)
+        return;
+
+    m_explicitModifiedSinceSync = true;
+    markLocalDirty();
+    if (!syncImmediately)
+        return;
+
+    const ScopeSnapshot snapshot = captureScopeSnapshot();
+    if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches || m_hasAppliedStyle)
+        syncNow(true);
+}
+
+void ThemeBinding::resetExplicitOverrides() {
+    if (m_explicitOverrides.isEmpty())
+        return;
+    editExplicitOverrides([](StyleRulePatch& patch) { patch = StyleRulePatch{}; }, true);
+}
+
+bool ThemeBinding::isApplying() const {
+    return m_applying;
+}
+
+bool ThemeBinding::isDirty() const {
+    if (!m_widget)
+        return false;
+    if (m_localDirty)
+        return true;
+
+    const ScopeSnapshot snapshot = captureScopeSnapshot();
+    if (!snapshot.context)
+        return false;
+    if (!m_boundManager || &m_boundManager->context() != snapshot.context)
+        return true;
+    if (snapshot.context != m_appliedContext)
+        return true;
+    if (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision)
+        return true;
+    if (snapshot.scopeHash != m_appliedScopeHash)
+        return true;
+    if (snapshot.dependsOnGlobalTheme != m_appliedDependsOnGlobal)
+        return true;
+
+    // Bindings behind a Replace scope do not depend on global theme revisions (S2-08).
+    if (snapshot.dependsOnGlobalTheme
+        && snapshot.context->themeManager().revision() != m_appliedGlobalRevision) {
+        return true;
+    }
+
+    return false;
+}
+
+bool ThemeBinding::isFailedForCurrentTarget() const {
+    return m_failedForCurrentTarget;
+}
+
+bool ThemeBinding::isInSubtree(const QWidget* ancestor) const {
+    if (!ancestor || !m_widget)
+        return false;
+    for (const QWidget* cursor = m_widget; cursor; cursor = cursor->parentWidget()) {
+        if (cursor == ancestor)
+            return true;
+    }
+    return false;
+}
+
+void ThemeBinding::markLocalDirty() {
+    m_localDirty = true;
+    m_failedForCurrentTarget = false;
+    ++m_mutationCounter;
+    if (m_inSync)
+        m_resyncRequested = true;
+}
+
+void ThemeBinding::clearFailureState() {
+    m_failedForCurrentTarget = false;
+}
+
+void ThemeBinding::refreshContextBinding() {
+    const ScopeSnapshot snapshot = captureScopeSnapshot();
+    rebindManager(snapshot.context);
+}
+
+void ThemeBinding::handleContextDestroyed(ThemeContext* dyingContext) {
+    if (m_explicitManager && &m_explicitManager->context() == dyingContext)
+        m_explicitManager.clear();
+    if (m_boundManager && &m_boundManager->context() == dyingContext)
+        m_boundManager.clear();
+
+    markLocalDirty();
+    if (!QCoreApplication::closingDown() && m_widget)
+        refreshContextBinding();
+}
+
+bool ThemeBinding::ensureCurrent(bool immediate) {
+    if (!m_widget || !m_adapter)
+        return true;
+
+    // Reentrant size queries inside Renderer factories use the last committed geometry without recursing (S2-03).
+    if (m_inSync)
+        return true;
+
+    refreshContextBinding();
+    m_failedForCurrentTarget = false;
+    if (!isDirty())
+        return true;
+
+    return syncNow(immediate) != SyncOutcome::Failed;
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagnostic* diagnosticOut) {
+    if (!m_widget || !m_adapter)
+        return SyncOutcome::Destroyed;
+
+    if (m_inSync) {
+        m_resyncRequested = true;
+        return SyncOutcome::Deferred;
+    }
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    SafeFlagGuard syncGuard(this, m_inSync);
+
+    bool anyApplied = false;
+    constexpr int kMaxResyncPasses = 4;
+
+    for (int pass = 0; pass < kMaxResyncPasses; ++pass) {
+        m_resyncRequested = false;
+
+        const quint64 preMutation = m_mutationCounter;
+        const ScopeSnapshot snapshot = captureScopeSnapshot();
+        rebindManager(snapshot.context);
+        if (!selfGuard || !widgetGuard)
+            return SyncOutcome::Destroyed;
+
+        const quint64 currentGlobalRev =
+            snapshot.context ? snapshot.context->themeManager().revision() : 0;
+
+        // Unthemed mode: preserve constructor defaults and direct setter values untouched until a theme or scope activates.
+        if (!snapshot.effectiveTheme && !snapshot.hasActiveScopePatches && !m_hasAppliedStyle) {
+            m_appliedGlobalRevision = currentGlobalRev;
+            m_appliedScopeHash = snapshot.scopeHash;
+            m_appliedContext = snapshot.context;
+            m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+            m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
+            m_localDirty = false;
+            m_failedForCurrentTarget = false;
+            return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
+        }
+
+        StyleResolveInput input;
+        input.target = m_selector;
+        input.defaults = m_defaults;
+        input.globalTheme = snapshot.context ? snapshot.context->themeManager().theme() : ThemePtr{};
+        input.scopes = snapshot.layers;
+        input.explicitOverrides = m_explicitOverrides;
+        input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
+        input.supportsShadowPatch = m_adapter->supportsShadowPatch();
+
+        const StyleResolveResult resolved = StyleResolver::resolve(input);
+        if (!selfGuard || !widgetGuard)
+            return SyncOutcome::Destroyed;
+
+        // If customizer or a callback mutated role, patch, context, or topology during resolve(), discard stale result.
+        const ScopeSnapshot postResolveSnapshot = captureScopeSnapshot();
+        if (m_resyncRequested || m_mutationCounter != preMutation
+            || postResolveSnapshot.context != snapshot.context
+            || postResolveSnapshot.scopeHash != snapshot.scopeHash) {
+            continue;
+        }
+
+        if (!resolved.ok) {
+            m_failedForCurrentTarget = true;
+            if (diagnosticOut) {
+                diagnosticOut->widget = m_widget;
+                if (!resolved.errors.isEmpty()) {
+                    const StyleValidationError& err = resolved.errors.first();
+                    diagnosticOut->selector = err.selector;
+                    diagnosticOut->field = err.field;
+                    diagnosticOut->reason = err.message;
+                } else {
+                    diagnosticOut->selector = m_selector.toString();
+                    diagnosticOut->reason = QStringLiteral("Style resolution failed");
+                }
+            }
+            return SyncOutcome::Failed;
+        }
+
+        const StyleDiff diff = StyleDiff::compute(m_lastAppliedStyle, resolved.style);
+        const bool forceFullSync = !m_hasAppliedStyle || m_explicitModifiedSinceSync;
+        const bool forceRendererRebind =
+            (snapshot.context != m_appliedContext)
+            || (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision);
+
+        if (!diff.isEmpty() || forceFullSync || forceRendererRebind) {
+            QString applyError;
+            AdapterApplyResult applyResult = AdapterApplyResult::Unchanged;
+            {
+                SafeFlagGuard applyGuard(this, m_applying);
+                applyResult = m_adapter->applyResolvedStyle(
+                    resolved.style, diff, immediate, forceFullSync, forceRendererRebind, &applyError);
+            }
+
+            if (!selfGuard || !widgetGuard || applyResult == AdapterApplyResult::Destroyed)
+                return SyncOutcome::Destroyed;
+
+            if (applyResult == AdapterApplyResult::PrecheckFailed
+                || applyResult == AdapterApplyResult::ApplyFailed) {
+                m_failedForCurrentTarget = true;
+                if (diagnosticOut) {
+                    diagnosticOut->widget = m_widget;
+                    diagnosticOut->selector = m_selector.toString();
+                    diagnosticOut->field = QStringLiteral("adapter");
+                    diagnosticOut->reason = applyError.isEmpty()
+                        ? QStringLiteral("Style adapter rejected resolved style")
+                        : applyError;
+                }
+                return SyncOutcome::Failed;
+            }
+
+            if (applyResult == AdapterApplyResult::Applied)
+                anyApplied = true;
+        }
+
+        // If a factory/callback invalidated state during apply(), commit latest target before advancing versions.
+        const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();
+        if (m_resyncRequested || m_mutationCounter != preMutation
+            || postApplySnapshot.context != snapshot.context
+            || postApplySnapshot.scopeHash != snapshot.scopeHash) {
+            continue;
+        }
+
+        m_lastAppliedStyle = resolved.style;
+        m_hasAppliedStyle = true;
+        m_appliedGlobalRevision = currentGlobalRev;
+        m_appliedScopeHash = snapshot.scopeHash;
+        m_appliedContext = snapshot.context;
+        m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+        m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
+        m_localDirty = false;
+        m_explicitModifiedSinceSync = false;
+        m_failedForCurrentTarget = false;
+        return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
+    }
+
+    // Reached pass cap while still invalidated; keep dirty for subsequent sync rather than misreporting success.
+    m_localDirty = true;
+    return SyncOutcome::Deferred;
+}
+
+bool ThemeBinding::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_widget && event) {
+        QPointer<QObject> watchedGuard(watched);
+        QPointer<ThemeBinding> selfGuard(this);
+        if (event->type() == QEvent::ParentChange) {
+            markLocalDirty();
+            refreshContextBinding();
+            if (m_widget && m_widget->isVisible())
+                syncNow(true);
+            if (!watchedGuard || !selfGuard)
+                return true;
+        } else if (event->type() == QEvent::Show) {
+            ensureCurrent(true);
+            if (!watchedGuard || !selfGuard)
+                return true;
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
+    ScopeSnapshot snapshot;
+    QVector<const ThemeScope*> leafToRoot;
+    for (const QWidget* cursor = m_widget; cursor; cursor = cursor->parentWidget()) {
+        if (const ThemeScope* scope = ThemeScope::find(cursor))
+            leafToRoot.append(scope);
+    }
+
+    ThemeContext* resolvedContext =
+        m_explicitManager ? &m_explicitManager->context() : nullptr;
+    if (!resolvedContext) {
+        for (const ThemeScope* scope : leafToRoot) {
+            if (ThemeContext* scopeCtx = scope->context()) {
+                resolvedContext = scopeCtx;
+                break;
+            }
+        }
+    }
+    if (!resolvedContext)
+        resolvedContext = &ThemeContext::defaultContext();
+
+    // Truncate ancestor scope chain at cross-context boundaries so foreign contexts never leak in (S2-04).
+    QVector<const ThemeScope*> chain;
+    chain.reserve(leafToRoot.size());
+    for (const ThemeScope* scope : leafToRoot) {
+        if (scope->context() != resolvedContext)
+            break;
+        chain.append(scope);
+    }
+    std::reverse(chain.begin(), chain.end());
+
+    snapshot.context = resolvedContext;
+    snapshot.rendererRegistryRevision = resolvedContext->rendererRegistry().revision();
+    snapshot.layers.reserve(chain.size());
+
+    int activeStart = 0;
+    snapshot.dependsOnGlobalTheme = true;
+    snapshot.effectiveTheme = resolvedContext->themeManager().theme();
+    for (int i = chain.size() - 1; i >= 0; --i) {
+        if (chain.at(i)->mode() == ScopeMode::Replace) {
+            activeStart = i;
+            snapshot.dependsOnGlobalTheme = false;
+            snapshot.effectiveTheme = chain.at(i)->theme();
+            break;
+        }
+    }
+
+    // Hash only effective dependencies from activeStart downward so changes above Replace stay isolated (S2-08).
+    quint64 hash = 0x517cc1b727220a95ULL;
+    hash = ScopeHashUtils::mix(hash, reinterpret_cast<quintptr>(resolvedContext));
+    hash = ScopeHashUtils::mix(hash, snapshot.dependsOnGlobalTheme ? 1ULL : 0ULL);
+    for (int i = activeStart; i < chain.size(); ++i) {
+        const ThemeScope* scope = chain.at(i);
+        snapshot.layers.append(scope->toLayer());
+        hash = ScopeHashUtils::mix(hash, scope->scopeIdentity());
+        hash = ScopeHashUtils::mix(hash, scope->revision());
+
+        if (!scope->fixedPatch().isEmpty() || !scope->themePatches().isEmpty()
+            || scope->mode() == ScopeMode::Replace) {
+            snapshot.hasActiveScopePatches = true;
+        }
+    }
+    snapshot.scopeHash = hash;
+    return snapshot;
+}
+
+void ThemeBinding::rebindManager(ThemeContext* newContext) {
+    ThemeManager* nextManager = newContext ? &newContext->themeManager() : nullptr;
+    if (m_boundManager.data() == nextManager)
+        return;
+
+    if (m_boundManager)
+        m_boundManager->unregisterBinding(this);
+    m_boundManager = nextManager;
+    if (m_boundManager)
+        m_boundManager->registerBinding(this);
+}
+
+} // namespace animatedwidgets

@@ -42,6 +42,10 @@ target_link_libraries(tstbuttonstatecolors PRIVATE AnimatedWidgets::Widgets Qt${
 target_include_directories(tstbuttonstatecolors PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstbuttonstatecolors COMMAND tstbuttonstatecolors)
 
+add_executable(tstbuttontheme tstbuttontheme.cpp)
+target_link_libraries(tstbuttontheme PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tstbuttontheme COMMAND tstbuttontheme)
+
 add_executable(tsticonproperties tsticonproperties.cpp)
 target_link_libraries(tsticonproperties PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tsticonproperties PRIVATE "${PROJECT_SOURCE_DIR}/src")

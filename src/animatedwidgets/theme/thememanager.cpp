@@ -1,0 +1,382 @@
+#include "animatedwidgets/theme/thememanager.h"
+
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/themescope.h"
+
+#include <QCoreApplication>
+#include <QHash>
+#include <QSet>
+#include <QThread>
+#include <QWidget>
+
+namespace animatedwidgets {
+
+namespace {
+
+// Suspends updates only on top-level windows that were originally enabled, preserving disabled windows.
+class WindowUpdateBatch final {
+public:
+    explicit WindowUpdateBatch(const QVector<QPointer<ThemeBinding>>& bindings) {
+        QSet<QWidget*> seenWindows;
+        for (const QPointer<ThemeBinding>& binding : bindings) {
+            if (!binding)
+                continue;
+            QWidget* widget = binding->widget();
+            if (!widget || !widget->isVisible())
+                continue;
+            QWidget* topWindow = widget->window();
+            if (!topWindow || seenWindows.contains(topWindow))
+                continue;
+            seenWindows.insert(topWindow);
+            if (topWindow->updatesEnabled()) {
+                topWindow->setUpdatesEnabled(false);
+                m_suspendedWindows.append(topWindow);
+            }
+        }
+    }
+
+    ~WindowUpdateBatch() {
+        for (const QPointer<QWidget>& window : m_suspendedWindows) {
+            if (window)
+                window->setUpdatesEnabled(true);
+        }
+    }
+
+private:
+    QVector<QPointer<QWidget>> m_suspendedWindows;
+};
+
+} // namespace
+
+ThemeManager::ThemeManager(ThemeContext& context)
+    : m_context(context)
+{
+}
+
+bool ThemeManager::isGuiThread() {
+    return !QCoreApplication::instance() || QThread::currentThread() == QCoreApplication::instance()->thread();
+}
+
+ThemeManager& ThemeManager::instance() {
+    return ThemeContext::defaultContext().themeManager();
+}
+
+ThemeContext& ThemeManager::context() {
+    return m_context;
+}
+
+const ThemeContext& ThemeManager::context() const {
+    return m_context;
+}
+
+ThemePtr ThemeManager::theme() const {
+    return m_theme;
+}
+
+quint64 ThemeManager::revision() const {
+    return m_revision;
+}
+
+ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
+    ThemeCommitReport finalReport;
+    if (!isGuiThread()) {
+        ThemeCommitDiagnostic diag;
+        diag.field = QStringLiteral("thread");
+        diag.reason = QStringLiteral("ThemeManager::setTheme() must be called on the GUI thread");
+        finalReport.failedCount = 1;
+        finalReport.partialFailure = true;
+        finalReport.diagnostics.append(std::move(diag));
+        return finalReport;
+    }
+
+    if (m_destroying)
+        return finalReport;
+
+    // Last-Write-Wins for reentrant setTheme() calls triggered inside themeChanged listeners.
+    if (m_inTransaction) {
+        m_pendingTheme = theme;
+        m_hasPendingTheme = true;
+        finalReport.revision = m_revision;
+        finalReport.themeId = theme ? theme->id() : QString();
+        return finalReport;
+    }
+
+    m_inTransaction = true;
+    ThemePtr targetTheme = theme;
+    bool firstIteration = true;
+    QPointer<ThemeManager> selfGuard(this);
+
+    while (selfGuard) {
+        m_hasPendingTheme = false;
+        const bool isNewSnapshot = (targetTheme != m_theme);
+
+        if (isNewSnapshot) {
+            m_theme = targetTheme;
+            ++m_revision;
+            for (const QPointer<ThemeBinding>& binding : m_bindings) {
+                if (binding)
+                    binding->clearFailureState();
+            }
+
+            finalReport = commitTargets(m_bindings, true, false, false);
+            if (!selfGuard)
+                return finalReport;
+            emit themeChanged(m_theme);
+            if (!selfGuard)
+                return finalReport;
+            emit commitCompleted(finalReport);
+        } else {
+            // Re-submitting the identical snapshot only syncs currently visible, non-failed dirty bindings.
+            QVector<QPointer<ThemeBinding>> syncableVisible;
+            int deferredHidden = 0;
+            for (const QPointer<ThemeBinding>& binding : m_bindings) {
+                if (!binding || !binding->widget())
+                    continue;
+                if (!binding->isDirty())
+                    continue;
+                if (!binding->widget()->isVisible()) {
+                    ++deferredHidden;
+                    continue;
+                }
+                if (binding->isFailedForCurrentTarget())
+                    continue;
+                syncableVisible.append(binding);
+            }
+
+            if (syncableVisible.isEmpty()) {
+                if (firstIteration) {
+                    finalReport = ThemeCommitReport{};
+                    finalReport.revision = m_revision;
+                    finalReport.themeId = m_theme ? m_theme->id() : QString();
+                    finalReport.deferredHiddenCount = deferredHidden;
+                    finalReport.shortCircuited = true;
+                }
+            } else {
+                finalReport = commitTargets(syncableVisible, false, false, true);
+                finalReport.deferredHiddenCount += deferredHidden;
+                if (!selfGuard)
+                    return finalReport;
+                emit commitCompleted(finalReport);
+            }
+        }
+
+        if (!selfGuard)
+            return finalReport;
+        firstIteration = false;
+        if (!m_hasPendingTheme)
+            break;
+        targetTheme = std::move(m_pendingTheme);
+    }
+
+    if (selfGuard)
+        m_inTransaction = false;
+    return finalReport;
+}
+
+ThemeCommitReport ThemeManager::retryFailedBindings() {
+    ThemeCommitReport report;
+    if (!isGuiThread()) {
+        ThemeCommitDiagnostic diag;
+        diag.field = QStringLiteral("thread");
+        diag.reason = QStringLiteral("ThemeManager::retryFailedBindings() must be called on the GUI thread");
+        report.failedCount = 1;
+        report.partialFailure = true;
+        report.diagnostics.append(std::move(diag));
+        return report;
+    }
+
+    if (m_destroying)
+        return report;
+
+    QVector<QPointer<ThemeBinding>> failedTargets;
+    for (const QPointer<ThemeBinding>& binding : m_bindings) {
+        if (!binding || !binding->widget())
+            continue;
+        if (binding->isFailedForCurrentTarget()) {
+            binding->clearFailureState();
+            failedTargets.append(binding);
+        }
+    }
+
+    if (failedTargets.isEmpty()) {
+        report.revision = m_revision;
+        report.themeId = m_theme ? m_theme->id() : QString();
+        report.shortCircuited = true;
+        return report;
+    }
+
+    QPointer<ThemeManager> selfGuard(this);
+    report = commitTargets(failedTargets, false, true, false);
+    if (selfGuard)
+        emit commitCompleted(report);
+    return report;
+}
+
+void ThemeManager::registerBinding(ThemeBinding* binding) {
+    if (!binding || m_destroying)
+        return;
+    for (const QPointer<ThemeBinding>& existing : m_bindings) {
+        if (existing == binding)
+            return;
+    }
+    m_bindings.append(binding);
+}
+
+void ThemeManager::unregisterBinding(ThemeBinding* binding) {
+    for (int i = m_bindings.size() - 1; i >= 0; --i) {
+        if (!m_bindings.at(i) || m_bindings.at(i) == binding)
+            m_bindings.removeAt(i);
+    }
+}
+
+void ThemeManager::registerScope(ThemeScope* scope) {
+    if (!scope || m_destroying)
+        return;
+    for (const QPointer<ThemeScope>& existing : m_scopes) {
+        if (existing == scope)
+            return;
+    }
+    m_scopes.append(scope);
+}
+
+void ThemeManager::unregisterScope(ThemeScope* scope) {
+    for (int i = m_scopes.size() - 1; i >= 0; --i) {
+        if (!m_scopes.at(i) || m_scopes.at(i) == scope)
+            m_scopes.removeAt(i);
+    }
+}
+
+void ThemeManager::notifyScopeChanged(ThemeScope* scope) {
+    if (!isGuiThread() || m_destroying || !scope || !scope->rootWidget())
+        return;
+
+    QVector<QPointer<ThemeBinding>> affected;
+    for (const QPointer<ThemeBinding>& binding : m_bindings) {
+        if (!binding)
+            continue;
+        if (binding->isInSubtree(scope->rootWidget()) && binding->isDirty()) {
+            binding->clearFailureState();
+            affected.append(binding);
+        }
+    }
+
+    if (!affected.isEmpty()) {
+        QPointer<ThemeManager> selfGuard(this);
+        const ThemeCommitReport report = commitTargets(affected, false, false, false);
+        if (selfGuard)
+            emit commitCompleted(report);
+    }
+}
+
+void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
+    if (!root || !isGuiThread())
+        return;
+
+    const QList<ThemeBinding*> subtreeBindings = root->findChildren<ThemeBinding*>();
+    QHash<ThemeManager*, QVector<QPointer<ThemeBinding>>> grouped;
+    for (ThemeBinding* binding : subtreeBindings) {
+        if (!binding)
+            continue;
+        binding->markLocalDirty();
+        binding->refreshContextBinding();
+        if (ThemeContext* ctx = binding->context())
+            grouped[&ctx->themeManager()].append(binding);
+    }
+
+    for (auto it = grouped.begin(); it != grouped.end(); ++it) {
+        if (it.key() && !it.key()->m_destroying)
+            it.key()->commitTargets(it.value(), false, true, false);
+    }
+}
+
+void ThemeManager::rebindSubtreeContextsOnly(QWidget* root) {
+    if (!root || !isGuiThread())
+        return;
+
+    const QList<ThemeBinding*> subtreeBindings = root->findChildren<ThemeBinding*>();
+    for (ThemeBinding* binding : subtreeBindings) {
+        if (!binding)
+            continue;
+        binding->markLocalDirty();
+        binding->refreshContextBinding();
+    }
+}
+
+void ThemeManager::detachAllOnContextDestroy() {
+    m_destroying = true;
+
+    const QVector<QPointer<ThemeScope>> scopes = std::move(m_scopes);
+    m_scopes.clear();
+    const QVector<QPointer<ThemeBinding>> bindings = std::move(m_bindings);
+    m_bindings.clear();
+
+    for (const QPointer<ThemeScope>& scope : scopes) {
+        if (scope)
+            scope->handleContextDestroyed(&m_context);
+    }
+    for (const QPointer<ThemeBinding>& binding : bindings) {
+        if (binding)
+            binding->handleContextDestroyed(&m_context);
+    }
+}
+
+ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
+                                              bool includeNewlyRegistered, bool immediate,
+                                              bool skipAlreadyFailed) {
+    ThemeCommitReport report;
+    report.revision = m_revision;
+    report.themeId = m_theme ? m_theme->id() : QString();
+
+    QVector<QPointer<ThemeBinding>> queue = initialTargets;
+    QSet<ThemeBinding*> processed;
+
+    {
+        WindowUpdateBatch updateBatch(queue);
+
+        while (!queue.isEmpty()) {
+            const QVector<QPointer<ThemeBinding>> currentPass = std::move(queue);
+            queue.clear();
+
+            for (const QPointer<ThemeBinding>& binding : currentPass) {
+                if (!binding || processed.contains(binding.data()))
+                    continue;
+                processed.insert(binding.data());
+
+                QWidget* widget = binding->widget();
+                if (!widget)
+                    continue;
+                if (!binding->isDirty())
+                    continue;
+                if (!widget->isVisible()) {
+                    ++report.deferredHiddenCount;
+                    continue;
+                }
+                if (skipAlreadyFailed && binding->isFailedForCurrentTarget())
+                    continue;
+
+                ThemeCommitDiagnostic diag;
+                const ThemeBinding::SyncOutcome outcome = binding->syncNow(immediate, &diag);
+                if (outcome == ThemeBinding::SyncOutcome::Failed) {
+                    ++report.failedCount;
+                    report.partialFailure = true;
+                    report.diagnostics.append(std::move(diag));
+                } else if (outcome == ThemeBinding::SyncOutcome::Applied
+                           || outcome == ThemeBinding::SyncOutcome::Unchanged) {
+                    ++report.syncedCount;
+                }
+            }
+
+            if (includeNewlyRegistered) {
+                for (const QPointer<ThemeBinding>& candidate : m_bindings) {
+                    if (candidate && !processed.contains(candidate.data()))
+                        queue.append(candidate);
+                }
+            }
+        }
+    }
+
+    return report;
+}
+
+} // namespace animatedwidgets

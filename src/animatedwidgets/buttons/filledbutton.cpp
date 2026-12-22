@@ -1,4 +1,5 @@
 #include "animatedwidgets/buttons/filledbutton.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/utils/buttonstatecolors.h"
@@ -30,6 +31,7 @@ FilledButton::FilledButton(QWidget* parent)
     setSolidBackgroundColor(ButtonState::Normal, QColor("#3478f6"));
     setSolidBackgroundColor(ButtonState::Disabled, QColor("#e4e7ed"));
     refreshButtonState(true);
+    initThemeBinding();
 }
 
 FilledButton::~FilledButton() = default;
@@ -79,6 +81,7 @@ ButtonStateStyle FilledButton::normalStyle() const {
 
 void FilledButton::setNormalStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Normal, style.background());
+    recordExplicitContentColor(ButtonState::Normal, style.content());
     d->m_normalContent = style.content();
     refreshButtonState();
 }
@@ -89,6 +92,7 @@ ButtonStateStyle FilledButton::hoverStyle() const {
 
 void FilledButton::setHoverStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Hover, style.background());
+    recordExplicitContentColor(ButtonState::Hover, style.content());
     d->m_hoverContent = style.content();
     refreshButtonState();
 }
@@ -99,6 +103,7 @@ ButtonStateStyle FilledButton::pressedStyle() const {
 
 void FilledButton::setPressedStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Pressed, style.background());
+    recordExplicitContentColor(ButtonState::Pressed, style.content());
     d->m_pressedContent = style.content();
     refreshButtonState();
 }
@@ -109,6 +114,7 @@ ButtonStateStyle FilledButton::disabledStyle() const {
 
 void FilledButton::setDisabledStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Disabled, style.background());
+    recordExplicitContentColor(ButtonState::Disabled, style.content());
     d->m_disabledContent = style.content();
     refreshButtonState();
 }
@@ -119,6 +125,7 @@ ButtonStateStyle FilledButton::checkedStyle() const {
 
 void FilledButton::setCheckedStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Checked, style.background());
+    recordExplicitContentColor(ButtonState::Checked, style.content());
     d->m_checkedContent = style.content();
     refreshButtonState();
 }
@@ -128,6 +135,7 @@ QColor FilledButton::contentNormal() const {
 }
 
 void FilledButton::setContentNormal(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Normal, color);
     d->m_normalContent = color;
     refreshButtonState();
 }
@@ -137,6 +145,7 @@ QColor FilledButton::contentHover() const {
 }
 
 void FilledButton::setContentHover(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Hover, color);
     d->m_hoverContent = color;
     refreshButtonState();
 }
@@ -146,6 +155,7 @@ QColor FilledButton::contentPressed() const {
 }
 
 void FilledButton::setContentPressed(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Pressed, color);
     d->m_pressedContent = color;
     refreshButtonState();
 }
@@ -155,6 +165,7 @@ QColor FilledButton::contentDisabled() const {
 }
 
 void FilledButton::setContentDisabled(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Disabled, color);
     d->m_disabledContent = color;
     refreshButtonState();
 }
@@ -164,6 +175,7 @@ QColor FilledButton::contentChecked() const {
 }
 
 void FilledButton::setContentChecked(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Checked, color);
     d->m_checkedContent = color;
     refreshButtonState();
 }
@@ -173,7 +185,9 @@ int FilledButton::cornerRadius() const {
 }
 
 void FilledButton::setCornerRadius(int radius) {
-    d->m_cornerRadius = qMax(0, radius);
+    const int clamped = qMax(0, radius);
+    recordExplicitCornerRadius(clamped);
+    d->m_cornerRadius = clamped;
     updateGeometry();
     update();
 }
@@ -269,6 +283,40 @@ void FilledButton::initPaintOption(ButtonPaintOption& option) const {
     option.surface.background = animatedBackgroundColor();
     option.surface.drawBackground = true;
     option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
+}
+
+QString FilledButton::themeVariant() const {
+    return QStringLiteral("filled");
+}
+
+void FilledButton::captureButtonThemeDefaults(ResolvedStyle& defaults) const {
+    defaults.surface.content.normal = d->m_normalContent;
+    defaults.surface.content.hover = d->m_hoverContent;
+    defaults.surface.content.pressed = d->m_pressedContent;
+    defaults.surface.content.checked = d->m_checkedContent;
+    defaults.surface.content.disabled = d->m_disabledContent;
+    defaults.surface.cornerRadius = d->m_cornerRadius;
+}
+
+void FilledButton::applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff&,
+                                           bool& geometryChanged, bool& visualChanged) {
+    const auto updateColor = [&](QColor& member, const QColor& next) {
+        if (member != next) {
+            member = next;
+            visualChanged = true;
+        }
+    };
+    updateColor(d->m_normalContent, target.surface.content.normal);
+    updateColor(d->m_hoverContent, target.surface.content.hover);
+    updateColor(d->m_pressedContent, target.surface.content.pressed);
+    updateColor(d->m_checkedContent, target.surface.content.checked);
+    updateColor(d->m_disabledContent, target.surface.content.disabled);
+
+    const int nextRadius = qMax(0, target.surface.cornerRadius);
+    if (d->m_cornerRadius != nextRadius) {
+        d->m_cornerRadius = nextRadius;
+        geometryChanged = true;
+    }
 }
 
 } // namespace animatedwidgets

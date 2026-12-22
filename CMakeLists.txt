@@ -469,6 +469,19 @@ set(animatedwidgets_switches_sources
     src/animatedwidgets/switches/internal/switchstylepainter.h
 )
 
+set(animatedwidgets_theme_sources
+    include/animatedwidgets/theme/rendererregistry.h
+    src/animatedwidgets/theme/rendererregistry.cpp
+    include/animatedwidgets/theme/themebinding.h
+    src/animatedwidgets/theme/themebinding.cpp
+    include/animatedwidgets/theme/themecontext.h
+    src/animatedwidgets/theme/themecontext.cpp
+    include/animatedwidgets/theme/thememanager.h
+    src/animatedwidgets/theme/thememanager.cpp
+    include/animatedwidgets/theme/themescope.h
+    src/animatedwidgets/theme/themescope.cpp
+)
+
 set(animatedwidgets_utils_sources
     src/animatedwidgets/utils/checkablelayout.cpp
     src/animatedwidgets/utils/checkablelayout.h
@@ -519,6 +532,7 @@ add_library(AnimatedWidgetsWidgets
     ${animatedwidgets_shadow_sources}
     ${animatedwidgets_sliders_sources}
     ${animatedwidgets_switches_sources}
+    ${animatedwidgets_theme_sources}
     ${animatedwidgets_utils_sources}
 )
 add_library(AnimatedWidgets::Widgets ALIAS AnimatedWidgetsWidgets)

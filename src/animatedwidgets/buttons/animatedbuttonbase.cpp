@@ -4,7 +4,11 @@
 #include "animatedwidgets/effects/internal/pipelineeffectutils.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
@@ -18,32 +22,171 @@
 namespace animatedwidgets {
 namespace {
 
-int stateIndex(ButtonState state) {
-    switch (state) {
-    case ButtonState::Normal:
+class ButtonStateMapUtils final {
+public:
+    static int stateIndex(ButtonState state) {
+        switch (state) {
+            case ButtonState::Normal:
+                return 0;
+            case ButtonState::Hover:
+                return 1;
+            case ButtonState::Pressed:
+                return 2;
+            case ButtonState::Checked:
+                return 3;
+            case ButtonState::Disabled:
+                return 4;
+        }
         return 0;
-    case ButtonState::Hover:
-        return 1;
-    case ButtonState::Pressed:
-        return 2;
-    case ButtonState::Checked:
-        return 3;
-    case ButtonState::Disabled:
-        return 4;
     }
-    return 0;
+
+    static StateSlot toStateSlot(ButtonState state) {
+        switch (state) {
+            case ButtonState::Hover:
+                return StateSlot::Hover;
+            case ButtonState::Pressed:
+                return StateSlot::Pressed;
+            case ButtonState::Checked:
+                return StateSlot::Checked;
+            case ButtonState::Disabled:
+                return StateSlot::Disabled;
+            case ButtonState::Normal:
+                break;
+        }
+        return StateSlot::Normal;
+    }
+
+    static ButtonState toButtonState(StateSlot slot) {
+        switch (slot) {
+            case StateSlot::Hover:
+                return ButtonState::Hover;
+            case StateSlot::Pressed:
+                return ButtonState::Pressed;
+            case StateSlot::Checked:
+                return ButtonState::Checked;
+            case StateSlot::Disabled:
+                return ButtonState::Disabled;
+            case StateSlot::Normal:
+                break;
+        }
+        return ButtonState::Normal;
+    }
+};
+
+int stateIndex(ButtonState state) {
+    return ButtonStateMapUtils::stateIndex(state);
 }
 
 } // namespace
 
-struct AnimatedButtonBase::Private {
+struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
     explicit Private(AnimatedButtonBase* owner)
-        : m_backgroundTransition(owner)
+        : m_owner(owner)
+        , m_backgroundTransition(owner)
         , m_borderTransition(owner)
         , m_contentTransition(owner)
         , m_backgroundFillTransition(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
+    }
+
+    ResolvedStyle captureThemeDefaults() const override {
+        ResolvedStyle defaults;
+        for (const StateSlot slot : kAllStateSlots) {
+            const ButtonState state = ButtonStateMapUtils::toButtonState(slot);
+            defaults.surface.background.at(slot) = m_backgroundFills[stateIndex(state)];
+        }
+        defaults.surface.animationDuration = m_animationDuration;
+        defaults.renderer = RendererSpec::defaultRenderer();
+        m_owner->captureButtonThemeDefaults(defaults);
+        return defaults;
+    }
+
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
+                                          bool immediate, bool forceFullSync,
+                                          bool forceRendererRebind, QString* errorOut) override {
+        // Resolve renderer up front before mutating any widget properties so precheck failure preserves live state.
+        bool rendererUpdated = false;
+        RendererPtr nextRenderer = m_renderer;
+        if (forceFullSync || forceRendererRebind || diff.renderer.has_value()) {
+            if (target.renderer.isDefault()) {
+                nextRenderer.reset();
+                rendererUpdated = true;
+            } else if (target.renderer.runtimeIdentity != 0) {
+                if (m_explicitRenderer
+                    && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == target.renderer.runtimeIdentity) {
+                    nextRenderer = m_explicitRenderer;
+                    rendererUpdated = true;
+                } else {
+                    if (errorOut)
+                        *errorOut = QStringLiteral("Runtime button renderer handle is no longer available");
+                    return AdapterApplyResult::PrecheckFailed;
+                }
+            } else {
+                ThemeContext* ctx = m_themeBinding ? m_themeBinding->context() : &ThemeContext::defaultContext();
+                QPointer<AnimatedButtonBase> ownerGuard(m_owner);
+                bool ok = false;
+                const RendererPtr created = ctx->rendererRegistry().createButtonRenderer(
+                    target.renderer, &ok, errorOut);
+                if (!ownerGuard)
+                    return AdapterApplyResult::Destroyed;
+                if (!ok)
+                    return AdapterApplyResult::PrecheckFailed;
+                nextRenderer = created;
+                rendererUpdated = true;
+            }
+        }
+
+        bool geometryChanged = false;
+        bool visualChanged = false;
+        bool stateRefreshNeeded = false;
+
+        if (forceFullSync || diff.animationDuration.has_value()) {
+            const int clamped = qMax(0, target.surface.animationDuration);
+            if (m_animationDuration != clamped) {
+                m_animationDuration = clamped;
+                for (auto* transition : {&m_backgroundTransition, &m_borderTransition, &m_contentTransition})
+                    transition->setDuration(m_animationDuration);
+                m_backgroundFillTransition.setDuration(m_animationDuration);
+                stateRefreshNeeded = true;
+            }
+        }
+
+        if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
+            for (const StateSlot slot : kAllStateSlots) {
+                const int idx = stateIndex(ButtonStateMapUtils::toButtonState(slot));
+                if (!ResolvedSurface::fillsEqual(m_backgroundFills[idx], target.surface.background.at(slot))) {
+                    m_backgroundFills[idx] = target.surface.background.at(slot);
+                    stateRefreshNeeded = true;
+                    visualChanged = true;
+                }
+            }
+        }
+
+        const bool prevColorDiff = diff.categories.testFlag(StyleChangeCategory::Color);
+        m_owner->applyButtonThemeSurface(target, diff, geometryChanged, visualChanged);
+        if (forceFullSync || prevColorDiff)
+            stateRefreshNeeded = true;
+
+        if (rendererUpdated) {
+            const RendererPtr previousRenderer = m_owner->buttonRenderer();
+            m_renderer = nextRenderer;
+            if (previousRenderer != m_owner->buttonRenderer()) {
+                geometryChanged = true;
+                visualChanged = true;
+            }
+        }
+
+        if (geometryChanged)
+            m_owner->updateGeometry();
+        if (stateRefreshNeeded)
+            m_owner->refreshButtonState(immediate || !m_owner->isVisible() || m_animationDuration == 0);
+        if (visualChanged || geometryChanged)
+            m_owner->update();
+
+        return (geometryChanged || visualChanged || stateRefreshNeeded)
+            ? AdapterApplyResult::Applied
+            : AdapterApplyResult::Unchanged;
     }
 
     bool hasAnyBackgroundFill() const {
@@ -97,6 +240,7 @@ struct AnimatedButtonBase::Private {
         return SurfaceFill::none();
     }
 
+    AnimatedButtonBase* m_owner = nullptr;
     ValueTransition m_backgroundTransition;
     ValueTransition m_borderTransition;
     ValueTransition m_contentTransition;
@@ -104,6 +248,8 @@ struct AnimatedButtonBase::Private {
     std::array<SurfaceFill, 5> m_backgroundFills;
     std::unique_ptr<SurfacePipeline> m_pipeline;
     RendererPtr m_renderer;
+    RendererPtr m_explicitRenderer;
+    ThemeBinding* m_themeBinding = nullptr;
     int m_animationDuration = 300;
     int m_darkerStep = 15;
     bool m_animateContentColor = false;
@@ -129,14 +275,24 @@ AnimatedButtonBase::AnimatedButtonBase(QWidget* parent)
     connect(this, &QPushButton::toggled, this, [this] { refreshButtonState(); });
 }
 
-AnimatedButtonBase::~AnimatedButtonBase() = default;
+AnimatedButtonBase::~AnimatedButtonBase() {
+    if (d && d->m_themeBinding) {
+        delete d->m_themeBinding;
+        d->m_themeBinding = nullptr;
+    }
+}
 
 int AnimatedButtonBase::animationDuration() const {
     return d->m_animationDuration;
 }
 
 void AnimatedButtonBase::setAnimationDuration(int duration) {
-    d->m_animationDuration = qMax(0, duration);
+    const int clamped = qMax(0, duration);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [clamped](StyleRulePatch& patch) { patch.surface().animationDuration = clamped; }, false);
+    }
+    d->m_animationDuration = clamped;
     for (auto* transition : {&d->m_backgroundTransition, &d->m_borderTransition, &d->m_contentTransition}) {
         transition->setDuration(d->m_animationDuration);
     }
@@ -178,6 +334,11 @@ SurfaceFill AnimatedButtonBase::backgroundFill(ButtonState state) const {
 }
 
 void AnimatedButtonBase::setBackgroundFill(ButtonState state, const SurfaceFill& fill) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+        d->m_themeBinding->editExplicitOverrides(
+            [slot, &fill](StyleRulePatch& patch) { patch.surface().background.at(slot) = fill; }, false);
+    }
     SurfaceFill& slot = d->m_backgroundFills[stateIndex(state)];
     if (slot == fill)
         return;
@@ -195,6 +356,14 @@ void AnimatedButtonBase::clearBackgroundFill(ButtonState state) {
 }
 
 void AnimatedButtonBase::clearBackgroundFills() {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [](StyleRulePatch& patch) {
+                for (const StateSlot slot : kAllStateSlots)
+                    patch.surface().background.at(slot) = SurfaceFill::none();
+            },
+            false);
+    }
     bool changed = false;
     for (SurfaceFill& fill : d->m_backgroundFills) {
         if (!fill.isEmpty()) {
@@ -599,6 +768,20 @@ void AnimatedButtonBase::setSolidBackgroundColor(ButtonState state, const QColor
 }
 
 void AnimatedButtonBase::setButtonRenderer(const RendererPtr& renderer) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_explicitRenderer = renderer;
+        d->m_themeBinding->editExplicitOverrides(
+            [&renderer](StyleRulePatch& patch) {
+                if (renderer) {
+                    patch.setRenderer(
+                        RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                } else {
+                    patch.setRenderer(RendererSpec::defaultRenderer());
+                }
+            },
+            false);
+    }
+
     const auto previous = buttonRenderer();
     d->m_renderer = renderer;
     if (previous != buttonRenderer()) {
@@ -616,7 +799,155 @@ void AnimatedButtonBase::resetButtonRenderer() {
     setButtonRenderer({});
 }
 
+QString AnimatedButtonBase::styleRole() const {
+    return d->m_themeBinding ? d->m_themeBinding->role() : QString();
+}
+
+void AnimatedButtonBase::setStyleRole(const QString& role) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setRole(role);
+}
+
+ThemeContext* AnimatedButtonBase::themeContext() const {
+    return d->m_themeBinding ? d->m_themeBinding->context() : &ThemeContext::defaultContext();
+}
+
+void AnimatedButtonBase::setThemeContext(ThemeContext* context) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setExplicitContext(context);
+}
+
+const ThemeBinding* AnimatedButtonBase::themeBinding() const {
+    return d->m_themeBinding;
+}
+
+void AnimatedButtonBase::resetThemeOverrides() {
+    d->m_explicitRenderer.reset();
+    if (d->m_themeBinding)
+        d->m_themeBinding->resetExplicitOverrides();
+}
+
+void AnimatedButtonBase::clearBackgroundOverride(ButtonState state) {
+    if (!d->m_themeBinding)
+        return;
+    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    d->m_themeBinding->editExplicitOverrides(
+        [slot](StyleRulePatch& patch) {
+            patch.surface().background.at(slot) = StylePatchValue<SurfaceFill>::inherit();
+        },
+        true);
+}
+
+void AnimatedButtonBase::clearBorderOverride(ButtonState state) {
+    if (!d->m_themeBinding)
+        return;
+    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    d->m_themeBinding->editExplicitOverrides(
+        [slot](StyleRulePatch& patch) {
+            patch.surface().border.at(slot) = StylePatchValue<QColor>::inherit();
+        },
+        true);
+}
+
+void AnimatedButtonBase::clearContentOverride(ButtonState state) {
+    if (!d->m_themeBinding)
+        return;
+    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    d->m_themeBinding->editExplicitOverrides(
+        [slot](StyleRulePatch& patch) {
+            patch.surface().content.at(slot) = StylePatchValue<QColor>::inherit();
+        },
+        true);
+}
+
+void AnimatedButtonBase::clearCornerRadiusOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitOverrides(
+        [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); },
+        true);
+}
+
+void AnimatedButtonBase::clearBorderWidthOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitOverrides(
+        [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); },
+        true);
+}
+
+void AnimatedButtonBase::clearAnimationDurationOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitOverrides(
+        [](StyleRulePatch& patch) { patch.surface().animationDuration = StylePatchValue<int>::inherit(); },
+        true);
+}
+
+void AnimatedButtonBase::clearRendererOverride() {
+    d->m_explicitRenderer.reset();
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitOverrides(
+        [](StyleRulePatch& patch) { patch.renderer() = PatchValue<RendererSpec>::inherit(); },
+        true);
+}
+
+void AnimatedButtonBase::initThemeBinding() {
+    if (d->m_themeBinding)
+        return;
+    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("button"), themeVariant()), d.get());
+}
+
+bool AnimatedButtonBase::isApplyingTheme() const {
+    return d->m_themeBinding && d->m_themeBinding->isApplying();
+}
+
+void AnimatedButtonBase::recordExplicitCornerRadius(int radius) {
+    if (!d->m_themeBinding || d->m_themeBinding->isApplying())
+        return;
+    const int clamped = qMax(0, radius);
+    d->m_themeBinding->editExplicitOverrides(
+        [clamped](StyleRulePatch& patch) { patch.surface().cornerRadius = clamped; }, false);
+}
+
+void AnimatedButtonBase::recordExplicitBorderWidth(qreal width) {
+    if (!d->m_themeBinding || d->m_themeBinding->isApplying())
+        return;
+    const qreal clamped = qMax(qreal(0), width);
+    d->m_themeBinding->editExplicitOverrides(
+        [clamped](StyleRulePatch& patch) { patch.surface().borderWidth = clamped; }, false);
+}
+
+void AnimatedButtonBase::recordExplicitBorderColor(ButtonState state, const QColor& color) {
+    if (!d->m_themeBinding || d->m_themeBinding->isApplying())
+        return;
+    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    d->m_themeBinding->editExplicitOverrides(
+        [slot, color](StyleRulePatch& patch) { patch.surface().border.at(slot) = color; }, false);
+}
+
+void AnimatedButtonBase::recordExplicitContentColor(ButtonState state, const QColor& color) {
+    if (!d->m_themeBinding || d->m_themeBinding->isApplying())
+        return;
+    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    d->m_themeBinding->editExplicitOverrides(
+        [slot, color](StyleRulePatch& patch) { patch.surface().content.at(slot) = color; }, false);
+}
+
+QString AnimatedButtonBase::themeVariant() const {
+    return {};
+}
+
+void AnimatedButtonBase::captureButtonThemeDefaults(ResolvedStyle&) const {
+}
+
+void AnimatedButtonBase::applyButtonThemeSurface(const ResolvedStyle&, const StyleDiff&, bool&, bool&) {
+}
+
 QSize AnimatedButtonBase::sizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     ensurePolished();
     const auto renderer = buttonRenderer();
     ButtonLayoutOption option;

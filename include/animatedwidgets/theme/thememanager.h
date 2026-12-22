@@ -1,0 +1,85 @@
+#pragma once
+
+#include "animatedwidgets/style/theme.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QVector>
+
+class QWidget;
+
+namespace animatedwidgets {
+
+class ThemeBinding;
+class ThemeContext;
+class ThemeScope;
+
+struct ThemeCommitDiagnostic {
+    QPointer<QWidget> widget;
+    QString selector;
+    QString field;
+    QString reason;
+};
+
+struct ThemeCommitReport {
+    quint64 revision = 0;
+    QString themeId;
+    int syncedCount = 0;
+    int deferredHiddenCount = 0;
+    int failedCount = 0;
+    bool partialFailure = false;
+    bool shortCircuited = false;
+    QVector<ThemeCommitDiagnostic> diagnostics;
+};
+
+// Transactional theme publisher owned by a ThemeContext; ThemeManager::instance() accesses defaultContext().
+class ThemeManager : public QObject {
+    Q_OBJECT
+
+public:
+    static ThemeManager& instance();
+
+    ThemeContext& context();
+    const ThemeContext& context() const;
+
+    ThemePtr theme() const;
+    quint64 revision() const;
+
+    ThemeCommitReport setTheme(const ThemePtr& theme);
+    ThemeCommitReport retryFailedBindings();
+
+    void registerBinding(ThemeBinding* binding);
+    void unregisterBinding(ThemeBinding* binding);
+    void registerScope(ThemeScope* scope);
+    void unregisterScope(ThemeScope* scope);
+    void notifyScopeChanged(ThemeScope* scope);
+
+    static void notifySubtreeTopologyChanged(QWidget* root);
+    static void rebindSubtreeContextsOnly(QWidget* root);
+
+signals:
+    void themeChanged(const animatedwidgets::ThemePtr& theme);
+    void commitCompleted(const animatedwidgets::ThemeCommitReport& report);
+
+private:
+    friend class ThemeContext;
+    explicit ThemeManager(ThemeContext& context);
+
+    static bool isGuiThread();
+    void detachAllOnContextDestroy();
+    ThemeCommitReport commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
+                                    bool includeNewlyRegistered, bool immediate, bool skipAlreadyFailed);
+
+    ThemeContext& m_context;
+    ThemePtr m_theme;
+    quint64 m_revision = 0;
+    QVector<QPointer<ThemeBinding>> m_bindings;
+    QVector<QPointer<ThemeScope>> m_scopes;
+    bool m_destroying = false;
+    bool m_inTransaction = false;
+    bool m_hasPendingTheme = false;
+    ThemePtr m_pendingTheme;
+};
+
+} // namespace animatedwidgets

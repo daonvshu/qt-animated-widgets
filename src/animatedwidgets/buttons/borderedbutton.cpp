@@ -1,4 +1,5 @@
 #include "animatedwidgets/buttons/borderedbutton.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/utils/iconspin.h"
 
 #include "animatedwidgets/utils/buttonstatecolors.h"
@@ -36,6 +37,7 @@ BorderedButton::BorderedButton(QWidget* parent)
     setSolidBackgroundColor(ButtonState::Normal, QColor("#ffffff"));
     setSolidBackgroundColor(ButtonState::Disabled, QColor("#f2f3f5"));
     refreshButtonState(true);
+    initThemeBinding();
 }
 
 BorderedButton::~BorderedButton() = default;
@@ -85,6 +87,8 @@ ButtonStateStyle BorderedButton::normalStyle() const {
 
 void BorderedButton::setNormalStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Normal, style.background());
+    recordExplicitBorderColor(ButtonState::Normal, style.border());
+    recordExplicitContentColor(ButtonState::Normal, style.content());
     d->m_normalBorder = style.border();
     d->m_normalContent = style.content();
     refreshButtonState();
@@ -96,6 +100,8 @@ ButtonStateStyle BorderedButton::hoverStyle() const {
 
 void BorderedButton::setHoverStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Hover, style.background());
+    recordExplicitBorderColor(ButtonState::Hover, style.border());
+    recordExplicitContentColor(ButtonState::Hover, style.content());
     d->m_hoverBorder = style.border();
     d->m_hoverContent = style.content();
     refreshButtonState();
@@ -107,6 +113,8 @@ ButtonStateStyle BorderedButton::pressedStyle() const {
 
 void BorderedButton::setPressedStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Pressed, style.background());
+    recordExplicitBorderColor(ButtonState::Pressed, style.border());
+    recordExplicitContentColor(ButtonState::Pressed, style.content());
     d->m_pressedBorder = style.border();
     d->m_pressedContent = style.content();
     refreshButtonState();
@@ -118,6 +126,8 @@ ButtonStateStyle BorderedButton::disabledStyle() const {
 
 void BorderedButton::setDisabledStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Disabled, style.background());
+    recordExplicitBorderColor(ButtonState::Disabled, style.border());
+    recordExplicitContentColor(ButtonState::Disabled, style.content());
     d->m_disabledBorder = style.border();
     d->m_disabledContent = style.content();
     refreshButtonState();
@@ -129,6 +139,8 @@ ButtonStateStyle BorderedButton::checkedStyle() const {
 
 void BorderedButton::setCheckedStyle(const ButtonStateStyle& style) {
     setSolidBackgroundColor(ButtonState::Checked, style.background());
+    recordExplicitBorderColor(ButtonState::Checked, style.border());
+    recordExplicitContentColor(ButtonState::Checked, style.content());
     d->m_checkedBorder = style.border();
     d->m_checkedContent = style.content();
     refreshButtonState();
@@ -139,6 +151,7 @@ QColor BorderedButton::borderNormal() const {
 }
 
 void BorderedButton::setBorderNormal(const QColor& color) {
+    recordExplicitBorderColor(ButtonState::Normal, color);
     d->m_normalBorder = color;
     refreshButtonState();
 }
@@ -148,6 +161,7 @@ QColor BorderedButton::borderHover() const {
 }
 
 void BorderedButton::setBorderHover(const QColor& color) {
+    recordExplicitBorderColor(ButtonState::Hover, color);
     d->m_hoverBorder = color;
     refreshButtonState();
 }
@@ -157,6 +171,7 @@ QColor BorderedButton::borderPressed() const {
 }
 
 void BorderedButton::setBorderPressed(const QColor& color) {
+    recordExplicitBorderColor(ButtonState::Pressed, color);
     d->m_pressedBorder = color;
     refreshButtonState();
 }
@@ -166,6 +181,7 @@ QColor BorderedButton::borderDisabled() const {
 }
 
 void BorderedButton::setBorderDisabled(const QColor& color) {
+    recordExplicitBorderColor(ButtonState::Disabled, color);
     d->m_disabledBorder = color;
     refreshButtonState();
 }
@@ -175,6 +191,7 @@ QColor BorderedButton::borderChecked() const {
 }
 
 void BorderedButton::setBorderChecked(const QColor& color) {
+    recordExplicitBorderColor(ButtonState::Checked, color);
     d->m_checkedBorder = color;
     refreshButtonState();
 }
@@ -184,6 +201,7 @@ QColor BorderedButton::contentNormal() const {
 }
 
 void BorderedButton::setContentNormal(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Normal, color);
     d->m_normalContent = color;
     refreshButtonState();
 }
@@ -193,6 +211,7 @@ QColor BorderedButton::contentHover() const {
 }
 
 void BorderedButton::setContentHover(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Hover, color);
     d->m_hoverContent = color;
     refreshButtonState();
 }
@@ -202,6 +221,7 @@ QColor BorderedButton::contentPressed() const {
 }
 
 void BorderedButton::setContentPressed(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Pressed, color);
     d->m_pressedContent = color;
     refreshButtonState();
 }
@@ -211,6 +231,7 @@ QColor BorderedButton::contentDisabled() const {
 }
 
 void BorderedButton::setContentDisabled(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Disabled, color);
     d->m_disabledContent = color;
     refreshButtonState();
 }
@@ -220,6 +241,7 @@ QColor BorderedButton::contentChecked() const {
 }
 
 void BorderedButton::setContentChecked(const QColor& color) {
+    recordExplicitContentColor(ButtonState::Checked, color);
     d->m_checkedContent = color;
     refreshButtonState();
 }
@@ -229,7 +251,9 @@ int BorderedButton::cornerRadius() const {
 }
 
 void BorderedButton::setCornerRadius(int radius) {
-    d->m_cornerRadius = qMax(0, radius);
+    const int clamped = qMax(0, radius);
+    recordExplicitCornerRadius(clamped);
+    d->m_cornerRadius = clamped;
     updateGeometry();
     update();
 }
@@ -239,7 +263,9 @@ qreal BorderedButton::borderWidth() const {
 }
 
 void BorderedButton::setBorderWidth(qreal width) {
-    d->m_borderWidth = qMax(qreal(0), width);
+    const qreal clamped = qMax(qreal(0), width);
+    recordExplicitBorderWidth(clamped);
+    d->m_borderWidth = clamped;
     updateGeometry();
     update();
 }
@@ -343,6 +369,56 @@ void BorderedButton::initPaintOption(ButtonPaintOption& option) const {
     option.surface.drawBackground = true;
     option.surface.drawBorder = true;
     option.content.iconRotation = d->m_iconSpin.angle(d->m_iconRotation);
+}
+
+QString BorderedButton::themeVariant() const {
+    return QStringLiteral("bordered");
+}
+
+void BorderedButton::captureButtonThemeDefaults(ResolvedStyle& defaults) const {
+    defaults.surface.border.normal = d->m_normalBorder;
+    defaults.surface.border.hover = d->m_hoverBorder;
+    defaults.surface.border.pressed = d->m_pressedBorder;
+    defaults.surface.border.checked = d->m_checkedBorder;
+    defaults.surface.border.disabled = d->m_disabledBorder;
+    defaults.surface.content.normal = d->m_normalContent;
+    defaults.surface.content.hover = d->m_hoverContent;
+    defaults.surface.content.pressed = d->m_pressedContent;
+    defaults.surface.content.checked = d->m_checkedContent;
+    defaults.surface.content.disabled = d->m_disabledContent;
+    defaults.surface.cornerRadius = d->m_cornerRadius;
+    defaults.surface.borderWidth = d->m_borderWidth;
+}
+
+void BorderedButton::applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff&,
+                                             bool& geometryChanged, bool& visualChanged) {
+    const auto updateColor = [&](QColor& member, const QColor& next) {
+        if (member != next) {
+            member = next;
+            visualChanged = true;
+        }
+    };
+    updateColor(d->m_normalBorder, target.surface.border.normal);
+    updateColor(d->m_hoverBorder, target.surface.border.hover);
+    updateColor(d->m_pressedBorder, target.surface.border.pressed);
+    updateColor(d->m_checkedBorder, target.surface.border.checked);
+    updateColor(d->m_disabledBorder, target.surface.border.disabled);
+    updateColor(d->m_normalContent, target.surface.content.normal);
+    updateColor(d->m_hoverContent, target.surface.content.hover);
+    updateColor(d->m_pressedContent, target.surface.content.pressed);
+    updateColor(d->m_checkedContent, target.surface.content.checked);
+    updateColor(d->m_disabledContent, target.surface.content.disabled);
+
+    const int nextRadius = qMax(0, target.surface.cornerRadius);
+    if (d->m_cornerRadius != nextRadius) {
+        d->m_cornerRadius = nextRadius;
+        geometryChanged = true;
+    }
+    const qreal nextBorderWidth = qMax(qreal(0), target.surface.borderWidth);
+    if (!qFuzzyCompare(d->m_borderWidth + 1.0, nextBorderWidth + 1.0)) {
+        d->m_borderWidth = nextBorderWidth;
+        geometryChanged = true;
+    }
 }
 
 } // namespace animatedwidgets

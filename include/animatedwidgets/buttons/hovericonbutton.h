@@ -54,6 +54,10 @@ protected:
     void initLayoutOption(ButtonLayoutOption& option) const override;
     void initPaintOption(ButtonPaintOption& option) const override;
     void updateAnimationTargets(bool immediate) override;
+    QString themeVariant() const override;
+    void captureButtonThemeDefaults(ResolvedStyle& defaults) const override;
+    void applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff& diff,
+                                 bool& geometryChanged, bool& visualChanged) override;
 
 private:
     friend class IconLineEdit;
