@@ -33,6 +33,13 @@ Treat the thresholds below as review triggers rather than rigid limits; relax th
 - For buttons, fill the surface path directly and stroke its centerline. Avoid clipping and filling the same antialiased path twice. Intersect icon and text clips with the incoming clip. Preserve the incoming clip for overlays and let the renderer opt into clipping to the surface outline.
 - Prefer `QSharedPointer<const Renderer>` for shared renderers. Hold a strong reference for the entire frame and keep per-widget mutable state in the widget or its effects.
 
+# Commit Messages
+
+- Format commit subjects in Conventional Commits style: `<type>(<scope>): <summary>`.
+- Use lowercase `<type>` (`feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`) and lowercase `<scope>` matching the touched module or area (e.g. `buttons`, `inputs`, `comboboxes`, `shadow`, `glass`, `effects`, `style`, `styleeditor`, `widgets`). Join multiple scopes with commas and no spaces (e.g. `refactor(progressbars,sliders): ...`).
+- Write `<summary>` in concise imperative English starting with a lowercase verb (e.g. `add`, `fix`, `migrate`, `extract`, `remove`), with no trailing period and no conversational language.
+- When a commit needs extra context, leave a blank line after the subject and add a brief body explaining the key behavioral or structural changes.
+
 # Dependency Policy
 
 - This repository is a general-purpose widget library, not a business application. The `mimir-kb` skill and its dependency baseline and selection requirements do not apply to work in this repository.
