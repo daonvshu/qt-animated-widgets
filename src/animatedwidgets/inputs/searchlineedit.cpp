@@ -5,6 +5,7 @@
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/textsearchutils.h"
 
 #include <QAbstractItemModel>
@@ -328,7 +329,12 @@ void SearchLineEdit::setPopupScrollBarStyleSheet(const QString& styleSheet) {
 void SearchLineEdit::setGlassStyle(const GlassStyle& style) {
     IconLineEdit::setGlassStyle(style);
     if (d->popup)
-        d->popup->setGlassStyle(style);
+        d->popup->setInheritedGlassBase(style);
+}
+
+void SearchLineEdit::onThemeGlassChanged() {
+    if (d->popup)
+        d->popup->setInheritedGlassBase(glassStyle());
 }
 
 void SearchLineEdit::ensurePopup() {
@@ -347,13 +353,18 @@ void SearchLineEdit::ensurePopup() {
     d->popup->setWindowFlags((d->popup->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask))
                           | Qt::Tool | Qt::WindowDoesNotAcceptFocus);
     d->popup->setAttribute(Qt::WA_ShowWithoutActivating);
+    ThemeBinding::ensureCurrent(this, nullptr, true);
+    d->popup->setGlassBackdropOwner(this);
+    if (const ThemeBinding* binding = themeBinding(); binding && binding->explicitContext())
+        d->popup->setThemeContext(binding->explicitContext());
+    if (isGlassEnabled())
+        d->popup->setInheritedGlassBase(glassStyle());
     applyPopupStyle();
     if (d->m_popupScrollBarStyle)
         d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_popupScrollBarStyleSheet.isNull())
         d->popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
-    d->popup->setGlassBackdropOwner(this);
-    d->popup->setGlassStyle(glassStyle());
+    ThemeBinding::ensureCurrent(d->popup, this, true);
 
     d->suggestionModel = new QStandardItemModel(d->popup);
     d->popup->setModel(d->suggestionModel);

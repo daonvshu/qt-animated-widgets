@@ -22,6 +22,31 @@
 
 namespace animatedwidgets {
 
+class GlassSurface;
+
+struct ThemeApplyContext {
+    const ResolvedStyle& target;
+    const StyleDiff& diff;
+    bool immediate = false;
+    bool forceFullSync = false;
+    bool forceRendererRebind = false;
+    bool forceEffectsRebind = false;
+    QString* errorOut = nullptr;
+};
+
+struct ThemeApplyChanges {
+    bool geometryChanged = false;
+    bool scrollBarLayoutChanged = false;
+    bool visualChanged = false;
+    bool stateRefreshNeeded = false;
+    bool paletteChanged = false;
+    bool glassChanged = false;
+
+    bool anyApplied() const {
+        return geometryChanged || visualChanged || stateRefreshNeeded || paletteChanged || glassChanged;
+    }
+};
+
 // Reusable helper managing per-effect field overrides, two-phase ThemeManaged/ExplicitOwned reconciliation,
 // and ResolvedGlass <-> GlassStyle synchronization for any SurfacePipeline-backed widget.
 class PipelineEffectSync {
@@ -59,6 +84,13 @@ public:
     static ResolvedGlass glassToResolved(const GlassStyle& style);
     static ResolvedGlass captureGlassDefaults(const SurfacePipeline* pipeline);
     static ResolvedGlass mergeGlassPatch(ResolvedGlass base, const GlassPatch& patch);
+    static qreal clampGlassBlurRadius(double value);
+    static qreal clampGlassDownsampleRatio(double value);
+    static qreal clampGlassSaturation(double value);
+    static qreal clampGlassBrightness(double value);
+    static qreal clampGlassHueDegrees(double value);
+    static ResolvedGlass sanitizedResolvedGlass(const GlassStyle& style);
+    static GlassSurface* ensureGlassInitialized(SurfacePipeline* pipeline, ThemeBinding* binding);
     static bool applyGlass(SurfacePipeline* pipeline, const ResolvedGlass& target, bool forceSync);
 
     std::optional<bool> enabledOverride(const QString& effectId) const;

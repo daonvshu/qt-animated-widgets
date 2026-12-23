@@ -38,13 +38,29 @@ struct BasePopupDlg::Private {
 };
 
 BasePopupDlg::BasePopupDlg(QWidget* parent)
-    : ShadowWidget(parent)
+    : BasePopupDlg(parent, false)
+{
+}
+
+BasePopupDlg::BasePopupDlg(QWidget* parent, bool deferThemeInit)
+    : ShadowWidget(parent, true)
     , d(new Private)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlags(windowFlags() | Qt::Popup | Qt::WindowStaysOnTopHint | Qt::NoDropShadowWindowHint | Qt::FramelessWindowHint);
     setPopupAnimation(new FadeSlidePopupAnimation);
+    if (!deferThemeInit)
+        initThemeBinding();
+}
+
+QString BasePopupDlg::themeFamily() const {
+    return QStringLiteral("popup");
+}
+
+void BasePopupDlg::onThemeGeometryChanged() {
+    if (isVisible())
+        updatePopupPlacement();
 }
 
 BasePopupDlg::~BasePopupDlg() {
@@ -54,6 +70,7 @@ BasePopupDlg::~BasePopupDlg() {
 
 void BasePopupDlg::moveTo(const QPoint& pos, Qt::Edge edgeAlign, Qt::Alignment posAlign) {
     d->m_anchorTarget = nullptr;
+    setThemeAnchorWidget(nullptr);
     d->m_initPos = pos;
     d->m_hasPlacementRequest = true;
     d->m_hasAnchorRect = false;
@@ -83,26 +100,31 @@ void BasePopupDlg::moveToTarget(const QWidget* target, Qt::Edge edgeAlign, Qt::A
     if (!target)
         return;
     d->m_anchorTarget = const_cast<QWidget*>(target);
+    setThemeAnchorWidget(d->m_anchorTarget.data());
     moveToTargetRect(QRect(target->mapToGlobal(QPoint()), target->size()), edgeAlign, posAlign, offset);
 }
 
 void BasePopupDlg::moveToTargetBottom(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
     d->m_anchorTarget = nullptr;
+    setThemeAnchorWidget(nullptr);
     moveToTargetRect(rect, Qt::TopEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetTop(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
     d->m_anchorTarget = nullptr;
+    setThemeAnchorWidget(nullptr);
     moveToTargetRect(rect, Qt::BottomEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetLeft(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
     d->m_anchorTarget = nullptr;
+    setThemeAnchorWidget(nullptr);
     moveToTargetRect(rect, Qt::RightEdge, posAlign, QPoint(xOffset, 0));
 }
 
 void BasePopupDlg::moveToTargetRight(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
     d->m_anchorTarget = nullptr;
+    setThemeAnchorWidget(nullptr);
     moveToTargetRect(rect, Qt::LeftEdge, posAlign, QPoint(xOffset, 0));
 }
 
@@ -151,6 +173,8 @@ void BasePopupDlg::setKeepInsideHostWindow(bool enabled) {
 
 void BasePopupDlg::setVisible(bool visible) {
     if (visible && !isVisible()) {
+        // Synchronize effective theme before shadow expansion and anchor placement (R2/§5.2).
+        ensureThemeCurrent(true);
         ensureShadowSizeExpanded();
         placePopup();
         d->m_placedBeforeShow = true;

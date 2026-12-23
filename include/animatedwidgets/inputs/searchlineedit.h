@@ -89,6 +89,7 @@ protected:
     void inputMethodEvent(QInputMethodEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
     void hideEvent(QHideEvent* event) override;
+    void onThemeGlassChanged() override;
 
 private:
     void ensurePopup();

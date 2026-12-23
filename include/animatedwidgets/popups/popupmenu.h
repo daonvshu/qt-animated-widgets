@@ -206,6 +206,15 @@ signals:
     void itemPathTriggered(const QList<int>& path, const QModelIndex& index);
 
 protected:
+    void captureSurfaceThemeDefaults(ResolvedStyle& defaults) const override;
+    bool precheckSurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+                              bool forceFullSync, QString* errorOut) const override;
+    void applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+                           bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
+    void onThemeGeometryChanged() override;
+    void onThemeGlassChanged() override;
+    void onThemeOverridesReset() override;
+
     void hideEvent(QHideEvent* event) override;
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;

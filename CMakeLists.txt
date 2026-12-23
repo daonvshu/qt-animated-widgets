@@ -297,6 +297,8 @@ set(animatedwidgets_inputs_sources
 
     src/animatedwidgets/inputs/internal/inputstylepainter.cpp
     src/animatedwidgets/inputs/internal/inputstylepainter.h
+    src/animatedwidgets/inputs/internal/inputthemesync.cpp
+    src/animatedwidgets/inputs/internal/inputthemesync.h
     src/animatedwidgets/inputs/internal/multilineinputappearance.cpp
     src/animatedwidgets/inputs/internal/multilineinputappearance.h
     src/animatedwidgets/inputs/internal/spinboxappearance.cpp
@@ -473,6 +475,7 @@ set(animatedwidgets_theme_sources
     include/animatedwidgets/theme/effectbuilders.h
     include/animatedwidgets/theme/effectregistry.h
     src/animatedwidgets/theme/effectregistry.cpp
+    include/animatedwidgets/theme/nativestylesheetpolicy.h
     include/animatedwidgets/theme/rendererregistry.h
     src/animatedwidgets/theme/rendererregistry.cpp
     include/animatedwidgets/theme/themebinding.h
@@ -484,6 +487,8 @@ set(animatedwidgets_theme_sources
     include/animatedwidgets/theme/themescope.h
     src/animatedwidgets/theme/themescope.cpp
 
+    src/animatedwidgets/theme/internal/nativestylesheetcontroller.h
+    src/animatedwidgets/theme/internal/nativestylesheetcontroller.cpp
     src/animatedwidgets/theme/internal/pipelineeffectsync.h
     src/animatedwidgets/theme/internal/pipelineeffectsync.cpp
 )

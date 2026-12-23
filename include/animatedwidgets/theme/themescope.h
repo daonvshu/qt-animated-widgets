@@ -4,10 +4,12 @@
 #include "animatedwidgets/style/styleresolver.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/theme/nativestylesheetpolicy.h"
 
 #include <QHash>
 #include <QObject>
 #include <QPointer>
+#include <QScopedPointer>
 #include <QString>
 #include <QVector>
 
@@ -15,6 +17,7 @@
 
 namespace animatedwidgets {
 
+class NativeStyleSheetController;
 class ThemeContext;
 class ThemeManager;
 
@@ -43,6 +46,12 @@ public:
     ThemePtr theme() const;
     void setTheme(const ThemePtr& theme);
 
+    NativeStyleSheetPolicy nativeStyleSheetPolicy() const;
+    void setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy);
+    void syncNativeStyleSheet();
+    static void syncNativeStyleSheetsForContext(ThemeContext* context);
+    static void syncSubtreeNativeStyleSheets(QWidget* root);
+
     // Transactional patch updates validate against the active ThemeContext on the GUI thread before committing.
     bool updatePatch(const std::function<void(ThemePatch&)>& editor,
                      QVector<StyleValidationError>* errors = nullptr);
@@ -67,6 +76,7 @@ public:
 
 signals:
     void changed();
+    void nativeStyleSheetConflict(const QString& reason);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -75,6 +85,12 @@ private:
     explicit ThemeScope(QWidget* root, Mode mode, ThemeContext* explicitContext);
 
     static bool isGuiThread();
+    bool hasReplaceAncestorInSameContext() const;
+    QVector<QPointer<ThemeScope>> collectDescendantInheritScopes(ThemeContext* matchContext) const;
+    static void mergeScopeList(QVector<QPointer<ThemeScope>>& target,
+                               const QVector<QPointer<ThemeScope>>& addition);
+    void syncDescendantInheritStyleSheets();
+    static void syncScopeListStyleSheets(const QVector<QPointer<ThemeScope>>& scopes);
     void bindExplicitContext(ThemeContext* context);
     void bumpRevisionAndNotify();
     void bumpDescendantInheritRevisions();
@@ -86,6 +102,8 @@ private:
     QPointer<ThemeManager> m_explicitManager;
     Mode m_mode = Mode::Inherit;
     ThemePtr m_theme;
+    NativeStyleSheetPolicy m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
+    QScopedPointer<NativeStyleSheetController> m_nativeStyleSheetController;
     ThemePatch m_fixedPatch;
     QHash<QString, ThemePatch> m_themePatches;
     Customizer m_customizer;

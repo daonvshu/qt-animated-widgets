@@ -1,9 +1,11 @@
 #include "animatedwidgets/theme/thememanager.h"
 
+#include "animatedwidgets/theme/internal/nativestylesheetcontroller.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/themescope.h"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QHash>
 #include <QSet>
@@ -51,8 +53,11 @@ private:
 
 ThemeManager::ThemeManager(ThemeContext& context)
     : m_context(context)
+    , m_nativeStyleSheetController(new NativeStyleSheetController)
 {
 }
+
+ThemeManager::~ThemeManager() = default;
 
 bool ThemeManager::isGuiThread() {
     return !QCoreApplication::instance() || QThread::currentThread() == QCoreApplication::instance()->thread();
@@ -83,6 +88,89 @@ ThemePtr ThemeManager::theme() const {
 
 quint64 ThemeManager::revision() const {
     return m_revision;
+}
+
+NativeStyleSheetPolicy ThemeManager::nativeStyleSheetPolicy() const {
+    return m_nativeStyleSheetPolicy;
+}
+
+void ThemeManager::setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy) {
+    if (!isGuiThread() || m_destroying)
+        return;
+
+    // Only the host-designated context may take over qApp styleSheet (R4).
+    if (!m_context.allowsApplicationStyleSheet())
+        return;
+
+    if (m_nativeStyleSheetPolicy == policy && !m_nativeStyleSheetController->isTakingOver())
+        return;
+
+    m_nativeStyleSheetPolicy = policy;
+    if (m_theme || policy == NativeStyleSheetPolicy::Preserve) {
+        QPointer<ThemeManager> selfGuard(this);
+        QString conflict;
+        bool qssChanged = false;
+        const bool ok = applyApplicationStyleSheet(m_theme, &conflict, &qssChanged);
+        if (!ok && !conflict.isEmpty())
+            emit nativeStyleSheetConflict(conflict);
+        if (!selfGuard || m_destroying)
+            return;
+        if (qssChanged)
+            scheduleGlassRefreshes(m_bindings);
+    }
+}
+
+bool ThemeManager::applyApplicationStyleSheet(const ThemePtr& theme, QString* conflictOut,
+                                              bool* styleSheetChangedOut) {
+    if (styleSheetChangedOut)
+        *styleSheetChangedOut = false;
+    if (!m_context.allowsApplicationStyleSheet())
+        return true;
+
+    auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app)
+        return true;
+
+    const QString before = app->styleSheet();
+    const QString managed = theme ? theme->nativeStyleSheet() : QString();
+    const bool ok = m_nativeStyleSheetController->apply(
+        m_nativeStyleSheetPolicy, managed, before,
+        [app](const QString& qss) { app->setStyleSheet(qss); },
+        conflictOut);
+    if (!ok)
+        m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
+    if (styleSheetChangedOut)
+        *styleSheetChangedOut = (app->styleSheet() != before);
+    return ok;
+}
+
+void ThemeManager::releaseApplicationStyleSheet() {
+    if (!isGuiThread())
+        return;
+
+    m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
+    if (!m_nativeStyleSheetController || !m_nativeStyleSheetController->isTakingOver())
+        return;
+
+    if (QCoreApplication::closingDown())
+        return;
+
+    auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app)
+        return;
+
+    const QString before = app->styleSheet();
+    QString conflict;
+    const bool ok = m_nativeStyleSheetController->release(
+        before, [app](const QString& qss) { app->setStyleSheet(qss); }, &conflict);
+    if (!ok && !conflict.isEmpty() && !m_destroying)
+        emit nativeStyleSheetConflict(conflict);
+    if (app->styleSheet() != before && !m_destroying)
+        scheduleGlassRefreshes(m_bindings);
+}
+
+void ThemeManager::syncInheritScopeStyleSheets() {
+    ThemeScope::syncNativeStyleSheetsForContext(&m_context);
 }
 
 ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
@@ -126,8 +214,22 @@ ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
                     binding->clearFailureState();
             }
 
+            QString qssConflict;
+            const bool qssOk = applyApplicationStyleSheet(m_theme, &qssConflict);
+            syncInheritScopeStyleSheets();
+
             QVector<QPointer<ThemeBinding>> glassCandidates;
             finalReport = commitTargets(m_bindings, true, false, false, &glassCandidates);
+            if (!qssOk && !qssConflict.isEmpty()) {
+                ThemeCommitDiagnostic diag;
+                diag.field = QStringLiteral("nativeStyleSheet");
+                diag.reason = qssConflict;
+                finalReport.diagnostics.append(std::move(diag));
+            }
+            if (!selfGuard)
+                return finalReport;
+            if (!qssOk && !qssConflict.isEmpty())
+                emit nativeStyleSheetConflict(qssConflict);
             if (!selfGuard)
                 return finalReport;
             emit themeChanged(m_theme);
@@ -296,7 +398,7 @@ void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
     if (!root || !isGuiThread())
         return;
 
-    const QList<ThemeBinding*> subtreeBindings = root->findChildren<ThemeBinding*>();
+    const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(root);
     QHash<ThemeManager*, QVector<QPointer<ThemeBinding>>> grouped;
     for (ThemeBinding* binding : subtreeBindings) {
         if (!binding)
@@ -320,7 +422,7 @@ void ThemeManager::rebindSubtreeContextsOnly(QWidget* root) {
     if (!root || !isGuiThread())
         return;
 
-    const QList<ThemeBinding*> subtreeBindings = root->findChildren<ThemeBinding*>();
+    const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(root);
     for (ThemeBinding* binding : subtreeBindings) {
         if (!binding)
             continue;
@@ -331,6 +433,7 @@ void ThemeManager::rebindSubtreeContextsOnly(QWidget* root) {
 
 void ThemeManager::detachAllOnContextDestroy() {
     m_destroying = true;
+    releaseApplicationStyleSheet();
 
     const QVector<QPointer<ThemeScope>> scopes = std::move(m_scopes);
     m_scopes.clear();

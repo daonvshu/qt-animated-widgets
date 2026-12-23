@@ -1,9 +1,11 @@
 #pragma once
 
 #include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/theme/nativestylesheetpolicy.h"
 
 #include <QObject>
 #include <QPointer>
+#include <QScopedPointer>
 #include <QString>
 #include <QVector>
 
@@ -11,6 +13,7 @@ class QWidget;
 
 namespace animatedwidgets {
 
+class NativeStyleSheetController;
 class ThemeBinding;
 class ThemeContext;
 class ThemeScope;
@@ -38,6 +41,8 @@ class ThemeManager : public QObject {
     Q_OBJECT
 
 public:
+    ~ThemeManager() override;
+
     static ThemeManager& instance();
 
     ThemeContext& context();
@@ -45,6 +50,9 @@ public:
 
     ThemePtr theme() const;
     quint64 revision() const;
+
+    NativeStyleSheetPolicy nativeStyleSheetPolicy() const;
+    void setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy);
 
     ThemeCommitReport setTheme(const ThemePtr& theme);
     ThemeCommitReport retryFailedBindings();
@@ -61,6 +69,7 @@ public:
 signals:
     void themeChanged(const animatedwidgets::ThemePtr& theme);
     void commitCompleted(const animatedwidgets::ThemeCommitReport& report);
+    void nativeStyleSheetConflict(const QString& reason);
 
 private:
     friend class ThemeContext;
@@ -68,6 +77,10 @@ private:
 
     static bool isGuiThread();
     static void scheduleGlassRefreshes(const QVector<QPointer<ThemeBinding>>& candidates);
+    bool applyApplicationStyleSheet(const ThemePtr& theme, QString* conflictOut = nullptr,
+                                    bool* styleSheetChangedOut = nullptr);
+    void releaseApplicationStyleSheet();
+    void syncInheritScopeStyleSheets();
     void detachAllOnContextDestroy();
     ThemeCommitReport commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
                                     bool includeNewlyRegistered, bool immediate, bool skipAlreadyFailed,
@@ -76,6 +89,8 @@ private:
     ThemeContext& m_context;
     ThemePtr m_theme;
     quint64 m_revision = 0;
+    NativeStyleSheetPolicy m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
+    QScopedPointer<NativeStyleSheetController> m_nativeStyleSheetController;
     QVector<QPointer<ThemeBinding>> m_bindings;
     QVector<QPointer<ThemeScope>> m_scopes;
     bool m_destroying = false;

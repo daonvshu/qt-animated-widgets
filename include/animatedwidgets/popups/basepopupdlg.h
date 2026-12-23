@@ -38,6 +38,10 @@ signals:
     void popClosed();
 
 protected:
+    explicit BasePopupDlg(QWidget* parent, bool deferThemeInit);
+    QString themeFamily() const override;
+    void onThemeGeometryChanged() override;
+
     void updatePopupPlacement();
     void stopShowAnimation();
     QRect screenAvailableRectForPlacement() const;

@@ -4,6 +4,8 @@
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/theme/internal/pipelineeffectsync.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
 
 #include <QColor>
@@ -25,17 +27,20 @@ class QWidget;
 
 namespace animatedwidgets {
 
+class EffectRegistry;
 class GlassSurface;
 class SurfacePipeline;
+class ThemeContext;
 
-class MultilineInputAppearance {
+class MultilineInputAppearance : public IThemeStyleAdapter {
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
 
     explicit MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(const QMargins&)> applyMargin);
-    ~MultilineInputAppearance();
+    ~MultilineInputAppearance() override;
 
     void initialize();
+    void ensureThemeCurrent(bool immediate = true) const;
     void handleEvent(QEvent* event);
     void initLayoutOption(InputLayoutOption& option) const;
     void initPaintOption(InputPaintOption& option) const;
@@ -50,6 +55,20 @@ public:
     void setInputRenderer(const RendererPtr& renderer);
     RendererPtr inputRenderer() const;
     void resetInputRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride();
+    void clearAnimationDurationOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     bool hasError() const;
     bool setHasError(bool error);
@@ -107,11 +126,42 @@ public:
 
     GlassStyle glassStyle() const;
     void setGlassStyle(const GlassStyle& style);
+    bool isGlassEnabled() const;
+    void setGlassEnabled(bool enabled);
+    double glassBlurRadius() const;
+    void setGlassBlurRadius(double radius);
+    double glassDownsampleRatio() const;
+    void setGlassDownsampleRatio(double ratio);
+    QColor glassTint() const;
+    void setGlassTint(const QColor& color);
+    double glassSaturation() const;
+    void setGlassSaturation(double saturation);
+    double glassBrightness() const;
+    void setGlassBrightness(double brightness);
+    double glassHue() const;
+    void setGlassHue(double degrees);
+    bool glassEdgeHighlight() const;
+    void setGlassEdgeHighlight(bool enabled);
+    QColor glassEdgeHighlightColor() const;
+    void setGlassEdgeHighlightColor(const QColor& color);
+    bool isGlassRealtime() const;
+    void setGlassRealtime(bool realtime);
     GlassSurface* glassSurface() const;
     SurfacePipeline* surfacePipeline() const;
-    void refreshGlassBackdrop();
+    void refreshGlassBackdrop() override;
 
 private:
+    const EffectRegistry& effectRegistry() const;
+    quint64 pipelineTopologyVersion() const override;
+    bool hasActiveGlass() const override;
+    ResolvedStyle captureThemeDefaults() const override;
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
+                                          bool immediate, bool forceFullSync,
+                                          bool forceRendererRebind, bool forceEffectsRebind,
+                                          QString* errorOut) override;
+    GlassSurface* ensureGlassInitialized();
+    void updateVisuals();
+
     void initializeScrollBars();
     void updateScrollBarStyles();
     void syncHiddenScrollBarTheme(bool repolish);
@@ -132,7 +182,10 @@ private:
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    ThemeBinding* m_themeBinding = nullptr;
+    PipelineEffectSync m_effectSync;
     RendererPtr m_renderer;
+    RendererPtr m_explicitRenderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
     QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));

@@ -16,9 +16,12 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class PlainTextEdit : public QPlainTextEdit {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool hasError READ hasError WRITE setHasError NOTIFY hasErrorChanged)
     Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
     Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
@@ -73,6 +76,20 @@ public:
     void setInputRenderer(const RendererPtr& renderer);
     RendererPtr inputRenderer() const;
     void resetInputRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride();
+    void clearAnimationDurationOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     bool hasError() const;
     void setHasError(bool error);

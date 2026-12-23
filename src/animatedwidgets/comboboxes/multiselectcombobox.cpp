@@ -8,6 +8,7 @@
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/utils/widgetresources.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
@@ -784,7 +785,7 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
 void MultiSelectComboBox::setGlassStyle(const GlassStyle& style) {
     CompositeInputBase::setGlassStyle(style);
     if (d->m_popup)
-        d->m_popup->setGlassStyle(style);
+        d->m_popup->setInheritedGlassBase(style);
 }
 
 bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
@@ -915,6 +916,9 @@ void MultiSelectComboBox::showPopup() {
         style->checkedIconAlignment = Qt::AlignRight;
         popup->refreshStyle();
     }
+    popup->setGlassBackdropOwner(this);
+    if (isGlassEnabled())
+        popup->setInheritedGlassBase(glassStyle());
     if (d->m_popupStyle)
         popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, popup->popupStyle())));
     if (d->m_popupListStyle)
@@ -924,8 +928,7 @@ void MultiSelectComboBox::showPopup() {
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_scrollBarStyleSheet);
-    popup->setGlassBackdropOwner(this);
-    popup->setGlassStyle(glassStyle());
+    ThemeBinding::ensureCurrent(popup, this, true);
 
     d->m_emptyLabel = new QLabel(d->m_emptyText, popup);
     d->m_emptyLabel->setObjectName(QStringLiteral("emptyLabel"));

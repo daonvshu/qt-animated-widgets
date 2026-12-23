@@ -1,12 +1,52 @@
 #include "animatedwidgets/containers/cardbox.h"
 
 #include "animatedwidgets/effects/internal/pipelineeffectutils.h"
+#include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QLayout>
+#include <QtMath>
 
 namespace animatedwidgets {
+
+namespace {
+
+class CardSheenTriggerUtils final {
+public:
+    static QString toString(SheenEffect::Trigger trigger) {
+        switch (trigger) {
+            case SheenEffect::Trigger::Manual:
+                return QStringLiteral("Manual");
+            case SheenEffect::Trigger::Loop:
+                return QStringLiteral("Loop");
+            case SheenEffect::Trigger::OnHover:
+                break;
+        }
+        return QStringLiteral("OnHover");
+    }
+
+    static SheenEffect::Trigger fromVariant(const QVariant& value) {
+        if (value.userType() == QMetaType::QString) {
+            const QString key = value.toString();
+            if (key == QLatin1String("Manual"))
+                return SheenEffect::Trigger::Manual;
+            if (key == QLatin1String("Loop"))
+                return SheenEffect::Trigger::Loop;
+            return SheenEffect::Trigger::OnHover;
+        }
+        const int code = value.toInt();
+        if (code == int(SheenEffect::Trigger::Manual))
+            return SheenEffect::Trigger::Manual;
+        if (code == int(SheenEffect::Trigger::Loop))
+            return SheenEffect::Trigger::Loop;
+        return SheenEffect::Trigger::OnHover;
+    }
+};
+
+} // namespace
 
 struct CardBox::Private {
     SurfaceFill m_backgroundFill = SurfaceFill::solid(Qt::white);
@@ -19,7 +59,7 @@ struct CardBox::Private {
 };
 
 CardBox::CardBox(QWidget* parent)
-    : ShadowWidget(parent)
+    : ShadowWidget(parent, true)
     , d(new Private)
 {
     setAutoExpandShadowSize(false);
@@ -31,6 +71,7 @@ CardBox::CardBox(QWidget* parent)
     ShadowWidget::setShadowRadius(14);
     ShadowWidget::setShadowOffset(QPoint(0, 0));
     updateShadowLayoutMargins();
+    initThemeBinding();
 }
 
 CardBox::~CardBox() = default;
@@ -60,6 +101,10 @@ SurfaceFill CardBox::backgroundFill() const {
 }
 
 void CardBox::setBackgroundFill(const SurfaceFill& fill) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [fill](StyleRulePatch& patch) { patch.surface().background.normal = fill; }, false);
+    }
     if (d->m_backgroundFill == fill)
         return;
     d->m_backgroundFill = fill;
@@ -72,6 +117,10 @@ QColor CardBox::borderColor() const {
 }
 
 void CardBox::setBorderColor(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](StyleRulePatch& patch) { patch.surface().border.normal = color; }, false);
+    }
     if (d->m_borderColor == color)
         return;
     d->m_borderColor = color;
@@ -84,6 +133,10 @@ int CardBox::borderWidth() const {
 
 void CardBox::setBorderWidth(int width) {
     const int bounded = qMax(0, width);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](StyleRulePatch& patch) { patch.surface().borderWidth = qreal(bounded); }, false);
+    }
     if (d->m_borderWidth == bounded)
         return;
     d->m_borderWidth = bounded;
@@ -111,6 +164,10 @@ int CardBox::cornerRadius() const {
 
 void CardBox::setCornerRadius(int radius) {
     const int bounded = qMax(0, radius);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](StyleRulePatch& patch) { patch.surface().cornerRadius = bounded; }, false);
+    }
     if (d->m_cornerRadius == bounded)
         return;
     d->m_cornerRadius = bounded;
@@ -166,107 +223,130 @@ void CardBox::setShadowOffsetY(int y) {
 }
 
 bool CardBox::isSheenEnabled() const {
-    return PipelineEffectUtils::isSheenEnabled(surfacePipeline());
+    return isManagedEffectEnabled(SheenEffect::staticEffectId());
 }
 
 void CardBox::setSheenEnabled(bool enabled) {
-    PipelineEffectUtils::setSheenEnabled(surfacePipeline(), enabled);
+    setManagedEffectEnabled(SheenEffect::staticEffectId(), enabled);
 }
 
 SheenEffect::Trigger CardBox::sheenTrigger() const {
-    return PipelineEffectUtils::sheenTrigger(surfacePipeline());
+    return CardSheenTriggerUtils::fromVariant(managedEffectProperty(
+        SheenEffect::staticEffectId(), QStringLiteral("trigger"),
+        CardSheenTriggerUtils::toString(SheenEffect::defaultTrigger())));
 }
 
 void CardBox::setSheenTrigger(SheenEffect::Trigger trigger) {
-    PipelineEffectUtils::setSheenTrigger(surfacePipeline(), trigger);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("trigger"),
+                             CardSheenTriggerUtils::toString(trigger));
 }
 
 QColor CardBox::sheenColor() const {
-    return PipelineEffectUtils::sheenColor(surfacePipeline());
+    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("color"),
+                                 SheenEffect::defaultColor())
+        .value<QColor>();
 }
 
 void CardBox::setSheenColor(const QColor& color) {
-    PipelineEffectUtils::setSheenColor(surfacePipeline(), color);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("color"), color);
 }
 
 double CardBox::sheenAngle() const {
-    return PipelineEffectUtils::sheenAngle(surfacePipeline());
+    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("angle"),
+                                 SheenEffect::defaultAngle())
+        .toDouble();
 }
 
 void CardBox::setSheenAngle(double degrees) {
-    PipelineEffectUtils::setSheenAngle(surfacePipeline(), degrees);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("angle"), degrees);
 }
 
 double CardBox::sheenWidth() const {
-    return PipelineEffectUtils::sheenWidth(surfacePipeline());
+    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("width"),
+                                 SheenEffect::defaultWidth())
+        .toDouble();
 }
 
 void CardBox::setSheenWidth(double normalizedWidth) {
-    PipelineEffectUtils::setSheenWidth(surfacePipeline(), normalizedWidth);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("width"), normalizedWidth);
 }
 
 int CardBox::sheenDuration() const {
-    return PipelineEffectUtils::sheenDuration(surfacePipeline());
+    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("duration"),
+                                 SheenEffect::defaultDuration())
+        .toInt();
 }
 
 void CardBox::setSheenDuration(int milliseconds) {
-    PipelineEffectUtils::setSheenDuration(surfacePipeline(), milliseconds);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("duration"), milliseconds);
 }
 
 int CardBox::sheenInterval() const {
-    return PipelineEffectUtils::sheenInterval(surfacePipeline());
+    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("interval"),
+                                 SheenEffect::defaultInterval())
+        .toInt();
 }
 
 void CardBox::setSheenInterval(int milliseconds) {
-    PipelineEffectUtils::setSheenInterval(surfacePipeline(), milliseconds);
+    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("interval"), milliseconds);
 }
 
 bool CardBox::isSpotlightEnabled() const {
-    return PipelineEffectUtils::isSpotlightEnabled(surfacePipeline());
+    return isManagedEffectEnabled(SpotlightEffect::staticEffectId());
 }
 
 void CardBox::setSpotlightEnabled(bool enabled) {
-    PipelineEffectUtils::setSpotlightEnabled(surfacePipeline(), enabled);
+    setManagedEffectEnabled(SpotlightEffect::staticEffectId(), enabled);
 }
 
 QColor CardBox::spotlightColor() const {
-    return PipelineEffectUtils::spotlightColor(surfacePipeline());
+    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("color"),
+                                 SpotlightEffect::defaultColor())
+        .value<QColor>();
 }
 
 void CardBox::setSpotlightColor(const QColor& color) {
-    PipelineEffectUtils::setSpotlightColor(surfacePipeline(), color);
+    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("color"), color);
 }
 
 double CardBox::spotlightRadius() const {
-    return PipelineEffectUtils::spotlightRadius(surfacePipeline());
+    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("radius"),
+                                 SpotlightEffect::defaultRadius())
+        .toDouble();
 }
 
 void CardBox::setSpotlightRadius(double radius) {
-    PipelineEffectUtils::setSpotlightRadius(surfacePipeline(), radius);
+    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("radius"), radius);
 }
 
 bool CardBox::spotlightBorderHighlight() const {
-    return PipelineEffectUtils::spotlightBorderHighlight(surfacePipeline());
+    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderHighlight"),
+                                 SpotlightEffect::defaultBorderHighlight())
+        .toBool();
 }
 
 void CardBox::setSpotlightBorderHighlight(bool enabled) {
-    PipelineEffectUtils::setSpotlightBorderHighlight(surfacePipeline(), enabled);
+    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderHighlight"), enabled);
 }
 
 QColor CardBox::spotlightBorderColor() const {
-    return PipelineEffectUtils::spotlightBorderColor(surfacePipeline());
+    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderColor"),
+                                 SpotlightEffect::defaultBorderColor())
+        .value<QColor>();
 }
 
 void CardBox::setSpotlightBorderColor(const QColor& color) {
-    PipelineEffectUtils::setSpotlightBorderColor(surfacePipeline(), color);
+    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderColor"), color);
 }
 
 int CardBox::spotlightFadeDuration() const {
-    return PipelineEffectUtils::spotlightFadeDuration(surfacePipeline());
+    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("fadeDuration"),
+                                 SpotlightEffect::defaultFadeDuration())
+        .toInt();
 }
 
 void CardBox::setSpotlightFadeDuration(int milliseconds) {
-    PipelineEffectUtils::setSpotlightFadeDuration(surfacePipeline(), milliseconds);
+    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("fadeDuration"), milliseconds);
 }
 
 void CardBox::playSheen() {
@@ -283,6 +363,7 @@ QRect CardBox::contentRect() const {
 }
 
 QSize CardBox::sizeHint() const {
+    ensureThemeCurrent(true);
     if (layout())
         return ShadowWidget::sizeHint();
     const QMargins margins = effectiveContentsMargins();
@@ -290,11 +371,92 @@ QSize CardBox::sizeHint() const {
 }
 
 QSize CardBox::minimumSizeHint() const {
+    ensureThemeCurrent(true);
     if (layout())
         return ShadowWidget::minimumSizeHint();
     const QMargins margins = effectiveContentsMargins();
     return QSize(margins.left() + margins.right() + 2 * d->m_cornerRadius,
                  margins.top() + margins.bottom() + 2 * d->m_cornerRadius);
+}
+
+void CardBox::clearBackgroundOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](StyleRulePatch& patch) { patch.surface().background.normal = StylePatchValue<SurfaceFill>::inherit(); },
+            true);
+    }
+}
+
+void CardBox::clearBorderOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](StyleRulePatch& patch) { patch.surface().border.normal = StylePatchValue<QColor>::inherit(); },
+            true);
+    }
+}
+
+void CardBox::clearCornerRadiusOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); },
+            true);
+    }
+}
+
+void CardBox::clearBorderWidthOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); },
+            true);
+    }
+}
+
+QString CardBox::themeFamily() const {
+    return QStringLiteral("card");
+}
+
+void CardBox::captureSurfaceThemeDefaults(ResolvedStyle& defaults) const {
+    defaults.surface.background.normal = d->m_backgroundFill;
+    defaults.surface.border.normal = d->m_borderColor;
+    defaults.surface.borderWidth = qreal(d->m_borderWidth);
+    defaults.surface.cornerRadius = d->m_cornerRadius;
+}
+
+void CardBox::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+                                bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
+    if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
+        if (!ResolvedSurface::fillsEqual(d->m_backgroundFill, target.surface.background.normal)) {
+            d->m_backgroundFill = target.surface.background.normal;
+            d->m_fillCache.clear();
+            visualChanged = true;
+        }
+    }
+
+    if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Color)) {
+        if (d->m_borderColor != target.surface.border.normal) {
+            d->m_borderColor = target.surface.border.normal;
+            visualChanged = true;
+        }
+    }
+
+    if (forceFullSync || diff.borderWidth.has_value()) {
+        const int nextBorderWidth = qMax(0, qRound(target.surface.borderWidth));
+        if (d->m_borderWidth != nextBorderWidth) {
+            d->m_borderWidth = nextBorderWidth;
+            geometryChanged = true;
+            visualChanged = true;
+        }
+    }
+
+    if (forceFullSync || diff.cornerRadius.has_value()) {
+        const int nextRadius = qMax(0, target.surface.cornerRadius);
+        if (d->m_cornerRadius != nextRadius) {
+            d->m_cornerRadius = nextRadius;
+            ShadowWidget::setShadowCornerRadius(nextRadius);
+            geometryChanged = true;
+            visualChanged = true;
+        }
+    }
 }
 
 QMargins CardBox::effectiveContentsMargins() const {

@@ -14,13 +14,15 @@ class ThemeManager;
 // Standalone instances are strictly isolated from defaultContext() and each other.
 class ThemeContext {
 public:
-    explicit ThemeContext(bool allowApplicationStyleSheet = false);
+    ThemeContext();
     ~ThemeContext();
 
     ThemeContext(const ThemeContext&) = delete;
     ThemeContext& operator=(const ThemeContext&) = delete;
 
     static ThemeContext& defaultContext();
+    static ThemeContext* applicationStyleSheetOwner();
+    static bool setApplicationStyleSheetOwner(ThemeContext* owner);
 
     ThemeManager& themeManager();
     const ThemeManager& themeManager() const;

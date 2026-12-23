@@ -68,13 +68,17 @@ public:
 
     QWidget* widget() const;
     ThemeContext* context() const;
+    ThemeContext* explicitContext() const;
     void setExplicitContext(ThemeContext* context);
+    QWidget* anchorWidget() const;
+    void setAnchorWidget(QWidget* anchor);
 
     const StyleSelector& selector() const;
     QString role() const;
     void setRole(const QString& role);
 
     const ResolvedStyle& defaults() const;
+    void setDefaultGlass(const ResolvedGlass& glass);
     const ResolvedStyle& lastAppliedStyle() const;
     bool hasAppliedStyle() const;
 
@@ -98,6 +102,8 @@ public:
 
     // Synchronously brings this widget up to date (used before sizeHint/show/popup positioning).
     bool ensureCurrent(bool immediate = true);
+    static bool ensureCurrent(QWidget* widget, QWidget* anchor = nullptr, bool immediate = true);
+    static QVector<ThemeBinding*> collectSubtreeBindings(QWidget* root);
     SyncOutcome syncNow(bool immediate, ThemeCommitDiagnostic* diagnosticOut = nullptr);
 
 protected:
@@ -115,10 +121,13 @@ private:
         quint64 effectRegistryRevision = 0;
     };
 
+    static QSet<ThemeBinding*>& anchoredBindings();
     ScopeSnapshot captureScopeSnapshot() const;
     void rebindManager(ThemeContext* newContext);
 
     QPointer<QWidget> m_widget;
+    QPointer<QWidget> m_anchorWidget;
+    QMetaObject::Connection m_anchorDestroyedConnection;
     IThemeStyleAdapter* m_adapter = nullptr;
     QPointer<ThemeManager> m_explicitManager;
     QPointer<ThemeManager> m_boundManager;

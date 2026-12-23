@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QSet>
 #include <QTimer>
 #include <QWidget>
 
@@ -85,8 +86,41 @@ ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleA
 }
 
 ThemeBinding::~ThemeBinding() {
+    if (m_anchorWidget)
+        m_anchorWidget->removeEventFilter(this);
+    anchoredBindings().remove(this);
+    if (m_anchorDestroyedConnection)
+        disconnect(m_anchorDestroyedConnection);
     if (m_boundManager)
         m_boundManager->unregisterBinding(this);
+}
+
+QSet<ThemeBinding*>& ThemeBinding::anchoredBindings() {
+    static QSet<ThemeBinding*> registry;
+    return registry;
+}
+
+QVector<ThemeBinding*> ThemeBinding::collectSubtreeBindings(QWidget* root) {
+    QVector<ThemeBinding*> result;
+    if (!root)
+        return result;
+
+    QSet<ThemeBinding*> seen;
+    const QList<ThemeBinding*> direct = root->findChildren<ThemeBinding*>();
+    result.reserve(direct.size() + anchoredBindings().size());
+    for (ThemeBinding* binding : direct) {
+        if (binding && !seen.contains(binding)) {
+            seen.insert(binding);
+            result.append(binding);
+        }
+    }
+    for (ThemeBinding* binding : anchoredBindings()) {
+        if (binding && !seen.contains(binding) && binding->isInSubtree(root)) {
+            seen.insert(binding);
+            result.append(binding);
+        }
+    }
+    return result;
 }
 
 QWidget* ThemeBinding::widget() const {
@@ -97,6 +131,10 @@ ThemeContext* ThemeBinding::context() const {
     if (m_boundManager)
         return &m_boundManager->context();
     return captureScopeSnapshot().context;
+}
+
+ThemeContext* ThemeBinding::explicitContext() const {
+    return m_explicitManager ? &m_explicitManager->context() : nullptr;
 }
 
 void ThemeBinding::setExplicitContext(ThemeContext* context) {
@@ -111,6 +149,41 @@ void ThemeBinding::setExplicitContext(ThemeContext* context) {
         if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
             scheduleDeferredGlassRefresh();
     }
+}
+
+QWidget* ThemeBinding::anchorWidget() const {
+    return m_anchorWidget;
+}
+
+void ThemeBinding::setAnchorWidget(QWidget* anchor) {
+    if (m_anchorWidget.data() == anchor)
+        return;
+
+    if (m_anchorWidget)
+        m_anchorWidget->removeEventFilter(this);
+    if (m_anchorDestroyedConnection)
+        disconnect(m_anchorDestroyedConnection);
+
+    m_anchorWidget = anchor;
+    if (m_anchorWidget) {
+        anchoredBindings().insert(this);
+        m_anchorWidget->installEventFilter(this);
+        m_anchorDestroyedConnection = connect(m_anchorWidget, &QObject::destroyed, this, [this] {
+            m_anchorWidget.clear();
+            anchoredBindings().remove(this);
+            markLocalDirty();
+            refreshContextBinding();
+            if (m_widget && m_widget->isVisible()) {
+                if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+                    scheduleDeferredGlassRefresh();
+            }
+        });
+    } else {
+        anchoredBindings().remove(this);
+    }
+
+    markLocalDirty();
+    refreshContextBinding();
 }
 
 const StyleSelector& ThemeBinding::selector() const {
@@ -134,6 +207,15 @@ void ThemeBinding::setRole(const QString& role) {
 
 const ResolvedStyle& ThemeBinding::defaults() const {
     return m_defaults;
+}
+
+void ThemeBinding::setDefaultGlass(const ResolvedGlass& glass) {
+    if (m_defaults.glass == glass)
+        return;
+    m_defaults.glass = glass;
+    if (!m_hasAppliedStyle)
+        m_lastAppliedStyle.glass = glass;
+    markLocalDirty();
 }
 
 const ResolvedStyle& ThemeBinding::lastAppliedStyle() const {
@@ -225,6 +307,10 @@ bool ThemeBinding::isInSubtree(const QWidget* ancestor) const {
         if (cursor == ancestor)
             return true;
     }
+    for (const QWidget* cursor = m_anchorWidget; cursor; cursor = cursor->parentWidget()) {
+        if (cursor == ancestor)
+            return true;
+    }
     return false;
 }
 
@@ -309,6 +395,17 @@ bool ThemeBinding::ensureCurrent(bool immediate) {
         return true;
 
     return syncNow(immediate) != SyncOutcome::Failed;
+}
+
+bool ThemeBinding::ensureCurrent(QWidget* widget, QWidget* anchor, bool immediate) {
+    if (!widget)
+        return true;
+    ThemeBinding* binding = widget->findChild<ThemeBinding*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!binding)
+        return true;
+    if (anchor)
+        binding->setAnchorWidget(anchor);
+    return binding->ensureCurrent(immediate);
 }
 
 ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagnostic* diagnosticOut) {
@@ -466,6 +563,18 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
 }
 
 bool ThemeBinding::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_anchorWidget && event && event->type() == QEvent::ParentChange) {
+        QPointer<QObject> watchedGuard(watched);
+        QPointer<ThemeBinding> selfGuard(this);
+        markLocalDirty();
+        refreshContextBinding();
+        if (m_widget && m_widget->isVisible()) {
+            if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+                scheduleDeferredGlassRefresh();
+        }
+        if (!watchedGuard || !selfGuard)
+            return true;
+    }
     if (watched == m_widget && event) {
         QPointer<QObject> watchedGuard(watched);
         QPointer<ThemeBinding> selfGuard(this);
@@ -492,9 +601,20 @@ bool ThemeBinding::eventFilter(QObject* watched, QEvent* event) {
 ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
     ScopeSnapshot snapshot;
     QVector<const ThemeScope*> leafToRoot;
-    for (const QWidget* cursor = m_widget; cursor; cursor = cursor->parentWidget()) {
-        if (const ThemeScope* scope = ThemeScope::find(cursor))
-            leafToRoot.append(scope);
+    if (m_widget) {
+        if (const ThemeScope* selfScope = ThemeScope::find(m_widget))
+            leafToRoot.append(selfScope);
+    }
+
+    // Popups with a live anchor inherit scopes from the anchor chain; destroyed anchors fall back to parentWidget().
+    const QWidget* startCursor = m_anchorWidget
+        ? m_anchorWidget.data()
+        : (m_widget ? m_widget->parentWidget() : nullptr);
+    for (const QWidget* cursor = startCursor; cursor; cursor = cursor->parentWidget()) {
+        if (const ThemeScope* scope = ThemeScope::find(cursor)) {
+            if (!leafToRoot.contains(scope))
+                leafToRoot.append(scope);
+        }
     }
 
     ThemeContext* resolvedContext =

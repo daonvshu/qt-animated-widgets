@@ -141,6 +141,60 @@ public:
         builder.rule(QStringLiteral("button:outline.danger"), configureOutlineDanger);
         builder.rule(QStringLiteral("button:outline-icon.danger"), configureOutlineDanger);
     }
+
+    static void populateStage4Controls(ThemeBuilder& builder) {
+        builder.rule(QStringLiteral("shadow"), [](StyleRulePatch& r) {
+            r.shadow().color = TokenId::ShadowColor;
+            r.shadow().radius = TokenId::ShadowRadius;
+            r.shadow().offset = TokenId::ShadowOffset;
+        });
+
+        builder.rule(QStringLiteral("card"), [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Surface;
+            r.surface().border.normal = TokenId::Border;
+            r.surface().borderWidth = TokenId::BorderWidth;
+            r.surface().cornerRadius = TokenId::CornerRadius;
+            r.shadow().color = TokenId::ShadowColor;
+            r.shadow().radius = TokenId::ShadowRadius;
+            r.shadow().offset = TokenId::ShadowOffset;
+        });
+
+        builder.rule(QStringLiteral("popup"), [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::SurfaceRaised;
+            r.surface().background.hover = TokenId::SurfaceHover;
+            r.surface().background.checked = TokenId::SurfacePressed;
+            r.surface().border.normal = TokenId::Border;
+            r.surface().borderWidth = TokenId::BorderWidth;
+            r.surface().cornerRadius = TokenId::CornerRadius;
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.hover = TokenId::TextPrimary;
+            r.surface().content.checked = TokenId::Accent;
+            r.surface().content.disabled = TokenId::TextDisabled;
+            r.shadow().color = TokenId::ShadowColor;
+            r.shadow().radius = TokenId::ShadowRadius;
+            r.shadow().offset = TokenId::ShadowOffset;
+        });
+
+        const auto configureInputSurface = [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Surface;
+            r.surface().background.hover = TokenId::Surface;
+            r.surface().background.pressed = TokenId::Surface;
+            r.surface().background.checked = TokenId::Surface;
+            r.surface().background.disabled = TokenId::Canvas;
+            r.surface().border.normal = TokenId::Border;
+            r.surface().border.hover = TokenId::BorderHover;
+            r.surface().border.pressed = TokenId::FocusRing;
+            r.surface().border.checked = TokenId::Error;
+            r.surface().border.disabled = TokenId::Border;
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+            r.surface().cornerRadius = TokenId::CornerRadius;
+            r.surface().borderWidth = TokenId::BorderWidth;
+            r.surface().animationDuration = TokenId::AnimationDuration;
+        };
+        builder.rule(QStringLiteral("input"), configureInputSurface);
+        builder.rule(QStringLiteral("combobox"), configureInputSurface);
+    }
 };
 
 } // namespace
@@ -148,12 +202,14 @@ public:
 ThemeBuilder Theme::lightBuilder() {
     ThemeBuilder builder(QStringLiteral("light"), false, ThemeTokens::light());
     BuiltInThemeRules::populateButtons(builder);
+    BuiltInThemeRules::populateStage4Controls(builder);
     return builder;
 }
 
 ThemeBuilder Theme::darkBuilder() {
     ThemeBuilder builder(QStringLiteral("dark"), true, ThemeTokens::dark());
     BuiltInThemeRules::populateButtons(builder);
+    BuiltInThemeRules::populateStage4Controls(builder);
     return builder;
 }
 

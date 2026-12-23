@@ -1,0 +1,1728 @@
+#include "animatedwidgets/comboboxes/combobox.h"
+#include "animatedwidgets/comboboxes/combolistpopup.h"
+#include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/effects/dropshadoweffect.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/lineedit.h"
+#include "animatedwidgets/inputs/plaintextedit.h"
+#include "animatedwidgets/inputs/searchlineedit.h"
+#include "animatedwidgets/inputs/textbrowser.h"
+#include "animatedwidgets/inputs/textedit.h"
+#include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/shadow/shadowwidget.h"
+#include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/theme/effectbuilders.h"
+#include "animatedwidgets/theme/nativestylesheetpolicy.h"
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/theme/themescope.h"
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QImage>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPalette>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSignalSpy>
+#include <QtTest>
+
+namespace {
+
+using namespace animatedwidgets;
+
+void showOffscreen(QWidget* widget) {
+    widget->setAttribute(Qt::WA_DontShowOnScreen, true);
+    widget->show();
+    QCoreApplication::processEvents();
+}
+
+struct DefaultContextQssGuard {
+    QString initialQss;
+    NativeStyleSheetPolicy initialPolicy;
+    ThemePtr initialTheme;
+
+    DefaultContextQssGuard()
+        : initialQss(qApp ? qApp->styleSheet() : QString())
+        , initialPolicy(ThemeContext::defaultContext().themeManager().nativeStyleSheetPolicy())
+        , initialTheme(ThemeContext::defaultContext().themeManager().theme())
+    {
+    }
+
+    ~DefaultContextQssGuard() {
+        ThemeContext::setApplicationStyleSheetOwner(&ThemeContext::defaultContext());
+        auto& manager = ThemeContext::defaultContext().themeManager();
+        manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+        if (qApp)
+            qApp->setStyleSheet(initialQss);
+        manager.setTheme(initialTheme);
+        manager.setNativeStyleSheetPolicy(initialPolicy);
+    }
+};
+
+class CustomShadowRenderer : public ShadowSurfaceRenderer {
+public:
+    explicit CustomShadowRenderer(int tag = 0)
+        : m_tag(tag)
+    {
+    }
+
+    int tag() const {
+        return m_tag;
+    }
+
+private:
+    int m_tag = 0;
+};
+
+class CustomInputRenderer : public InputRenderer {
+public:
+    explicit CustomInputRenderer(int tag = 0)
+        : m_tag(tag)
+    {
+    }
+
+    int tag() const {
+        return m_tag;
+    }
+
+private:
+    int m_tag = 0;
+};
+
+class CustomComboBoxRenderer : public ComboBoxRenderer {
+public:
+    explicit CustomComboBoxRenderer(int tag = 0)
+        : m_tag(tag)
+    {
+    }
+
+    int tag() const {
+        return m_tag;
+    }
+
+private:
+    int m_tag = 0;
+};
+
+class InspectablePopupMenu : public PopupMenu {
+public:
+    using PopupMenu::PopupMenu;
+
+    QMargins currentShadowMargins() const {
+        return shadowMargins();
+    }
+
+    Qt::Edge resolvedEdgeAlign() const {
+        return arrowEdgeAlign;
+    }
+};
+
+class InspectableComboBox : public ComboBox {
+public:
+    using ComboBox::ComboBox;
+
+    ComboListPopup* activePopup() const {
+        return currentPopup();
+    }
+
+protected:
+    void configurePopup(ComboListPopup* popup) override {
+        if (popup)
+            popup->setAttribute(Qt::WA_DontShowOnScreen, true);
+        ComboBox::configurePopup(popup);
+    }
+};
+
+} // namespace
+
+class TstStage4Theme : public QObject {
+    Q_OBJECT
+
+private slots:
+    void nativeStyleSheetPolicyMatrixAndConflict();
+    void isolatedPreviewContextNeverPollutesAppQss();
+    void shadowWidgetAndCardBoxThemeAndSameValueLocking();
+    void popupMenuPreMeasureSyncRepositioningAndAnchorFallback();
+    void comboBoxThemePaletteAndPopupSync();
+    void lineEditAndMultilineInputsThemeAndPalette();
+    void soleApplicationStyleSheetOwnerAndHandoff();
+    void nestedScopeNativeStyleSheetPropagation();
+    void adaptivePopupRemeasuresBorderChangeAndPreservesEdgeAlignment();
+    void comboBoxAndSearchLineEditPopupStyleObjectOverrides();
+    void anchoredTopLevelPopupRebindsOnScopeContextAndAnchorChange();
+    void popupInheritedGlassBaseRespectsThemeAndSingleFieldLock();
+    void popupListItemBackgroundNoneClearsAndRejectsNonSolid();
+    void nativeQssBackgroundChangeRefreshesGlassBackdrop();
+    void scopeConflictSlotDestroyingScopeIsSafe();
+    void nestedScopeSubtreeReparentingUpdatesPinnedChild();
+    void themeDrivenHostGlassUpdatesActivePopupAndSubmenu();
+};
+
+void TstStage4Theme::nativeStyleSheetPolicyMatrixAndConflict() {
+    DefaultContextQssGuard guard;
+
+    auto& ctx = ThemeContext::defaultContext();
+    auto& manager = ctx.themeManager();
+    QVERIFY(ctx.allowsApplicationStyleSheet());
+
+    const QString baseline = QStringLiteral("QLabel { color: #123456; }");
+    const QString themeQss1 = QStringLiteral("QPushButton { color: #111111; }");
+    const QString themeQss2 = QStringLiteral("QPushButton { color: #222222; }");
+
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    qApp->setStyleSheet(baseline);
+
+    ThemePtr t1 = Theme::lightBuilder()
+                      .setId(QStringLiteral("qss-t1"))
+                      .setNativeStyleSheet(themeQss1)
+                      .build(&ctx.effectSchemas());
+    ThemePtr t2 = Theme::darkBuilder()
+                      .setId(QStringLiteral("qss-t2"))
+                      .setNativeStyleSheet(themeQss2)
+                      .build(&ctx.effectSchemas());
+    ThemePtr tEmpty = Theme::lightBuilder()
+                          .setId(QStringLiteral("qss-empty"))
+                          .setNativeStyleSheet(QString())
+                          .build(&ctx.effectSchemas());
+    QVERIFY(t1 && t2 && tEmpty);
+
+    // Preserve: switching theme never touches qApp->styleSheet().
+    manager.setTheme(t1);
+    QCOMPARE(qApp->styleSheet(), baseline);
+
+    // Preserve -> Replace: takes over and applies Y1.
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(qApp->styleSheet(), themeQss1);
+
+    // Replace with empty Y: writes empty stylesheet; releasing takeover restores baseline B.
+    manager.setTheme(tEmpty);
+    QCOMPARE(qApp->styleSheet(), QString());
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    QCOMPARE(qApp->styleSheet(), baseline);
+
+    // Re-enter Replace with Y1.
+    manager.setTheme(t1);
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(qApp->styleSheet(), themeQss1);
+
+    // Replace -> Append: becomes B + "\n" + Y1 without duplication.
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+    QCOMPARE(qApp->styleSheet(), baseline + QLatin1Char('\n') + themeQss1);
+
+    // Append -> Append (theme switch): replaces Y1 with Y2 using baseline B without duplicating B or Y1.
+    manager.setTheme(t2);
+    QCOMPARE(qApp->styleSheet(), baseline + QLatin1Char('\n') + themeQss2);
+
+    // Append with empty Y: restores baseline B.
+    manager.setTheme(tEmpty);
+    QCOMPARE(qApp->styleSheet(), baseline);
+
+    // Append with Y1, then Append -> Replace: becomes Y1.
+    manager.setTheme(t1);
+    QCOMPARE(qApp->styleSheet(), baseline + QLatin1Char('\n') + themeQss1);
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(qApp->styleSheet(), themeQss1);
+
+    // Replace -> Preserve: restores baseline B and ends takeover.
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    QCOMPARE(qApp->styleSheet(), baseline);
+
+    // Preserve -> Append -> Preserve: also restores baseline B.
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+    QCOMPARE(qApp->styleSheet(), baseline + QLatin1Char('\n') + themeQss1);
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    QCOMPARE(qApp->styleSheet(), baseline);
+
+    // External modification conflict: preserves business QSS, emits signal, ends takeover.
+    manager.setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(qApp->styleSheet(), themeQss1);
+
+    QSignalSpy conflictSpy(&manager, &ThemeManager::nativeStyleSheetConflict);
+    const QString businessOverride = QStringLiteral("QLabel { color: #abcdef; }");
+    qApp->setStyleSheet(businessOverride);
+
+    manager.setTheme(t2);
+    QCOMPARE(conflictSpy.count(), 1);
+    QCOMPARE(qApp->styleSheet(), businessOverride);
+
+    // After conflict ended takeover, subsequent theme switches continue leaving business QSS untouched.
+    manager.setTheme(t1);
+    QCOMPARE(conflictSpy.count(), 1);
+    QCOMPARE(qApp->styleSheet(), businessOverride);
+}
+
+void TstStage4Theme::isolatedPreviewContextNeverPollutesAppQss() {
+    DefaultContextQssGuard guard;
+
+    const QString appQss = QStringLiteral("QWidget { font-size: 13px; }");
+    ThemeContext::defaultContext().themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    qApp->setStyleSheet(appQss);
+
+    ThemeContext previewCtx;
+    QVERIFY(!previewCtx.allowsApplicationStyleSheet());
+
+    const QString previewQss1 = QStringLiteral("QLabel { color: #cc2244; }");
+    const QString previewQss2 = QStringLiteral("QLabel { color: #2244cc; }");
+    ThemePtr pt1 = Theme::lightBuilder()
+                       .setId(QStringLiteral("preview-1"))
+                       .setNativeStyleSheet(previewQss1)
+                       .build(&previewCtx.effectSchemas());
+    ThemePtr pt2 = Theme::darkBuilder()
+                       .setId(QStringLiteral("preview-2"))
+                       .setNativeStyleSheet(previewQss2)
+                       .build(&previewCtx.effectSchemas());
+    QVERIFY(pt1 && pt2);
+
+    // Even if Replace is requested on an isolated context, qApp->styleSheet() is NEVER modified.
+    previewCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    previewCtx.themeManager().setTheme(pt1);
+    QCOMPARE(qApp->styleSheet(), appQss);
+
+    // A local ThemeScope on a preview container manages only that container's styleSheet().
+    QWidget previewRoot;
+    const QString localBaseline = QStringLiteral("QFrame { border: 1px solid #335577; }");
+    previewRoot.setStyleSheet(localBaseline);
+
+    ThemeScope* scope = ThemeScope::ensure(&previewRoot, ThemeScope::Mode::Inherit, &previewCtx);
+    QVERIFY(scope != nullptr);
+    scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+    QCOMPARE(previewRoot.styleSheet(), localBaseline + QLatin1Char('\n') + previewQss1);
+    QCOMPARE(qApp->styleSheet(), appQss);
+
+    // Switching the preview context's theme refreshes the Inherit scope's local QSS automatically.
+    previewCtx.themeManager().setTheme(pt2);
+    QCOMPARE(previewRoot.styleSheet(), localBaseline + QLatin1Char('\n') + previewQss2);
+    QCOMPARE(qApp->styleSheet(), appQss);
+
+    // External modification on previewRoot triggers local conflict and preserves business QSS.
+    QSignalSpy scopeConflictSpy(scope, &ThemeScope::nativeStyleSheetConflict);
+    const QString customLocalQss = QStringLiteral("QFrame { border: 2px solid #00aa55; }");
+    previewRoot.setStyleSheet(customLocalQss);
+    previewCtx.themeManager().setTheme(pt1);
+    QCOMPARE(scopeConflictSpy.count(), 1);
+    QCOMPARE(previewRoot.styleSheet(), customLocalQss);
+    QCOMPARE(qApp->styleSheet(), appQss);
+
+    // Destroying a ThemeScope restores its root widget's baseline styleSheet().
+    QWidget scopedContainer;
+    const QString containerBaseline = QStringLiteral("QWidget { color: #102030; }");
+    scopedContainer.setStyleSheet(containerBaseline);
+    {
+        ThemeScope* tempScope = ThemeScope::ensure(&scopedContainer, ThemeScope::Mode::Replace, &previewCtx);
+        tempScope->setTheme(pt2);
+        tempScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+        QCOMPARE(scopedContainer.styleSheet(), previewQss2);
+        delete tempScope;
+    }
+    QCOMPARE(scopedContainer.styleSheet(), containerBaseline);
+    QCOMPARE(qApp->styleSheet(), appQss);
+}
+
+void TstStage4Theme::shadowWidgetAndCardBoxThemeAndSameValueLocking() {
+    ThemeContext ctx;
+
+    ctx.rendererRegistry().registerShadowSurfaceRenderer(
+        QStringLiteral("test.shadow.renderer"),
+        [](const QVariantMap& props) -> RendererRegistry::ShadowSurfaceRendererPtr {
+            return QSharedPointer<const CustomShadowRenderer>::create(
+                props.value(QStringLiteral("tag")).toInt());
+        });
+
+    auto builderA = Theme::lightBuilder().setId(QStringLiteral("shadow-a"));
+    {
+        auto& shadowRule = builderA.rule(QStringLiteral("shadow"));
+        shadowRule.shadow().visible = true;
+        shadowRule.shadow().radius = 20;
+        shadowRule.shadow().color = QColor(12, 34, 56, 90);
+        shadowRule.shadow().offset = QPoint(3, 5);
+        shadowRule.glass().enabled = true;
+        shadowRule.glass().blurRadius = 11.0;
+        shadowRule.glass().tint = QColor(200, 210, 220, 40);
+        shadowRule.setRenderer(RendererSpec::registered(
+            QStringLiteral("test.shadow.renderer"),
+            QVariantMap{{QStringLiteral("tag"), 7}}));
+    }
+    {
+        auto& cardRule = builderA.rule(QStringLiteral("card"));
+        cardRule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#232732")));
+        cardRule.surface().border.normal = QColor(QStringLiteral("#465066"));
+        cardRule.surface().borderWidth = 2.0;
+        cardRule.surface().cornerRadius = 16;
+        cardRule.shadow().radius = 22;
+        cardRule.shadow().color = QColor(0, 0, 0, 120);
+        cardRule.addEffect(SheenSpecBuilder()
+                               .enabled(true)
+                               .color(QColor(255, 255, 255, 110))
+                               .duration(750)
+                               .build());
+        cardRule.addEffect(SpotlightSpecBuilder()
+                               .enabled(true)
+                               .color(QColor(90, 150, 255, 70))
+                               .build());
+    }
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    QVERIFY(themeA != nullptr);
+
+    // ShadowWidget receives ShadowPatch, GlassPatch, and ShadowSurfaceRenderer.
+    ShadowWidget shadowWidget;
+    shadowWidget.setThemeContext(&ctx);
+    showOffscreen(&shadowWidget);
+
+    const ThemeCommitReport reportA = ctx.themeManager().setTheme(themeA);
+    QVERIFY(!reportA.partialFailure);
+    QCOMPARE(shadowWidget.isShadowVisible(), true);
+    QCOMPARE(shadowWidget.shadowRadius(), 20);
+    QCOMPARE(shadowWidget.shadowColor(), QColor(12, 34, 56, 90));
+    QCOMPARE(shadowWidget.shadowOffset(), QPoint(3, 5));
+    QCOMPARE(shadowWidget.isGlassEnabled(), true);
+    QCOMPARE(shadowWidget.glassBlurRadius(), 11.0);
+    QCOMPARE(shadowWidget.glassTint(), QColor(200, 210, 220, 40));
+
+    auto customRenderer = shadowWidget.surfaceRenderer().dynamicCast<const CustomShadowRenderer>();
+    QVERIFY(customRenderer != nullptr);
+    QCOMPARE(customRenderer->tag(), 7);
+
+    // Individual glass setter locks only that single field; clearGlassOverride() restores theme.
+    shadowWidget.setGlassBlurRadius(18.0);
+    QCOMPARE(shadowWidget.glassBlurRadius(), 18.0);
+    QCOMPARE(shadowWidget.glassTint(), QColor(200, 210, 220, 40));
+    shadowWidget.clearGlassOverride();
+    QCOMPARE(shadowWidget.glassBlurRadius(), 11.0);
+
+    // Duplicate DropShadowEffect in effects is rejected on ShadowWidget (supportsShadowPatch() == true).
+    auto badBuilder = Theme::lightBuilder().setId(QStringLiteral("shadow-dup"));
+    badBuilder.rule(QStringLiteral("shadow")).addEffect(
+        DropShadowSpecBuilder().enabled(true).blurRadius(10).build());
+    ThemePtr badTheme = badBuilder.build(&ctx.effectSchemas());
+    QVERIFY(badTheme != nullptr);
+    const ThemeCommitReport badReport = ctx.themeManager().setTheme(badTheme);
+    QVERIFY(badReport.partialFailure);
+    QVERIFY(badReport.failedCount >= 1);
+    QVERIFY(!badReport.diagnostics.isEmpty());
+
+    // Restore valid themeA before testing CardBox.
+    ctx.themeManager().setTheme(themeA);
+
+    // CardBox default shadowRadius == 14; same-value locking preserves 14 against themeA's 22.
+    CardBox lockedCard;
+    QCOMPARE(lockedCard.shadowRadius(), 14);
+    lockedCard.setShadowRadius(14);
+    lockedCard.setThemeContext(&ctx);
+    showOffscreen(&lockedCard);
+
+    QCOMPARE(lockedCard.shadowRadius(), 14);
+    QCOMPARE(lockedCard.cornerRadius(), 16);
+    QCOMPARE(lockedCard.borderWidth(), 2);
+    QCOMPARE(lockedCard.borderColor(), QColor(QStringLiteral("#465066")));
+    QCOMPARE(lockedCard.backgroundColorValue(), QColor(QStringLiteral("#232732")));
+    QCOMPARE(lockedCard.isSheenEnabled(), true);
+    QCOMPARE(lockedCard.sheenDuration(), 750);
+    QCOMPARE(lockedCard.isSpotlightEnabled(), true);
+    QCOMPARE(lockedCard.spotlightColor(), QColor(90, 150, 255, 70));
+
+    // Clearing shadow override restores themeA's shadowRadius (22).
+    lockedCard.clearShadowOverride();
+    QCOMPARE(lockedCard.shadowRadius(), 22);
+
+    // R1 override on CardBox spotlight color + resetEffectOverrides restores themeA.
+    lockedCard.setSpotlightColor(QColor(255, 80, 120, 100));
+    QCOMPARE(lockedCard.spotlightColor(), QColor(255, 80, 120, 100));
+    lockedCard.resetEffectOverrides(SpotlightEffect::staticEffectId());
+    QCOMPARE(lockedCard.spotlightColor(), QColor(90, 150, 255, 70));
+}
+
+void TstStage4Theme::popupMenuPreMeasureSyncRepositioningAndAnchorFallback() {
+    ThemeContext ctx;
+
+    auto builderSmall = Theme::lightBuilder().setId(QStringLiteral("popup-small"));
+    {
+        auto& rule = builderSmall.rule(QStringLiteral("popup"));
+        rule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#ffffff")));
+        rule.surface().border.normal = QColor(QStringLiteral("#d0d5dd"));
+        rule.surface().borderWidth = 1.0;
+        rule.surface().cornerRadius = 6;
+        rule.surface().content.normal = QColor(QStringLiteral("#1f242d"));
+        rule.shadow().visible = true;
+        rule.shadow().radius = 6;
+        rule.shadow().offset = QPoint(0, 2);
+    }
+    ThemePtr smallTheme = builderSmall.build(&ctx.effectSchemas());
+
+    auto builderLarge = Theme::darkBuilder().setId(QStringLiteral("popup-large"));
+    {
+        auto& rule = builderLarge.rule(QStringLiteral("popup"));
+        rule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#1d222b")));
+        rule.surface().border.normal = QColor(QStringLiteral("#3a4252"));
+        rule.surface().borderWidth = 2.0;
+        rule.surface().cornerRadius = 12;
+        rule.surface().content.normal = QColor(QStringLiteral("#eef2f7"));
+        rule.shadow().visible = true;
+        rule.shadow().radius = 24;
+        rule.shadow().offset = QPoint(0, 8);
+    }
+    ThemePtr largeTheme = builderLarge.build(&ctx.effectSchemas());
+    QVERIFY(smallTheme && largeTheme);
+
+    ctx.themeManager().setTheme(smallTheme);
+
+    // Host window with a ThemeScope that replaces the theme for the anchor's subtree.
+    QWidget hostWindow;
+    hostWindow.setAttribute(Qt::WA_DontShowOnScreen, true);
+    hostWindow.resize(360, 260);
+    hostWindow.move(100, 100);
+    hostWindow.show();
+
+    auto* anchor = new QWidget(&hostWindow);
+    anchor->setGeometry(20, 210, 120, 32);
+    anchor->show();
+
+    ThemeScope* scope = ThemeScope::ensure(&hostWindow, ThemeScope::Mode::Replace, &ctx);
+    scope->setTheme(smallTheme);
+
+    // Top-level PopupMenu with no parent, synced via anchor BEFORE measurement/display.
+    InspectablePopupMenu popup;
+    popup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    popup.setKeepInsideHostWindow(true);
+    popup.setThemeContext(&ctx);
+    popup.setStrings({QStringLiteral("First"), QStringLiteral("Second"), QStringLiteral("Third")});
+
+    QVERIFY(ThemeBinding::ensureCurrent(&popup, anchor, true));
+    QCOMPARE(popup.shadowRadius(), 6);
+    QCOMPARE(popup.popupCornerRadius(), 6);
+    QCOMPARE(popup.itemText(), QColor(QStringLiteral("#1f242d")));
+
+    popup.setAdaptiveHeight(180);
+    popup.moveToTargetBottom(anchor);
+    showOffscreen(&popup);
+
+    const QSize sizeBefore = popup.size();
+    const QMargins shadowBefore = popup.currentShadowMargins();
+
+    // Switching scoped theme while popup is visible changes shadow margins and triggers re-positioning.
+    scope->setTheme(largeTheme);
+    QCOMPARE(popup.shadowRadius(), 24);
+    QCOMPARE(popup.popupCornerRadius(), 12);
+    QCOMPARE(popup.itemText(), QColor(QStringLiteral("#eef2f7")));
+    QVERIFY(popup.currentShadowMargins().left() > shadowBefore.left());
+    QVERIFY(popup.size().width() > sizeBefore.width());
+    QVERIFY(popup.size().height() > sizeBefore.height());
+
+    // Anchor placed near bottom of hostWindow: popup body stays clamped/flipped inside hostWindow bounds.
+    const QRect hostGlobal(hostWindow.mapToGlobal(QPoint(0, 0)), hostWindow.size());
+    const QRect bodyGlobal = popup.frameGeometry().marginsRemoved(popup.currentShadowMargins());
+    QVERIFY(bodyGlobal.bottom() <= hostGlobal.bottom());
+    QVERIFY(bodyGlobal.top() >= hostGlobal.top());
+
+    // Destroying the anchor widget falls back cleanly to global ThemeManager without crashing.
+    delete anchor;
+    anchor = nullptr;
+    QCoreApplication::processEvents();
+
+    // Global theme is still smallTheme; popup is now detached from hostWindow's Replace scope.
+    QVERIFY(ThemeBinding::ensureCurrent(&popup, nullptr, true));
+    QCOMPARE(popup.shadowRadius(), 6);
+    QCOMPARE(popup.popupCornerRadius(), 6);
+}
+
+void TstStage4Theme::comboBoxThemePaletteAndPopupSync() {
+    ThemeContext ctx;
+
+    ctx.rendererRegistry().registerComboBoxRenderer(
+        QStringLiteral("test.combo.renderer"),
+        [](const QVariantMap& props) -> RendererRegistry::ComboBoxRendererPtr {
+            return QSharedPointer<const CustomComboBoxRenderer>::create(
+                props.value(QStringLiteral("tag")).toInt());
+        });
+
+    auto builderA = Theme::lightBuilder().setId(QStringLiteral("combo-a"));
+    {
+        auto& rule = builderA.rule(QStringLiteral("combobox"));
+        rule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#f5f7fb")));
+        rule.surface().background.hover = SurfaceFill::solid(QColor(QStringLiteral("#eaf0fb")));
+        rule.surface().background.pressed = SurfaceFill::solid(QColor(QStringLiteral("#ffffff")));
+        rule.surface().background.checked = SurfaceFill::solid(QColor(QStringLiteral("#fff1f2")));
+        rule.surface().background.disabled = SurfaceFill::solid(QColor(QStringLiteral("#eceff4")));
+        rule.surface().border.normal = QColor(QStringLiteral("#9aa5b4"));
+        rule.surface().border.pressed = QColor(QStringLiteral("#2563eb"));
+        rule.surface().border.checked = QColor(QStringLiteral("#dc2626"));
+        rule.surface().content.normal = QColor(QStringLiteral("#18202c"));
+        rule.surface().content.disabled = QColor(QStringLiteral("#7b8794"));
+        rule.surface().borderWidth = 2.0;
+        rule.surface().cornerRadius = 10;
+        rule.glass().enabled = true;
+        rule.glass().blurRadius = 8.0;
+        rule.glass().tint = QColor(240, 244, 255, 35);
+        rule.setRenderer(RendererSpec::registered(
+            QStringLiteral("test.combo.renderer"),
+            QVariantMap{{QStringLiteral("tag"), 42}}));
+
+        auto& popupRule = builderA.rule(QStringLiteral("popup"));
+        popupRule.surface().cornerRadius = 11;
+        popupRule.shadow().radius = 18;
+    }
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+
+    auto builderB = Theme::darkBuilder().setId(QStringLiteral("combo-b"));
+    {
+        auto& rule = builderB.rule(QStringLiteral("combobox"));
+        rule.surface().content.normal = QColor(QStringLiteral("#f8fafc"));
+        rule.surface().content.disabled = QColor(QStringLiteral("#64748b"));
+        rule.surface().cornerRadius = 14;
+        rule.glass().enabled = true;
+        rule.glass().blurRadius = 15.0;
+        rule.glass().tint = QColor(20, 25, 35, 80);
+    }
+    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeA && themeB);
+
+    InspectableComboBox combo;
+    combo.setEditable(true);
+    combo.addItems({QStringLiteral("Alpha"), QStringLiteral("Beta")});
+    combo.setThemeContext(&ctx);
+    showOffscreen(&combo);
+
+    ctx.themeManager().setTheme(themeA);
+
+    QCOMPARE(combo.borderNormal(), QColor(QStringLiteral("#9aa5b4")));
+    QCOMPARE(combo.borderFocus(), QColor(QStringLiteral("#2563eb")));
+    QCOMPARE(combo.borderError(), QColor(QStringLiteral("#dc2626")));
+    QCOMPARE(combo.textColor(), QColor(QStringLiteral("#18202c")));
+    QCOMPARE(combo.disabledTextColor(), QColor(QStringLiteral("#7b8794")));
+    QCOMPARE(combo.borderWidth(), 2);
+    QCOMPARE(combo.cornerRadius(), 10);
+    QCOMPARE(combo.isGlassEnabled(), true);
+    QCOMPARE(combo.glassBlurRadius(), 8.0);
+    QCOMPARE(combo.glassTint(), QColor(240, 244, 255, 35));
+
+    // Editable ComboBox internal QLineEdit palette updates with theme text colors.
+    QVERIFY(combo.lineEdit() != nullptr);
+    QCOMPARE(combo.lineEdit()->palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#18202c")));
+    QCOMPARE(combo.lineEdit()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#7b8794")));
+
+    auto customComboRenderer = combo.comboBoxRenderer().dynamicCast<const CustomComboBoxRenderer>();
+    QVERIFY(customComboRenderer != nullptr);
+    QCOMPARE(customComboRenderer->tag(), 42);
+
+    // Same-value locking on cornerRadius and single-field glass lock on blurRadius.
+    combo.setCornerRadius(10);
+    combo.setGlassBlurRadius(8.0);
+
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(combo.cornerRadius(), 10);
+    QCOMPARE(combo.glassBlurRadius(), 8.0);
+    QCOMPARE(combo.glassTint(), QColor(20, 25, 35, 80));
+    QCOMPARE(combo.lineEdit()->palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f8fafc")));
+    QCOMPARE(combo.lineEdit()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#64748b")));
+
+    combo.clearCornerRadiusOverride();
+    combo.clearGlassOverride();
+    QCOMPARE(combo.cornerRadius(), 14);
+    QCOMPARE(combo.glassBlurRadius(), 15.0);
+
+    // showPopup() inherits explicit context and pre-measurement syncs ComboListPopup.
+    ctx.themeManager().setTheme(themeA);
+    combo.showPopup();
+    ComboListPopup* popup = combo.activePopup();
+    QVERIFY(popup != nullptr);
+    QCOMPARE(popup->themeContext(), &ctx);
+    QCOMPARE(popup->popupCornerRadius(), 11);
+    QCOMPARE(popup->shadowRadius(), 18);
+    combo.hidePopup();
+}
+
+void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
+    ThemeContext ctx;
+
+    ctx.rendererRegistry().registerInputRenderer(
+        QStringLiteral("test.input.renderer"),
+        [](const QVariantMap& props) -> RendererRegistry::InputRendererPtr {
+            return QSharedPointer<const CustomInputRenderer>::create(
+                props.value(QStringLiteral("tag")).toInt());
+        });
+
+    auto builderA = Theme::lightBuilder().setId(QStringLiteral("input-a"));
+    {
+        auto& baseRule = builderA.rule(QStringLiteral("input"));
+        baseRule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#f7f9fc")));
+        baseRule.surface().border.normal = QColor(QStringLiteral("#94a3b8"));
+        baseRule.surface().border.pressed = QColor(QStringLiteral("#2563eb"));
+        baseRule.surface().content.normal = QColor(QStringLiteral("#111827"));
+        baseRule.surface().content.disabled = QColor(QStringLiteral("#6b7280"));
+        baseRule.surface().borderWidth = 2.0;
+        baseRule.surface().cornerRadius = 9;
+        baseRule.glass().enabled = true;
+        baseRule.glass().blurRadius = 7.0;
+        baseRule.glass().tint = QColor(255, 255, 255, 36);
+        baseRule.setRenderer(RendererSpec::registered(
+            QStringLiteral("test.input.renderer"),
+            QVariantMap{{QStringLiteral("tag"), 11}}));
+
+        builderA.rule(QStringLiteral("input:line")).surface().cornerRadius = 12;
+        builderA.rule(QStringLiteral("input:multiline")).surface().cornerRadius = 15;
+    }
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+
+    auto builderB = Theme::darkBuilder().setId(QStringLiteral("input-b"));
+    {
+        auto& baseRule = builderB.rule(QStringLiteral("input"));
+        baseRule.surface().content.normal = QColor(QStringLiteral("#f1f5f9"));
+        baseRule.surface().content.disabled = QColor(QStringLiteral("#475569"));
+        baseRule.surface().cornerRadius = 5;
+        baseRule.glass().enabled = true;
+        baseRule.glass().blurRadius = 14.0;
+        baseRule.glass().tint = QColor(15, 23, 42, 90);
+    }
+    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeA && themeB);
+
+    LineEdit lineEdit;
+    PlainTextEdit plainEdit;
+    TextEdit textEdit;
+    TextBrowser textBrowser;
+
+    lineEdit.setThemeContext(&ctx);
+    plainEdit.setThemeContext(&ctx);
+    textEdit.setThemeContext(&ctx);
+    textBrowser.setThemeContext(&ctx);
+
+    showOffscreen(&lineEdit);
+    showOffscreen(&plainEdit);
+    showOffscreen(&textEdit);
+    showOffscreen(&textBrowser);
+
+    ctx.themeManager().setTheme(themeA);
+
+    // Specificity: "input" base + "input:line" / "input:multiline".
+    QCOMPARE(lineEdit.cornerRadius(), 12);
+    QCOMPARE(plainEdit.cornerRadius(), 15);
+    QCOMPARE(textEdit.cornerRadius(), 15);
+    QCOMPARE(textBrowser.cornerRadius(), 15);
+
+    QCOMPARE(lineEdit.borderWidth(), 2);
+    QCOMPARE(plainEdit.borderWidth(), 2);
+    QCOMPARE(textEdit.borderWidth(), 2);
+    QCOMPARE(textBrowser.borderWidth(), 2);
+
+    // QPalette text colors synchronized across single-line and multiline inputs + viewports.
+    QCOMPARE(lineEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#111827")));
+    QCOMPARE(lineEdit.palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#6b7280")));
+
+    QCOMPARE(plainEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#111827")));
+    QCOMPARE(plainEdit.viewport()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#6b7280")));
+
+    QCOMPARE(textEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#111827")));
+    QCOMPARE(textEdit.viewport()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#6b7280")));
+
+    QCOMPARE(textBrowser.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#111827")));
+    QCOMPARE(textBrowser.viewport()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#6b7280")));
+
+    // Custom InputRenderer resolved via RendererRegistry.
+    auto lineRenderer = lineEdit.inputRenderer().dynamicCast<const CustomInputRenderer>();
+    auto multiRenderer = plainEdit.inputRenderer().dynamicCast<const CustomInputRenderer>();
+    QVERIFY(lineRenderer != nullptr);
+    QVERIFY(multiRenderer != nullptr);
+    QCOMPARE(lineRenderer->tag(), 11);
+    QCOMPARE(multiRenderer->tag(), 11);
+
+    // Same-value locking and single-field glass locking.
+    lineEdit.setCornerRadius(12);
+    lineEdit.setGlassBlurRadius(7.0);
+    plainEdit.setCornerRadius(15);
+    plainEdit.setGlassBlurRadius(7.0);
+
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(lineEdit.cornerRadius(), 12);
+    QCOMPARE(lineEdit.glassBlurRadius(), 7.0);
+    QCOMPARE(lineEdit.glassTint(), QColor(15, 23, 42, 90));
+    QCOMPARE(lineEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f1f5f9")));
+
+    QCOMPARE(plainEdit.cornerRadius(), 15);
+    QCOMPARE(plainEdit.glassBlurRadius(), 7.0);
+    QCOMPARE(plainEdit.glassTint(), QColor(15, 23, 42, 90));
+    QCOMPARE(plainEdit.viewport()->palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f1f5f9")));
+
+    QCOMPARE(textEdit.cornerRadius(), 5);
+    QCOMPARE(textBrowser.cornerRadius(), 5);
+
+    // Clearing overrides restores themeB values.
+    lineEdit.clearCornerRadiusOverride();
+    lineEdit.clearGlassOverride();
+    plainEdit.clearCornerRadiusOverride();
+    plainEdit.clearGlassOverride();
+
+    QCOMPARE(lineEdit.cornerRadius(), 5);
+    QCOMPARE(lineEdit.glassBlurRadius(), 14.0);
+    QCOMPARE(plainEdit.cornerRadius(), 5);
+    QCOMPARE(plainEdit.glassBlurRadius(), 14.0);
+}
+
+void TstStage4Theme::soleApplicationStyleSheetOwnerAndHandoff() {
+    DefaultContextQssGuard guard;
+
+    auto& defaultCtx = ThemeContext::defaultContext();
+    const QString baseline = QStringLiteral("QLabel { color: #123456; }");
+    const QString themeQssX = QStringLiteral("QPushButton { color: #aa1111; }");
+    const QString themeQssY = QStringLiteral("QPushButton { color: #11aa11; }");
+
+    defaultCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Preserve);
+    qApp->setStyleSheet(baseline);
+
+    ThemePtr tx = Theme::lightBuilder()
+                      .setId(QStringLiteral("s401-x"))
+                      .setNativeStyleSheet(themeQssX)
+                      .build(&defaultCtx.effectSchemas());
+    ThemePtr ty = Theme::darkBuilder()
+                      .setId(QStringLiteral("s401-y"))
+                      .setNativeStyleSheet(themeQssY)
+                      .build(&defaultCtx.effectSchemas());
+    QVERIFY(tx && ty);
+
+    // Default context takes over qApp with themeQssX.
+    defaultCtx.themeManager().setTheme(tx);
+    defaultCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(qApp->styleSheet(), themeQssX);
+
+    // S4-01: a second standalone context cannot hijack qApp without explicit owner handoff.
+    {
+        ThemeContext rivalCtx;
+        QVERIFY(!rivalCtx.allowsApplicationStyleSheet());
+        QCOMPARE(ThemeContext::applicationStyleSheetOwner(), &defaultCtx);
+
+        rivalCtx.themeManager().setTheme(ty);
+        rivalCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+        QCOMPARE(rivalCtx.themeManager().nativeStyleSheetPolicy(), NativeStyleSheetPolicy::Preserve);
+        QCOMPARE(qApp->styleSheet(), themeQssX);
+
+        // Explicit host handoff releases defaultCtx first (restoring B) before granting ownership to rivalCtx.
+        QVERIFY(ThemeContext::setApplicationStyleSheetOwner(&rivalCtx));
+        QCOMPARE(ThemeContext::applicationStyleSheetOwner(), &rivalCtx);
+        QVERIFY(!defaultCtx.allowsApplicationStyleSheet());
+        QVERIFY(rivalCtx.allowsApplicationStyleSheet());
+        QCOMPARE(defaultCtx.themeManager().nativeStyleSheetPolicy(), NativeStyleSheetPolicy::Preserve);
+        QCOMPARE(qApp->styleSheet(), baseline);
+
+        // Now rivalCtx captures the true original baseline B (not X).
+        rivalCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+        QCOMPARE(qApp->styleSheet(), themeQssY);
+
+        // Former owner cannot interfere with rivalCtx.
+        defaultCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+        QCOMPARE(qApp->styleSheet(), themeQssY);
+    }
+
+    // Destroying rivalCtx cleanly releases takeover, restores true baseline B, and returns ownership to defaultCtx.
+    QCOMPARE(qApp->styleSheet(), baseline);
+    QCOMPARE(ThemeContext::applicationStyleSheetOwner(), &defaultCtx);
+    QVERIFY(defaultCtx.allowsApplicationStyleSheet());
+}
+
+void TstStage4Theme::nestedScopeNativeStyleSheetPropagation() {
+    ThemeContext ctxA;
+    ThemeContext ctxB;
+
+    const QString lightQss = QStringLiteral("QPushButton { color: #222222; }");
+    const QString darkQss = QStringLiteral("QPushButton { color: #eeeeee; }");
+    const QString ctxBQss = QStringLiteral("QPushButton { color: #22aaee; }");
+
+    auto lightBuilder = Theme::lightBuilder()
+                            .setId(QStringLiteral("s402-light"))
+                            .setNativeStyleSheet(lightQss);
+    lightBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 6;
+    ThemePtr lightTheme = lightBuilder.build(&ctxA.effectSchemas());
+
+    auto darkBuilder = Theme::darkBuilder()
+                           .setId(QStringLiteral("s402-dark"))
+                           .setNativeStyleSheet(darkQss);
+    darkBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 18;
+    ThemePtr darkTheme = darkBuilder.build(&ctxA.effectSchemas());
+
+    auto ctxBBuilder = Theme::darkBuilder()
+                           .setId(QStringLiteral("s402-b"))
+                           .setNativeStyleSheet(ctxBQss);
+    ctxBBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 24;
+    ThemePtr ctxBTheme = ctxBBuilder.build(&ctxB.effectSchemas());
+    QVERIFY(lightTheme && darkTheme && ctxBTheme);
+
+    ctxA.themeManager().setTheme(lightTheme);
+    ctxB.themeManager().setTheme(ctxBTheme);
+
+    QWidget parentRoot;
+    auto* childRoot = new QWidget(&parentRoot);
+    auto* pinnedChildRoot = new QWidget(&parentRoot);
+    auto* isolatedRoot = new QWidget(&parentRoot);
+    auto* childCard = new CardBox(childRoot);
+    auto* pinnedCard = new CardBox(pinnedChildRoot);
+    showOffscreen(&parentRoot);
+
+    const QString childBaseline = QStringLiteral("QWidget { font-size: 12px; }");
+    const QString pinnedBaseline = QStringLiteral("QWidget { font-size: 13px; }");
+    const QString isolatedBaseline = QStringLiteral("QWidget { font-size: 14px; }");
+    childRoot->setStyleSheet(childBaseline);
+    pinnedChildRoot->setStyleSheet(pinnedBaseline);
+    isolatedRoot->setStyleSheet(isolatedBaseline);
+
+    ThemeScope* parentScope = ThemeScope::ensure(&parentRoot, ThemeScope::Mode::Replace, &ctxA);
+    parentScope->setTheme(darkTheme);
+
+    ThemeScope* childScope = ThemeScope::ensure(childRoot, ThemeScope::Mode::Inherit);
+    childScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+
+    // Child Inherit scope explicitly pinned to ctxA (S4-02 re-review scenario).
+    ThemeScope* pinnedScope = ThemeScope::ensure(pinnedChildRoot, ThemeScope::Mode::Inherit, &ctxA);
+    pinnedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+
+    ThemeScope* isolatedScope = ThemeScope::ensure(isolatedRoot, ThemeScope::Mode::Replace);
+    isolatedScope->setTheme(lightTheme);
+    isolatedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+
+    QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + darkQss);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + darkQss);
+    QCOMPARE(pinnedCard->cornerRadius(), 18);
+    QCOMPARE(childCard->cornerRadius(), 18);
+    QCOMPARE(isolatedRoot->styleSheet(), isolatedBaseline + QLatin1Char('\n') + lightQss);
+
+    // Switching parent Replace scope's explicit context A -> B:
+    // - pinnedScope remains in ctxA, loses parent's Replace boundary, and immediately falls back to ctxA's lightTheme.
+    // - childScope follows ctxB (still under parent's Replace darkTheme).
+    // - isolatedScope stays isolated on lightTheme.
+    parentScope->setExplicitContext(&ctxB);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + lightQss);
+    QCOMPARE(pinnedCard->cornerRadius(), 6);
+    QCOMPARE(isolatedRoot->styleSheet(), isolatedBaseline + QLatin1Char('\n') + lightQss);
+
+    // Switching parent back B -> A round-trip: pinnedScope re-enters parent's Replace darkTheme
+    // with baseline appearing only once and CardBox matching darkTheme.
+    parentScope->setExplicitContext(&ctxA);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + darkQss);
+    QCOMPARE(pinnedChildRoot->styleSheet().count(pinnedBaseline), 1);
+    QCOMPARE(pinnedCard->cornerRadius(), 18);
+
+    // Switching parent Replace scope from dark -> light updates both Inherit children without duplicating.
+    parentScope->setTheme(lightTheme);
+    QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + lightQss);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + lightQss);
+    QCOMPARE(childCard->cornerRadius(), 6);
+    QCOMPARE(pinnedCard->cornerRadius(), 6);
+    QCOMPARE(isolatedRoot->styleSheet(), isolatedBaseline + QLatin1Char('\n') + lightQss);
+
+    // Switching parent Replace -> Inherit and switching parent context to ctxB propagates ctxB QSS to childScope.
+    parentScope->setMode(ThemeScope::Mode::Inherit);
+    parentScope->setExplicitContext(&ctxB);
+    QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + ctxBQss);
+    QCOMPARE(childCard->cornerRadius(), 24);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + lightQss);
+    QCOMPARE(pinnedCard->cornerRadius(), 6);
+
+    // Reparenting childRoot under a ctxA Replace host updates childRoot's QSS immediately.
+    QWidget otherHost;
+    ThemeScope* otherScope = ThemeScope::ensure(&otherHost, ThemeScope::Mode::Replace, &ctxA);
+    otherScope->setTheme(darkTheme);
+    childRoot->setParent(&otherHost);
+    QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + darkQss);
+
+    // Destroying childScope and pinnedScope restores their own baselines.
+    delete childScope;
+    delete pinnedScope;
+    QCOMPARE(childRoot->styleSheet(), childBaseline);
+    QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline);
+}
+
+void TstStage4Theme::adaptivePopupRemeasuresBorderChangeAndPreservesEdgeAlignment() {
+    ThemeContext ctx;
+
+    auto makeBorderTheme = [&](const QString& id, int borderWidth) {
+        auto builder = Theme::lightBuilder().setId(id);
+        auto& rule = builder.rule(QStringLiteral("popup"));
+        rule.surface().borderWidth = qreal(borderWidth);
+        rule.surface().cornerRadius = 8;
+        rule.shadow().visible = true;
+        rule.shadow().radius = 10;
+        rule.shadow().offset = QPoint(0, 0);
+        return builder.build(&ctx.effectSchemas());
+    };
+
+    ThemePtr thinBorder = makeBorderTheme(QStringLiteral("s403-thin"), 1);
+    ThemePtr thickBorder = makeBorderTheme(QStringLiteral("s403-thick"), 8);
+    QVERIFY(thinBorder && thickBorder);
+
+    const QStringList items = {
+        QStringLiteral("Item 1"), QStringLiteral("Item 2"), QStringLiteral("Item 3"),
+        QStringLiteral("Item 4"), QStringLiteral("Item 5"), QStringLiteral("Item 6")
+    };
+
+    // S4-03: changing ONLY borderWidth while visible re-measures adaptive height to match direct open.
+    ctx.themeManager().setTheme(thinBorder);
+
+    InspectablePopupMenu livePopup;
+    livePopup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    livePopup.setThemeContext(&ctx);
+    livePopup.setStrings(items);
+    livePopup.setAdaptiveHeight(180, 6);
+    showOffscreen(&livePopup);
+
+    const QSize thinSize = livePopup.size();
+    const QMargins thinShadow = livePopup.currentShadowMargins();
+
+    ctx.themeManager().setTheme(thickBorder);
+    QCoreApplication::processEvents();
+
+    QCOMPARE(livePopup.popupBorderWidth(), 8);
+    QCOMPARE(livePopup.currentShadowMargins(), thinShadow);
+    QVERIFY(livePopup.height() >= thinSize.height() + 14);
+
+    // Reference popup opened directly under thickBorder must match content height and scrollbar state.
+    InspectablePopupMenu directPopup;
+    directPopup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    directPopup.setThemeContext(&ctx);
+    directPopup.setStrings(items);
+    directPopup.setAdaptiveHeight(180, 6);
+    showOffscreen(&directPopup);
+
+    QCOMPARE(livePopup.size(), directPopup.size());
+    QCOMPARE(livePopup.view()->verticalScrollBar()->maximum(),
+             directPopup.view()->verticalScrollBar()->maximum());
+
+    // Calling setPopupSize() disables adaptive sizing on subsequent borderWidth changes.
+    livePopup.setPopupSize(QSize(180, 120));
+    const QSize fixedSize = livePopup.size();
+    ctx.themeManager().setTheme(thinBorder);
+    QCOMPARE(livePopup.size(), fixedSize);
+
+    // Edge flip check: when anchor is near middle of a tiny host window so BOTH below and above overflow,
+    // keep original edge alignment rather than bouncing arbitrarily.
+    QWidget smallHost;
+    smallHost.setAttribute(Qt::WA_DontShowOnScreen, true);
+    smallHost.resize(240, 110);
+    smallHost.move(150, 150);
+    smallHost.show();
+
+    auto* midAnchor = new QWidget(&smallHost);
+    midAnchor->setGeometry(20, 42, 100, 26);
+    midAnchor->show();
+
+    InspectablePopupMenu edgePopup;
+    edgePopup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    edgePopup.setPopupAnimation(nullptr);
+    edgePopup.setKeepInsideHostWindow(true);
+    edgePopup.setThemeContext(&ctx);
+    edgePopup.setStrings(items);
+    edgePopup.setAdaptiveHeight(180, 6);
+    edgePopup.moveToTargetBottom(midAnchor);
+    showOffscreen(&edgePopup);
+
+    const QRect anchorGlobal(midAnchor->mapToGlobal(QPoint(0, 0)), midAnchor->size());
+    const int expectedBelowTop = anchorGlobal.bottom() + 1 + 4;
+    const QRect bodyBefore = edgePopup.frameGeometry().marginsRemoved(edgePopup.currentShadowMargins());
+    QCOMPARE(edgePopup.resolvedEdgeAlign(), Qt::TopEdge);
+    QCOMPARE(bodyBefore.top(), expectedBelowTop);
+
+    ctx.themeManager().setTheme(thickBorder);
+    const QRect bodyAfter = edgePopup.frameGeometry().marginsRemoved(edgePopup.currentShadowMargins());
+    QCOMPARE(edgePopup.resolvedEdgeAlign(), Qt::TopEdge);
+    QCOMPARE(bodyAfter.top(), expectedBelowTop);
+}
+
+void TstStage4Theme::comboBoxAndSearchLineEditPopupStyleObjectOverrides() {
+    ThemeContext ctx;
+
+    auto builderA = Theme::lightBuilder().setId(QStringLiteral("s404-a"));
+    {
+        auto& rule = builderA.rule(QStringLiteral("popup"));
+        rule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#112233")));
+        rule.surface().cornerRadius = 8;
+        rule.surface().borderWidth = 1.0;
+        rule.shadow().radius = 12;
+        rule.surface().content.checked = QColor(QStringLiteral("#00ff00"));
+    }
+    auto builderB = Theme::darkBuilder().setId(QStringLiteral("s404-b"));
+    {
+        auto& rule = builderB.rule(QStringLiteral("popup"));
+        rule.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#223344")));
+        rule.surface().cornerRadius = 14;
+        rule.surface().borderWidth = 2.0;
+        rule.shadow().radius = 20;
+        rule.surface().content.checked = QColor(QStringLiteral("#00ccff"));
+    }
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeA && themeB);
+    ctx.themeManager().setTheme(themeA);
+
+    DefaultPopupMenuStyle customPopupStyle;
+    customPopupStyle.popupCornerRadius = 24;
+    customPopupStyle.popupBorderWidth = 4;
+    customPopupStyle.shadowRadius = 30;
+
+    DefaultPopupMenuListStyle customListStyle;
+    customListStyle.itemSelectedText = QColor(QStringLiteral("#ff00aa"));
+
+    // 1. ComboBox entry: business fields survive initial sync, live theme switch, and reopen;
+    // unspecified background continues following themes A and B.
+    InspectableComboBox combo;
+    combo.setThemeContext(&ctx);
+    combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+    combo.setPopupStyle(customPopupStyle);
+    combo.setPopupListStyle(customListStyle);
+    showOffscreen(&combo);
+
+    combo.showPopup();
+    ComboListPopup* comboPopup = combo.activePopup();
+    QVERIFY(comboPopup != nullptr);
+    QCOMPARE(comboPopup->popupCornerRadius(), 24);
+    QCOMPARE(comboPopup->popupBorderWidth(), 4);
+    QCOMPARE(comboPopup->shadowRadius(), 30);
+    QCOMPARE(comboPopup->itemSelectedText(), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(comboPopup->popupBackgroundColor(), QColor(QStringLiteral("#112233")));
+
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(comboPopup->popupCornerRadius(), 24);
+    QCOMPARE(comboPopup->popupBorderWidth(), 4);
+    QCOMPARE(comboPopup->shadowRadius(), 30);
+    QCOMPARE(comboPopup->itemSelectedText(), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(comboPopup->popupBackgroundColor(), QColor(QStringLiteral("#223344")));
+
+    combo.hidePopup();
+    combo.showPopup();
+    ComboListPopup* reopened = combo.activePopup();
+    QVERIFY(reopened != nullptr);
+    QCOMPARE(reopened->popupCornerRadius(), 24);
+    QCOMPARE(reopened->popupBorderWidth(), 4);
+    QCOMPARE(reopened->shadowRadius(), 30);
+    QCOMPARE(reopened->itemSelectedText(), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(reopened->popupBackgroundColor(), QColor(QStringLiteral("#223344")));
+    combo.hidePopup();
+
+    // S4-04 re-review: replacing style object on a visible popup clears revoked style-object fields
+    // back to theme inheritance while preserving direct single-field locks.
+    ctx.themeManager().setTheme(themeA);
+    combo.showPopup();
+    ComboListPopup* liveReplaced = combo.activePopup();
+    QVERIFY(liveReplaced != nullptr);
+    QCOMPARE(liveReplaced->popupCornerRadius(), 24);
+    QCOMPARE(liveReplaced->popupBorderWidth(), 4);
+
+    // Direct single-field setter lock on shadowRadius and hoverText must survive style-object replacement.
+    liveReplaced->setPopupShadowRadius(28);
+    liveReplaced->setItemHoverText(QColor(QStringLiteral("#abcdef")));
+
+    DefaultPopupMenuStyle secondPopupStyle;
+    secondPopupStyle.popupBorderWidth = 6;
+    combo.setPopupStyle(secondPopupStyle);
+
+    DefaultPopupMenuListStyle secondListStyle;
+    secondListStyle.itemText = QColor(QStringLiteral("#334455"));
+    combo.setPopupListStyle(secondListStyle);
+
+    // cornerRadius and itemSelectedText reverted to themeA (8, #00ff00); new fields (6, #334455) applied;
+    // direct locks (shadowRadius=28, itemHoverText=#abcdef) preserved.
+    QCOMPARE(liveReplaced->popupCornerRadius(), 8);
+    QCOMPARE(liveReplaced->popupBorderWidth(), 6);
+    QCOMPARE(liveReplaced->shadowRadius(), 28);
+    QCOMPARE(liveReplaced->itemText(), QColor(QStringLiteral("#334455")));
+    QCOMPARE(liveReplaced->itemSelectedText(), QColor(QStringLiteral("#00ff00")));
+    QCOMPARE(liveReplaced->itemHoverText(), QColor(QStringLiteral("#abcdef")));
+
+    // Theme switch updates reverted fields to themeB while keeping second style object + direct locks.
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(liveReplaced->popupCornerRadius(), 14);
+    QCOMPARE(liveReplaced->popupBorderWidth(), 6);
+    QCOMPARE(liveReplaced->shadowRadius(), 28);
+    QCOMPARE(liveReplaced->itemSelectedText(), QColor(QStringLiteral("#00ccff")));
+    QCOMPARE(liveReplaced->itemHoverText(), QColor(QStringLiteral("#abcdef")));
+
+    // Closing and reopening matches loading secondPopupStyle/secondListStyle directly under themeB.
+    combo.hidePopup();
+    combo.showPopup();
+    ComboListPopup* reopenedSecond = combo.activePopup();
+    QVERIFY(reopenedSecond != nullptr);
+    QCOMPARE(reopenedSecond->popupCornerRadius(), 14);
+    QCOMPARE(reopenedSecond->popupBorderWidth(), 6);
+    QCOMPARE(reopenedSecond->shadowRadius(), 20);
+    QCOMPARE(reopenedSecond->itemText(), QColor(QStringLiteral("#334455")));
+    QCOMPARE(reopenedSecond->itemSelectedText(), QColor(QStringLiteral("#00ccff")));
+
+    // Resetting to default style object clears style-object overrides back to themeB.
+    combo.setPopupStyle(DefaultPopupMenuStyle{});
+    QCOMPARE(reopenedSecond->popupBorderWidth(), 2);
+    combo.hidePopup();
+
+    // 2. Direct PopupMenu style-object configuration (matching SearchLineEdit's popup sequence)
+    // produces identical initial, live-switch, and reopened behavior.
+    ctx.themeManager().setTheme(themeA);
+    SearchLineEdit search;
+    search.setThemeContext(&ctx);
+    search.setPopupStyle(customPopupStyle);
+    search.setPopupListStyle(customListStyle);
+    QCOMPARE(search.popupStyle().popupCornerRadius, 24);
+    QCOMPARE(search.popupStyle().popupBorderWidth, 4);
+    QCOMPARE(search.popupStyle().shadowRadius, 30);
+    QCOMPARE(search.popupListStyle().itemSelectedText, QColor(QStringLiteral("#ff00aa")));
+
+    PopupMenu searchStylePopup(&search);
+    searchStylePopup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    searchStylePopup.setThemeContext(&ctx);
+    searchStylePopup.setPopupStyle(new DefaultPopupMenuStyle(search.popupStyle()));
+    searchStylePopup.setListStyle(new DefaultPopupMenuListStyle(search.popupListStyle()));
+    ThemeBinding::ensureCurrent(&searchStylePopup, &search, true);
+    showOffscreen(&searchStylePopup);
+
+    QCOMPARE(searchStylePopup.popupCornerRadius(), 24);
+    QCOMPARE(searchStylePopup.popupBorderWidth(), 4);
+    QCOMPARE(searchStylePopup.shadowRadius(), 30);
+    QCOMPARE(searchStylePopup.itemSelectedText(), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(searchStylePopup.popupBackgroundColor(), QColor(QStringLiteral("#112233")));
+
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(searchStylePopup.popupCornerRadius(), 24);
+    QCOMPARE(searchStylePopup.popupBorderWidth(), 4);
+    QCOMPARE(searchStylePopup.shadowRadius(), 30);
+    QCOMPARE(searchStylePopup.itemSelectedText(), QColor(QStringLiteral("#ff00aa")));
+    QCOMPARE(searchStylePopup.popupBackgroundColor(), QColor(QStringLiteral("#223344")));
+}
+
+void TstStage4Theme::anchoredTopLevelPopupRebindsOnScopeContextAndAnchorChange() {
+    ThemeContext ctxA;
+    ThemeContext ctxB;
+    ThemeContext ctxC;
+
+    auto makeShadowTheme = [](ThemeContext& ctx, const QString& id, int radius) {
+        auto builder = Theme::lightBuilder().setId(id);
+        builder.rule(QStringLiteral("popup")).shadow().radius = radius;
+        return builder.build(&ctx.effectSchemas());
+    };
+
+    ThemePtr themeA1 = makeShadowTheme(ctxA, QStringLiteral("s405-a1"), 7);
+    ThemePtr themeA2 = makeShadowTheme(ctxA, QStringLiteral("s405-a2"), 9);
+    ThemePtr themeB1 = makeShadowTheme(ctxB, QStringLiteral("s405-b1"), 19);
+    ThemePtr themeB2 = makeShadowTheme(ctxB, QStringLiteral("s405-b2"), 25);
+    ThemePtr themeC1 = makeShadowTheme(ctxC, QStringLiteral("s405-c1"), 31);
+    QVERIFY(themeA1 && themeA2 && themeB1 && themeB2 && themeC1);
+
+    ctxA.themeManager().setTheme(themeA1);
+    ctxB.themeManager().setTheme(themeB1);
+    ctxC.themeManager().setTheme(themeC1);
+
+    QWidget hostA;
+    auto* anchor = new QWidget(&hostA);
+    ThemeScope* scopeA = ThemeScope::ensure(&hostA, ThemeScope::Mode::Inherit, &ctxA);
+    showOffscreen(&hostA);
+
+    // Top-level PopupMenu with NO parent and NO explicit context inherits ctxA through anchor.
+    PopupMenu popup;
+    popup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    popup.setStrings({QStringLiteral("One"), QStringLiteral("Two")});
+    QVERIFY(ThemeBinding::ensureCurrent(&popup, anchor, true));
+    showOffscreen(&popup);
+    QCOMPARE(popup.shadowRadius(), 7);
+
+    // S4-05: switching anchor's scope to ctxB immediately rebinds top-level popup to ctxB.
+    scopeA->setExplicitContext(&ctxB);
+    QCOMPARE(popup.shadowRadius(), 19);
+
+    // Committing on ctxB drives popup directly without manual sync; commits on ctxA no longer affect it.
+    ctxB.themeManager().setTheme(themeB2);
+    QCOMPARE(popup.shadowRadius(), 25);
+    ctxA.themeManager().setTheme(themeA2);
+    QCOMPARE(popup.shadowRadius(), 25);
+
+    // Reparenting anchor into a ctxC container immediately rebinds popup to ctxC.
+    QWidget hostC;
+    ThemeScope::ensure(&hostC, ThemeScope::Mode::Inherit, &ctxC);
+    showOffscreen(&hostC);
+    anchor->setParent(&hostC);
+    QCOMPARE(popup.shadowRadius(), 31);
+
+    // Explicit context on popup takes priority over anchor's scope context.
+    popup.setThemeContext(&ctxA);
+    QCOMPARE(popup.shadowRadius(), 9);
+    ctxC.themeManager().setTheme(makeShadowTheme(ctxC, QStringLiteral("s405-c2"), 35));
+    QCOMPARE(popup.shadowRadius(), 9);
+}
+
+void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
+    ThemeContext ctx;
+
+    auto builderA = Theme::lightBuilder().setId(QStringLiteral("s406-a"));
+    {
+        auto& rule = builderA.rule(QStringLiteral("popup"));
+        rule.glass().blurRadius = 24.0;
+    }
+    auto builderB = Theme::darkBuilder().setId(QStringLiteral("s406-b"));
+    {
+        auto& rule = builderB.rule(QStringLiteral("popup"));
+        rule.glass().blurRadius = 16.0;
+        rule.glass().tint = QColor(0, 255, 0, 50);
+    }
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeA && themeB);
+    ctx.themeManager().setTheme(themeA);
+
+    InspectableComboBox combo;
+    combo.setThemeContext(&ctx);
+    combo.addItems({QStringLiteral("A"), QStringLiteral("B")});
+    GlassStyle hostGlass;
+    hostGlass.enabled = true;
+    hostGlass.blurRadius = 8.0;
+    hostGlass.tint = QColor(10, 20, 30, 40);
+    combo.setGlassStyle(hostGlass);
+    showOffscreen(&combo);
+
+    // S4-06: popup inherits host glass base (enabled=true, tint=(10,20,30,40)),
+    // while theme popup rule overrides blurRadius to 24.0.
+    combo.showPopup();
+    ComboListPopup* popup = combo.activePopup();
+    QVERIFY(popup != nullptr);
+    QCOMPARE(popup->isGlassEnabled(), true);
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(popup->glassTint(), QColor(10, 20, 30, 40));
+
+    // S4-06 re-review: host single-field setters update inherited base without locking popup overrides.
+    // blurRadius is declared by themeA (24.0) so it stays 24.0; tint is undeclared so it follows host.
+    combo.setGlassBlurRadius(12.0);
+    combo.setGlassTint(QColor(30, 40, 50, 60));
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(popup->glassTint(), QColor(30, 40, 50, 60));
+
+    // Switching to themeB updates popup blurRadius to 16.0 (not stuck at host's 12.0).
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(popup->glassBlurRadius(), 16.0);
+    QCOMPARE(popup->glassTint(), QColor(0, 255, 0, 50));
+
+    // Locking ONLY tint directly on popup keeps tint fixed across host updates and theme switches.
+    popup->setGlassTint(QColor(255, 0, 0, 50));
+    combo.setGlassTint(QColor(0, 0, 255, 50));
+    QCOMPARE(popup->glassTint(), QColor(255, 0, 0, 50));
+    ctx.themeManager().setTheme(themeA);
+    QCOMPARE(popup->glassTint(), QColor(255, 0, 0, 50));
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+
+    // Reopening popup matches live result after host single-field update.
+    ctx.themeManager().setTheme(themeB);
+    combo.hidePopup();
+    combo.showPopup();
+    ComboListPopup* reopenedGlassPopup = combo.activePopup();
+    QVERIFY(reopenedGlassPopup != nullptr);
+    QCOMPARE(reopenedGlassPopup->glassBlurRadius(), 16.0);
+    QCOMPARE(reopenedGlassPopup->glassTint(), QColor(0, 255, 0, 50));
+    combo.hidePopup();
+
+    // Submenu opened from a glass-enabled PopupMenu inherits glass base without locking popup blurRadius.
+    ctx.themeManager().setTheme(themeA);
+    PopupMenu rootMenu;
+    rootMenu.setAttribute(Qt::WA_DontShowOnScreen, true);
+    rootMenu.setThemeContext(&ctx);
+    rootMenu.setGlassStyle(hostGlass);
+
+    PopupMenuItem childItem;
+    childItem.text = QStringLiteral("SubItem");
+    PopupMenuItem parentItem;
+    parentItem.text = QStringLiteral("Parent");
+    parentItem.children = {PopupMenuNode(childItem)};
+    rootMenu.setItems({parentItem});
+    rootMenu.setAdaptiveHeight(180);
+    showOffscreen(&rootMenu);
+
+    // Trigger submenu via Right key on first item.
+    rootMenu.view()->setCurrentIndex(rootMenu.model()->index(0, 0));
+    QKeyEvent rightKey(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QCoreApplication::sendEvent(rootMenu.view(), &rightKey);
+    PopupMenu* submenu = rootMenu.activeSubmenu();
+    QVERIFY(submenu != nullptr);
+    QCOMPARE(submenu->isGlassEnabled(), true);
+    QCOMPARE(submenu->glassBlurRadius(), 24.0);
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(submenu->glassBlurRadius(), 16.0);
+}
+
+void TstStage4Theme::popupListItemBackgroundNoneClearsAndRejectsNonSolid() {
+    ThemeContext ctx;
+
+    auto builderSolid = Theme::lightBuilder().setId(QStringLiteral("s407-solid"));
+    {
+        auto& rule = builderSolid.rule(QStringLiteral("popup"));
+        rule.surface().background.hover = SurfaceFill::solid(QColor(QStringLiteral("#ff3344")));
+        rule.surface().background.checked = SurfaceFill::solid(QColor(QStringLiteral("#3344ff")));
+    }
+    auto builderNone = Theme::lightBuilder().setId(QStringLiteral("s407-none"));
+    {
+        auto& rule = builderNone.rule(QStringLiteral("popup"));
+        rule.surface().background.hover = SurfaceFill::none();
+        rule.surface().background.checked = SurfaceFill::none();
+    }
+    auto builderGradient = Theme::lightBuilder().setId(QStringLiteral("s407-grad"));
+    {
+        bool ok = false;
+        const SurfaceFill grad = SurfaceFill::fromCssString(
+            QStringLiteral("linear-gradient(90deg, #ff0000, #0000ff)"), &ok);
+        QVERIFY(ok);
+        builderGradient.rule(QStringLiteral("popup")).surface().background.hover = grad;
+    }
+
+    ThemePtr solidTheme = builderSolid.build(&ctx.effectSchemas());
+    ThemePtr noneTheme = builderNone.build(&ctx.effectSchemas());
+    ThemePtr gradTheme = builderGradient.build(&ctx.effectSchemas());
+    QVERIFY(solidTheme && noneTheme && gradTheme);
+
+    PopupMenu popup;
+    popup.setAttribute(Qt::WA_DontShowOnScreen, true);
+    popup.setThemeContext(&ctx);
+    popup.setStrings({QStringLiteral("One"), QStringLiteral("Two")});
+    showOffscreen(&popup);
+
+    // S4-07: Solid -> None clears both hover and selected backgrounds to invalid QColor().
+    ctx.themeManager().setTheme(solidTheme);
+    QCOMPARE(popup.itemHoverBackground(), QColor(QStringLiteral("#ff3344")));
+    QCOMPARE(popup.itemSelectedBackground(), QColor(QStringLiteral("#3344ff")));
+
+    ctx.themeManager().setTheme(noneTheme);
+    QVERIFY(!popup.itemHoverBackground().isValid());
+    QVERIFY(!popup.itemSelectedBackground().isValid());
+
+    // Matches direct load of noneTheme.
+    PopupMenu directNone;
+    directNone.setAttribute(Qt::WA_DontShowOnScreen, true);
+    directNone.setThemeContext(&ctx);
+    showOffscreen(&directNone);
+    QCOMPARE(popup.itemHoverBackground(), directNone.itemHoverBackground());
+    QCOMPARE(popup.itemSelectedBackground(), directNone.itemSelectedBackground());
+
+    // None -> Solid restores both colors.
+    ctx.themeManager().setTheme(solidTheme);
+    QCOMPARE(popup.itemHoverBackground(), QColor(QStringLiteral("#ff3344")));
+    QCOMPARE(popup.itemSelectedBackground(), QColor(QStringLiteral("#3344ff")));
+
+    // Non-solid fill (gradient) is rejected cleanly in precheck with diagnostic and preserves previous colors.
+    const ThemeCommitReport badReport = ctx.themeManager().setTheme(gradTheme);
+    QVERIFY(badReport.partialFailure);
+    QVERIFY(badReport.failedCount >= 1);
+    QVERIFY(!badReport.diagnostics.isEmpty());
+    QCOMPARE(popup.itemHoverBackground(), QColor(QStringLiteral("#ff3344")));
+    QCOMPARE(popup.itemSelectedBackground(), QColor(QStringLiteral("#3344ff")));
+}
+
+void TstStage4Theme::nativeQssBackgroundChangeRefreshesGlassBackdrop() {
+    ThemeContext ctx;
+
+    ThemePtr redBgTheme = Theme::lightBuilder()
+                              .setId(QStringLiteral("glass-qss-red"))
+                              .setNativeStyleSheet(QStringLiteral("#glassHost { background-color: #ff0000; }"))
+                              .build(&ctx.effectSchemas());
+    ThemePtr blueBgTheme = Theme::darkBuilder()
+                               .setId(QStringLiteral("glass-qss-blue"))
+                               .setNativeStyleSheet(QStringLiteral("#glassHost { background-color: #0000ff; }"))
+                               .build(&ctx.effectSchemas());
+    QVERIFY(redBgTheme && blueBgTheme);
+
+    ctx.themeManager().setTheme(redBgTheme);
+
+    QWidget host;
+    host.setObjectName(QStringLiteral("glassHost"));
+    host.setAttribute(Qt::WA_StyledBackground, true);
+    host.resize(160, 120);
+
+    ThemeScope* scope = ThemeScope::ensure(&host, ThemeScope::Mode::Inherit, &ctx);
+    scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+
+    auto* card = new CardBox(&host);
+    card->setGeometry(20, 20, 120, 80);
+    card->setBackgroundColor(QColor(0, 0, 0, 0));
+    card->setBorderVisible(false);
+    card->setShadowVisible(false);
+    GlassStyle glass;
+    glass.enabled = true;
+    glass.blurRadius = 2.0;
+    glass.tint = QColor(0, 0, 0, 0);
+    glass.edgeHighlight = false;
+    glass.realtime = false;
+    card->setGlassStyle(glass);
+
+    showOffscreen(&host);
+    QCoreApplication::processEvents();
+
+    auto sampleCenterPixel = [&]() -> QColor {
+        QImage image(card->size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        card->render(&image);
+        return image.pixelColor(image.width() / 2, image.height() / 2);
+    };
+
+    const QColor redSample = sampleCenterPixel();
+    QVERIFY2(redSample.red() > 180 && redSample.blue() < 60,
+             qPrintable(QStringLiteral("Expected red glass backdrop, got %1").arg(redSample.name())));
+
+    // Switch theme: only the native QSS background changes (#ff0000 -> #0000ff).
+    // Deferred glass refresh must re-capture the new backdrop automatically.
+    ctx.themeManager().setTheme(blueBgTheme);
+    QCoreApplication::processEvents();
+
+    const QColor blueSample = sampleCenterPixel();
+    QVERIFY2(blueSample.blue() > 180 && blueSample.red() < 60,
+             qPrintable(QStringLiteral("Expected blue glass backdrop after QSS switch, got %1").arg(blueSample.name())));
+}
+
+void TstStage4Theme::scopeConflictSlotDestroyingScopeIsSafe() {
+    ThemeContext ctx;
+
+    ThemePtr theme = Theme::lightBuilder()
+                         .setId(QStringLiteral("s408-theme"))
+                         .setNativeStyleSheet(QStringLiteral("QWidget { color: #112233; }"))
+                         .build(&ctx.effectSchemas());
+    QVERIFY(theme != nullptr);
+    ctx.themeManager().setTheme(theme);
+
+    QWidget host;
+    auto* card = new CardBox(&host);
+    card->setGlassEnabled(true);
+    showOffscreen(&host);
+
+    QPointer<ThemeScope> scope = ThemeScope::ensure(&host, ThemeScope::Mode::Inherit, &ctx);
+    QVERIFY(scope != nullptr);
+    scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+    QCOMPARE(host.styleSheet(), QStringLiteral("QWidget { color: #112233; }"));
+
+    // Business code externally modifies host stylesheet, and a direct slot destroys the scope on conflict (S4-08).
+    const QString businessQss = QStringLiteral("QWidget { color: #991155; }");
+    host.setStyleSheet(businessQss);
+
+    int conflictCount = 0;
+    QObject::connect(scope.data(), &ThemeScope::nativeStyleSheetConflict, scope.data(),
+                     [&](const QString&) {
+                         ++conflictCount;
+                         delete scope.data();
+                     });
+
+    scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+
+    QCOMPARE(conflictCount, 1);
+    QVERIFY(scope.isNull());
+    QCOMPARE(ThemeScope::find(&host), nullptr);
+    QCOMPARE(host.styleSheet(), businessQss);
+}
+
+void TstStage4Theme::nestedScopeSubtreeReparentingUpdatesPinnedChild() {
+    ThemeContext ctxA;
+    ThemeContext ctxB;
+
+    const QString lightQss = QStringLiteral("QPushButton { color: #222222; }");
+    const QString darkQss = QStringLiteral("QPushButton { color: #eeeeee; }");
+    const QString ctxBQss = QStringLiteral("QPushButton { color: #22aaee; }");
+
+    auto lightBuilder = Theme::lightBuilder()
+                            .setId(QStringLiteral("s402-move-light"))
+                            .setNativeStyleSheet(lightQss);
+    lightBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 6;
+    ThemePtr lightTheme = lightBuilder.build(&ctxA.effectSchemas());
+
+    auto darkBuilder = Theme::darkBuilder()
+                           .setId(QStringLiteral("s402-move-dark"))
+                           .setNativeStyleSheet(darkQss);
+    darkBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 18;
+    ThemePtr darkTheme = darkBuilder.build(&ctxA.effectSchemas());
+
+    auto ctxBBuilder = Theme::darkBuilder()
+                           .setId(QStringLiteral("s402-move-b"))
+                           .setNativeStyleSheet(ctxBQss);
+    ctxBBuilder.rule(QStringLiteral("card")).surface().cornerRadius = 24;
+    ThemePtr ctxBTheme = ctxBBuilder.build(&ctxB.effectSchemas());
+    QVERIFY(lightTheme && darkTheme && ctxBTheme);
+
+    ctxA.themeManager().setTheme(lightTheme);
+    ctxB.themeManager().setTheme(ctxBTheme);
+
+    // HostA uses ctxA with Replace darkTheme; HostB uses ctxB.
+    QWidget hostA;
+    ThemeScope* scopeA = ThemeScope::ensure(&hostA, ThemeScope::Mode::Replace, &ctxA);
+    scopeA->setTheme(darkTheme);
+    showOffscreen(&hostA);
+
+    QWidget hostB;
+    ThemeScope::ensure(&hostB, ThemeScope::Mode::Inherit, &ctxB);
+    showOffscreen(&hostB);
+
+    // Panel (Inherit, no explicit context) holds pinnedChild (Inherit, explicitly pinned to ctxA)
+    // and isolatedChild (Replace, isolated from ancestor moves).
+    auto* panel = new QWidget(&hostA);
+    ThemeScope::ensure(panel, ThemeScope::Mode::Inherit);
+
+    auto* pinnedChild = new QWidget(panel);
+    const QString pinnedBaseline = QStringLiteral("QWidget { font-size: 13px; }");
+    pinnedChild->setStyleSheet(pinnedBaseline);
+    ThemeScope* pinnedScope = ThemeScope::ensure(pinnedChild, ThemeScope::Mode::Inherit, &ctxA);
+    pinnedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+    auto* pinnedCard = new CardBox(pinnedChild);
+
+    auto* isolatedChild = new QWidget(panel);
+    const QString isoBaseline = QStringLiteral("QWidget { font-size: 15px; }");
+    isolatedChild->setStyleSheet(isoBaseline);
+    ThemeScope* isoScope = ThemeScope::ensure(isolatedChild, ThemeScope::Mode::Replace, &ctxB);
+    isoScope->setTheme(ctxBTheme);
+    isoScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
+    auto* isoCard = new CardBox(isolatedChild);
+
+    panel->show();
+    pinnedChild->show();
+    isolatedChild->show();
+    QCoreApplication::processEvents();
+
+    // Initial under HostA: pinnedChild inherits HostA's darkTheme; isolatedChild uses ctxBTheme.
+    QCOMPARE(pinnedChild->styleSheet(), pinnedBaseline + QLatin1Char('\n') + darkQss);
+    QCOMPARE(pinnedChild->styleSheet().count(pinnedBaseline), 1);
+    QCOMPARE(pinnedCard->cornerRadius(), 18);
+    QCOMPARE(isolatedChild->styleSheet(), isoBaseline + QLatin1Char('\n') + ctxBQss);
+    QCOMPARE(isoCard->cornerRadius(), 24);
+
+    // S4-02: moving Panel from HostA to HostB disconnects pinnedChild from HostA's Replace boundary.
+    // pinnedChild must immediately fall back to ctxA's global lightTheme.
+    panel->setParent(&hostB);
+    panel->show();
+    QCoreApplication::processEvents();
+
+    QCOMPARE(pinnedChild->styleSheet(), pinnedBaseline + QLatin1Char('\n') + lightQss);
+    QCOMPARE(pinnedChild->styleSheet().count(pinnedBaseline), 1);
+    QCOMPARE(pinnedCard->cornerRadius(), 6);
+    QCOMPARE(isolatedChild->styleSheet(), isoBaseline + QLatin1Char('\n') + ctxBQss);
+    QCOMPARE(isoCard->cornerRadius(), 24);
+
+    // Moving Panel back HostB -> HostA restores darkTheme without duplicating baseline.
+    panel->setParent(&hostA);
+    panel->show();
+    QCoreApplication::processEvents();
+
+    QCOMPARE(pinnedChild->styleSheet(), pinnedBaseline + QLatin1Char('\n') + darkQss);
+    QCOMPARE(pinnedChild->styleSheet().count(pinnedBaseline), 1);
+    QCOMPARE(pinnedCard->cornerRadius(), 18);
+    QCOMPARE(isolatedChild->styleSheet(), isoBaseline + QLatin1Char('\n') + ctxBQss);
+    QCOMPARE(isoCard->cornerRadius(), 24);
+}
+
+void TstStage4Theme::themeDrivenHostGlassUpdatesActivePopupAndSubmenu() {
+    ThemeContext ctx;
+
+    // Themes configure ComboBox glass while omitting Popup glass rules.
+    auto makeHostGlassTheme = [&](const QString& id, bool enabled, qreal radius, const QColor& tint) {
+        auto builder = Theme::lightBuilder().setId(id);
+        auto& comboRule = builder.rule(QStringLiteral("combobox"));
+        comboRule.glass().enabled = enabled;
+        comboRule.glass().blurRadius = radius;
+        comboRule.glass().tint = tint;
+        return builder.build(&ctx.effectSchemas());
+    };
+
+    ThemePtr themeA = makeHostGlassTheme(QStringLiteral("s406-host-a"), true, 8.0, QColor(10, 20, 30, 40));
+    ThemePtr themeB = makeHostGlassTheme(QStringLiteral("s406-host-b"), true, 24.0, QColor(40, 50, 60, 70));
+    ThemePtr themeOff = makeHostGlassTheme(QStringLiteral("s406-host-off"), false, 8.0, QColor(0, 0, 0, 0));
+
+    auto popupWinsBuilder = Theme::darkBuilder().setId(QStringLiteral("s406-popup-wins"));
+    {
+        auto& comboRule = popupWinsBuilder.rule(QStringLiteral("combobox"));
+        comboRule.glass().enabled = true;
+        comboRule.glass().blurRadius = 10.0;
+        comboRule.glass().tint = QColor(15, 25, 35, 45);
+        popupWinsBuilder.rule(QStringLiteral("popup")).glass().blurRadius = 30.0;
+    }
+    ThemePtr themePopupWins = popupWinsBuilder.build(&ctx.effectSchemas());
+    QVERIFY(themeA && themeB && themeOff && themePopupWins);
+
+    ctx.themeManager().setTheme(themeA);
+
+    InspectableComboBox combo;
+    combo.setThemeContext(&ctx);
+    combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+    showOffscreen(&combo);
+
+    QCOMPARE(combo.isGlassEnabled(), true);
+    QCOMPARE(combo.glassBlurRadius(), 8.0);
+
+    // S4-06: first open under themeA inherits radius=8, tint=(10,20,30,40).
+    combo.showPopup();
+    ComboListPopup* popup = combo.activePopup();
+    QVERIFY(popup != nullptr);
+    QCOMPARE(popup->isGlassEnabled(), true);
+    QCOMPARE(popup->glassBlurRadius(), 8.0);
+    QCOMPARE(popup->glassTint(), QColor(10, 20, 30, 40));
+
+    // Live switch to themeB updates active popup's inherited base to radius=24, tint=(40,50,60,70).
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(popup->isGlassEnabled(), true);
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(popup->glassTint(), QColor(40, 50, 60, 70));
+
+    // Reopening under themeB yields identical values.
+    combo.hidePopup();
+    combo.showPopup();
+    popup = combo.activePopup();
+    QVERIFY(popup != nullptr);
+    QCOMPARE(popup->isGlassEnabled(), true);
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(popup->glassTint(), QColor(40, 50, 60, 70));
+
+    // Enabled -> disabled transition on host theme turns off glass on active popup too.
+    ctx.themeManager().setTheme(themeOff);
+    QCOMPARE(combo.isGlassEnabled(), false);
+    QCOMPARE(popup->isGlassEnabled(), false);
+
+    // Disabled -> enabled transition restores glass on active popup.
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(combo.isGlassEnabled(), true);
+    QCOMPARE(popup->isGlassEnabled(), true);
+    QCOMPARE(popup->glassBlurRadius(), 24.0);
+
+    // Popup explicit single-field tint lock + popup-rule blurRadius both win over host theme glass.
+    popup->setGlassTint(QColor(255, 0, 128, 60));
+    ctx.themeManager().setTheme(themePopupWins);
+    QCOMPARE(popup->glassBlurRadius(), 30.0);
+    QCOMPARE(popup->glassTint(), QColor(255, 0, 128, 60));
+    combo.hidePopup();
+
+    // Open submenu also tracks theme-driven glass changes on its parent PopupMenu.
+    auto makePopupGlassTheme = [&](const QString& id, bool enabled, qreal radius) {
+        auto builder = Theme::lightBuilder().setId(id);
+        auto& rule = builder.rule(QStringLiteral("popup"));
+        rule.glass().enabled = enabled;
+        rule.glass().blurRadius = radius;
+        return builder.build(&ctx.effectSchemas());
+    };
+    ThemePtr popupGlassA = makePopupGlassTheme(QStringLiteral("s406-sub-a"), true, 9.0);
+    ThemePtr popupGlassB = makePopupGlassTheme(QStringLiteral("s406-sub-b"), true, 21.0);
+    ThemePtr popupGlassOff = makePopupGlassTheme(QStringLiteral("s406-sub-off"), false, 9.0);
+    QVERIFY(popupGlassA && popupGlassB && popupGlassOff);
+
+    ctx.themeManager().setTheme(popupGlassA);
+
+    PopupMenu rootMenu;
+    rootMenu.setAttribute(Qt::WA_DontShowOnScreen, true);
+    rootMenu.setThemeContext(&ctx);
+    PopupMenuItem childItem;
+    childItem.text = QStringLiteral("Leaf");
+    PopupMenuItem parentItem;
+    parentItem.text = QStringLiteral("Branch");
+    parentItem.children = {PopupMenuNode(childItem)};
+    rootMenu.setItems({parentItem});
+    rootMenu.setAdaptiveHeight(180);
+    showOffscreen(&rootMenu);
+
+    rootMenu.view()->setCurrentIndex(rootMenu.model()->index(0, 0));
+    QKeyEvent rightKey(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QCoreApplication::sendEvent(rootMenu.view(), &rightKey);
+    PopupMenu* submenu = rootMenu.activeSubmenu();
+    QVERIFY(submenu != nullptr);
+    QCOMPARE(submenu->isGlassEnabled(), true);
+    QCOMPARE(submenu->glassBlurRadius(), 9.0);
+
+    ctx.themeManager().setTheme(popupGlassB);
+    QCOMPARE(submenu->isGlassEnabled(), true);
+    QCOMPARE(submenu->glassBlurRadius(), 21.0);
+
+    ctx.themeManager().setTheme(popupGlassOff);
+    QCOMPARE(submenu->isGlassEnabled(), false);
+}
+
+QTEST_MAIN(TstStage4Theme)
+#include "tststage4theme.moc"

@@ -35,7 +35,8 @@ CompositeComboBox::CompositeComboBox(QWidget* parent)
         d->m_activePopup = popup;
         if (popup) {
             popup->setGlassBackdropOwner(this);
-            popup->setGlassStyle(glassStyle());
+            if (isGlassEnabled())
+                popup->setInheritedGlassBase(glassStyle());
         }
         emit popupAboutToShow(popup);
     });
@@ -167,7 +168,7 @@ void CompositeComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
 void CompositeComboBox::setGlassStyle(const GlassStyle& style) {
     CompositeInputBase::setGlassStyle(style);
     if (d->m_activePopup)
-        d->m_activePopup->setGlassStyle(style);
+        d->m_activePopup->setInheritedGlassBase(style);
 }
 
 } // namespace animatedwidgets

@@ -117,6 +117,68 @@ ResolvedGlass PipelineEffectSync::mergeGlassPatch(ResolvedGlass base, const Glas
     return base;
 }
 
+qreal PipelineEffectSync::clampGlassBlurRadius(double value) {
+    return qIsFinite(value)
+        ? qBound(GlassConstraints::minBlurRadius, qreal(value), GlassConstraints::maxBlurRadius)
+        : GlassStyle{}.blurRadius;
+}
+
+qreal PipelineEffectSync::clampGlassDownsampleRatio(double value) {
+    return qIsFinite(value)
+        ? qBound(GlassConstraints::minDownsampleRatio, qreal(value), GlassConstraints::maxDownsampleRatio)
+        : GlassStyle{}.downsampleRatio;
+}
+
+qreal PipelineEffectSync::clampGlassSaturation(double value) {
+    return qIsFinite(value)
+        ? qBound(GlassConstraints::minSaturation, qreal(value), GlassConstraints::maxSaturation)
+        : GlassStyle{}.saturation;
+}
+
+qreal PipelineEffectSync::clampGlassBrightness(double value) {
+    return qIsFinite(value)
+        ? qBound(GlassConstraints::minBrightness, qreal(value), GlassConstraints::maxBrightness)
+        : GlassStyle{}.brightness;
+}
+
+qreal PipelineEffectSync::clampGlassHueDegrees(double value) {
+    return qIsFinite(value)
+        ? qBound(GlassConstraints::minHueDegrees, qreal(value), GlassConstraints::maxHueDegrees)
+        : GlassStyle{}.hueDegrees;
+}
+
+ResolvedGlass PipelineEffectSync::sanitizedResolvedGlass(const GlassStyle& style) {
+    ResolvedGlass resolved = glassToResolved(style);
+    resolved.blurRadius = clampGlassBlurRadius(resolved.blurRadius);
+    resolved.downsampleRatio = clampGlassDownsampleRatio(resolved.downsampleRatio);
+    resolved.saturation = clampGlassSaturation(resolved.saturation);
+    resolved.brightness = clampGlassBrightness(resolved.brightness);
+    resolved.hueDegrees = clampGlassHueDegrees(resolved.hueDegrees);
+    return resolved;
+}
+
+GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeline, ThemeBinding* binding) {
+    if (!pipeline)
+        return nullptr;
+
+    const bool existed = pipeline->hasGlass();
+    if (!existed && binding && !binding->isApplying()
+        && !binding->hasAppliedStyle() && binding->isDirty()) {
+        binding->syncNow(true);
+    }
+
+    const bool existsNow = pipeline->hasGlass();
+    GlassSurface* glass = pipeline->glass(true);
+    if (!existsNow && glass && binding) {
+        ResolvedGlass initial = binding->hasAppliedStyle()
+            ? binding->lastAppliedStyle().glass
+            : binding->defaults().glass;
+        initial = mergeGlassPatch(initial, binding->explicitOverrides().glass());
+        applyGlass(pipeline, initial, true);
+    }
+    return glass;
+}
+
 bool PipelineEffectSync::applyGlass(SurfacePipeline* pipeline, const ResolvedGlass& target, bool forceSync) {
     if (!pipeline)
         return false;

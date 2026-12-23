@@ -103,11 +103,21 @@ public:
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
+    void clearBackgroundOverride();
+    void clearBorderOverride();
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride();
+
 public slots:
     void playSheen();
     void stopSheen();
 
 protected:
+    QString themeFamily() const override;
+    void captureSurfaceThemeDefaults(ResolvedStyle& defaults) const override;
+    void applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+                           bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
+
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;
     void initLayoutOption(ShadowSurfaceLayoutOption& option) const override;

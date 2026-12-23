@@ -1,5 +1,7 @@
 #include "animatedwidgets/theme/themescope.h"
 
+#include "animatedwidgets/theme/internal/nativestylesheetcontroller.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
 
@@ -26,6 +28,7 @@ ThemeScope::ThemeScope(QWidget* root, Mode mode, ThemeContext* explicitContext)
     , m_root(root)
     , m_registeredKey(root)
     , m_mode(mode)
+    , m_nativeStyleSheetController(new NativeStyleSheetController)
 {
     scopeRegistry().insert(m_registeredKey, this);
     bindExplicitContext(explicitContext);
@@ -39,6 +42,7 @@ ThemeScope::ThemeScope(QWidget* root, Mode mode, ThemeContext* explicitContext)
                 m_registeredKey = nullptr;
             }
         });
+        syncDescendantInheritStyleSheets();
         ThemeManager::notifySubtreeTopologyChanged(m_root);
     }
 }
@@ -54,8 +58,15 @@ ThemeScope::~ThemeScope() {
         m_explicitManager.clear();
     }
 
-    if (!m_rootDestroyed && m_root && !QCoreApplication::closingDown() && isGuiThread())
+    if (!m_rootDestroyed && m_root && !QCoreApplication::closingDown() && isGuiThread()) {
+        if (m_nativeStyleSheetController && m_nativeStyleSheetController->isTakingOver()) {
+            QWidget* root = m_root.data();
+            m_nativeStyleSheetController->release(
+                root->styleSheet(), [root](const QString& qss) { root->setStyleSheet(qss); });
+        }
+        syncSubtreeNativeStyleSheets(m_root);
         ThemeManager::notifySubtreeTopologyChanged(m_root);
+    }
 }
 
 ThemeScope* ThemeScope::ensure(QWidget* root, Mode mode, ThemeContext* explicitContext) {
@@ -110,12 +121,29 @@ void ThemeScope::setExplicitContext(ThemeContext* context) {
     if (m_explicitManager.data() == nextManager)
         return;
 
+    // Collect descendant Inherit scopes under both old and new contexts so children explicitly pinned
+    // to the old context still refresh when this scope crosses a context boundary (S4-02).
+    ThemeContext* previousContext = this->context();
+    QVector<QPointer<ThemeScope>> affectedDescendants = collectDescendantInheritScopes(previousContext);
+
     bindExplicitContext(context);
+    mergeScopeList(affectedDescendants, collectDescendantInheritScopes(this->context()));
+
     ++m_revision;
-    bumpDescendantInheritRevisions();
+    for (const QPointer<ThemeScope>& candidate : affectedDescendants) {
+        if (candidate && !candidate->m_rootDestroyed)
+            ++candidate->m_revision;
+    }
 
     QPointer<ThemeScope> selfGuard(this);
     QPointer<QWidget> rootGuard(m_root);
+    syncNativeStyleSheet();
+    if (!selfGuard || !rootGuard || m_rootDestroyed)
+        return;
+    syncScopeListStyleSheets(affectedDescendants);
+    if (!selfGuard || !rootGuard || m_rootDestroyed)
+        return;
+
     emit changed();
     if (!selfGuard || !rootGuard || m_rootDestroyed)
         return;
@@ -130,7 +158,14 @@ ThemeScope::Mode ThemeScope::mode() const {
 void ThemeScope::setMode(Mode mode) {
     if (!isGuiThread() || m_rootDestroyed || m_mode == mode)
         return;
+    QPointer<ThemeScope> selfGuard(this);
     m_mode = mode;
+    syncNativeStyleSheet();
+    if (!selfGuard || m_rootDestroyed)
+        return;
+    syncDescendantInheritStyleSheets();
+    if (!selfGuard || m_rootDestroyed)
+        return;
     bumpRevisionAndNotify();
 }
 
@@ -141,8 +176,128 @@ ThemePtr ThemeScope::theme() const {
 void ThemeScope::setTheme(const ThemePtr& theme) {
     if (!isGuiThread() || m_rootDestroyed || m_theme == theme)
         return;
+    QPointer<ThemeScope> selfGuard(this);
     m_theme = theme;
+    syncNativeStyleSheet();
+    if (!selfGuard || m_rootDestroyed)
+        return;
+    syncDescendantInheritStyleSheets();
+    if (!selfGuard || m_rootDestroyed)
+        return;
     bumpRevisionAndNotify();
+}
+
+NativeStyleSheetPolicy ThemeScope::nativeStyleSheetPolicy() const {
+    return m_nativeStyleSheetPolicy;
+}
+
+void ThemeScope::setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy) {
+    if (!isGuiThread() || m_rootDestroyed || !m_root)
+        return;
+    if (m_nativeStyleSheetPolicy == policy && !m_nativeStyleSheetController->isTakingOver())
+        return;
+    QPointer<ThemeScope> selfGuard(this);
+    QPointer<QWidget> rootGuard(m_root);
+    const QString before = m_root->styleSheet();
+    m_nativeStyleSheetPolicy = policy;
+    syncNativeStyleSheet();
+    // Conflict slots connected directly to nativeStyleSheetConflict may destroy this scope (S4-08).
+    if (!selfGuard || !rootGuard || m_rootDestroyed)
+        return;
+    if (m_root->styleSheet() != before) {
+        const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(m_root);
+        for (ThemeBinding* binding : subtreeBindings) {
+            if (binding && binding->hasActiveGlass())
+                binding->scheduleDeferredGlassRefresh();
+        }
+    }
+}
+
+void ThemeScope::syncNativeStyleSheet() {
+    if (!isGuiThread() || m_rootDestroyed || !m_root)
+        return;
+    if (m_nativeStyleSheetPolicy == NativeStyleSheetPolicy::Preserve
+        && !m_nativeStyleSheetController->isTakingOver()) {
+        return;
+    }
+
+    const ThemePtr active = effectiveTheme();
+    const QString managed = active ? active->nativeStyleSheet() : QString();
+    QWidget* root = m_root.data();
+    QString conflict;
+    const bool ok = m_nativeStyleSheetController->apply(
+        m_nativeStyleSheetPolicy, managed, root->styleSheet(),
+        [root](const QString& qss) { root->setStyleSheet(qss); },
+        &conflict);
+    if (!ok) {
+        m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
+        if (!conflict.isEmpty())
+            emit nativeStyleSheetConflict(conflict);
+    }
+}
+
+void ThemeScope::syncNativeStyleSheetsForContext(ThemeContext* context) {
+    if (!context || !isGuiThread())
+        return;
+
+    const QList<ThemeScope*> snapshot = scopeRegistry().values();
+    QVector<QPointer<ThemeScope>> targets;
+    targets.reserve(snapshot.size());
+    for (ThemeScope* scope : snapshot) {
+        if (scope && !scope->m_rootDestroyed && scope->mode() == Mode::Inherit
+            && scope->context() == context
+            && !scope->hasReplaceAncestorInSameContext()
+            && scope->nativeStyleSheetPolicy() != NativeStyleSheetPolicy::Preserve) {
+            targets.append(scope);
+        }
+    }
+    for (const QPointer<ThemeScope>& scope : targets) {
+        if (scope)
+            scope->syncNativeStyleSheet();
+    }
+}
+
+void ThemeScope::syncSubtreeNativeStyleSheets(QWidget* root) {
+    if (!root || !isGuiThread())
+        return;
+
+    const QList<ThemeScope*> snapshot = scopeRegistry().values();
+    QVector<QPointer<ThemeScope>> targets;
+    targets.reserve(snapshot.size());
+    for (ThemeScope* scope : snapshot) {
+        if (!scope || scope->m_rootDestroyed || !scope->m_root)
+            continue;
+        if (scope->mode() == Mode::Replace)
+            continue;
+
+        bool blocked = false;
+        bool inSubtree = false;
+        for (const QWidget* cursor = scope->m_root; cursor; cursor = cursor->parentWidget()) {
+            if (cursor == root) {
+                inSubtree = true;
+                break;
+            }
+            if (cursor != scope->m_root) {
+                if (const ThemeScope* mid = find(cursor)) {
+                    // Only a Replace boundary isolates descendants from ancestor context/theme changes (S4-02).
+                    if (mid->mode() == Mode::Replace) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (inSubtree && !blocked)
+            targets.append(scope);
+    }
+
+    for (const QPointer<ThemeScope>& scope : targets) {
+        if (scope && !scope->m_rootDestroyed) {
+            ++scope->m_revision;
+            if (scope->nativeStyleSheetPolicy() != NativeStyleSheetPolicy::Preserve)
+                scope->syncNativeStyleSheet();
+        }
+    }
 }
 
 bool ThemeScope::updatePatch(const std::function<void(ThemePatch&)>& editor,
@@ -305,26 +460,119 @@ ThemePtr ThemeScope::effectiveTheme() const {
 }
 
 void ThemeScope::handleContextDestroyed(ThemeContext* dyingContext) {
+    QVector<QPointer<ThemeScope>> affectedDescendants = collectDescendantInheritScopes(dyingContext);
     if (m_explicitManager && &m_explicitManager->context() == dyingContext)
         m_explicitManager.clear();
 
+    mergeScopeList(affectedDescendants, collectDescendantInheritScopes(context()));
     ++m_revision;
-    bumpDescendantInheritRevisions();
+    for (const QPointer<ThemeScope>& candidate : affectedDescendants) {
+        if (candidate && !candidate->m_rootDestroyed)
+            ++candidate->m_revision;
+    }
 
-    if (!m_rootDestroyed && m_root && !QCoreApplication::closingDown() && isGuiThread())
+    if (!m_rootDestroyed && m_root && !QCoreApplication::closingDown() && isGuiThread()) {
+        QPointer<ThemeScope> selfGuard(this);
+        QPointer<QWidget> rootGuard(m_root);
+        syncNativeStyleSheet();
+        if (!selfGuard || !rootGuard || m_rootDestroyed)
+            return;
+        syncScopeListStyleSheets(affectedDescendants);
+        if (!selfGuard || !rootGuard || m_rootDestroyed)
+            return;
         ThemeManager::rebindSubtreeContextsOnly(m_root);
+    }
 }
 
 bool ThemeScope::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_root && event && event->type() == QEvent::ParentChange) {
         QPointer<ThemeScope> selfGuard(this);
         QPointer<QWidget> rootGuard(m_root);
-        if (!m_rootDestroyed && m_root && isGuiThread())
+        if (!m_rootDestroyed && m_root && isGuiThread()) {
+            // Re-sync this scope and all unblocked Inherit descendants (including those pinned to the old context).
+            syncNativeStyleSheet();
+            if (!rootGuard || !selfGuard)
+                return true;
+            syncSubtreeNativeStyleSheets(m_root);
+            if (!rootGuard || !selfGuard)
+                return true;
             ThemeManager::notifySubtreeTopologyChanged(m_root);
+        }
         if (!rootGuard || !selfGuard)
             return true;
     }
     return QObject::eventFilter(watched, event);
+}
+
+bool ThemeScope::hasReplaceAncestorInSameContext() const {
+    if (!m_root)
+        return false;
+    ThemeContext* myContext = context();
+    for (const QWidget* cursor = m_root->parentWidget(); cursor; cursor = cursor->parentWidget()) {
+        if (const ThemeScope* ancestor = find(cursor)) {
+            if (ancestor->context() != myContext)
+                break;
+            if (ancestor->mode() == Mode::Replace)
+                return true;
+        }
+    }
+    return false;
+}
+
+QVector<QPointer<ThemeScope>> ThemeScope::collectDescendantInheritScopes(ThemeContext* matchContext) const {
+    QVector<QPointer<ThemeScope>> result;
+    if (!m_root || !matchContext)
+        return result;
+
+    const auto& registry = scopeRegistry();
+    for (auto it = registry.cbegin(); it != registry.cend(); ++it) {
+        ThemeScope* candidate = it.value();
+        if (!candidate || candidate == this || !candidate->m_root || candidate->m_rootDestroyed)
+            continue;
+        if (candidate->m_mode == Mode::Replace)
+            continue;
+        if (candidate->context() != matchContext)
+            continue;
+
+        bool blocked = false;
+        bool isDescendant = false;
+        for (const QWidget* cursor = candidate->m_root->parentWidget(); cursor; cursor = cursor->parentWidget()) {
+            if (cursor == m_root) {
+                isDescendant = true;
+                break;
+            }
+            if (const ThemeScope* mid = find(cursor)) {
+                if (mid->m_mode == Mode::Replace || mid->context() != matchContext) {
+                    blocked = true;
+                    break;
+                }
+            }
+        }
+        if (isDescendant && !blocked)
+            result.append(candidate);
+    }
+    return result;
+}
+
+void ThemeScope::mergeScopeList(QVector<QPointer<ThemeScope>>& target,
+                                const QVector<QPointer<ThemeScope>>& addition) {
+    for (const QPointer<ThemeScope>& scope : addition) {
+        if (scope && !target.contains(scope))
+            target.append(scope);
+    }
+}
+
+void ThemeScope::syncScopeListStyleSheets(const QVector<QPointer<ThemeScope>>& scopes) {
+    for (const QPointer<ThemeScope>& scope : scopes) {
+        if (scope && !scope->m_rootDestroyed
+            && scope->nativeStyleSheetPolicy() != NativeStyleSheetPolicy::Preserve) {
+            scope->syncNativeStyleSheet();
+        }
+    }
+}
+
+void ThemeScope::syncDescendantInheritStyleSheets() {
+    syncScopeListStyleSheets(collectDescendantInheritScopes(context()));
 }
 
 void ThemeScope::bindExplicitContext(ThemeContext* explicitContext) {
@@ -351,35 +599,9 @@ void ThemeScope::bumpRevisionAndNotify() {
 }
 
 void ThemeScope::bumpDescendantInheritRevisions() {
-    if (!m_root)
-        return;
-
-    ThemeContext* myContext = context();
-    const auto& registry = scopeRegistry();
-    for (auto it = registry.cbegin(); it != registry.cend(); ++it) {
-        ThemeScope* candidate = it.value();
-        if (!candidate || candidate == this || !candidate->m_root || candidate->m_rootDestroyed)
-            continue;
-        if (candidate->m_mode == Mode::Replace)
-            continue;
-        if (candidate->context() != myContext)
-            continue;
-
-        bool blocked = false;
-        bool isDescendant = false;
-        for (const QWidget* cursor = candidate->m_root->parentWidget(); cursor; cursor = cursor->parentWidget()) {
-            if (cursor == m_root) {
-                isDescendant = true;
-                break;
-            }
-            if (const ThemeScope* mid = find(cursor)) {
-                if (mid->m_mode == Mode::Replace || mid->context() != myContext) {
-                    blocked = true;
-                    break;
-                }
-            }
-        }
-        if (isDescendant && !blocked)
+    const QVector<QPointer<ThemeScope>> descendants = collectDescendantInheritScopes(context());
+    for (const QPointer<ThemeScope>& candidate : descendants) {
+        if (candidate && !candidate->m_rootDestroyed)
             ++candidate->m_revision;
     }
 }
