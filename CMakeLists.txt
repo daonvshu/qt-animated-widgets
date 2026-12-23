@@ -67,6 +67,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/surfacefilltransition.cpp
     include/animatedwidgets/style/theme.h
     src/animatedwidgets/style/theme.cpp
+    include/animatedwidgets/style/themecodec.h
+    src/animatedwidgets/style/themecodec.cpp
     include/animatedwidgets/style/themepatch.h
     src/animatedwidgets/style/themepatch.cpp
     include/animatedwidgets/style/themetokens.h
@@ -454,6 +456,8 @@ set(animatedwidgets_sliders_sources
     src/animatedwidgets/sliders/internal/sliderpainter.h
     src/animatedwidgets/sliders/internal/sliderstylepainter.cpp
     src/animatedwidgets/sliders/internal/sliderstylepainter.h
+    src/animatedwidgets/sliders/internal/sliderthemesync.cpp
+    src/animatedwidgets/sliders/internal/sliderthemesync.h
     src/animatedwidgets/sliders/internal/slidertooltip.cpp
     src/animatedwidgets/sliders/internal/slidertooltip.h
 )

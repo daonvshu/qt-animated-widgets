@@ -14,6 +14,8 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class ProgressBar2 : public QProgressBar {
     Q_OBJECT
@@ -110,6 +112,20 @@ public:
     void setProgressBarRenderer(const RendererPtr& renderer);
     RendererPtr progressBarRenderer() const;
     void resetProgressBarRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearTrackBorderWidthOverride();
+    void clearTrackCornerRadiusOverride();
+    void clearStateAnimationDurationOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);

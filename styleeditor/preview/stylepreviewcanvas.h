@@ -2,8 +2,12 @@
 
 #include "../document/stylepreviewsettings.h"
 
+#include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/theme/themecontext.h"
+
 #include <QColor>
 #include <QDateTime>
+#include <QJsonValue>
 #include <QPixmap>
 #include <QPointer>
 #include <QSize>
@@ -12,9 +16,20 @@
 
 class QVBoxLayout;
 
+namespace animatedwidgets {
+class ThemeScope;
+}
+
 class StylePreviewCanvas : public QWidget {
 public:
     StylePreviewCanvas();
+    ~StylePreviewCanvas() override;
+
+    animatedwidgets::ThemeContext& previewThemeContext();
+    animatedwidgets::ThemeScope* previewThemeScope() const;
+    bool setPreviewTheme(const animatedwidgets::ThemePtr& theme, QString* errorOut = nullptr);
+    bool applyThemeValue(const QJsonValue& themeValue, QString* errorOut = nullptr);
+    bool syncPreviewBindings(QString* errorOut = nullptr);
 
     void addPreview(QWidget* preview);
     void setLayoutMode(StylePreviewLayoutMode mode);
@@ -38,6 +53,8 @@ private:
     void updateBoundsOverlay();
     void updateScaledBackgroundPixmap();
 
+    animatedwidgets::ThemeContext m_previewThemeContext;
+    QPointer<animatedwidgets::ThemeScope> m_previewThemeScope;
     QVBoxLayout* m_layout = nullptr;
     BoundsOverlay* m_boundsOverlay = nullptr;
     QPointer<QWidget> m_preview;

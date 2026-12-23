@@ -78,6 +78,7 @@ public:
     void setRole(const QString& role);
 
     const ResolvedStyle& defaults() const;
+    void setDefaults(const ResolvedStyle& defaults);
     void setDefaultGlass(const ResolvedGlass& glass);
     const ResolvedStyle& lastAppliedStyle() const;
     bool hasAppliedStyle() const;

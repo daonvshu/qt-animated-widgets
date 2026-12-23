@@ -3,6 +3,7 @@
 #include "../document/styleeditoritem.h"
 #include "ui_stylepreviewpanel.h"
 
+#include <QJsonValue>
 #include <QPointer>
 
 class ColorPickerDialog;
@@ -27,6 +28,11 @@ public:
     void setPreviewBackgroundImage(const QString& filePath);
 
     void setThemeBackground(const QColor& color);
+
+    QJsonValue previewTheme() const;
+    void setPreviewTheme(const QJsonValue& theme);
+    void clearPreviewTheme();
+    QJsonObject buildPreviewSnapshot() const;
 
 signals:
     void settingsEdited(const StylePreviewSettings& settings);
@@ -91,6 +97,7 @@ private:
     QColor m_background;
     QString m_backgroundImagePath;
     QColor m_themeBackground;
+    QJsonValue m_previewTheme;
     QColor m_boundsColor;
     QSize m_suggestedSize;
     QSize m_sizeHint;

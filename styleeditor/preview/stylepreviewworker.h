@@ -17,8 +17,13 @@ class StylePreviewWorker : public QObject {
     Q_OBJECT
 
 public:
+    explicit StylePreviewWorker(QObject* parent = nullptr);
     StylePreviewWorker(const QString& serverName, const QString& token);
     ~StylePreviewWorker() override;
+
+    StylePreviewCanvas* previewCanvas() const;
+    QWidget* previewWidget() const;
+    QJsonObject processPreviewRequest(const QJsonObject& message);
 
 private:
     void receive(const QJsonObject& message);
@@ -27,6 +32,7 @@ private:
     void updatePreview(const QJsonObject& message);
     bool createPreview(const QJsonObject& data);
     bool updateResources(const QJsonObject& data);
+    static QJsonObject makeErrorReply(const QJsonObject& request, const QString& error);
     void sendError(const QJsonObject& request, const QString& error);
 
     std::unique_ptr<QWindow> m_hostWindow;

@@ -164,15 +164,15 @@ void StylePreviewPanel::updateSize() {
     ui.previewMaxHeightSpin->setEnabled(!m_settings.maxHeightAuto);
 }
 
-void StylePreviewPanel::requestPreview() {
-    if (!m_client)
-        return;
+QJsonObject StylePreviewPanel::buildPreviewSnapshot() const {
     QJsonObject snapshot;
     snapshot.insert(QStringLiteral("item"), m_itemData);
     snapshot.insert(QStringLiteral("state"), ui.stateCombo->currentIndex());
     snapshot.insert(QStringLiteral("background"), m_background.isValid() ? m_background.name(QColor::HexArgb) : QString());
     snapshot.insert(QStringLiteral("backgroundImage"), m_backgroundImagePath);
     snapshot.insert(QStringLiteral("themeBackground"), m_themeBackground.isValid() ? m_themeBackground.name(QColor::HexArgb) : QString());
+    if (!m_previewTheme.isUndefined())
+        snapshot.insert(QStringLiteral("theme"), m_previewTheme);
     snapshot.insert(QStringLiteral("boundsVisible"), m_boundsVisible);
     snapshot.insert(QStringLiteral("boundsColor"), resolvedBoundsColor().name(QColor::HexArgb));
     snapshot.insert(QStringLiteral("layoutMode"), static_cast<int>(m_layoutMode));
@@ -192,7 +192,13 @@ void StylePreviewPanel::requestPreview() {
     resources.insert(QStringLiteral("source"), m_resources.source);
     resources.insert(QStringLiteral("qrcFiles"), QJsonArray::fromStringList(m_resources.qrcFiles));
     snapshot.insert(QStringLiteral("resources"), resources);
-    m_client->request(snapshot);
+    return snapshot;
+}
+
+void StylePreviewPanel::requestPreview() {
+    if (!m_client)
+        return;
+    m_client->request(buildPreviewSnapshot());
 }
 
 void StylePreviewPanel::attachWindow(quintptr windowId) {
@@ -385,6 +391,21 @@ void StylePreviewPanel::setThemeBackground(const QColor& color) {
     m_themeBackground = color;
     updateBackground();
     requestPreview();
+}
+
+QJsonValue StylePreviewPanel::previewTheme() const {
+    return m_previewTheme;
+}
+
+void StylePreviewPanel::setPreviewTheme(const QJsonValue& theme) {
+    if (m_previewTheme == theme && m_previewTheme.type() == theme.type())
+        return;
+    m_previewTheme = theme;
+    requestPreview();
+}
+
+void StylePreviewPanel::clearPreviewTheme() {
+    setPreviewTheme(QJsonValue::Null);
 }
 
 void StylePreviewPanel::applySizeInput() {

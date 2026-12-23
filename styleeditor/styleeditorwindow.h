@@ -25,6 +25,7 @@ class StyleEditorWindow : public QMainWindow {
 
 public:
     explicit StyleEditorWindow(QWidget* parent = nullptr);
+    ~StyleEditorWindow() override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;

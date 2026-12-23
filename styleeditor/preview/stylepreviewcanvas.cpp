@@ -1,9 +1,14 @@
 #include "stylepreviewcanvas.h"
 
 #include "animatedwidgets/glass/glasssurface.h"
+#include "animatedwidgets/style/themecodec.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/theme/themescope.h"
 
 #include <QEvent>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
@@ -50,7 +55,118 @@ private:
 StylePreviewCanvas::StylePreviewCanvas()
     : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
 {
+    m_previewThemeScope = animatedwidgets::ThemeScope::ensure(
+        this, animatedwidgets::ThemeScope::Mode::Replace, &m_previewThemeContext);
     createLayout();
+}
+
+StylePreviewCanvas::~StylePreviewCanvas() = default;
+
+animatedwidgets::ThemeContext& StylePreviewCanvas::previewThemeContext() {
+    return m_previewThemeContext;
+}
+
+animatedwidgets::ThemeScope* StylePreviewCanvas::previewThemeScope() const {
+    return m_previewThemeScope;
+}
+
+bool StylePreviewCanvas::setPreviewTheme(const animatedwidgets::ThemePtr& theme, QString* errorOut) {
+    const animatedwidgets::ThemePtr previousTheme = m_previewThemeContext.themeManager().theme();
+    const auto applyRaw = [this](const animatedwidgets::ThemePtr& target) {
+        m_previewThemeContext.themeManager().setTheme(target);
+        if (m_previewThemeScope) {
+            m_previewThemeScope->setNativeStyleSheetPolicy(
+                target && !target->nativeStyleSheet().isEmpty()
+                    ? animatedwidgets::NativeStyleSheetPolicy::Replace
+                    : animatedwidgets::NativeStyleSheetPolicy::Preserve);
+            m_previewThemeScope->setTheme(target);
+        }
+    };
+
+    applyRaw(theme);
+
+    if (!syncPreviewBindings(errorOut)) {
+        // Restore the last valid preview theme so subsequent edits do not inherit a broken state.
+        if (previousTheme != theme) {
+            applyRaw(previousTheme);
+            syncPreviewBindings(nullptr);
+        }
+        return false;
+    }
+    return true;
+}
+
+bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
+    const QVector<animatedwidgets::ThemeBinding*> bindings =
+        animatedwidgets::ThemeBinding::collectSubtreeBindings(this);
+    for (animatedwidgets::ThemeBinding* binding : bindings) {
+        if (!binding)
+            continue;
+        if (!binding->isDirty() && !binding->isFailedForCurrentTarget() && binding->hasAppliedStyle())
+            continue;
+
+        animatedwidgets::ThemeCommitDiagnostic diag;
+        binding->clearFailureState();
+        const auto outcome = binding->syncNow(true, &diag);
+        if (outcome == animatedwidgets::ThemeBinding::SyncOutcome::Failed) {
+            if (errorOut) {
+                const QString selector = diag.selector.isEmpty() ? binding->selector().toString() : diag.selector;
+                const QString field = diag.field.isEmpty() ? QStringLiteral("theme") : diag.field;
+                const QString reason = diag.reason.isEmpty()
+                    ? QStringLiteral("Style commit failed")
+                    : diag.reason;
+                *errorOut = QStringLiteral("Preview theme apply failed for '%1' at '%2': %3")
+                                .arg(selector, field, reason);
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+bool StylePreviewCanvas::applyThemeValue(const QJsonValue& themeValue, QString* errorOut) {
+    if (themeValue.isObject()) {
+        QVector<animatedwidgets::StyleValidationError> errors;
+        const auto decoded = animatedwidgets::ThemeCodec::themeFromJsonObject(
+            themeValue.toObject(), &m_previewThemeContext.effectSchemas(), &errors);
+        if (!decoded) {
+            if (errorOut) {
+                QString detail = QStringLiteral("Invalid preview theme JSON.");
+                if (!errors.isEmpty()) {
+                    const auto& first = errors.first();
+                    const QString loc = first.selector.isEmpty()
+                        ? first.field
+                        : QStringLiteral("%1 (%2)").arg(first.field, first.selector);
+                    detail = loc.isEmpty()
+                        ? QStringLiteral("Invalid preview theme: %1").arg(first.message)
+                        : QStringLiteral("Invalid preview theme at '%1': %2").arg(loc, first.message);
+                }
+                *errorOut = detail;
+            }
+            return false;
+        }
+        return setPreviewTheme(decoded, errorOut);
+    }
+
+    if (themeValue.isString()) {
+        const QString id = themeValue.toString();
+        if (id == QLatin1String("dark"))
+            return setPreviewTheme(animatedwidgets::Theme::dark(), errorOut);
+        if (id == QLatin1String("light"))
+            return setPreviewTheme(animatedwidgets::Theme::light(), errorOut);
+        if (id.isEmpty())
+            return setPreviewTheme({}, errorOut);
+        if (errorOut)
+            *errorOut = QStringLiteral("Unknown preview theme '%1' at 'theme'.").arg(id);
+        return false;
+    }
+
+    if (themeValue.isNull())
+        return setPreviewTheme({}, errorOut);
+
+    if (errorOut)
+        *errorOut = QStringLiteral("Invalid preview theme type at 'theme'.");
+    return false;
 }
 
 void StylePreviewCanvas::createLayout() {

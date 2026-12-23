@@ -1,6 +1,7 @@
 #include "animatedwidgets/style/stylerule.h"
 
 #include "animatedwidgets/style/internal/stylesnapshotutils.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 
 #include <tuple>
 
@@ -351,9 +352,31 @@ StyleRulePatch StyleRulePatch::detachedCopy() const {
 }
 
 bool StyleRulePatch::operator==(const StyleRulePatch& other) const {
-    return m_surface == other.m_surface && m_glass == other.m_glass && m_shadow == other.m_shadow
-        && m_renderer == other.m_renderer && m_effects == other.m_effects
-        && m_extras == other.m_extras;
+    if (!(m_surface == other.m_surface && m_glass == other.m_glass && m_shadow == other.m_shadow
+          && m_renderer == other.m_renderer && m_effects == other.m_effects
+          && m_extras.size() == other.m_extras.size())) {
+        return false;
+    }
+    for (auto it = m_extras.cbegin(); it != m_extras.cend(); ++it) {
+        const auto otherIt = other.m_extras.constFind(it.key());
+        if (otherIt == other.m_extras.cend())
+            return false;
+        const StylePatchValue<QVariant>& lhs = it.value();
+        const StylePatchValue<QVariant>& rhs = otherIt.value();
+        if (lhs.mode() != rhs.mode())
+            return false;
+        if (lhs.isSet()) {
+            if (lhs.value().isToken() != rhs.value().isToken())
+                return false;
+            if (lhs.value().isToken()) {
+                if (lhs.value().tokenRef() != rhs.value().tokenRef())
+                    return false;
+            } else if (!ResolvedStyle::variantsEqual(lhs.value().value(), rhs.value().value())) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 bool StyleRulePatch::operator!=(const StyleRulePatch& other) const {

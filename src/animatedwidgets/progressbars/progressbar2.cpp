@@ -5,12 +5,17 @@
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/progressbars/internal/progressbarstylepainter.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
+#include "animatedwidgets/theme/internal/pipelineeffectsync.h"
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
 #include <QFontMetricsF>
 #include <QLocale>
 #include <QPainter>
+#include <QPointer>
 #include <QVariantAnimation>
 #include <QtMath>
 
@@ -89,11 +94,48 @@ QColor representativeColor(const SurfaceFill& fill, const QColor& fallback) {
     return fallback;
 }
 
+bool extractProgressFillExtra(const QVariant& value, SurfaceFill* out) {
+    if (value.userType() == qMetaTypeId<SurfaceFill>()) {
+        *out = value.value<SurfaceFill>();
+        return true;
+    }
+    if (value.userType() == QMetaType::QColor) {
+        const QColor c = value.value<QColor>();
+        *out = c.isValid() ? SurfaceFill::solid(c) : SurfaceFill::none();
+        return true;
+    }
+    return false;
+}
+
+struct ProgressBarFieldTracker {
+    LayeredOverrideSlot<SurfaceFill> trackNormal;
+    LayeredOverrideSlot<SurfaceFill> trackDisabled;
+    LayeredOverrideSlot<QColor> trackBorder;
+    LayeredOverrideSlot<QColor> trackDisabledBorder;
+    LayeredOverrideSlot<int> trackBorderWidth;
+    LayeredOverrideSlot<int> trackCornerRadius;
+    LayeredOverrideSlot<QColor> textNormal;
+    LayeredOverrideSlot<QColor> textInside;
+    LayeredOverrideSlot<QColor> textDisabled;
+    LayeredOverrideSlot<SurfaceFill> fillNormal;
+    LayeredOverrideSlot<SurfaceFill> fillSuccess;
+    LayeredOverrideSlot<SurfaceFill> fillWarning;
+    LayeredOverrideSlot<SurfaceFill> fillError;
+    LayeredOverrideSlot<SurfaceFill> fillDisabled;
+    LayeredOverrideSlot<SurfaceFill> fillBuffer;
+    LayeredOverrideSlot<int> stateAnimationDuration;
+
+    void clearAll() {
+        *this = {};
+    }
+};
+
 } // namespace
 
-struct ProgressBar2::Private {
+struct ProgressBar2::Private : public IThemeStyleAdapter {
     explicit Private(ProgressBar2* owner)
-        : m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        : m_owner(owner)
+        , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
         m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
             glass.setTargetRectProvider([owner] {
@@ -102,6 +144,257 @@ struct ProgressBar2::Private {
         });
     }
 
+    ThemeContext& activeThemeContext() const {
+        if (m_themeBinding) {
+            if (ThemeContext* ctx = m_themeBinding->context())
+                return *ctx;
+        }
+        return ThemeContext::defaultContext();
+    }
+
+    const EffectRegistry& effectRegistry() const {
+        return activeThemeContext().effectRegistry();
+    }
+
+    ResolvedStyle captureThemeDefaults() const override {
+        ResolvedStyle defaults;
+        defaults.surface.background.normal = m_style.track.resolvedNormalFill();
+        defaults.surface.background.disabled = m_style.track.resolvedDisabledFill();
+        defaults.surface.border.normal = m_style.track.border;
+        defaults.surface.border.disabled = m_style.track.disabledBorder;
+        defaults.surface.borderWidth = qreal(m_style.track.borderWidth);
+        defaults.surface.cornerRadius = m_style.track.cornerRadius;
+        defaults.surface.content.normal = m_style.text.normal;
+        defaults.surface.content.disabled = m_style.text.disabled;
+        defaults.surface.animationDuration = m_style.stateAnimationDuration;
+        defaults.extras.insert(QStringLiteral("fillNormal"), QVariant::fromValue(m_style.fill.resolvedNormalFill()));
+        defaults.extras.insert(QStringLiteral("fillSuccess"), QVariant::fromValue(m_style.fill.resolvedSuccessFill()));
+        defaults.extras.insert(QStringLiteral("fillWarning"), QVariant::fromValue(m_style.fill.resolvedWarningFill()));
+        defaults.extras.insert(QStringLiteral("fillError"), QVariant::fromValue(m_style.fill.resolvedErrorFill()));
+        defaults.extras.insert(QStringLiteral("fillDisabled"), QVariant::fromValue(m_style.fill.resolvedDisabledFill()));
+        defaults.extras.insert(QStringLiteral("fillBuffer"), QVariant::fromValue(m_style.fill.resolvedBufferFill()));
+        defaults.extras.insert(QStringLiteral("textInside"), m_style.text.inside);
+        defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
+        defaults.renderer = RendererSpec::defaultRenderer();
+        return defaults;
+    }
+
+    quint64 pipelineTopologyVersion() const override {
+        return m_pipeline ? m_pipeline->effectTopologyVersion() : 0;
+    }
+
+    bool hasActiveGlass() const override {
+        return m_pipeline && m_pipeline->isGlassEnabled();
+    }
+
+    void refreshGlassBackdrop() override {
+        PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+    }
+
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
+                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
+                                          QString* errorOut) override {
+        const ThemeApplyContext applyCtx{
+            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
+        };
+        QPointer<ProgressBar2> ownerGuard(m_owner);
+
+        bool rendererUpdated = false;
+        RendererPtr nextRenderer;
+        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
+            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+                nextRenderer = m_explicitRenderer;
+            } else {
+                bool ok = false;
+                nextRenderer = activeThemeContext().rendererRegistry().createProgressBarRenderer(
+                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                if (!ownerGuard)
+                    return AdapterApplyResult::Destroyed;
+                if (!ok)
+                    return AdapterApplyResult::PrecheckFailed;
+            }
+            rendererUpdated = true;
+        }
+
+        PipelineEffectSync::EffectSyncPlan effectPlan;
+        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
+            || m_effectSync.hasAnyOverrides();
+        if (shouldSyncEffects) {
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+                                              &effectPlan, applyCtx.errorOut)) {
+                return AdapterApplyResult::PrecheckFailed;
+            }
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
+
+        ThemeApplyChanges changes;
+        {
+            SurfacePipeline::BatchGuard batch(m_pipeline.get());
+
+            if (shouldSyncEffects) {
+                bool effectsChanged = false;
+                const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
+                    m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
+                if (effectResult == AdapterApplyResult::PrecheckFailed
+                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    return effectResult;
+                }
+                if (effectsChanged)
+                    changes.visualChanged = true;
+            }
+
+            if (applyCtx.forceFullSync || applyCtx.diff.background.normal.has_value()) {
+                if (!ResolvedSurface::fillsEqual(m_style.track.resolvedNormalFill(), applyCtx.target.surface.background.normal)) {
+                    m_style.track.setNormalFillValue(applyCtx.target.surface.background.normal);
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.background.disabled.has_value()) {
+                if (!ResolvedSurface::fillsEqual(m_style.track.resolvedDisabledFill(), applyCtx.target.surface.background.disabled)) {
+                    m_style.track.setDisabledFillValue(applyCtx.target.surface.background.disabled);
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.border.normal.has_value()) {
+                if (m_style.track.border != applyCtx.target.surface.border.normal) {
+                    m_style.track.border = applyCtx.target.surface.border.normal;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.border.disabled.has_value()) {
+                if (m_style.track.disabledBorder != applyCtx.target.surface.border.disabled) {
+                    m_style.track.disabledBorder = applyCtx.target.surface.border.disabled;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.borderWidth.has_value()) {
+                const int bw = qMax(0, qRound(applyCtx.target.surface.borderWidth));
+                if (m_style.track.borderWidth != bw) {
+                    m_style.track.borderWidth = bw;
+                    changes.geometryChanged = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.cornerRadius.has_value()) {
+                const int cr = qMax(-1, applyCtx.target.surface.cornerRadius);
+                if (m_style.track.cornerRadius != cr) {
+                    m_style.track.cornerRadius = cr;
+                    changes.geometryChanged = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.content.normal.has_value()) {
+                if (m_style.text.normal != applyCtx.target.surface.content.normal) {
+                    m_style.text.normal = applyCtx.target.surface.content.normal;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.content.disabled.has_value()) {
+                if (m_style.text.disabled != applyCtx.target.surface.content.disabled) {
+                    m_style.text.disabled = applyCtx.target.surface.content.disabled;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.animationDuration.has_value()) {
+                const int dur = qMax(0, applyCtx.target.surface.animationDuration);
+                if (m_style.stateAnimationDuration != dur) {
+                    m_style.stateAnimationDuration = dur;
+                    changes.stateRefreshNeeded = true;
+                }
+            }
+
+            const auto applyExtraFill = [&](const QString& key, auto getCurrent, auto setFill) {
+                if (!applyCtx.forceFullSync && !applyCtx.diff.updatedExtras.contains(key)
+                    && !applyCtx.diff.removedExtras.contains(key)) {
+                    return;
+                }
+                const auto it = applyCtx.target.extras.constFind(key);
+                if (it != applyCtx.target.extras.cend()) {
+                    SurfaceFill parsed;
+                    if (extractProgressFillExtra(it.value(), &parsed)
+                        && !ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
+                        setFill(parsed);
+                        changes.stateRefreshNeeded = true;
+                        changes.visualChanged = true;
+                    }
+                }
+            };
+
+            applyExtraFill(QStringLiteral("fillNormal"),
+                           [&] { return m_style.fill.resolvedNormalFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setNormalFillValue(f); });
+            applyExtraFill(QStringLiteral("fillSuccess"),
+                           [&] { return m_style.fill.resolvedSuccessFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setSuccessFillValue(f); });
+            applyExtraFill(QStringLiteral("fillWarning"),
+                           [&] { return m_style.fill.resolvedWarningFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setWarningFillValue(f); });
+            applyExtraFill(QStringLiteral("fillError"),
+                           [&] { return m_style.fill.resolvedErrorFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setErrorFillValue(f); });
+            applyExtraFill(QStringLiteral("fillDisabled"),
+                           [&] { return m_style.fill.resolvedDisabledFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setDisabledFillValue(f); });
+            applyExtraFill(QStringLiteral("fillBuffer"),
+                           [&] { return m_style.fill.resolvedBufferFill(); },
+                           [&](const SurfaceFill& f) { m_style.fill.setBufferFillValue(f); });
+
+            if (applyCtx.forceFullSync || applyCtx.diff.updatedExtras.contains(QStringLiteral("textInside"))
+                || applyCtx.diff.removedExtras.contains(QStringLiteral("textInside"))) {
+                const auto it = applyCtx.target.extras.constFind(QStringLiteral("textInside"));
+                if (it != applyCtx.target.extras.cend() && it.value().userType() == QMetaType::QColor) {
+                    const QColor color = it.value().value<QColor>();
+                    if (m_style.text.inside != color) {
+                        m_style.text.inside = color;
+                        changes.stateRefreshNeeded = true;
+                        changes.visualChanged = true;
+                    }
+                }
+            }
+
+            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+                    changes.visualChanged = true;
+                    changes.glassChanged = true;
+                }
+            }
+
+            if (rendererUpdated) {
+                const RendererPtr previousRenderer = m_owner->progressBarRenderer();
+                m_renderer = nextRenderer;
+                if (previousRenderer != m_owner->progressBarRenderer()) {
+                    changes.geometryChanged = true;
+                    changes.visualChanged = true;
+                }
+            }
+        }
+
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+
+        if (changes.geometryChanged) {
+            if (m_pipeline->isGlassEnabled())
+                PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+            m_owner->updateGeometry();
+        }
+        if (changes.stateRefreshNeeded)
+            m_owner->refreshStateTargets(applyCtx.immediate || !m_owner->isVisible() || m_style.stateAnimationDuration == 0);
+        if (changes.visualChanged || changes.geometryChanged)
+            m_owner->update();
+
+        return changes.anyApplied() ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
+    }
+
+    ProgressBar2* m_owner = nullptr;
     ValueTransition m_valueTransition;
     ValueTransition m_secondaryTransition;
     SurfaceFillTransition m_trackFill;
@@ -111,9 +404,13 @@ struct ProgressBar2::Private {
     ValueTransition m_textColor;
     QVariantAnimation m_motion;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    PipelineEffectSync m_effectSync;
     RendererPtr m_renderer;
+    RendererPtr m_explicitRenderer;
+    ThemeBinding* m_themeBinding = nullptr;
 
     ProgressBarStyle m_style;
+    ProgressBarFieldTracker m_fieldTracker;
     ProgressBarTextFormatter m_textFormatter;
 
     bool m_animationEnabled = true;
@@ -202,11 +499,25 @@ ProgressBar2::ProgressBar2(QWidget* parent)
     });
 
     refreshStateTargets(true);
+    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("progressbar")), d.get());
 }
 
-ProgressBar2::~ProgressBar2() = default;
+ProgressBar2::~ProgressBar2() {
+    delete d->m_themeBinding;
+    d->m_themeBinding = nullptr;
+}
 
 void ProgressBar2::setProgressBarRenderer(const RendererPtr& renderer) {
+    d->m_explicitRenderer = renderer;
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            if (renderer)
+                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+            else
+                patch.setRenderer(RendererSpec::defaultRenderer());
+        });
+    }
+
     const auto previous = progressBarRenderer();
     d->m_renderer = renderer;
     if (previous != progressBarRenderer()) {
@@ -223,6 +534,102 @@ ProgressBar2::RendererPtr ProgressBar2::progressBarRenderer() const {
 
 void ProgressBar2::resetProgressBarRenderer() {
     setProgressBarRenderer({});
+}
+
+QString ProgressBar2::styleRole() const {
+    return d->m_themeBinding ? d->m_themeBinding->role() : QString();
+}
+
+void ProgressBar2::setStyleRole(const QString& role) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setRole(role);
+}
+
+ThemeContext* ProgressBar2::themeContext() const {
+    return d->m_themeBinding ? d->m_themeBinding->context() : &ThemeContext::defaultContext();
+}
+
+void ProgressBar2::setThemeContext(ThemeContext* context) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setExplicitContext(context);
+}
+
+const ThemeBinding* ProgressBar2::themeBinding() const {
+    return d->m_themeBinding;
+}
+
+void ProgressBar2::resetThemeOverrides() {
+    d->m_explicitRenderer.clear();
+    d->m_fieldTracker.clearAll();
+    d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    if (d->m_themeBinding)
+        d->m_themeBinding->resetExplicitOverrides();
+}
+
+void ProgressBar2::clearTrackBorderWidthOverride() {
+    d->m_fieldTracker.trackBorderWidth.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.surface().borderWidth = StylePatchValue<qreal>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void ProgressBar2::clearTrackCornerRadiusOverride() {
+    d->m_fieldTracker.trackCornerRadius.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.surface().cornerRadius = StylePatchValue<int>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void ProgressBar2::clearStateAnimationDurationOverride() {
+    d->m_fieldTracker.stateAnimationDuration.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void ProgressBar2::clearGlassOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch{};
+        });
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void ProgressBar2::clearRendererOverride() {
+    const auto previous = progressBarRenderer();
+    d->m_explicitRenderer.clear();
+    d->m_renderer.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.renderer() = PatchValue<RendererSpec>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+    if (previous != progressBarRenderer()) {
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+        updateGeometry();
+        update();
+    }
+}
+
+void ProgressBar2::resetEffectOverrides(const QString& effectId) {
+    if (d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId) && d->m_themeBinding)
+        d->m_themeBinding->syncNow(true);
 }
 
 bool ProgressBar2::animationEnabled() const {
@@ -424,7 +831,125 @@ const ProgressBarStyle& ProgressBar2::progressBarStyle() const {
 }
 
 void ProgressBar2::setProgressBarStyle(const ProgressBarStyle& style) {
+    const ProgressBarStyle defaults;
+    const int clampedBorderWidth = qMax(0, style.track.borderWidth);
+    const int clampedCornerRadius = qMax(-1, style.track.cornerRadius);
+    const int clampedAnimDuration = qMax(0, style.stateAnimationDuration);
+
     d->m_style = style;
+    d->m_style.track.borderWidth = clampedBorderWidth;
+    d->m_style.track.cornerRadius = clampedCornerRadius;
+    d->m_style.stateAnimationDuration = clampedAnimDuration;
+
+    auto& ft = d->m_fieldTracker;
+    const auto trackNormal = style.track.resolvedNormalFill();
+    const auto trackDisabled = style.track.resolvedDisabledFill();
+    const auto fillNormal = style.fill.resolvedNormalFill();
+    const auto fillSuccess = style.fill.resolvedSuccessFill();
+    const auto fillWarning = style.fill.resolvedWarningFill();
+    const auto fillError = style.fill.resolvedErrorFill();
+    const auto fillDisabled = style.fill.resolvedDisabledFill();
+    const auto fillBuffer = style.fill.resolvedBufferFill();
+
+    ft.trackNormal.setFromStyle(trackNormal, !ResolvedSurface::fillsEqual(trackNormal, defaults.track.resolvedNormalFill()));
+    ft.trackDisabled.setFromStyle(trackDisabled, !ResolvedSurface::fillsEqual(trackDisabled, defaults.track.resolvedDisabledFill()));
+    ft.trackBorder.setFromStyle(style.track.border, style.track.border != defaults.track.border);
+    ft.trackDisabledBorder.setFromStyle(style.track.disabledBorder, style.track.disabledBorder != defaults.track.disabledBorder);
+    ft.trackBorderWidth.setFromStyle(clampedBorderWidth, clampedBorderWidth != defaults.track.borderWidth);
+    ft.trackCornerRadius.setFromStyle(clampedCornerRadius, clampedCornerRadius != defaults.track.cornerRadius);
+    ft.textNormal.setFromStyle(style.text.normal, style.text.normal != defaults.text.normal);
+    ft.textInside.setFromStyle(style.text.inside, style.text.inside != defaults.text.inside);
+    ft.textDisabled.setFromStyle(style.text.disabled, style.text.disabled != defaults.text.disabled);
+    ft.fillNormal.setFromStyle(fillNormal, !ResolvedSurface::fillsEqual(fillNormal, defaults.fill.resolvedNormalFill()));
+    ft.fillSuccess.setFromStyle(fillSuccess, !ResolvedSurface::fillsEqual(fillSuccess, defaults.fill.resolvedSuccessFill()));
+    ft.fillWarning.setFromStyle(fillWarning, !ResolvedSurface::fillsEqual(fillWarning, defaults.fill.resolvedWarningFill()));
+    ft.fillError.setFromStyle(fillError, !ResolvedSurface::fillsEqual(fillError, defaults.fill.resolvedErrorFill()));
+    ft.fillDisabled.setFromStyle(fillDisabled, !ResolvedSurface::fillsEqual(fillDisabled, defaults.fill.resolvedDisabledFill()));
+    ft.fillBuffer.setFromStyle(fillBuffer, !ResolvedSurface::fillsEqual(fillBuffer, defaults.fill.resolvedBufferFill()));
+    ft.stateAnimationDuration.setFromStyle(clampedAnimDuration, clampedAnimDuration != defaults.stateAnimationDuration);
+
+    // Apply surviving direct locks immediately for non-themed widgets.
+    if (const auto eff = ft.trackNormal.effective())
+        d->m_style.track.setNormalFillValue(*eff);
+    if (const auto eff = ft.trackDisabled.effective())
+        d->m_style.track.setDisabledFillValue(*eff);
+    if (const auto eff = ft.trackBorder.effective())
+        d->m_style.track.border = *eff;
+    if (const auto eff = ft.trackDisabledBorder.effective())
+        d->m_style.track.disabledBorder = *eff;
+    if (const auto eff = ft.trackBorderWidth.effective())
+        d->m_style.track.borderWidth = *eff;
+    if (const auto eff = ft.trackCornerRadius.effective())
+        d->m_style.track.cornerRadius = *eff;
+    if (const auto eff = ft.textNormal.effective())
+        d->m_style.text.normal = *eff;
+    if (const auto eff = ft.textInside.effective())
+        d->m_style.text.inside = *eff;
+    if (const auto eff = ft.textDisabled.effective())
+        d->m_style.text.disabled = *eff;
+    if (const auto eff = ft.fillNormal.effective())
+        d->m_style.fill.setNormalFillValue(*eff);
+    if (const auto eff = ft.fillSuccess.effective())
+        d->m_style.fill.setSuccessFillValue(*eff);
+    if (const auto eff = ft.fillWarning.effective())
+        d->m_style.fill.setWarningFillValue(*eff);
+    if (const auto eff = ft.fillError.effective())
+        d->m_style.fill.setErrorFillValue(*eff);
+    if (const auto eff = ft.fillDisabled.effective())
+        d->m_style.fill.setDisabledFillValue(*eff);
+    if (const auto eff = ft.fillBuffer.effective())
+        d->m_style.fill.setBufferFillValue(*eff);
+    if (const auto eff = ft.stateAnimationDuration.effective())
+        d->m_style.stateAnimationDuration = *eff;
+
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            const auto writeFill = [](StylePatchValue<SurfaceFill>& slot, const std::optional<SurfaceFill>& eff) {
+                slot = eff.has_value() ? StylePatchValue<SurfaceFill>::set(*eff) : StylePatchValue<SurfaceFill>::inherit();
+            };
+            const auto writeColor = [](StylePatchValue<QColor>& slot, const std::optional<QColor>& eff) {
+                slot = eff.has_value() ? StylePatchValue<QColor>::set(*eff) : StylePatchValue<QColor>::inherit();
+            };
+            const auto writeExtraFill = [&](const QString& key, const std::optional<SurfaceFill>& eff) {
+                if (eff.has_value())
+                    patch.setExtraValue(key, QVariant::fromValue(*eff));
+                else
+                    patch.setExtra(key, StylePatchValue<QVariant>::inherit());
+            };
+
+            writeFill(patch.surface().background.normal, ft.trackNormal.effective());
+            writeFill(patch.surface().background.disabled, ft.trackDisabled.effective());
+            writeColor(patch.surface().border.normal, ft.trackBorder.effective());
+            writeColor(patch.surface().border.disabled, ft.trackDisabledBorder.effective());
+            patch.surface().borderWidth = ft.trackBorderWidth.effective().has_value()
+                ? StylePatchValue<qreal>::set(qreal(*ft.trackBorderWidth.effective()))
+                : StylePatchValue<qreal>::inherit();
+            patch.surface().cornerRadius = ft.trackCornerRadius.effective().has_value()
+                ? StylePatchValue<int>::set(*ft.trackCornerRadius.effective())
+                : StylePatchValue<int>::inherit();
+            writeColor(patch.surface().content.normal, ft.textNormal.effective());
+            writeColor(patch.surface().content.disabled, ft.textDisabled.effective());
+            patch.surface().animationDuration = ft.stateAnimationDuration.effective().has_value()
+                ? StylePatchValue<int>::set(*ft.stateAnimationDuration.effective())
+                : StylePatchValue<int>::inherit();
+
+            writeExtraFill(QStringLiteral("fillNormal"), ft.fillNormal.effective());
+            writeExtraFill(QStringLiteral("fillSuccess"), ft.fillSuccess.effective());
+            writeExtraFill(QStringLiteral("fillWarning"), ft.fillWarning.effective());
+            writeExtraFill(QStringLiteral("fillError"), ft.fillError.effective());
+            writeExtraFill(QStringLiteral("fillDisabled"), ft.fillDisabled.effective());
+            writeExtraFill(QStringLiteral("fillBuffer"), ft.fillBuffer.effective());
+            if (const auto eff = ft.textInside.effective())
+                patch.setExtraValue(QStringLiteral("textInside"), *eff);
+            else
+                patch.setExtra(QStringLiteral("textInside"), StylePatchValue<QVariant>::inherit());
+        });
+        if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
+            d->m_themeBinding->markLocalDirty();
+            d->m_themeBinding->syncNow(true);
+        }
+    }
+
     applyStyleUpdate(true);
 }
 
@@ -434,6 +959,12 @@ int ProgressBar2::stateAnimationDuration() const {
 
 void ProgressBar2::setStateAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
+    d->m_fieldTracker.stateAnimationDuration.setDirect(clamped);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::set(clamped);
+        });
+    }
     if (d->m_style.stateAnimationDuration == clamped)
         return;
     d->m_style.stateAnimationDuration = clamped;
@@ -457,6 +988,12 @@ SurfaceFill ProgressBar2::trackNormalFill() const {
 }
 
 void ProgressBar2::setTrackNormalFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackNormal.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
         return;
     d->m_style.track.setNormalFillValue(fill);
@@ -480,6 +1017,12 @@ SurfaceFill ProgressBar2::trackDisabledFill() const {
 }
 
 void ProgressBar2::setTrackDisabledFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackDisabled.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
         return;
     d->m_style.track.setDisabledFillValue(fill);
@@ -491,6 +1034,12 @@ QColor ProgressBar2::trackBorder() const {
 }
 
 void ProgressBar2::setTrackBorder(const QColor& color) {
+    d->m_fieldTracker.trackBorder.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.normal = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.track.border == color)
         return;
     d->m_style.track.border = color;
@@ -502,6 +1051,12 @@ QColor ProgressBar2::trackDisabledBorder() const {
 }
 
 void ProgressBar2::setTrackDisabledBorder(const QColor& color) {
+    d->m_fieldTracker.trackDisabledBorder.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.disabled = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.track.disabledBorder == color)
         return;
     d->m_style.track.disabledBorder = color;
@@ -514,6 +1069,12 @@ int ProgressBar2::trackBorderWidth() const {
 
 void ProgressBar2::setTrackBorderWidth(int width) {
     const int clamped = qMax(0, width);
+    d->m_fieldTracker.trackBorderWidth.setDirect(clamped);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.surface().borderWidth = StylePatchValue<qreal>::set(qreal(clamped));
+        });
+    }
     if (d->m_style.track.borderWidth == clamped)
         return;
     d->m_style.track.borderWidth = clamped;
@@ -538,6 +1099,12 @@ int ProgressBar2::trackCornerRadius() const {
 
 void ProgressBar2::setTrackCornerRadius(int radius) {
     const int clamped = qMax(-1, radius);
+    d->m_fieldTracker.trackCornerRadius.setDirect(clamped);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.surface().cornerRadius = StylePatchValue<int>::set(clamped);
+        });
+    }
     if (d->m_style.track.cornerRadius == clamped)
         return;
     d->m_style.track.cornerRadius = clamped;
@@ -561,6 +1128,12 @@ SurfaceFill ProgressBar2::fillNormalFill() const {
 }
 
 void ProgressBar2::setFillNormalFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillNormal.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillNormal"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedNormalFill() == fill && d->m_style.fill.hasNormalFill)
         return;
     d->m_style.fill.setNormalFillValue(fill);
@@ -584,6 +1157,12 @@ SurfaceFill ProgressBar2::fillSuccessFill() const {
 }
 
 void ProgressBar2::setFillSuccessFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillSuccess.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillSuccess"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedSuccessFill() == fill && d->m_style.fill.hasSuccessFill)
         return;
     d->m_style.fill.setSuccessFillValue(fill);
@@ -607,6 +1186,12 @@ SurfaceFill ProgressBar2::fillWarningFill() const {
 }
 
 void ProgressBar2::setFillWarningFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillWarning.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillWarning"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedWarningFill() == fill && d->m_style.fill.hasWarningFill)
         return;
     d->m_style.fill.setWarningFillValue(fill);
@@ -630,6 +1215,12 @@ SurfaceFill ProgressBar2::fillErrorFill() const {
 }
 
 void ProgressBar2::setFillErrorFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillError.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillError"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedErrorFill() == fill && d->m_style.fill.hasErrorFill)
         return;
     d->m_style.fill.setErrorFillValue(fill);
@@ -653,6 +1244,12 @@ SurfaceFill ProgressBar2::fillDisabledFill() const {
 }
 
 void ProgressBar2::setFillDisabledFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillDisabled.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillDisabled"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedDisabledFill() == fill && d->m_style.fill.hasDisabledFill)
         return;
     d->m_style.fill.setDisabledFillValue(fill);
@@ -676,6 +1273,12 @@ SurfaceFill ProgressBar2::fillBufferFill() const {
 }
 
 void ProgressBar2::setFillBufferFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.fillBuffer.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("fillBuffer"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.fill.resolvedBufferFill() == fill && d->m_style.fill.hasBufferFill)
         return;
     d->m_style.fill.setBufferFillValue(fill);
@@ -710,6 +1313,12 @@ QColor ProgressBar2::textNormal() const {
 }
 
 void ProgressBar2::setTextNormal(const QColor& color) {
+    d->m_fieldTracker.textNormal.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().content.normal = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.text.normal == color)
         return;
     d->m_style.text.normal = color;
@@ -721,6 +1330,12 @@ QColor ProgressBar2::textInside() const {
 }
 
 void ProgressBar2::setTextInside(const QColor& color) {
+    d->m_fieldTracker.textInside.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("textInside"), color);
+        });
+    }
     if (d->m_style.text.inside == color)
         return;
     d->m_style.text.inside = color;
@@ -732,6 +1347,12 @@ QColor ProgressBar2::textDisabled() const {
 }
 
 void ProgressBar2::setTextDisabled(const QColor& color) {
+    d->m_fieldTracker.textDisabled.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().content.disabled = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.text.disabled == color)
         return;
     d->m_style.text.disabled = color;
@@ -889,6 +1510,12 @@ GlassStyle ProgressBar2::glassStyle() const {
 }
 
 void ProgressBar2::setGlassStyle(const GlassStyle& style) {
+    const ResolvedGlass clamped = PipelineEffectSync::sanitizedResolvedGlass(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch::replace(clamped);
+        });
+    }
     PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
@@ -897,7 +1524,12 @@ bool ProgressBar2::isGlassEnabled() const {
 }
 
 void ProgressBar2::setGlassEnabled(bool enabled) {
-    PipelineGlassUtils::setGlassEnabled(d->m_pipeline.get(), enabled);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().enabled = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassEnabledOverride(d->m_pipeline.get(), d->m_themeBinding, enabled);
 }
 
 double ProgressBar2::glassBlurRadius() const {
@@ -905,7 +1537,16 @@ double ProgressBar2::glassBlurRadius() const {
 }
 
 void ProgressBar2::setGlassBlurRadius(double radius) {
-    PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), radius);
+    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().blurRadius = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.blurRadius + 1.0),
+        [&] { PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), clamped); });
 }
 
 double ProgressBar2::glassDownsampleRatio() const {
@@ -913,7 +1554,16 @@ double ProgressBar2::glassDownsampleRatio() const {
 }
 
 void ProgressBar2::setGlassDownsampleRatio(double ratio) {
-    PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), ratio);
+    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().downsampleRatio = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.downsampleRatio + 1.0),
+        [&] { PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), clamped); });
 }
 
 QColor ProgressBar2::glassTint() const {
@@ -921,7 +1571,14 @@ QColor ProgressBar2::glassTint() const {
 }
 
 void ProgressBar2::setGlassTint(const QColor& color) {
-    PipelineGlassUtils::setTint(d->m_pipeline.get(), color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().tint = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.tint,
+        [&] { PipelineGlassUtils::setTint(d->m_pipeline.get(), color); });
 }
 
 double ProgressBar2::glassSaturation() const {
@@ -929,7 +1586,16 @@ double ProgressBar2::glassSaturation() const {
 }
 
 void ProgressBar2::setGlassSaturation(double saturation) {
-    PipelineGlassUtils::setSaturation(d->m_pipeline.get(), saturation);
+    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().saturation = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.saturation + 1.0),
+        [&] { PipelineGlassUtils::setSaturation(d->m_pipeline.get(), clamped); });
 }
 
 double ProgressBar2::glassBrightness() const {
@@ -937,7 +1603,16 @@ double ProgressBar2::glassBrightness() const {
 }
 
 void ProgressBar2::setGlassBrightness(double brightness) {
-    PipelineGlassUtils::setBrightness(d->m_pipeline.get(), brightness);
+    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().brightness = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.brightness + 1.0),
+        [&] { PipelineGlassUtils::setBrightness(d->m_pipeline.get(), clamped); });
 }
 
 double ProgressBar2::glassHue() const {
@@ -945,7 +1620,16 @@ double ProgressBar2::glassHue() const {
 }
 
 void ProgressBar2::setGlassHue(double degrees) {
-    PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), degrees);
+    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().hueDegrees = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.hueDegrees + 1.0),
+        [&] { PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), clamped); });
 }
 
 bool ProgressBar2::glassEdgeHighlight() const {
@@ -953,7 +1637,14 @@ bool ProgressBar2::glassEdgeHighlight() const {
 }
 
 void ProgressBar2::setGlassEdgeHighlight(bool enabled) {
-    PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().edgeHighlight = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, enabled == GlassStyle{}.edgeHighlight,
+        [&] { PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled); });
 }
 
 QColor ProgressBar2::glassEdgeHighlightColor() const {
@@ -961,7 +1652,14 @@ QColor ProgressBar2::glassEdgeHighlightColor() const {
 }
 
 void ProgressBar2::setGlassEdgeHighlightColor(const QColor& color) {
-    PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().edgeHighlightColor = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.edgeHighlightColor,
+        [&] { PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color); });
 }
 
 bool ProgressBar2::isGlassRealtime() const {
@@ -969,11 +1667,18 @@ bool ProgressBar2::isGlassRealtime() const {
 }
 
 void ProgressBar2::setGlassRealtime(bool realtime) {
-    PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([realtime](StyleRulePatch& patch) {
+            patch.glass().realtime = StylePatchValue<bool>::set(realtime);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, realtime == GlassStyle{}.realtime,
+        [&] { PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime); });
 }
 
 GlassSurface* ProgressBar2::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+    return PipelineEffectSync::ensureGlassInitialized(d->m_pipeline.get(), d->m_themeBinding);
 }
 
 SurfacePipeline* ProgressBar2::surfacePipeline() const {
@@ -985,6 +1690,8 @@ void ProgressBar2::refreshGlassBackdrop() {
 }
 
 QSize ProgressBar2::sizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     const RendererPtr renderer = progressBarRenderer();
     ProgressBarLayoutOption option;
     initLayoutOption(option);
@@ -992,6 +1699,8 @@ QSize ProgressBar2::sizeHint() const {
 }
 
 QSize ProgressBar2::minimumSizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     const RendererPtr renderer = progressBarRenderer();
     ProgressBarLayoutOption option;
     initLayoutOption(option);

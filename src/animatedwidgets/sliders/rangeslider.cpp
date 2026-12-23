@@ -6,8 +6,13 @@
 #include "animatedwidgets/sliders/internal/slidermath.h"
 #include "animatedwidgets/sliders/internal/sliderpainter.h"
 #include "animatedwidgets/sliders/internal/sliderstylepainter.h"
+#include "animatedwidgets/sliders/internal/sliderthemesync.h"
 #include "animatedwidgets/sliders/internal/slidertooltip.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
+#include "animatedwidgets/theme/internal/pipelineeffectsync.h"
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 
 #include <QEvent>
@@ -72,9 +77,10 @@ SliderMath::CrossingPolicy toMathPolicy(RangeSlider::CrossingBehavior behavior) 
 
 } // namespace
 
-struct RangeSlider::Private {
+struct RangeSlider::Private : public IThemeStyleAdapter {
     explicit Private(RangeSlider* owner)
-        : m_railFill(owner)
+        : m_owner(owner)
+        , m_railFill(owner)
         , m_trackFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     {
@@ -87,6 +93,127 @@ struct RangeSlider::Private {
                 return owner->d->m_layout.railRect;
             });
         });
+    }
+
+    ThemeContext& activeThemeContext() const {
+        if (m_themeBinding) {
+            if (ThemeContext* ctx = m_themeBinding->context())
+                return *ctx;
+        }
+        return ThemeContext::defaultContext();
+    }
+
+    const EffectRegistry& effectRegistry() const {
+        return activeThemeContext().effectRegistry();
+    }
+
+    ResolvedStyle captureThemeDefaults() const override {
+        return SliderThemeSync::captureDefaults(m_style, m_pipeline.get());
+    }
+
+    quint64 pipelineTopologyVersion() const override {
+        return m_pipeline ? m_pipeline->effectTopologyVersion() : 0;
+    }
+
+    bool hasActiveGlass() const override {
+        return m_pipeline && m_pipeline->isGlassEnabled();
+    }
+
+    void refreshGlassBackdrop() override {
+        PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+    }
+
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
+                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
+                                          QString* errorOut) override {
+        const ThemeApplyContext applyCtx{
+            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
+        };
+        QPointer<RangeSlider> ownerGuard(m_owner);
+
+        bool rendererUpdated = false;
+        RendererPtr nextRenderer;
+        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
+            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+                nextRenderer = m_explicitRenderer;
+            } else {
+                bool ok = false;
+                nextRenderer = activeThemeContext().rendererRegistry().createSliderRenderer(
+                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                if (!ownerGuard)
+                    return AdapterApplyResult::Destroyed;
+                if (!ok)
+                    return AdapterApplyResult::PrecheckFailed;
+            }
+            rendererUpdated = true;
+        }
+
+        PipelineEffectSync::EffectSyncPlan effectPlan;
+        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
+            || m_effectSync.hasAnyOverrides();
+        if (shouldSyncEffects) {
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+                                              &effectPlan, applyCtx.errorOut)) {
+                return AdapterApplyResult::PrecheckFailed;
+            }
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
+
+        ThemeApplyChanges changes;
+        {
+            SurfacePipeline::BatchGuard batch(m_pipeline.get());
+
+            if (shouldSyncEffects) {
+                bool effectsChanged = false;
+                const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
+                    m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
+                if (effectResult == AdapterApplyResult::PrecheckFailed
+                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    return effectResult;
+                }
+                if (effectsChanged)
+                    changes.visualChanged = true;
+            }
+
+            SliderThemeSync::applyStyleFields(applyCtx, m_style, changes);
+
+            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+                    changes.visualChanged = true;
+                    changes.glassChanged = true;
+                }
+            }
+
+            if (rendererUpdated) {
+                const RendererPtr previousRenderer = m_owner->sliderRenderer();
+                m_renderer = nextRenderer;
+                if (previousRenderer != m_owner->sliderRenderer()) {
+                    changes.geometryChanged = true;
+                    changes.visualChanged = true;
+                }
+            }
+        }
+
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+
+        if (changes.geometryChanged) {
+            m_owner->updateLayoutCache();
+            if (m_pipeline->isGlassEnabled())
+                PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+            m_owner->updateGeometry();
+        }
+        if (changes.stateRefreshNeeded)
+            m_owner->refreshStateTargets(applyCtx.immediate || !m_owner->isVisible() || m_style.stateAnimationDuration == 0);
+        if (changes.visualChanged || changes.geometryChanged) {
+            m_owner->update();
+            m_owner->updateTooltips();
+        }
+
+        return changes.anyApplied() ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
     }
 
     std::unique_ptr<HandleNode> createHandle(RangeSlider* owner, int initialValue, bool enabled) {
@@ -114,13 +241,18 @@ struct RangeSlider::Private {
         return node;
     }
 
+    RangeSlider* m_owner = nullptr;
     SurfaceFillTransition m_railFill;
     SurfaceFillTransition m_trackFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    PipelineEffectSync m_effectSync;
     RendererPtr m_renderer;
+    RendererPtr m_explicitRenderer;
+    ThemeBinding* m_themeBinding = nullptr;
 
     std::vector<std::unique_ptr<HandleNode>> m_handles;
     SliderStyle m_style;
+    SliderStyleFieldTracker m_fieldTracker;
     QVector<SliderMark> m_rawMarks;
     QVector<SliderMark> m_sortedMarks;
     SliderTooltipFormatter m_tooltipFormatter;
@@ -211,11 +343,23 @@ RangeSlider::RangeSlider(Qt::Orientation orientation, QWidget* parent)
 }
 
 RangeSlider::~RangeSlider() {
+    delete d->m_themeBinding;
+    d->m_themeBinding = nullptr;
     detachWindowFilter();
     d->m_handles.clear();
 }
 
 void RangeSlider::setSliderRenderer(const RendererPtr& renderer) {
+    d->m_explicitRenderer = renderer;
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            if (renderer)
+                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+            else
+                patch.setRenderer(RendererSpec::defaultRenderer());
+        });
+    }
+
     const auto previous = sliderRenderer();
     d->m_renderer = renderer;
     if (previous != sliderRenderer()) {
@@ -234,6 +378,82 @@ RangeSlider::RendererPtr RangeSlider::sliderRenderer() const {
 
 void RangeSlider::resetSliderRenderer() {
     setSliderRenderer({});
+}
+
+QString RangeSlider::styleRole() const {
+    return d->m_themeBinding ? d->m_themeBinding->role() : QString();
+}
+
+void RangeSlider::setStyleRole(const QString& role) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setRole(role);
+}
+
+ThemeContext* RangeSlider::themeContext() const {
+    return d->m_themeBinding ? d->m_themeBinding->context() : &ThemeContext::defaultContext();
+}
+
+void RangeSlider::setThemeContext(ThemeContext* context) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setExplicitContext(context);
+}
+
+const ThemeBinding* RangeSlider::themeBinding() const {
+    return d->m_themeBinding;
+}
+
+void RangeSlider::resetThemeOverrides() {
+    d->m_explicitRenderer.clear();
+    d->m_fieldTracker.clearAll();
+    d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    if (d->m_themeBinding)
+        d->m_themeBinding->resetExplicitOverrides();
+}
+
+void RangeSlider::clearStateAnimationDurationOverride() {
+    d->m_fieldTracker.stateAnimationDuration.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void RangeSlider::clearGlassOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch{};
+        });
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void RangeSlider::clearRendererOverride() {
+    const auto previous = sliderRenderer();
+    d->m_explicitRenderer.clear();
+    d->m_renderer.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.renderer() = PatchValue<RendererSpec>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+    if (previous != sliderRenderer()) {
+        updateLayoutCache();
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+        updateGeometry();
+        update();
+        updateTooltips();
+    }
+}
+
+void RangeSlider::resetEffectOverrides(const QString& effectId) {
+    if (d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId) && d->m_themeBinding)
+        d->m_themeBinding->syncNow(true);
 }
 
 void RangeSlider::initialize() {
@@ -268,6 +488,8 @@ void RangeSlider::initialize() {
 
     updateLayoutCache();
     refreshStateTargets(true);
+    d->m_themeBinding = new ThemeBinding(
+        this, StyleSelector::make(QStringLiteral("slider"), QStringLiteral("range")), d.get());
 }
 
 Qt::Orientation RangeSlider::orientation() const {
@@ -732,6 +954,7 @@ const SliderStyle& RangeSlider::sliderStyle() const {
 
 void RangeSlider::setSliderStyle(const SliderStyle& style) {
     d->m_style = style;
+    SliderThemeSync::syncStyleObjectOverrides(d->m_style, d->m_fieldTracker, d->m_themeBinding);
     applyStyleUpdate(true);
 }
 
@@ -740,9 +963,16 @@ int RangeSlider::stateAnimationDuration() const {
 }
 
 void RangeSlider::setStateAnimationDuration(int duration) {
-    if (d->m_style.stateAnimationDuration == duration)
+    const int clamped = qMax(0, duration);
+    d->m_fieldTracker.stateAnimationDuration.setDirect(clamped);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::set(clamped);
+        });
+    }
+    if (d->m_style.stateAnimationDuration == clamped)
         return;
-    d->m_style.stateAnimationDuration = duration;
+    d->m_style.stateAnimationDuration = clamped;
     applyStyleUpdate(false);
 }
 
@@ -763,6 +993,12 @@ SurfaceFill RangeSlider::railNormalFill() const {
 }
 
 void RangeSlider::setRailNormalFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.railNormal.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_style.rail.resolvedNormalFill() == fill && d->m_style.rail.hasNormalFill)
         return;
     d->m_style.rail.setNormalFillValue(fill);
@@ -786,6 +1022,12 @@ SurfaceFill RangeSlider::railHoverFill() const {
 }
 
 void RangeSlider::setRailHoverFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.railHover.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.hover = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_style.rail.resolvedHoverFill() == fill && d->m_style.rail.hasHoverFill)
         return;
     d->m_style.rail.setHoverFillValue(fill);
@@ -809,6 +1051,12 @@ SurfaceFill RangeSlider::railDisabledFill() const {
 }
 
 void RangeSlider::setRailDisabledFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.railDisabled.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_style.rail.resolvedDisabledFill() == fill && d->m_style.rail.hasDisabledFill)
         return;
     d->m_style.rail.setDisabledFillValue(fill);
@@ -854,6 +1102,12 @@ SurfaceFill RangeSlider::trackNormalFill() const {
 }
 
 void RangeSlider::setTrackNormalFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackNormal.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("trackNormal"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
         return;
     d->m_style.track.setNormalFillValue(fill);
@@ -877,6 +1131,12 @@ SurfaceFill RangeSlider::trackHoverFill() const {
 }
 
 void RangeSlider::setTrackHoverFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackHover.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("trackHover"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.track.resolvedHoverFill() == fill && d->m_style.track.hasHoverFill)
         return;
     d->m_style.track.setHoverFillValue(fill);
@@ -900,6 +1160,12 @@ SurfaceFill RangeSlider::trackPressedFill() const {
 }
 
 void RangeSlider::setTrackPressedFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackPressed.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("trackPressed"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.track.resolvedPressedFill() == fill && d->m_style.track.hasPressedFill)
         return;
     d->m_style.track.setPressedFillValue(fill);
@@ -923,6 +1189,12 @@ SurfaceFill RangeSlider::trackDisabledFill() const {
 }
 
 void RangeSlider::setTrackDisabledFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.trackDisabled.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("trackDisabled"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
         return;
     d->m_style.track.setDisabledFillValue(fill);
@@ -968,6 +1240,12 @@ SurfaceFill RangeSlider::handleNormalFill() const {
 }
 
 void RangeSlider::setHandleNormalFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.handleNormal.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("handleNormal"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.handle.resolvedNormalFill() == fill && d->m_style.handle.hasNormalFill)
         return;
     d->m_style.handle.setNormalFillValue(fill);
@@ -991,6 +1269,12 @@ SurfaceFill RangeSlider::handleHoverFill() const {
 }
 
 void RangeSlider::setHandleHoverFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.handleHover.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("handleHover"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.handle.resolvedHoverFill() == fill && d->m_style.handle.hasHoverFill)
         return;
     d->m_style.handle.setHoverFillValue(fill);
@@ -1014,6 +1298,12 @@ SurfaceFill RangeSlider::handlePressedFill() const {
 }
 
 void RangeSlider::setHandlePressedFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.handlePressed.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("handlePressed"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.handle.resolvedPressedFill() == fill && d->m_style.handle.hasPressedFill)
         return;
     d->m_style.handle.setPressedFillValue(fill);
@@ -1037,6 +1327,12 @@ SurfaceFill RangeSlider::handleDisabledFill() const {
 }
 
 void RangeSlider::setHandleDisabledFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.handleDisabled.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("handleDisabled"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.handle.resolvedDisabledFill() == fill && d->m_style.handle.hasDisabledFill)
         return;
     d->m_style.handle.setDisabledFillValue(fill);
@@ -1048,6 +1344,12 @@ QColor RangeSlider::handleBorderNormal() const {
 }
 
 void RangeSlider::setHandleBorderNormal(const QColor& color) {
+    d->m_fieldTracker.handleBorderNormal.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.normal = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.handle.borderNormal == color)
         return;
     d->m_style.handle.borderNormal = color;
@@ -1059,6 +1361,12 @@ QColor RangeSlider::handleBorderHover() const {
 }
 
 void RangeSlider::setHandleBorderHover(const QColor& color) {
+    d->m_fieldTracker.handleBorderHover.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.hover = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.handle.borderHover == color)
         return;
     d->m_style.handle.borderHover = color;
@@ -1070,6 +1378,12 @@ QColor RangeSlider::handleBorderPressed() const {
 }
 
 void RangeSlider::setHandleBorderPressed(const QColor& color) {
+    d->m_fieldTracker.handleBorderPressed.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.pressed = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.handle.borderPressed == color)
         return;
     d->m_style.handle.borderPressed = color;
@@ -1081,6 +1395,12 @@ QColor RangeSlider::handleBorderDisabled() const {
 }
 
 void RangeSlider::setHandleBorderDisabled(const QColor& color) {
+    d->m_fieldTracker.handleBorderDisabled.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().border.disabled = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.handle.borderDisabled == color)
         return;
     d->m_style.handle.borderDisabled = color;
@@ -1103,6 +1423,12 @@ QColor RangeSlider::handleFocusRingColor() const {
 }
 
 void RangeSlider::setHandleFocusRingColor(const QColor& color) {
+    d->m_fieldTracker.handleFocusRing.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("handleFocusRing"), color);
+        });
+    }
     if (d->m_style.handle.focusRingColor == color)
         return;
     d->m_style.handle.focusRingColor = color;
@@ -1356,6 +1682,12 @@ QColor RangeSlider::markLabelColor() const {
 }
 
 void RangeSlider::setMarkLabelColor(const QColor& color) {
+    d->m_fieldTracker.markLabelColor.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().content.normal = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.mark.labelColor == color)
         return;
     d->m_style.mark.labelColor = color;
@@ -1367,6 +1699,12 @@ QColor RangeSlider::markActiveLabelColor() const {
 }
 
 void RangeSlider::setMarkActiveLabelColor(const QColor& color) {
+    d->m_fieldTracker.markActiveLabelColor.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().content.checked = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.mark.activeLabelColor == color)
         return;
     d->m_style.mark.activeLabelColor = color;
@@ -1378,6 +1716,12 @@ QColor RangeSlider::markDisabledLabelColor() const {
 }
 
 void RangeSlider::setMarkDisabledLabelColor(const QColor& color) {
+    d->m_fieldTracker.markDisabledLabelColor.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().content.disabled = StylePatchValue<QColor>::set(color);
+        });
+    }
     if (d->m_style.mark.disabledLabelColor == color)
         return;
     d->m_style.mark.disabledLabelColor = color;
@@ -1493,6 +1837,12 @@ SurfaceFill RangeSlider::tooltipBackgroundFill() const {
 }
 
 void RangeSlider::setTooltipBackgroundFill(const SurfaceFill& fill) {
+    d->m_fieldTracker.tooltipBackground.setDirect(fill);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("tooltipBackground"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_style.tooltip.resolvedBackgroundFill() == fill && d->m_style.tooltip.hasBackgroundFill)
         return;
     d->m_style.tooltip.setBackgroundFillValue(fill);
@@ -1504,6 +1854,12 @@ QColor RangeSlider::tooltipTextColor() const {
 }
 
 void RangeSlider::setTooltipTextColor(const QColor& color) {
+    d->m_fieldTracker.tooltipTextColor.setDirect(color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("tooltipText"), color);
+        });
+    }
     if (d->m_style.tooltip.textColor == color)
         return;
     d->m_style.tooltip.textColor = color;
@@ -1795,6 +2151,8 @@ void RangeSlider::setAnimationEasingCurve(QEasingCurve::Type type) {
 }
 
 QSize RangeSlider::sizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     const RendererPtr renderer = sliderRenderer();
     SliderLayoutOption option;
     initLayoutOption(option);
@@ -1802,6 +2160,8 @@ QSize RangeSlider::sizeHint() const {
 }
 
 QSize RangeSlider::minimumSizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     const RendererPtr renderer = sliderRenderer();
     SliderLayoutOption option;
     initLayoutOption(option);
@@ -1836,6 +2196,12 @@ GlassStyle RangeSlider::glassStyle() const {
 }
 
 void RangeSlider::setGlassStyle(const GlassStyle& style) {
+    const ResolvedGlass clamped = PipelineEffectSync::sanitizedResolvedGlass(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch::replace(clamped);
+        });
+    }
     PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
@@ -1844,7 +2210,12 @@ bool RangeSlider::isGlassEnabled() const {
 }
 
 void RangeSlider::setGlassEnabled(bool enabled) {
-    PipelineGlassUtils::setGlassEnabled(d->m_pipeline.get(), enabled);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().enabled = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassEnabledOverride(d->m_pipeline.get(), d->m_themeBinding, enabled);
 }
 
 double RangeSlider::glassBlurRadius() const {
@@ -1852,7 +2223,16 @@ double RangeSlider::glassBlurRadius() const {
 }
 
 void RangeSlider::setGlassBlurRadius(double radius) {
-    PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), radius);
+    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().blurRadius = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.blurRadius + 1.0),
+        [&] { PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), clamped); });
 }
 
 double RangeSlider::glassDownsampleRatio() const {
@@ -1860,7 +2240,16 @@ double RangeSlider::glassDownsampleRatio() const {
 }
 
 void RangeSlider::setGlassDownsampleRatio(double ratio) {
-    PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), ratio);
+    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().downsampleRatio = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.downsampleRatio + 1.0),
+        [&] { PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), clamped); });
 }
 
 QColor RangeSlider::glassTint() const {
@@ -1868,7 +2257,14 @@ QColor RangeSlider::glassTint() const {
 }
 
 void RangeSlider::setGlassTint(const QColor& color) {
-    PipelineGlassUtils::setTint(d->m_pipeline.get(), color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().tint = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.tint,
+        [&] { PipelineGlassUtils::setTint(d->m_pipeline.get(), color); });
 }
 
 double RangeSlider::glassSaturation() const {
@@ -1876,7 +2272,16 @@ double RangeSlider::glassSaturation() const {
 }
 
 void RangeSlider::setGlassSaturation(double saturation) {
-    PipelineGlassUtils::setSaturation(d->m_pipeline.get(), saturation);
+    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().saturation = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.saturation + 1.0),
+        [&] { PipelineGlassUtils::setSaturation(d->m_pipeline.get(), clamped); });
 }
 
 double RangeSlider::glassBrightness() const {
@@ -1884,7 +2289,16 @@ double RangeSlider::glassBrightness() const {
 }
 
 void RangeSlider::setGlassBrightness(double brightness) {
-    PipelineGlassUtils::setBrightness(d->m_pipeline.get(), brightness);
+    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().brightness = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.brightness + 1.0),
+        [&] { PipelineGlassUtils::setBrightness(d->m_pipeline.get(), clamped); });
 }
 
 double RangeSlider::glassHue() const {
@@ -1892,7 +2306,16 @@ double RangeSlider::glassHue() const {
 }
 
 void RangeSlider::setGlassHue(double degrees) {
-    PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), degrees);
+    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().hueDegrees = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.hueDegrees + 1.0),
+        [&] { PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), clamped); });
 }
 
 bool RangeSlider::glassEdgeHighlight() const {
@@ -1900,7 +2323,14 @@ bool RangeSlider::glassEdgeHighlight() const {
 }
 
 void RangeSlider::setGlassEdgeHighlight(bool enabled) {
-    PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().edgeHighlight = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, enabled == GlassStyle{}.edgeHighlight,
+        [&] { PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled); });
 }
 
 QColor RangeSlider::glassEdgeHighlightColor() const {
@@ -1908,7 +2338,14 @@ QColor RangeSlider::glassEdgeHighlightColor() const {
 }
 
 void RangeSlider::setGlassEdgeHighlightColor(const QColor& color) {
-    PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().edgeHighlightColor = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.edgeHighlightColor,
+        [&] { PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color); });
 }
 
 bool RangeSlider::isGlassRealtime() const {
@@ -1916,11 +2353,18 @@ bool RangeSlider::isGlassRealtime() const {
 }
 
 void RangeSlider::setGlassRealtime(bool realtime) {
-    PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([realtime](StyleRulePatch& patch) {
+            patch.glass().realtime = StylePatchValue<bool>::set(realtime);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, realtime == GlassStyle{}.realtime,
+        [&] { PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime); });
 }
 
 GlassSurface* RangeSlider::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+    return PipelineEffectSync::ensureGlassInitialized(d->m_pipeline.get(), d->m_themeBinding);
 }
 
 SurfacePipeline* RangeSlider::surfacePipeline() const {

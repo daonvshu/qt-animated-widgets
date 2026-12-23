@@ -19,6 +19,13 @@
 using animatedwidgets::styleeditor::StyleProperty;
 using animatedwidgets::styleeditor::StylePropertyType;
 
+StylePreviewWorker::StylePreviewWorker(QObject* parent)
+    : QObject(parent)
+    , m_canvas(std::make_unique<StylePreviewCanvas>())
+{
+    m_canvas->setAttribute(Qt::WA_DontShowOnScreen, true);
+}
+
 StylePreviewWorker::StylePreviewWorker(const QString& serverName, const QString& token)
     : m_canvas(std::make_unique<StylePreviewCanvas>())
 {
@@ -42,6 +49,14 @@ StylePreviewWorker::StylePreviewWorker(const QString& serverName, const QString&
 }
 
 StylePreviewWorker::~StylePreviewWorker() = default;
+
+StylePreviewCanvas* StylePreviewWorker::previewCanvas() const {
+    return m_canvas.get();
+}
+
+QWidget* StylePreviewWorker::previewWidget() const {
+    return m_preview.data();
+}
 
 void StylePreviewWorker::receive(const QJsonObject& message) {
     const QString type = message.value(QStringLiteral("type")).toString();
@@ -128,11 +143,22 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         sendError(message, QStringLiteral("The preview window has not been attached to its host."));
         return;
     }
+    const QJsonObject reply = processPreviewRequest(message);
+    if (!reply.isEmpty() && m_channel)
+        m_channel->send(reply);
+}
+
+QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message) {
     m_canvas->setBackground(QColor(message.value(QStringLiteral("background")).toString()),
                             QColor(message.value(QStringLiteral("themeBackground")).toString()));
     m_canvas->setBackgroundImage(message.value(QStringLiteral("backgroundImage")).toString());
     m_canvas->setBoundsOverlay(message.value(QStringLiteral("boundsVisible")).toBool(),
                                QColor(message.value(QStringLiteral("boundsColor")).toString()));
+    if (message.contains(QStringLiteral("theme"))) {
+        QString themeError;
+        if (!m_canvas->applyThemeValue(message.value(QStringLiteral("theme")), &themeError))
+            return makeErrorReply(message, themeError);
+    }
     const QJsonObject data = message.value(QStringLiteral("item")).toObject();
     if (data.isEmpty()) {
         delete m_preview.data();
@@ -140,7 +166,7 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         m_defaultSizePolicy = {};
         m_defaultMinimumSize = {};
         m_defaultMaximumSize = {};
-        return;
+        return {};
     }
     const QString styleSheet = data.value(QStringLiteral("styleSheet")).toString();
     // Removing a stylesheet does not restore properties previously set by qproperty rules.
@@ -152,8 +178,7 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         m_defaultSizePolicy = {};
         m_defaultMinimumSize = {};
         m_defaultMaximumSize = {};
-        sendError(message, QStringLiteral("An isolated preview is unavailable for this widget type."));
-        return;
+        return makeErrorReply(message, QStringLiteral("An isolated preview is unavailable for this widget type."));
     }
     if (!created) {
         m_preview->setSizePolicy(m_defaultSizePolicy);
@@ -170,10 +195,8 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     for (StyleProperty& property : values)
         property.apply = {};
     QList<StyleProperty> inherited;
-    if (!StylePreviewProtocol::decodeProperties(data.value(QStringLiteral("inheritedProperties")).toArray(), inherited)) {
-        sendError(message, QStringLiteral("Could not transfer compatible properties to the new widget type."));
-        return;
-    }
+    if (!StylePreviewProtocol::decodeProperties(data.value(QStringLiteral("inheritedProperties")).toArray(), inherited))
+        return makeErrorReply(message, QStringLiteral("Could not transfer compatible properties to the new widget type."));
     StyleDocumentCodec::applyCompatibleProperties(values, inherited);
     if (inherited.isEmpty())
         StyleDocumentCodec::applySerializedProperties(values, data.value(QStringLiteral("properties")).toObject());
@@ -204,6 +227,12 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
     }
     StylePreviewUtils::applyState(m_preview, message.value(QStringLiteral("state")).toInt(), m_item.properties);
     m_preview->ensurePolished();
+
+    // Validate theme binding commits for newly created or updated preview widgets before reporting success.
+    QString syncError;
+    if (!m_canvas->syncPreviewBindings(&syncError))
+        return makeErrorReply(message, syncError);
+
     if (created) {
         m_defaultMinimumSize = m_preview->minimumSize();
         m_defaultMaximumSize = m_preview->maximumSize();
@@ -278,13 +307,18 @@ void StylePreviewWorker::updatePreview(const QJsonObject& message) {
         {QStringLiteral("mixedCpp"), code.mixedCpp},
         {QStringLiteral("styleSheet"), code.styleSheet}
     });
-    m_channel->send(reply);
+    return reply;
 }
 
-void StylePreviewWorker::sendError(const QJsonObject& request, const QString& error) {
+QJsonObject StylePreviewWorker::makeErrorReply(const QJsonObject& request, const QString& error) {
     QJsonObject reply;
     reply.insert(QStringLiteral("type"), QStringLiteral("error"));
     reply.insert(QStringLiteral("revision"), request.value(QStringLiteral("revision")));
     reply.insert(QStringLiteral("message"), error);
-    m_channel->send(reply);
+    return reply;
+}
+
+void StylePreviewWorker::sendError(const QJsonObject& request, const QString& error) {
+    if (m_channel)
+        m_channel->send(makeErrorReply(request, error));
 }

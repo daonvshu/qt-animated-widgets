@@ -61,6 +61,14 @@ StyleEditorWindow::StyleEditorWindow(QWidget* parent)
     QTimer::singleShot(200, this, &StyleEditorWindow::restoreLastDocument);
 }
 
+StyleEditorWindow::~StyleEditorWindow() {
+    // Detach and unload plugins before child QObject destruction tears down StyleThemeManager's ThemeContext.
+    if (pluginRegistry) {
+        pluginRegistry->unloadAll();
+        pluginRegistry->setThemeContext(nullptr);
+    }
+}
+
 void StyleEditorWindow::closeEvent(QCloseEvent* event) {
     if (activePopup) {
         event->ignore();
@@ -149,6 +157,14 @@ void StyleEditorWindow::createLayout() {
     themeManager = new StyleThemeManager(this, ui.centralWidget);
 
     pluginRegistry = new StylePluginRegistry(this);
+    connect(themeManager, &StyleThemeManager::themeContextAboutToDestroy, pluginRegistry,
+            [registry = pluginRegistry] {
+                if (!registry)
+                    return;
+                registry->unloadAll();
+                registry->setThemeContext(nullptr);
+            });
+    pluginRegistry->setThemeContext(&themeManager->themeContext());
     pluginRegistry->load(QApplication::applicationDirPath() + QStringLiteral("/plugins/styleeditor"));
 
     documentSession = new StyleDocumentSession(this);

@@ -5,11 +5,16 @@
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/switches/internal/switchstylepainter.h"
+#include "animatedwidgets/theme/internal/pipelineeffectsync.h"
+#include "animatedwidgets/theme/rendererregistry.h"
+#include "animatedwidgets/theme/themebinding.h"
+#include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/utils/iconspin.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QShowEvent>
 #include <QtMath>
 
@@ -17,11 +22,29 @@
 
 namespace animatedwidgets {
 
-struct Switch::Private {
+namespace {
+
+bool extractFillFromExtra(const QVariant& value, SurfaceFill* out) {
+    if (value.userType() == qMetaTypeId<SurfaceFill>()) {
+        *out = value.value<SurfaceFill>();
+        return true;
+    }
+    if (value.userType() == QMetaType::QColor) {
+        const QColor c = value.value<QColor>();
+        *out = c.isValid() ? SurfaceFill::solid(c) : SurfaceFill::none();
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+struct Switch::Private : public IThemeStyleAdapter {
     IconSpin m_iconSpin;
 
     explicit Private(Switch* owner)
-        : m_position(owner)
+        : m_owner(owner)
+        , m_position(owner)
         , m_trackFill(owner)
         , m_thumbFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
@@ -33,6 +56,184 @@ struct Switch::Private {
         });
     }
 
+    ThemeContext& activeThemeContext() const {
+        if (m_themeBinding) {
+            if (ThemeContext* ctx = m_themeBinding->context())
+                return *ctx;
+        }
+        return ThemeContext::defaultContext();
+    }
+
+    const EffectRegistry& effectRegistry() const {
+        return activeThemeContext().effectRegistry();
+    }
+
+    ResolvedStyle captureThemeDefaults() const override {
+        ResolvedStyle defaults;
+        defaults.surface.background.normal = m_uncheckedTrackFill;
+        defaults.surface.background.checked = m_checkedTrackFill;
+        defaults.surface.background.disabled = m_disabledTrackFill;
+        defaults.surface.animationDuration = m_position.duration();
+        defaults.extras.insert(QStringLiteral("thumbNormal"), QVariant::fromValue(m_uncheckedThumbFill));
+        defaults.extras.insert(QStringLiteral("thumbChecked"), QVariant::fromValue(m_checkedThumbFill));
+        defaults.extras.insert(QStringLiteral("thumbDisabled"), QVariant::fromValue(m_disabledThumbFill));
+        defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
+        defaults.renderer = RendererSpec::defaultRenderer();
+        return defaults;
+    }
+
+    quint64 pipelineTopologyVersion() const override {
+        return m_pipeline ? m_pipeline->effectTopologyVersion() : 0;
+    }
+
+    bool hasActiveGlass() const override {
+        return m_pipeline && m_pipeline->isGlassEnabled();
+    }
+
+    void refreshGlassBackdrop() override {
+        PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+    }
+
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
+                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
+                                          QString* errorOut) override {
+        const ThemeApplyContext applyCtx{
+            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
+        };
+        QPointer<Switch> ownerGuard(m_owner);
+
+        bool rendererUpdated = false;
+        RendererPtr nextRenderer;
+        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
+            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+                nextRenderer = m_explicitRenderer;
+            } else {
+                bool ok = false;
+                nextRenderer = activeThemeContext().rendererRegistry().createSwitchRenderer(
+                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                if (!ownerGuard)
+                    return AdapterApplyResult::Destroyed;
+                if (!ok)
+                    return AdapterApplyResult::PrecheckFailed;
+            }
+            rendererUpdated = true;
+        }
+
+        PipelineEffectSync::EffectSyncPlan effectPlan;
+        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
+            || m_effectSync.hasAnyOverrides();
+        if (shouldSyncEffects) {
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+                                              &effectPlan, applyCtx.errorOut)) {
+                return AdapterApplyResult::PrecheckFailed;
+            }
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
+
+        ThemeApplyChanges changes;
+        {
+            SurfacePipeline::BatchGuard batch(m_pipeline.get());
+
+            if (shouldSyncEffects) {
+                bool effectsChanged = false;
+                const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
+                    m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
+                if (effectResult == AdapterApplyResult::PrecheckFailed
+                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    return effectResult;
+                }
+                if (effectsChanged)
+                    changes.visualChanged = true;
+            }
+
+            if (applyCtx.forceFullSync || applyCtx.diff.background.normal.has_value()) {
+                if (!ResolvedSurface::fillsEqual(m_uncheckedTrackFill, applyCtx.target.surface.background.normal)) {
+                    m_uncheckedTrackFill = applyCtx.target.surface.background.normal;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.background.checked.has_value()) {
+                if (!ResolvedSurface::fillsEqual(m_checkedTrackFill, applyCtx.target.surface.background.checked)) {
+                    m_checkedTrackFill = applyCtx.target.surface.background.checked;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+            if (applyCtx.forceFullSync || applyCtx.diff.background.disabled.has_value()) {
+                if (!ResolvedSurface::fillsEqual(m_disabledTrackFill, applyCtx.target.surface.background.disabled)) {
+                    m_disabledTrackFill = applyCtx.target.surface.background.disabled;
+                    changes.stateRefreshNeeded = true;
+                    changes.visualChanged = true;
+                }
+            }
+
+            const auto applyExtraFill = [&](const QString& key, SurfaceFill& dest) {
+                if (!applyCtx.forceFullSync && !applyCtx.diff.updatedExtras.contains(key)
+                    && !applyCtx.diff.removedExtras.contains(key)) {
+                    return;
+                }
+                const auto it = applyCtx.target.extras.constFind(key);
+                if (it != applyCtx.target.extras.cend()) {
+                    SurfaceFill parsed;
+                    if (extractFillFromExtra(it.value(), &parsed) && !ResolvedSurface::fillsEqual(dest, parsed)) {
+                        dest = parsed;
+                        changes.stateRefreshNeeded = true;
+                        changes.visualChanged = true;
+                    }
+                }
+            };
+            applyExtraFill(QStringLiteral("thumbNormal"), m_uncheckedThumbFill);
+            applyExtraFill(QStringLiteral("thumbChecked"), m_checkedThumbFill);
+            applyExtraFill(QStringLiteral("thumbDisabled"), m_disabledThumbFill);
+
+            if (applyCtx.forceFullSync || applyCtx.diff.animationDuration.has_value()) {
+                const int bounded = qMax(0, applyCtx.target.surface.animationDuration);
+                if (m_position.duration() != bounded) {
+                    m_position.setDuration(bounded);
+                    m_trackFill.setDuration(bounded);
+                    m_thumbFill.setDuration(bounded);
+                    changes.stateRefreshNeeded = true;
+                }
+            }
+
+            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+                    changes.visualChanged = true;
+                    changes.glassChanged = true;
+                }
+            }
+
+            if (rendererUpdated) {
+                const RendererPtr previousRenderer = m_owner->switchRenderer();
+                m_renderer = nextRenderer;
+                if (previousRenderer != m_owner->switchRenderer()) {
+                    changes.geometryChanged = true;
+                    changes.visualChanged = true;
+                }
+            }
+        }
+
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+
+        if (changes.geometryChanged) {
+            if (m_pipeline->isGlassEnabled())
+                PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+            m_owner->updateGeometry();
+        }
+        if (changes.stateRefreshNeeded)
+            m_owner->updateTargets(applyCtx.immediate || !m_owner->isVisible() || m_position.duration() <= 0);
+        if (changes.visualChanged || changes.geometryChanged)
+            m_owner->update();
+
+        return changes.anyApplied() ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
+    }
+
+    Switch* m_owner = nullptr;
     SurfaceFill m_uncheckedTrackFill = SurfaceFill::solid(QColor(QStringLiteral("#c8ccd4")));
     SurfaceFill m_checkedTrackFill = SurfaceFill::solid(QColor(QStringLiteral("#3478f6")));
     SurfaceFill m_disabledTrackFill = SurfaceFill::solid(QColor(QStringLiteral("#e5e7eb")));
@@ -52,7 +253,10 @@ struct Switch::Private {
     SurfaceFillTransition m_trackFill;
     SurfaceFillTransition m_thumbFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    PipelineEffectSync m_effectSync;
     RendererPtr m_renderer;
+    RendererPtr m_explicitRenderer;
+    ThemeBinding* m_themeBinding = nullptr;
 
     SurfaceFill resolveTrackFill(bool enabled, bool checked) const {
         const SurfaceFill base = checked
@@ -102,11 +306,25 @@ Switch::Switch(QWidget* parent)
     connect(&d->m_thumbFill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(this, &QCheckBox::toggled, this, [this] { updateTargets(); });
     updateTargets(true);
+    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("switch")), d.get());
 }
 
-Switch::~Switch() = default;
+Switch::~Switch() {
+    delete d->m_themeBinding;
+    d->m_themeBinding = nullptr;
+}
 
 void Switch::setSwitchRenderer(const RendererPtr& renderer) {
+    d->m_explicitRenderer = renderer;
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            if (renderer)
+                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+            else
+                patch.setRenderer(RendererSpec::defaultRenderer());
+        });
+    }
+
     const auto previous = switchRenderer();
     d->m_renderer = renderer;
     if (previous != switchRenderer()) {
@@ -123,6 +341,77 @@ Switch::RendererPtr Switch::switchRenderer() const {
 
 void Switch::resetSwitchRenderer() {
     setSwitchRenderer({});
+}
+
+QString Switch::styleRole() const {
+    return d->m_themeBinding ? d->m_themeBinding->role() : QString();
+}
+
+void Switch::setStyleRole(const QString& role) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setRole(role);
+}
+
+ThemeContext* Switch::themeContext() const {
+    return d->m_themeBinding ? d->m_themeBinding->context() : &ThemeContext::defaultContext();
+}
+
+void Switch::setThemeContext(ThemeContext* context) {
+    if (d->m_themeBinding)
+        d->m_themeBinding->setExplicitContext(context);
+}
+
+const ThemeBinding* Switch::themeBinding() const {
+    return d->m_themeBinding;
+}
+
+void Switch::resetThemeOverrides() {
+    d->m_explicitRenderer.clear();
+    d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    if (d->m_themeBinding)
+        d->m_themeBinding->resetExplicitOverrides();
+}
+
+void Switch::clearAnimationDurationOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::inherit();
+        });
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void Switch::clearGlassOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch{};
+        });
+        d->m_themeBinding->syncNow(true);
+    }
+}
+
+void Switch::clearRendererOverride() {
+    const auto previous = switchRenderer();
+    d->m_explicitRenderer.clear();
+    d->m_renderer.clear();
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
+            patch.renderer() = PatchValue<RendererSpec>::inherit();
+        });
+        d->m_themeBinding->markLocalDirty();
+        d->m_themeBinding->syncNow(true);
+    }
+    if (previous != switchRenderer()) {
+        if (d->m_pipeline->isGlassEnabled())
+            PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+        updateGeometry();
+        update();
+    }
+}
+
+void Switch::resetEffectOverrides(const QString& effectId) {
+    if (d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId) && d->m_themeBinding)
+        d->m_themeBinding->syncNow(true);
 }
 
 double Switch::handleIconRotationSpeed() const {
@@ -161,6 +450,11 @@ SurfaceFill Switch::uncheckedTrackFill() const {
 }
 
 void Switch::setUncheckedTrackFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_uncheckedTrackFill == fill)
         return;
     d->m_uncheckedTrackFill = fill;
@@ -187,6 +481,11 @@ SurfaceFill Switch::checkedTrackFill() const {
 }
 
 void Switch::setCheckedTrackFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.checked = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_checkedTrackFill == fill)
         return;
     d->m_checkedTrackFill = fill;
@@ -213,6 +512,11 @@ SurfaceFill Switch::disabledTrackFill() const {
 }
 
 void Switch::setDisabledTrackFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+        });
+    }
     if (d->m_disabledTrackFill == fill)
         return;
     d->m_disabledTrackFill = fill;
@@ -239,6 +543,11 @@ SurfaceFill Switch::uncheckedThumbFill() const {
 }
 
 void Switch::setUncheckedThumbFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("thumbNormal"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_uncheckedThumbFill == fill)
         return;
     d->m_uncheckedThumbFill = fill;
@@ -265,6 +574,11 @@ SurfaceFill Switch::checkedThumbFill() const {
 }
 
 void Switch::setCheckedThumbFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("thumbChecked"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_checkedThumbFill == fill)
         return;
     d->m_checkedThumbFill = fill;
@@ -291,6 +605,11 @@ SurfaceFill Switch::disabledThumbFill() const {
 }
 
 void Switch::setDisabledThumbFill(const SurfaceFill& fill) {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.setExtraValue(QStringLiteral("thumbDisabled"), QVariant::fromValue(fill));
+        });
+    }
     if (d->m_disabledThumbFill == fill)
         return;
     d->m_disabledThumbFill = fill;
@@ -386,6 +705,11 @@ int Switch::animationDuration() const {
 
 void Switch::setAnimationDuration(int duration) {
     const int bounded = qMax(0, duration);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([bounded](StyleRulePatch& patch) {
+            patch.surface().animationDuration = StylePatchValue<int>::set(bounded);
+        });
+    }
     d->m_position.setDuration(bounded);
     d->m_trackFill.setDuration(bounded);
     d->m_thumbFill.setDuration(bounded);
@@ -411,6 +735,12 @@ GlassStyle Switch::glassStyle() const {
 }
 
 void Switch::setGlassStyle(const GlassStyle& style) {
+    const ResolvedGlass clamped = PipelineEffectSync::sanitizedResolvedGlass(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass() = GlassPatch::replace(clamped);
+        });
+    }
     PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
 }
 
@@ -419,9 +749,12 @@ bool Switch::isGlassEnabled() const {
 }
 
 void Switch::setGlassEnabled(bool enabled) {
-    GlassStyle style = glassStyle();
-    style.enabled = enabled;
-    setGlassStyle(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().enabled = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassEnabledOverride(d->m_pipeline.get(), d->m_themeBinding, enabled);
 }
 
 double Switch::glassBlurRadius() const {
@@ -429,9 +762,16 @@ double Switch::glassBlurRadius() const {
 }
 
 void Switch::setGlassBlurRadius(double radius) {
-    GlassStyle style = glassStyle();
-    style.blurRadius = radius;
-    setGlassStyle(style);
+    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().blurRadius = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.blurRadius + 1.0),
+        [&] { PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), clamped); });
 }
 
 double Switch::glassDownsampleRatio() const {
@@ -439,9 +779,16 @@ double Switch::glassDownsampleRatio() const {
 }
 
 void Switch::setGlassDownsampleRatio(double ratio) {
-    GlassStyle style = glassStyle();
-    style.downsampleRatio = ratio;
-    setGlassStyle(style);
+    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().downsampleRatio = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.downsampleRatio + 1.0),
+        [&] { PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), clamped); });
 }
 
 QColor Switch::glassTint() const {
@@ -449,9 +796,14 @@ QColor Switch::glassTint() const {
 }
 
 void Switch::setGlassTint(const QColor& color) {
-    GlassStyle style = glassStyle();
-    style.tint = color;
-    setGlassStyle(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().tint = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.tint,
+        [&] { PipelineGlassUtils::setTint(d->m_pipeline.get(), color); });
 }
 
 double Switch::glassSaturation() const {
@@ -459,9 +811,16 @@ double Switch::glassSaturation() const {
 }
 
 void Switch::setGlassSaturation(double saturation) {
-    GlassStyle style = glassStyle();
-    style.saturation = saturation;
-    setGlassStyle(style);
+    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().saturation = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.saturation + 1.0),
+        [&] { PipelineGlassUtils::setSaturation(d->m_pipeline.get(), clamped); });
 }
 
 double Switch::glassBrightness() const {
@@ -469,9 +828,16 @@ double Switch::glassBrightness() const {
 }
 
 void Switch::setGlassBrightness(double brightness) {
-    GlassStyle style = glassStyle();
-    style.brightness = brightness;
-    setGlassStyle(style);
+    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().brightness = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.brightness + 1.0),
+        [&] { PipelineGlassUtils::setBrightness(d->m_pipeline.get(), clamped); });
 }
 
 double Switch::glassHue() const {
@@ -479,9 +845,16 @@ double Switch::glassHue() const {
 }
 
 void Switch::setGlassHue(double degrees) {
-    GlassStyle style = glassStyle();
-    style.hueDegrees = degrees;
-    setGlassStyle(style);
+    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
+            patch.glass().hueDegrees = StylePatchValue<qreal>::set(clamped);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding,
+        qFuzzyCompare(clamped + 1.0, GlassStyle{}.hueDegrees + 1.0),
+        [&] { PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), clamped); });
 }
 
 bool Switch::glassEdgeHighlight() const {
@@ -489,9 +862,14 @@ bool Switch::glassEdgeHighlight() const {
 }
 
 void Switch::setGlassEdgeHighlight(bool enabled) {
-    GlassStyle style = glassStyle();
-    style.edgeHighlight = enabled;
-    setGlassStyle(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
+            patch.glass().edgeHighlight = StylePatchValue<bool>::set(enabled);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, enabled == GlassStyle{}.edgeHighlight,
+        [&] { PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled); });
 }
 
 QColor Switch::glassEdgeHighlightColor() const {
@@ -499,9 +877,14 @@ QColor Switch::glassEdgeHighlightColor() const {
 }
 
 void Switch::setGlassEdgeHighlightColor(const QColor& color) {
-    GlassStyle style = glassStyle();
-    style.edgeHighlightColor = color;
-    setGlassStyle(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+            patch.glass().edgeHighlightColor = StylePatchValue<QColor>::set(color);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.edgeHighlightColor,
+        [&] { PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color); });
 }
 
 bool Switch::isGlassRealtime() const {
@@ -509,13 +892,18 @@ bool Switch::isGlassRealtime() const {
 }
 
 void Switch::setGlassRealtime(bool realtime) {
-    GlassStyle style = glassStyle();
-    style.realtime = realtime;
-    setGlassStyle(style);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides([realtime](StyleRulePatch& patch) {
+            patch.glass().realtime = StylePatchValue<bool>::set(realtime);
+        });
+    }
+    PipelineEffectSync::applyGlassFieldOverride(
+        d->m_pipeline.get(), d->m_themeBinding, realtime == GlassStyle{}.realtime,
+        [&] { PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime); });
 }
 
 GlassSurface* Switch::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
+    return PipelineEffectSync::ensureGlassInitialized(d->m_pipeline.get(), d->m_themeBinding);
 }
 
 SurfacePipeline* Switch::surfacePipeline() const {
@@ -527,6 +915,8 @@ void Switch::refreshGlassBackdrop() {
 }
 
 QSize Switch::sizeHint() const {
+    if (d->m_themeBinding)
+        d->m_themeBinding->ensureCurrent(true);
     const auto renderer = switchRenderer();
     SwitchLayoutOption option;
     initLayoutOption(option);

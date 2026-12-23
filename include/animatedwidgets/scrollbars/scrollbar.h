@@ -13,8 +13,11 @@ class QAbstractScrollArea;
 namespace animatedwidgets {
 
 class MultilineInputAppearance;
+class OverlayScrollBar;
 class ScrollBarHandleAnimation;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class ScrollBar : public QScrollBar {
     Q_OBJECT
@@ -44,6 +47,18 @@ public:
     void setScrollBarRenderer(const RendererPtr& renderer);
     RendererPtr scrollBarRenderer() const;
     void resetScrollBarRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearCornerRadiusOverride();
+    void clearAnimationDurationOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     SurfacePipeline* surfacePipeline() const;
 
@@ -113,9 +128,13 @@ protected:
 
 private:
     friend class MultilineInputAppearance;
+    friend class OverlayScrollBar;
     friend class ScrollBarHandleAnimation;
 
     void setManagedByMultilineInput();
+    void applyInheritedBaseStyle(const ScrollBar& source);
+    void setInheritedBaseRenderer(const RendererPtr& renderer);
+    RendererPtr explicitScrollBarRenderer() const;
     void syncHandleAnimation();
     static void applyStyleSheet(QScrollBar& bar, const ScrollBarStyle& style);
     void scheduleStyleUpdate();

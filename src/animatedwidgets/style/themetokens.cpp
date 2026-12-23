@@ -1,6 +1,7 @@
 #include "animatedwidgets/style/themetokens.h"
 
 #include "animatedwidgets/style/internal/stylesnapshotutils.h"
+#include "animatedwidgets/style/resolvedstyle.h"
 
 #include <QtGlobal>
 
@@ -180,7 +181,16 @@ bool ThemeTokens::operator==(const ThemeTokens& other) const {
         && cornerRadius == other.cornerRadius
         && ThemeTokensDetail::fuzzyEqual(borderWidth, other.borderWidth)
         && animationDuration == other.animationDuration && easingCurve == other.easingCurve
-        && customTokens == other.customTokens;
+        && customTokens.size() == other.customTokens.size() && [&] {
+               for (auto it = customTokens.cbegin(); it != customTokens.cend(); ++it) {
+                   const auto otherIt = other.customTokens.constFind(it.key());
+                   if (otherIt == other.customTokens.cend()
+                       || !ResolvedStyle::variantsEqual(it.value(), otherIt.value())) {
+                       return false;
+                   }
+               }
+               return true;
+           }();
 }
 
 bool ThemeTokens::operator!=(const ThemeTokens& other) const {

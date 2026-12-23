@@ -16,6 +16,7 @@
 #include <QVariantMap>
 #include <QVector>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -44,6 +45,45 @@ struct ThemeApplyChanges {
 
     bool anyApplied() const {
         return geometryChanged || visualChanged || stateRefreshNeeded || paletteChanged || glassChanged;
+    }
+};
+
+// Separates direct single-field setter overrides from style-object contributions so replacing or
+// clearing a style object restores any preserved direct lock rather than losing it (S5-05).
+template <typename T>
+struct LayeredOverrideSlot {
+    std::optional<T> directValue;
+    std::optional<T> styleValue;
+    bool directWins = false;
+
+    void setDirect(const T& value) {
+        directValue = value;
+        directWins = true;
+    }
+
+    void setFromStyle(const T& value, bool differsFromDefault) {
+        if (differsFromDefault) {
+            styleValue = value;
+            directWins = false;
+        } else {
+            styleValue.reset();
+            if (directValue.has_value())
+                directWins = true;
+        }
+    }
+
+    void clear() {
+        directValue.reset();
+        styleValue.reset();
+        directWins = false;
+    }
+
+    std::optional<T> effective() const {
+        if (directWins && directValue.has_value())
+            return directValue;
+        if (styleValue.has_value())
+            return styleValue;
+        return directValue;
     }
 };
 
@@ -91,6 +131,10 @@ public:
     static qreal clampGlassHueDegrees(double value);
     static ResolvedGlass sanitizedResolvedGlass(const GlassStyle& style);
     static GlassSurface* ensureGlassInitialized(SurfacePipeline* pipeline, ThemeBinding* binding);
+    static void applyGlassEnabledOverride(SurfacePipeline* pipeline, ThemeBinding* binding, bool enabled);
+    static void applyGlassFieldOverride(SurfacePipeline* pipeline, ThemeBinding* binding,
+                                        bool matchesDefault,
+                                        const std::function<void()>& applyToPipeline);
     static bool applyGlass(SurfacePipeline* pipeline, const ResolvedGlass& target, bool forceSync);
 
     std::optional<bool> enabledOverride(const QString& effectId) const;

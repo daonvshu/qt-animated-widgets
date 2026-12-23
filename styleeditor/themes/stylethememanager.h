@@ -1,5 +1,7 @@
 #pragma once
 
+#include "animatedwidgets/theme/themecontext.h"
+
 #include <QObject>
 #include <QPointer>
 
@@ -10,6 +12,7 @@ class StyleThemeScope;
 namespace animatedwidgets {
 class PopupMenu;
 class ShadowWidget;
+class ThemeScope;
 }
 
 class StyleThemeManager : public QObject {
@@ -17,15 +20,20 @@ class StyleThemeManager : public QObject {
 
 public:
     explicit StyleThemeManager(QMainWindow* window, StyleThemeScope* scope);
+    ~StyleThemeManager() override;
 
     QString theme() const;
     bool setTheme(const QString& theme);
+
+    animatedwidgets::ThemeContext& themeContext();
+    const animatedwidgets::ThemeContext& themeContext() const;
 
     static void prepareWidget(QWidget* widget);
     static void preparePopup(animatedwidgets::PopupMenu* popup);
 
 signals:
     void themeChanged(const QString& theme);
+    void themeContextAboutToDestroy();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -41,5 +49,7 @@ private:
 
     QPointer<QMainWindow> m_window;
     QPointer<StyleThemeScope> m_scope;
+    animatedwidgets::ThemeContext m_themeContext;
+    QPointer<animatedwidgets::ThemeScope> m_windowThemeScope;
     QString m_theme;
 };

@@ -221,6 +221,8 @@ bool ResolvedStyle::variantsEqual(const QVariant& a, const QVariant& b) {
     const int type = a.userType();
     if (type == qMetaTypeId<SurfaceFill>())
         return ResolvedSurface::fillsEqual(a.value<SurfaceFill>(), b.value<SurfaceFill>());
+    if (type == qMetaTypeId<TokenRef>())
+        return a.value<TokenRef>() == b.value<TokenRef>();
     if (type == QMetaType::Double || type == QMetaType::Float)
         return qFuzzyCompare(a.toDouble() + 1.0, b.toDouble() + 1.0);
     if (type == QMetaType::QColor)

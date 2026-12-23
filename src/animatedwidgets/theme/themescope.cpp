@@ -34,6 +34,7 @@ ThemeScope::ThemeScope(QWidget* root, Mode mode, ThemeContext* explicitContext)
     bindExplicitContext(explicitContext);
 
     if (m_root) {
+        m_root->setProperty("_aw_themeScope", QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(this)));
         m_root->installEventFilter(this);
         connect(m_root, &QObject::destroyed, this, [this] {
             m_rootDestroyed = true;
@@ -52,6 +53,9 @@ ThemeScope::~ThemeScope() {
         scopeRegistry().remove(m_registeredKey);
         m_registeredKey = nullptr;
     }
+
+    if (!m_rootDestroyed && m_root)
+        m_root->setProperty("_aw_themeScope", QVariant());
 
     if (m_explicitManager) {
         m_explicitManager->unregisterScope(this);
@@ -82,7 +86,16 @@ ThemeScope* ThemeScope::ensure(QWidget* root, Mode mode, ThemeContext* explicitC
 ThemeScope* ThemeScope::find(const QWidget* root) {
     if (!root)
         return nullptr;
-    return scopeRegistry().value(root, nullptr);
+    if (ThemeScope* local = scopeRegistry().value(root, nullptr))
+        return local;
+    // Cross-module lookup when AnimatedWidgets is statically linked into both host and dynamic plugins.
+    const QVariant prop = root->property("_aw_themeScope");
+    if (prop.isValid()) {
+        const quintptr raw = prop.value<quintptr>();
+        if (raw != 0)
+            return reinterpret_cast<ThemeScope*>(raw);
+    }
+    return nullptr;
 }
 
 QWidget* ThemeScope::rootWidget() const {

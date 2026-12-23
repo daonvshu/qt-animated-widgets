@@ -14,6 +14,8 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class TagWidget : public QWidget {
     Q_OBJECT
@@ -58,6 +60,19 @@ public:
     void setTagRenderer(const RendererPtr& renderer);
     RendererPtr tagRenderer() const;
     void resetTagRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearBorderWidthOverride();
+    void clearCornerRadiusOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     QString text() const;
     void setText(const QString& text);

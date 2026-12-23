@@ -19,6 +19,8 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class RangeSlider : public QWidget {
     Q_OBJECT
@@ -158,6 +160,18 @@ public:
     void setSliderRenderer(const RendererPtr& renderer);
     RendererPtr sliderRenderer() const;
     void resetSliderRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearStateAnimationDurationOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     Qt::Orientation orientation() const;
     void setOrientation(Qt::Orientation orientation);

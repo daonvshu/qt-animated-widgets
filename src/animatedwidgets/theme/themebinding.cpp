@@ -13,6 +13,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 namespace animatedwidgets {
@@ -63,6 +64,8 @@ ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleA
         m_lastAppliedStyle = m_defaults;
     }
 
+    setProperty("_aw_themeBinding", QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(this)));
+
     if (m_widget)
         m_widget->installEventFilter(this);
 
@@ -86,6 +89,7 @@ ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleA
 }
 
 ThemeBinding::~ThemeBinding() {
+    setProperty("_aw_themeBinding", QVariant());
     if (m_anchorWidget)
         m_anchorWidget->removeEventFilter(this);
     anchoredBindings().remove(this);
@@ -106,9 +110,17 @@ QVector<ThemeBinding*> ThemeBinding::collectSubtreeBindings(QWidget* root) {
         return result;
 
     QSet<ThemeBinding*> seen;
-    const QList<ThemeBinding*> direct = root->findChildren<ThemeBinding*>();
-    result.reserve(direct.size() + anchoredBindings().size());
-    for (ThemeBinding* binding : direct) {
+    const QList<QObject*> objects = root->findChildren<QObject*>();
+    result.reserve(objects.size() + anchoredBindings().size());
+    for (QObject* obj : objects) {
+        if (!obj)
+            continue;
+        ThemeBinding* binding = qobject_cast<ThemeBinding*>(obj);
+        if (!binding && std::strcmp(obj->metaObject()->className(), "animatedwidgets::ThemeBinding") == 0) {
+            const QVariant prop = obj->property("_aw_themeBinding");
+            if (prop.isValid())
+                binding = reinterpret_cast<ThemeBinding*>(prop.value<quintptr>());
+        }
         if (binding && !seen.contains(binding)) {
             seen.insert(binding);
             result.append(binding);
@@ -207,6 +219,15 @@ void ThemeBinding::setRole(const QString& role) {
 
 const ResolvedStyle& ThemeBinding::defaults() const {
     return m_defaults;
+}
+
+void ThemeBinding::setDefaults(const ResolvedStyle& defaults) {
+    if (m_defaults == defaults)
+        return;
+    m_defaults = defaults;
+    if (!m_hasAppliedStyle)
+        m_lastAppliedStyle = defaults;
+    markLocalDirty();
 }
 
 void ThemeBinding::setDefaultGlass(const ResolvedGlass& glass) {

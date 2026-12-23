@@ -195,6 +195,76 @@ public:
         builder.rule(QStringLiteral("input"), configureInputSurface);
         builder.rule(QStringLiteral("combobox"), configureInputSurface);
     }
+
+    static void populateStage5Controls(ThemeBuilder& builder, bool isDark) {
+        builder.rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::SurfaceHover;
+            r.surface().border.normal = TokenId::Border;
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+            r.surface().borderWidth = TokenId::BorderWidth;
+            r.surface().cornerRadius = TokenId::CornerRadius;
+        });
+
+        builder.rule(QStringLiteral("switch"), [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::Border;
+            r.surface().background.checked = TokenId::Accent;
+            r.surface().background.disabled = TokenId::SurfacePressed;
+            r.surface().animationDuration = TokenId::AnimationDuration;
+            r.setExtraValue(QStringLiteral("thumbNormal"), QColor(QStringLiteral("#ffffff")));
+            r.setExtraValue(QStringLiteral("thumbChecked"), QColor(QStringLiteral("#ffffff")));
+            r.setExtraToken(QStringLiteral("thumbDisabled"), TokenRef::of(TokenId::TextDisabled));
+        });
+
+        builder.rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::SurfaceHover;
+            r.surface().background.disabled = TokenId::Canvas;
+            r.surface().border.normal = QColor(Qt::transparent);
+            r.surface().border.disabled = QColor(Qt::transparent);
+            r.surface().content.normal = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+            r.surface().animationDuration = TokenId::AnimationDuration;
+            r.setExtraToken(QStringLiteral("fillNormal"), TokenRef::of(TokenId::Accent));
+            r.setExtraToken(QStringLiteral("fillSuccess"), TokenRef::of(TokenId::Success));
+            r.setExtraToken(QStringLiteral("fillWarning"), TokenRef::of(TokenId::Warning));
+            r.setExtraToken(QStringLiteral("fillError"), TokenRef::of(TokenId::Error));
+            r.setExtraToken(QStringLiteral("fillDisabled"), TokenRef::of(TokenId::Border));
+            r.setExtraToken(QStringLiteral("fillBuffer"), TokenRef::of(TokenId::FocusRing));
+            r.setExtraValue(QStringLiteral("textInside"), QColor(QStringLiteral("#ffffff")));
+        });
+
+        builder.rule(QStringLiteral("slider"), [isDark](StyleRulePatch& r) {
+            r.surface().background.normal = TokenId::SurfacePressed;
+            r.surface().background.hover = StylePatchValue<SurfaceFill>::clear();
+            r.surface().background.disabled = TokenId::SurfaceHover;
+            r.surface().border.normal = TokenId::Accent;
+            r.surface().border.hover = StylePatchValue<QColor>::clear();
+            r.surface().border.pressed = StylePatchValue<QColor>::clear();
+            r.surface().border.disabled = TokenId::Border;
+            r.surface().content.normal = TokenId::TextSecondary;
+            r.surface().content.checked = TokenId::TextPrimary;
+            r.surface().content.disabled = TokenId::TextDisabled;
+            r.surface().animationDuration = TokenId::AnimationDuration;
+            r.setExtraToken(QStringLiteral("trackNormal"), TokenRef::of(TokenId::Accent));
+            r.setExtraToken(QStringLiteral("trackDisabled"), TokenRef::of(TokenId::Border));
+            r.setExtraToken(QStringLiteral("handleNormal"), TokenRef::of(TokenId::SurfaceRaised));
+            r.setExtraToken(QStringLiteral("handleDisabled"), TokenRef::of(TokenId::Canvas));
+            r.setExtraToken(QStringLiteral("handleFocusRing"), TokenRef::of(TokenId::FocusRing));
+            r.setExtraValue(QStringLiteral("tooltipBackground"),
+                            isDark ? QColor(QStringLiteral("#0f172a")) : QColor(QStringLiteral("#1e293b")));
+            r.setExtraValue(QStringLiteral("tooltipText"), QColor(QStringLiteral("#ffffff")));
+        });
+
+        builder.rule(QStringLiteral("scrollbar"), [isDark](StyleRulePatch& r) {
+            r.surface().background.normal = SurfaceFill::solid(
+                isDark ? QColor(148, 163, 184, 110) : QColor(100, 116, 139, 96));
+            r.surface().background.hover = StylePatchValue<SurfaceFill>::clear();
+            r.surface().background.pressed = StylePatchValue<SurfaceFill>::clear();
+            r.surface().background.disabled = SurfaceFill::solid(
+                isDark ? QColor(100, 116, 139, 90) : QColor(148, 163, 184, 80));
+            r.surface().animationDuration = TokenId::AnimationDuration;
+        });
+    }
 };
 
 } // namespace
@@ -203,6 +273,7 @@ ThemeBuilder Theme::lightBuilder() {
     ThemeBuilder builder(QStringLiteral("light"), false, ThemeTokens::light());
     BuiltInThemeRules::populateButtons(builder);
     BuiltInThemeRules::populateStage4Controls(builder);
+    BuiltInThemeRules::populateStage5Controls(builder, false);
     return builder;
 }
 
@@ -210,6 +281,7 @@ ThemeBuilder Theme::darkBuilder() {
     ThemeBuilder builder(QStringLiteral("dark"), true, ThemeTokens::dark());
     BuiltInThemeRules::populateButtons(builder);
     BuiltInThemeRules::populateStage4Controls(builder);
+    BuiltInThemeRules::populateStage5Controls(builder, true);
     return builder;
 }
 

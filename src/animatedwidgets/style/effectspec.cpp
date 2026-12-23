@@ -1,5 +1,7 @@
 #include "animatedwidgets/style/effectspec.h"
 
+#include "animatedwidgets/style/resolvedstyle.h"
+
 namespace animatedwidgets {
 
 EffectSpec EffectSpec::add(const QString& effectId) {
@@ -53,8 +55,19 @@ EffectSpec& EffectSpec::setTokenProperty(const QString& name, const TokenRef& re
 }
 
 bool EffectSpec::operator==(const EffectSpec& other) const {
-    return effectId == other.effectId && operation == other.operation
-        && enabled == other.enabled && zOrder == other.zOrder && properties == other.properties;
+    if (effectId != other.effectId || operation != other.operation
+        || enabled != other.enabled || zOrder != other.zOrder
+        || properties.size() != other.properties.size()) {
+        return false;
+    }
+    for (auto it = properties.cbegin(); it != properties.cend(); ++it) {
+        const auto otherIt = other.properties.constFind(it.key());
+        if (otherIt == other.properties.cend()
+            || !ResolvedStyle::variantsEqual(it.value(), otherIt.value())) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool EffectSpec::operator!=(const EffectSpec& other) const {

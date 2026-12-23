@@ -1,5 +1,6 @@
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
 
+#include "animatedwidgets/effects/internal/pipelineglassutils.h"
 #include "animatedwidgets/glass/glasssurface.h"
 
 #include <QMetaObject>
@@ -162,10 +163,8 @@ GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeli
         return nullptr;
 
     const bool existed = pipeline->hasGlass();
-    if (!existed && binding && !binding->isApplying()
-        && !binding->hasAppliedStyle() && binding->isDirty()) {
+    if (!existed && binding && !binding->isApplying() && binding->isDirty())
         binding->syncNow(true);
-    }
 
     const bool existsNow = pipeline->hasGlass();
     GlassSurface* glass = pipeline->glass(true);
@@ -177,6 +176,34 @@ GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeli
         applyGlass(pipeline, initial, true);
     }
     return glass;
+}
+
+void PipelineEffectSync::applyGlassEnabledOverride(SurfacePipeline* pipeline,
+                                                   ThemeBinding* binding,
+                                                   bool enabled) {
+    if (!pipeline)
+        return;
+    // Preserve lazy GlassSurface allocation when disabling glass before any instance exists (S5-13).
+    if (!enabled && !pipeline->hasGlass())
+        return;
+    if (enabled)
+        ensureGlassInitialized(pipeline, binding);
+    PipelineGlassUtils::setGlassEnabled(pipeline, enabled);
+}
+
+void PipelineEffectSync::applyGlassFieldOverride(SurfacePipeline* pipeline,
+                                                 ThemeBinding* binding,
+                                                 bool matchesDefault,
+                                                 const std::function<void()>& applyToPipeline) {
+    if (!pipeline)
+        return;
+    // Defer allocation while glass has not been created and the explicit value equals the default (S5-13).
+    if (!pipeline->hasGlass() && matchesDefault)
+        return;
+    if (!pipeline->hasGlass())
+        ensureGlassInitialized(pipeline, binding);
+    if (applyToPipeline)
+        applyToPipeline();
 }
 
 bool PipelineEffectSync::applyGlass(SurfacePipeline* pipeline, const ResolvedGlass& target, bool forceSync) {

@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QThread>
+#include <QVariant>
 
 namespace animatedwidgets {
 
@@ -11,24 +12,56 @@ namespace {
 
 class ApplicationQssOwnership final {
 public:
+    static constexpr const char* kAppQssOwnerProperty = "_aw_appQssOwner";
+    static constexpr const char* kAppQssInitializedProperty = "_aw_appQssOwnerInit";
+
     static bool isGuiThread() {
         return !QCoreApplication::instance()
             || QThread::currentThread() == QCoreApplication::instance()->thread();
     }
 
-    static ThemeContext*& ownerSlot() {
-        static ThemeContext* owner = nullptr;
-        return owner;
+    // Store process-wide QSS ownership on QCoreApplication so host executables and dynamically
+    // loaded plugin modules that each statically link AnimatedWidgetsWidgets share one authority (S5-09).
+    static bool isInitialized() {
+        if (QCoreApplication* app = QCoreApplication::instance())
+            return app->property(kAppQssInitializedProperty).toBool();
+        return fallbackInitialized();
     }
 
-    static bool& initializedSlot() {
-        static bool initialized = false;
-        return initialized;
+    static ThemeContext* getOwner() {
+        if (QCoreApplication* app = QCoreApplication::instance()) {
+            const QVariant prop = app->property(kAppQssOwnerProperty);
+            if (prop.isValid())
+                return reinterpret_cast<ThemeContext*>(prop.value<quintptr>());
+            return nullptr;
+        }
+        return fallbackOwner();
+    }
+
+    static void setOwner(ThemeContext* owner) {
+        if (QCoreApplication* app = QCoreApplication::instance()) {
+            app->setProperty(kAppQssInitializedProperty, true);
+            app->setProperty(kAppQssOwnerProperty,
+                             QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(owner)));
+        }
+        fallbackInitialized() = true;
+        fallbackOwner() = owner;
     }
 
     static ThemeContext*& defaultInstanceSlot() {
         static ThemeContext* defaultInstance = nullptr;
         return defaultInstance;
+    }
+
+private:
+    static ThemeContext*& fallbackOwner() {
+        static ThemeContext* owner = nullptr;
+        return owner;
+    }
+
+    static bool& fallbackInitialized() {
+        static bool initialized = false;
+        return initialized;
     }
 };
 
@@ -54,12 +87,12 @@ ThemeContext::~ThemeContext() {
     if (d && d->manager)
         d->manager->detachAllOnContextDestroy();
 
-    if (ApplicationQssOwnership::ownerSlot() == this) {
+    if (ApplicationQssOwnership::getOwner() == this) {
         ThemeContext* fallback = ApplicationQssOwnership::defaultInstanceSlot();
         if (fallback == this || QCoreApplication::closingDown())
-            ApplicationQssOwnership::ownerSlot() = nullptr;
+            ApplicationQssOwnership::setOwner(nullptr);
         else
-            ApplicationQssOwnership::ownerSlot() = fallback;
+            ApplicationQssOwnership::setOwner(fallback);
     }
     if (ApplicationQssOwnership::defaultInstanceSlot() == this)
         ApplicationQssOwnership::defaultInstanceSlot() = nullptr;
@@ -68,17 +101,15 @@ ThemeContext::~ThemeContext() {
 ThemeContext& ThemeContext::defaultContext() {
     static ThemeContext instance;
     ApplicationQssOwnership::defaultInstanceSlot() = &instance;
-    if (!ApplicationQssOwnership::initializedSlot()) {
-        ApplicationQssOwnership::initializedSlot() = true;
-        ApplicationQssOwnership::ownerSlot() = &instance;
-    }
+    if (!ApplicationQssOwnership::isInitialized())
+        ApplicationQssOwnership::setOwner(&instance);
     return instance;
 }
 
 ThemeContext* ThemeContext::applicationStyleSheetOwner() {
-    if (!ApplicationQssOwnership::initializedSlot())
+    if (!ApplicationQssOwnership::isInitialized())
         (void)defaultContext();
-    return ApplicationQssOwnership::ownerSlot();
+    return ApplicationQssOwnership::getOwner();
 }
 
 bool ThemeContext::setApplicationStyleSheetOwner(ThemeContext* owner) {
@@ -93,8 +124,7 @@ bool ThemeContext::setApplicationStyleSheetOwner(ThemeContext* owner) {
     if (current)
         current->themeManager().releaseApplicationStyleSheet();
 
-    ApplicationQssOwnership::initializedSlot() = true;
-    ApplicationQssOwnership::ownerSlot() = owner;
+    ApplicationQssOwnership::setOwner(owner);
     return true;
 }
 

@@ -16,6 +16,8 @@ namespace animatedwidgets {
 
 class GlassSurface;
 class SurfacePipeline;
+class ThemeBinding;
+class ThemeContext;
 
 class Switch : public QCheckBox {
     Q_OBJECT
@@ -58,6 +60,18 @@ public:
     void setSwitchRenderer(const RendererPtr& renderer);
     RendererPtr switchRenderer() const;
     void resetSwitchRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+
+    void resetThemeOverrides();
+    void clearAnimationDurationOverride();
+    void clearGlassOverride();
+    void clearRendererOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     QString uncheckedTrackColor() const;
     void setUncheckedTrackColor(const QString& css);

@@ -10,6 +10,9 @@
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/theme/themescope.h"
 
 #include <virtualitemviews/virtualtreeview.h>
 
@@ -27,11 +30,28 @@ StyleThemeManager::StyleThemeManager(QMainWindow* window, StyleThemeScope* scope
     , m_window(window)
     , m_scope(scope)
 {
+    if (m_window) {
+        m_windowThemeScope = animatedwidgets::ThemeScope::ensure(
+            m_window, animatedwidgets::ThemeScope::Mode::Replace, &m_themeContext);
+    }
+
     const QSettings settings(QStringLiteral("AnimatedWidgets"), QStringLiteral("StyleEditor"));
     const QString saved = settings.value(QStringLiteral("appearance/theme"), QStringLiteral("light")).toString();
     if (!setTheme(saved))
         setTheme(QStringLiteral("light"));
     qApp->installEventFilter(this);
+}
+
+StyleThemeManager::~StyleThemeManager() {
+    emit themeContextAboutToDestroy();
+}
+
+animatedwidgets::ThemeContext& StyleThemeManager::themeContext() {
+    return m_themeContext;
+}
+
+const animatedwidgets::ThemeContext& StyleThemeManager::themeContext() const {
+    return m_themeContext;
 }
 
 QString StyleThemeManager::theme() const {
@@ -66,6 +86,12 @@ bool StyleThemeManager::setTheme(const QString& theme) {
     const bool updatesEnabled = m_window->updatesEnabled();
     m_window->setUpdatesEnabled(false);
     m_theme = theme;
+    const animatedwidgets::ThemePtr awTheme = theme == QLatin1String("dark")
+        ? animatedwidgets::Theme::dark()
+        : animatedwidgets::Theme::light();
+    m_themeContext.themeManager().setTheme(awTheme);
+    if (m_windowThemeScope)
+        m_windowThemeScope->setTheme(awTheme);
     prepareSubtree(m_window);
     m_window->setStyleSheet(styleSheet);
     m_scope->ensurePolished();
@@ -146,6 +172,7 @@ void StyleThemeManager::applyWidgetColors(QWidget* widget) {
         tree->setBranchIconColor(m_scope->mutedText());
     } else if (auto* panel = qobject_cast<StylePreviewPanel*>(widget)) {
         panel->setThemeBackground(m_scope->canvas());
+        panel->setPreviewTheme(m_theme);
     } else if (auto* code = qobject_cast<StyleCodeView*>(widget)) {
         code->setThemeColors(*m_scope);
     } else if (auto* row = qobject_cast<StylePropertyRow*>(widget)) {

@@ -17,6 +17,10 @@ add_executable(tstthemeresolver tstthemeresolver.cpp)
 target_link_libraries(tstthemeresolver PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstthemeresolver COMMAND tstthemeresolver)
 
+add_executable(tstthemecodec tstthemecodec.cpp)
+target_link_libraries(tstthemecodec PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tstthemecodec COMMAND tstthemecodec)
+
 add_executable(tstsliders tstsliders.cpp)
 target_link_libraries(tstsliders PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstsliders PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -53,6 +57,59 @@ add_test(NAME tsteffecttheme COMMAND tsteffecttheme)
 add_executable(tststage4theme tststage4theme.cpp)
 target_link_libraries(tststage4theme PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tststage4theme COMMAND tststage4theme)
+
+if(BUILD_STYLE_EDITOR)
+    add_library(tststage5plugin MODULE
+        tststage5plugin.h
+        tststage5plugin.cpp
+    )
+    target_link_libraries(tststage5plugin PRIVATE
+        AnimatedWidgets::StyleEditorApi
+        AnimatedWidgets::Widgets
+    )
+    if(MSVC)
+        target_link_options(tststage5plugin PRIVATE /INCREMENTAL:NO)
+    endif()
+
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Network)
+
+    add_executable(tststage5theme
+        tststage5theme.cpp
+        ../styleeditor/plugins/stylepluginregistry.h
+        ../styleeditor/plugins/stylepluginregistry.cpp
+        ../styleeditor/preview/stylepreviewcanvas.h
+        ../styleeditor/preview/stylepreviewcanvas.cpp
+        ../styleeditor/preview/stylepreviewchannel.h
+        ../styleeditor/preview/stylepreviewchannel.cpp
+        ../styleeditor/preview/stylepreviewprotocol.h
+        ../styleeditor/preview/stylepreviewprotocol.cpp
+        ../styleeditor/preview/stylepreviewworker.h
+        ../styleeditor/preview/stylepreviewworker.cpp
+        ../styleeditor/utils/stylecodegenerator.h
+        ../styleeditor/utils/stylecodegenerator.cpp
+        ../styleeditor/utils/styledocumentcodec.h
+        ../styleeditor/utils/styledocumentcodec.cpp
+        ../styleeditor/utils/stylepreviewutils.h
+        ../styleeditor/utils/stylepreviewutils.cpp
+        ../styleeditor/utils/styleresourceutils.h
+        ../styleeditor/utils/styleresourceutils.cpp
+        ../styleeditor/utils/stylewidgettypeutils.h
+        ../styleeditor/utils/stylewidgettypeutils.cpp
+    )
+    target_link_libraries(tststage5theme PRIVATE
+        AnimatedWidgets::StyleEditorApi
+        AnimatedWidgets::Widgets
+        AnimatedWidgetsPreviewCatalog
+        Qt${QT_VERSION_MAJOR}::Network
+        Qt${QT_VERSION_MAJOR}::Test
+    )
+    target_compile_definitions(tststage5theme PRIVATE
+        STAGE5_TEST_PLUGIN_PATH="$<TARGET_FILE:tststage5plugin>"
+        STYLE_PLUGIN_DIRECTORY="$<TARGET_FILE_DIR:animatedwidgets-styleeditor>/plugins/styleeditor"
+    )
+    add_dependencies(tststage5theme tststage5plugin animatedwidgetsstyleeditorplugins)
+    add_test(NAME tststage5theme COMMAND tststage5theme)
+endif()
 
 add_executable(tsticonproperties tsticonproperties.cpp)
 target_link_libraries(tsticonproperties PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)

@@ -19,6 +19,7 @@ class QWidget;
 namespace animatedwidgets {
 
 class ScrollBar;
+class ThemeContext;
 
 class OverlayScrollBar : public QObject {
     Q_OBJECT
@@ -43,6 +44,13 @@ public:
     void setScrollBarRenderer(const RendererPtr& renderer);
     RendererPtr scrollBarRenderer() const;
     void resetScrollBarRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    void resetThemeOverrides();
+
     void setCustomStyleSheet(const QString& styleSheet);
     void setBoundsProvider(BoundsProvider boundsProvider);
 
