@@ -46,6 +46,10 @@ add_executable(tstbuttontheme tstbuttontheme.cpp)
 target_link_libraries(tstbuttontheme PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstbuttontheme COMMAND tstbuttontheme)
 
+add_executable(tsteffecttheme tsteffecttheme.cpp)
+target_link_libraries(tsteffecttheme PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tsteffecttheme COMMAND tsteffecttheme)
+
 add_executable(tsticonproperties tsticonproperties.cpp)
 target_link_libraries(tsticonproperties PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tsticonproperties PRIVATE "${PROJECT_SOURCE_DIR}/src")

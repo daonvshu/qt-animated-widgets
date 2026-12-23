@@ -200,6 +200,49 @@ public:
                     *errorOut = QStringLiteral("Property '%1' expects a valid enum value.").arg(prop.name);
                 return false;
             }
+            case EffectPropertyType::PointF: {
+                QPointF pt;
+                if (value.userType() == QMetaType::QPointF) {
+                    pt = value.toPointF();
+                } else if (value.userType() == QMetaType::QPoint) {
+                    pt = QPointF(value.toPoint());
+                } else {
+                    if (errorOut)
+                        *errorOut = QStringLiteral("Property '%1' expects a QPointF value.").arg(prop.name);
+                    return false;
+                }
+                if (!std::isfinite(pt.x()) || !std::isfinite(pt.y())) {
+                    if (errorOut)
+                        *errorOut = QStringLiteral("Property '%1' coordinates must be finite.").arg(prop.name);
+                    return false;
+                }
+                if (normalizedOut)
+                    *normalizedOut = pt;
+                return true;
+            }
+            case EffectPropertyType::Flags: {
+                int mask = 0;
+                bool outOfRange = false;
+                if (!tryExtractInt(value, &mask, &outOfRange)) {
+                    if (errorOut) {
+                        *errorOut = outOfRange
+                            ? QStringLiteral("Flag value for property '%1' is out of int range.").arg(prop.name)
+                            : QStringLiteral("Property '%1' expects a flag bitmask.").arg(prop.name);
+                    }
+                    return false;
+                }
+                if ((mask & ~prop.allowedFlagMask) != 0) {
+                    if (errorOut) {
+                        *errorOut = QStringLiteral("Property '%1' flag value %2 contains unsupported bits.")
+                                        .arg(prop.name)
+                                        .arg(mask);
+                    }
+                    return false;
+                }
+                if (normalizedOut)
+                    *normalizedOut = mask;
+                return true;
+            }
         }
 
         return false;
@@ -267,6 +310,14 @@ public:
                     seenCodes.append(code);
                 }
             }
+        }
+
+        if (prop.type == EffectPropertyType::Flags && prop.allowedFlagMask == 0) {
+            if (error) {
+                *error = QStringLiteral("Flag property '%1' on effect '%2' must define a non-zero allowed mask.")
+                             .arg(prop.name, effectId);
+            }
+            return false;
         }
 
         QVariant normalizedDefault;
@@ -339,6 +390,23 @@ EffectPropertySchema EffectPropertySchema::enumeration(const QString& name, cons
     schema.defaultValue = defaultName;
     schema.allowedEnumNames = names;
     schema.allowedEnumValues = values;
+    return schema;
+}
+
+EffectPropertySchema EffectPropertySchema::pointF(const QString& name, const QPointF& defaultVal) {
+    EffectPropertySchema schema;
+    schema.name = name;
+    schema.type = EffectPropertyType::PointF;
+    schema.defaultValue = defaultVal;
+    return schema;
+}
+
+EffectPropertySchema EffectPropertySchema::flags(const QString& name, int defaultVal, int allowedMask) {
+    EffectPropertySchema schema;
+    schema.name = name;
+    schema.type = EffectPropertyType::Flags;
+    schema.defaultValue = defaultVal;
+    schema.allowedFlagMask = allowedMask;
     return schema;
 }
 

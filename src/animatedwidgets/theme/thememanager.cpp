@@ -58,6 +58,13 @@ bool ThemeManager::isGuiThread() {
     return !QCoreApplication::instance() || QThread::currentThread() == QCoreApplication::instance()->thread();
 }
 
+void ThemeManager::scheduleGlassRefreshes(const QVector<QPointer<ThemeBinding>>& candidates) {
+    for (const QPointer<ThemeBinding>& binding : candidates) {
+        if (binding && binding->hasActiveGlass())
+            binding->scheduleDeferredGlassRefresh();
+    }
+}
+
 ThemeManager& ThemeManager::instance() {
     return ThemeContext::defaultContext().themeManager();
 }
@@ -119,13 +126,17 @@ ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
                     binding->clearFailureState();
             }
 
-            finalReport = commitTargets(m_bindings, true, false, false);
+            QVector<QPointer<ThemeBinding>> glassCandidates;
+            finalReport = commitTargets(m_bindings, true, false, false, &glassCandidates);
             if (!selfGuard)
                 return finalReport;
             emit themeChanged(m_theme);
             if (!selfGuard)
                 return finalReport;
             emit commitCompleted(finalReport);
+            if (!selfGuard)
+                return finalReport;
+            scheduleGlassRefreshes(glassCandidates);
         } else {
             // Re-submitting the identical snapshot only syncs currently visible, non-failed dirty bindings.
             QVector<QPointer<ThemeBinding>> syncableVisible;
@@ -153,11 +164,15 @@ ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
                     finalReport.shortCircuited = true;
                 }
             } else {
-                finalReport = commitTargets(syncableVisible, false, false, true);
+                QVector<QPointer<ThemeBinding>> glassCandidates;
+                finalReport = commitTargets(syncableVisible, false, false, true, &glassCandidates);
                 finalReport.deferredHiddenCount += deferredHidden;
                 if (!selfGuard)
                     return finalReport;
                 emit commitCompleted(finalReport);
+                if (!selfGuard)
+                    return finalReport;
+                scheduleGlassRefreshes(glassCandidates);
             }
         }
 
@@ -207,9 +222,13 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
     }
 
     QPointer<ThemeManager> selfGuard(this);
-    report = commitTargets(failedTargets, false, true, false);
-    if (selfGuard)
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    report = commitTargets(failedTargets, false, true, false, &glassCandidates);
+    if (selfGuard) {
         emit commitCompleted(report);
+        if (selfGuard)
+            scheduleGlassRefreshes(glassCandidates);
+    }
     return report;
 }
 
@@ -263,9 +282,13 @@ void ThemeManager::notifyScopeChanged(ThemeScope* scope) {
 
     if (!affected.isEmpty()) {
         QPointer<ThemeManager> selfGuard(this);
-        const ThemeCommitReport report = commitTargets(affected, false, false, false);
-        if (selfGuard)
+        QVector<QPointer<ThemeBinding>> glassCandidates;
+        const ThemeCommitReport report = commitTargets(affected, false, false, false, &glassCandidates);
+        if (selfGuard) {
             emit commitCompleted(report);
+            if (selfGuard)
+                scheduleGlassRefreshes(glassCandidates);
+        }
     }
 }
 
@@ -285,8 +308,11 @@ void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
     }
 
     for (auto it = grouped.begin(); it != grouped.end(); ++it) {
-        if (it.key() && !it.key()->m_destroying)
-            it.key()->commitTargets(it.value(), false, true, false);
+        if (it.key() && !it.key()->m_destroying) {
+            QVector<QPointer<ThemeBinding>> glassCandidates;
+            it.key()->commitTargets(it.value(), false, true, false, &glassCandidates);
+            scheduleGlassRefreshes(glassCandidates);
+        }
     }
 }
 
@@ -323,7 +349,8 @@ void ThemeManager::detachAllOnContextDestroy() {
 
 ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
                                               bool includeNewlyRegistered, bool immediate,
-                                              bool skipAlreadyFailed) {
+                                              bool skipAlreadyFailed,
+                                              QVector<QPointer<ThemeBinding>>* glassRefreshCandidatesOut) {
     ThemeCommitReport report;
     report.revision = m_revision;
     report.themeId = m_theme ? m_theme->id() : QString();
@@ -364,6 +391,8 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
                 } else if (outcome == ThemeBinding::SyncOutcome::Applied
                            || outcome == ThemeBinding::SyncOutcome::Unchanged) {
                     ++report.syncedCount;
+                    if (glassRefreshCandidatesOut && binding && binding->hasActiveGlass())
+                        glassRefreshCandidatesOut->append(binding);
                 }
             }
 

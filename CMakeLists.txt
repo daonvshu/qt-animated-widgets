@@ -470,6 +470,9 @@ set(animatedwidgets_switches_sources
 )
 
 set(animatedwidgets_theme_sources
+    include/animatedwidgets/theme/effectbuilders.h
+    include/animatedwidgets/theme/effectregistry.h
+    src/animatedwidgets/theme/effectregistry.cpp
     include/animatedwidgets/theme/rendererregistry.h
     src/animatedwidgets/theme/rendererregistry.cpp
     include/animatedwidgets/theme/themebinding.h
@@ -480,6 +483,9 @@ set(animatedwidgets_theme_sources
     src/animatedwidgets/theme/thememanager.cpp
     include/animatedwidgets/theme/themescope.h
     src/animatedwidgets/theme/themescope.cpp
+
+    src/animatedwidgets/theme/internal/pipelineeffectsync.h
+    src/animatedwidgets/theme/internal/pipelineeffectsync.cpp
 )
 
 set(animatedwidgets_utils_sources

@@ -1,5 +1,6 @@
 #include "animatedwidgets/theme/themebinding.h"
 
+#include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
@@ -7,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QTimer>
 #include <QWidget>
 
 #include <algorithm>
@@ -75,6 +77,8 @@ ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleA
         m_appliedScopeHash = snapshot.scopeHash;
         m_appliedContext = snapshot.context;
         m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+        m_appliedEffectRegistryRevision = snapshot.effectRegistryRevision;
+        m_appliedPipelineTopologyVersion = m_adapter ? m_adapter->pipelineTopologyVersion() : 0;
         m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
         m_localDirty = false;
     }
@@ -103,8 +107,10 @@ void ThemeBinding::setExplicitContext(ThemeContext* context) {
     m_explicitManager = nextManager;
     markLocalDirty();
     refreshContextBinding();
-    if (m_widget && m_widget->isVisible())
-        syncNow(true);
+    if (m_widget && m_widget->isVisible()) {
+        if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+            scheduleDeferredGlassRefresh();
+    }
 }
 
 const StyleSelector& ThemeBinding::selector() const {
@@ -120,8 +126,10 @@ void ThemeBinding::setRole(const QString& role) {
         return;
     m_selector.role = role;
     markLocalDirty();
-    if (m_widget && m_widget->isVisible())
-        syncNow(false);
+    if (m_widget && m_widget->isVisible()) {
+        if (syncNow(false) == SyncOutcome::Applied && hasActiveGlass())
+            scheduleDeferredGlassRefresh();
+    }
 }
 
 const ResolvedStyle& ThemeBinding::defaults() const {
@@ -157,8 +165,10 @@ void ThemeBinding::editExplicitOverrides(const std::function<void(StyleRulePatch
         return;
 
     const ScopeSnapshot snapshot = captureScopeSnapshot();
-    if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches || m_hasAppliedStyle)
-        syncNow(true);
+    if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches || m_hasAppliedStyle) {
+        if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+            scheduleDeferredGlassRefresh();
+    }
 }
 
 void ThemeBinding::resetExplicitOverrides() {
@@ -185,6 +195,10 @@ bool ThemeBinding::isDirty() const {
     if (snapshot.context != m_appliedContext)
         return true;
     if (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision)
+        return true;
+    if (snapshot.effectRegistryRevision != m_appliedEffectRegistryRevision)
+        return true;
+    if (m_adapter && m_adapter->pipelineTopologyVersion() != m_appliedPipelineTopologyVersion)
         return true;
     if (snapshot.scopeHash != m_appliedScopeHash)
         return true;
@@ -214,12 +228,51 @@ bool ThemeBinding::isInSubtree(const QWidget* ancestor) const {
     return false;
 }
 
+bool ThemeBinding::hasActiveGlass() const {
+    return m_adapter && m_adapter->hasActiveGlass();
+}
+
+void ThemeBinding::scheduleDeferredGlassRefresh() {
+    if (!m_widget || !m_adapter || !m_widget->isVisible() || !m_adapter->hasActiveGlass())
+        return;
+
+    const QPointer<ThemeBinding> selfGuard(this);
+    const QPointer<QWidget> widgetGuard(m_widget);
+    const ThemeContext* expectedContext = m_appliedContext;
+    const quint64 expectedGlobalRev = m_appliedGlobalRevision;
+    const quint64 expectedScopeHash = m_appliedScopeHash;
+    const quint64 expectedGeneration = ++m_glassRefreshGeneration;
+
+    QTimer::singleShot(0, this, [=] {
+        if (!selfGuard || !widgetGuard || !m_adapter)
+            return;
+        if (m_glassRefreshGeneration != expectedGeneration)
+            return;
+        if (!widgetGuard->isVisible() || !m_adapter->hasActiveGlass())
+            return;
+
+        const ScopeSnapshot live = captureScopeSnapshot();
+        if (live.context != expectedContext || live.scopeHash != expectedScopeHash)
+            return;
+        if (live.dependsOnGlobalTheme && live.context
+            && live.context->themeManager().revision() != expectedGlobalRev) {
+            return;
+        }
+        m_adapter->refreshGlassBackdrop();
+    });
+}
+
 void ThemeBinding::markLocalDirty() {
     m_localDirty = true;
     m_failedForCurrentTarget = false;
     ++m_mutationCounter;
     if (m_inSync)
         m_resyncRequested = true;
+}
+
+void ThemeBinding::markEffectsDirty() {
+    m_effectsDirty = true;
+    markLocalDirty();
 }
 
 void ThemeBinding::clearFailureState() {
@@ -285,6 +338,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
 
         const quint64 currentGlobalRev =
             snapshot.context ? snapshot.context->themeManager().revision() : 0;
+        const quint64 currentPipelineTopology = m_adapter->pipelineTopologyVersion();
 
         // Unthemed mode: preserve constructor defaults and direct setter values untouched until a theme or scope activates.
         if (!snapshot.effectiveTheme && !snapshot.hasActiveScopePatches && !m_hasAppliedStyle) {
@@ -292,6 +346,8 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             m_appliedScopeHash = snapshot.scopeHash;
             m_appliedContext = snapshot.context;
             m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+            m_appliedEffectRegistryRevision = snapshot.effectRegistryRevision;
+            m_appliedPipelineTopologyVersion = currentPipelineTopology;
             m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
             m_localDirty = false;
             m_failedForCurrentTarget = false;
@@ -341,14 +397,20 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const bool forceRendererRebind =
             (snapshot.context != m_appliedContext)
             || (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision);
+        const bool forceEffectsRebind =
+            m_effectsDirty
+            || (snapshot.context != m_appliedContext)
+            || (snapshot.effectRegistryRevision != m_appliedEffectRegistryRevision)
+            || (currentPipelineTopology != m_appliedPipelineTopologyVersion);
 
-        if (!diff.isEmpty() || forceFullSync || forceRendererRebind) {
+        if (!diff.isEmpty() || forceFullSync || forceRendererRebind || forceEffectsRebind) {
             QString applyError;
             AdapterApplyResult applyResult = AdapterApplyResult::Unchanged;
             {
                 SafeFlagGuard applyGuard(this, m_applying);
                 applyResult = m_adapter->applyResolvedStyle(
-                    resolved.style, diff, immediate, forceFullSync, forceRendererRebind, &applyError);
+                    resolved.style, diff, immediate, forceFullSync,
+                    forceRendererRebind, forceEffectsRebind, &applyError);
             }
 
             if (!selfGuard || !widgetGuard || applyResult == AdapterApplyResult::Destroyed)
@@ -386,8 +448,13 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         m_appliedScopeHash = snapshot.scopeHash;
         m_appliedContext = snapshot.context;
         m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
+        m_appliedEffectRegistryRevision = snapshot.effectRegistryRevision;
+        // Record only the topology version actually reconciled; callback mutations stay dirty for next sync.
+        m_appliedPipelineTopologyVersion = currentPipelineTopology;
         m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
+        ++m_glassRefreshGeneration;
         m_localDirty = false;
+        m_effectsDirty = false;
         m_explicitModifiedSinceSync = false;
         m_failedForCurrentTarget = false;
         return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
@@ -405,14 +472,18 @@ bool ThemeBinding::eventFilter(QObject* watched, QEvent* event) {
         if (event->type() == QEvent::ParentChange) {
             markLocalDirty();
             refreshContextBinding();
-            if (m_widget && m_widget->isVisible())
-                syncNow(true);
+            if (m_widget && m_widget->isVisible()) {
+                if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+                    scheduleDeferredGlassRefresh();
+            }
             if (!watchedGuard || !selfGuard)
                 return true;
         } else if (event->type() == QEvent::Show) {
             ensureCurrent(true);
             if (!watchedGuard || !selfGuard)
                 return true;
+            if (hasActiveGlass())
+                scheduleDeferredGlassRefresh();
         }
     }
     return QObject::eventFilter(watched, event);
@@ -451,6 +522,7 @@ ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
 
     snapshot.context = resolvedContext;
     snapshot.rendererRegistryRevision = resolvedContext->rendererRegistry().revision();
+    snapshot.effectRegistryRevision = resolvedContext->effectRegistry().revision();
     snapshot.layers.reserve(chain.size());
 
     int activeStart = 0;

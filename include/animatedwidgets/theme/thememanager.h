@@ -67,9 +67,11 @@ private:
     explicit ThemeManager(ThemeContext& context);
 
     static bool isGuiThread();
+    static void scheduleGlassRefreshes(const QVector<QPointer<ThemeBinding>>& candidates);
     void detachAllOnContextDestroy();
     ThemeCommitReport commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
-                                    bool includeNewlyRegistered, bool immediate, bool skipAlreadyFailed);
+                                    bool includeNewlyRegistered, bool immediate, bool skipAlreadyFailed,
+                                    QVector<QPointer<ThemeBinding>>* glassRefreshCandidatesOut = nullptr);
 
     ThemeContext& m_context;
     ThemePtr m_theme;

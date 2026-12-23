@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/style/effectschema.h"
+#include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 
 #include <QScopedPointer>
@@ -27,7 +28,9 @@ public:
     RendererRegistry& rendererRegistry();
     const RendererRegistry& rendererRegistry() const;
 
-    EffectSchemaTable& effectSchemas();
+    EffectRegistry& effectRegistry();
+    const EffectRegistry& effectRegistry() const;
+
     const EffectSchemaTable& effectSchemas() const;
 
     bool allowsApplicationStyleSheet() const;

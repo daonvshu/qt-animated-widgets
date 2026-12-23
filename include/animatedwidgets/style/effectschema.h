@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QPointF>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -16,7 +17,9 @@ enum class EffectPropertyType {
     Double,
     Color,
     String,
-    Enum
+    Enum,
+    PointF,
+    Flags
 };
 
 struct EffectPropertySchema {
@@ -28,6 +31,7 @@ struct EffectPropertySchema {
     double maxValue = 0.0;
     QStringList allowedEnumNames;
     QVector<int> allowedEnumValues;
+    int allowedFlagMask = 0;
 
     static EffectPropertySchema boolean(const QString& name, bool defaultVal);
     static EffectPropertySchema integer(const QString& name, int defaultVal, int minVal, int maxVal);
@@ -36,6 +40,8 @@ struct EffectPropertySchema {
     static EffectPropertySchema string(const QString& name, const QString& defaultVal);
     static EffectPropertySchema enumeration(const QString& name, const QString& defaultName,
                                             const QStringList& names, const QVector<int>& values = {});
+    static EffectPropertySchema pointF(const QString& name, const QPointF& defaultVal);
+    static EffectPropertySchema flags(const QString& name, int defaultVal, int allowedMask);
 };
 
 struct EffectSchema {

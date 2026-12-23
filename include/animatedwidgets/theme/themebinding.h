@@ -34,9 +34,18 @@ public:
     virtual ResolvedStyle captureThemeDefaults() const = 0;
     virtual AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
                                                   bool immediate, bool forceFullSync,
-                                                  bool forceRendererRebind, QString* errorOut) = 0;
+                                                  bool forceRendererRebind, bool forceEffectsRebind,
+                                                  QString* errorOut) = 0;
     virtual bool supportsShadowPatch() const {
         return false;
+    }
+    virtual quint64 pipelineTopologyVersion() const {
+        return 0;
+    }
+    virtual bool hasActiveGlass() const {
+        return false;
+    }
+    virtual void refreshGlassBackdrop() {
     }
 };
 
@@ -78,11 +87,14 @@ public:
     bool isDirty() const;
     bool isFailedForCurrentTarget() const;
     bool isInSubtree(const QWidget* ancestor) const;
+    bool hasActiveGlass() const;
 
     void markLocalDirty();
+    void markEffectsDirty();
     void clearFailureState();
     void refreshContextBinding();
     void handleContextDestroyed(ThemeContext* dyingContext);
+    void scheduleDeferredGlassRefresh();
 
     // Synchronously brings this widget up to date (used before sizeHint/show/popup positioning).
     bool ensureCurrent(bool immediate = true);
@@ -100,6 +112,7 @@ private:
         bool dependsOnGlobalTheme = true;
         quint64 scopeHash = 0;
         quint64 rendererRegistryRevision = 0;
+        quint64 effectRegistryRevision = 0;
     };
 
     ScopeSnapshot captureScopeSnapshot() const;
@@ -117,10 +130,14 @@ private:
     quint64 m_appliedGlobalRevision = 0;
     quint64 m_appliedScopeHash = 0;
     quint64 m_appliedRendererRegistryRevision = 0;
+    quint64 m_appliedEffectRegistryRevision = 0;
+    quint64 m_appliedPipelineTopologyVersion = 0;
+    quint64 m_glassRefreshGeneration = 0;
     ThemeContext* m_appliedContext = nullptr;
     bool m_appliedDependsOnGlobal = true;
     quint64 m_mutationCounter = 0;
     bool m_localDirty = true;
+    bool m_effectsDirty = false;
     bool m_explicitModifiedSinceSync = false;
     bool m_failedForCurrentTarget = false;
     bool m_inSync = false;

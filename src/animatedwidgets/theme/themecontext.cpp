@@ -12,7 +12,7 @@ struct ThemeContext::Private {
     }
 
     bool allowApplicationStyleSheet = false;
-    EffectSchemaTable effectSchemas;
+    EffectRegistry effectRegistry;
     RendererRegistry rendererRegistry;
     QScopedPointer<ThemeManager> manager;
 };
@@ -48,12 +48,16 @@ const RendererRegistry& ThemeContext::rendererRegistry() const {
     return d->rendererRegistry;
 }
 
-EffectSchemaTable& ThemeContext::effectSchemas() {
-    return d->effectSchemas;
+EffectRegistry& ThemeContext::effectRegistry() {
+    return d->effectRegistry;
+}
+
+const EffectRegistry& ThemeContext::effectRegistry() const {
+    return d->effectRegistry;
 }
 
 const EffectSchemaTable& ThemeContext::effectSchemas() const {
-    return d->effectSchemas;
+    return d->effectRegistry.schemaTable();
 }
 
 bool ThemeContext::allowsApplicationStyleSheet() const {

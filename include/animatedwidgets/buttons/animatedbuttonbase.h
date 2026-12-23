@@ -75,6 +75,8 @@ public:
     void clearBorderWidthOverride();
     void clearAnimationDurationOverride();
     void clearRendererOverride();
+    void clearGlassOverride();
+    void resetEffectOverrides(const QString& effectId);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

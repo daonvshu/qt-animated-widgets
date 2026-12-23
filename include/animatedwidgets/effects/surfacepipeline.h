@@ -4,8 +4,10 @@
 #include "animatedwidgets/effects/visualeffect.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QScopedPointer>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <functional>
@@ -22,6 +24,38 @@ class SurfacePipeline : public QObject {
     Q_OBJECT
 
 public:
+    enum class EffectOwnership {
+        ThemeManaged,
+        ExplicitOwned
+    };
+
+    struct ThemeEffectOrigin {
+        quintptr registryIdentity = 0;
+        quint64 factoryGeneration = 0;
+
+        bool operator==(const ThemeEffectOrigin& other) const {
+            return registryIdentity == other.registryIdentity
+                && factoryGeneration == other.factoryGeneration;
+        }
+
+        bool operator!=(const ThemeEffectOrigin& other) const {
+            return !(*this == other);
+        }
+    };
+
+    // Keeps retired effects alive and coalesces host hooks and effectsChanged notifications across a batch.
+    class BatchGuard {
+    public:
+        explicit BatchGuard(SurfacePipeline* pipeline);
+        ~BatchGuard();
+
+        BatchGuard(const BatchGuard&) = delete;
+        BatchGuard& operator=(const BatchGuard&) = delete;
+
+    private:
+        QPointer<SurfacePipeline> m_pipeline;
+    };
+
     using LayerCallback = std::function<void(QPainter&)>;
     using GlassInitializer = std::function<void(GlassSurface&)>;
 
@@ -36,12 +70,26 @@ public:
     bool isGlassEnabled() const;
 
     VisualEffect* addEffect(std::unique_ptr<VisualEffect> effect);
+    VisualEffect* addThemeManagedEffect(std::unique_ptr<VisualEffect> effect,
+                                        ThemeEffectOrigin origin = {});
     bool removeEffect(const QString& id);
+    bool removeThemeManagedEffect(const QString& id);
     void clearEffects();
     VisualEffect* effect(const QString& id) const;
     QVector<VisualEffect*> effects() const;
     bool hasActiveEffects() const;
     bool hasEffectInPass(VisualEffect::RenderPass pass) const;
+
+    EffectOwnership effectOwnership(const QString& id) const;
+    ThemeEffectOrigin themeEffectOrigin(const QString& id) const;
+    bool isThemeManagedEffect(const QString& id) const;
+    bool takeEffectOwnership(const QString& id);
+    void suppressThemeEffect(const QString& id);
+    void unsuppressThemeEffect(const QString& id);
+    void clearSuppressedThemeEffects();
+    bool isThemeEffectSuppressed(const QString& id) const;
+    bool reorderEffects(const QStringList& themeEffectOrder);
+    quint64 effectTopologyVersion() const;
 
     template <typename T>
     T* effect() const {
