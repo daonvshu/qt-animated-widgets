@@ -752,8 +752,12 @@ DefaultPopupMenuListStyle MultiSelectComboBox::popupListStyle() const {
 void MultiSelectComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
     d->m_popupListStyle = style;
     if (d->m_popup) {
-        d->m_popup->setListStyle(new DefaultPopupMenuListStyle(style));
-        d->m_popup->setIconHint(d->m_popupIconHint);
+        const QPointer<MultiSelectComboBox> selfGuard(this);
+        const QPointer<PopupMenu> popup(d->m_popup);
+        popup->setListStyle(new DefaultPopupMenuListStyle(style));
+        if (!selfGuard || !popup || d->m_popup != popup)
+            return;
+        popup->setIconHint(d->m_popupIconHint);
     }
     if (d->m_emptyLabel) {
         QPalette pal = d->m_emptyLabel->palette();
@@ -928,7 +932,12 @@ void MultiSelectComboBox::showPopup() {
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_scrollBarStyleSheet);
-    ThemeBinding::ensureCurrent(popup, this, true);
+    const QPointer<MultiSelectComboBox> selfGuard(this);
+    const QPointer<PopupMenu> popupGuard(popup);
+    if (ThemeBinding::ensureCurrentOutcome(popup, this, true) == ThemeBinding::SyncOutcome::Destroyed
+        || !selfGuard || !popupGuard || d->m_popup != popupGuard) {
+        return;
+    }
 
     d->m_emptyLabel = new QLabel(d->m_emptyText, popup);
     d->m_emptyLabel->setObjectName(QStringLiteral("emptyLabel"));

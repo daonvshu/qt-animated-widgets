@@ -552,12 +552,14 @@ void TextBrowser::refreshGlassBackdrop() {
 }
 
 QSize TextBrowser::sizeHint() const {
-    d->m_appearance.ensureThemeCurrent(true);
+    if (!d->m_appearance.ensureThemeCurrent(true))
+        return {};
     return d->m_appearance.sizeHint(QTextBrowser::sizeHint(), toPlainText(), placeholderText());
 }
 
 QSize TextBrowser::minimumSizeHint() const {
-    d->m_appearance.ensureThemeCurrent(true);
+    if (!d->m_appearance.ensureThemeCurrent(true))
+        return {};
     return d->m_appearance.minimumSizeHint(QTextBrowser::minimumSizeHint());
 }
 

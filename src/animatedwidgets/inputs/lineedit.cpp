@@ -134,7 +134,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -299,6 +300,7 @@ void LineEdit::resetThemeOverrides() {
     const bool hadRenderer = !d->m_explicitRenderer.isNull();
     d->m_explicitRenderer.reset();
     const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<LineEdit> selfGuard(this);
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
@@ -309,6 +311,8 @@ void LineEdit::resetThemeOverrides() {
             d->m_themeBinding->markLocalDirty();
             d->m_themeBinding->syncNow(true);
         }
+        if (!selfGuard)
+            return;
     }
     if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
         const QVector<VisualEffect*> current = d->m_pipeline->effects();
@@ -357,6 +361,7 @@ void LineEdit::clearRendererOverride() {
 
 void LineEdit::resetEffectOverrides(const QString& effectId) {
     const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
+    QPointer<LineEdit> selfGuard(this);
     if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
         if (cleared)
             d->m_themeBinding->markEffectsDirty();
@@ -365,7 +370,9 @@ void LineEdit::resetEffectOverrides(const QString& effectId) {
             return;
         }
         if (d->m_themeBinding->isDirty()) {
-            d->m_themeBinding->syncNow(true);
+            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
+                return;
             if (d->m_themeBinding->hasAppliedStyle())
                 return;
         }
@@ -719,8 +726,10 @@ void LineEdit::setGlassEnabled(bool enabled) {
         d->m_themeBinding->editExplicitOverrides(
             [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEnabled(enabled);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setEnabled(enabled);
     onThemeGlassChanged();
 }
 
@@ -734,8 +743,10 @@ void LineEdit::setGlassBlurRadius(double radius) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](StyleRulePatch& patch) { patch.glass().blurRadius = clamped; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setBlurRadius(clamped);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setBlurRadius(clamped);
     onThemeGlassChanged();
 }
 
@@ -749,8 +760,10 @@ void LineEdit::setGlassDownsampleRatio(double ratio) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](StyleRulePatch& patch) { patch.glass().downsampleRatio = clamped; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setDownsampleRatio(clamped);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setDownsampleRatio(clamped);
     onThemeGlassChanged();
 }
 
@@ -763,8 +776,10 @@ void LineEdit::setGlassTint(const QColor& color) {
         d->m_themeBinding->editExplicitOverrides(
             [color](StyleRulePatch& patch) { patch.glass().tint = color; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setTint(color);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setTint(color);
     onThemeGlassChanged();
 }
 
@@ -778,8 +793,10 @@ void LineEdit::setGlassSaturation(double saturation) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](StyleRulePatch& patch) { patch.glass().saturation = clamped; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setSaturation(clamped);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setSaturation(clamped);
     onThemeGlassChanged();
 }
 
@@ -793,8 +810,10 @@ void LineEdit::setGlassBrightness(double brightness) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](StyleRulePatch& patch) { patch.glass().brightness = clamped; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setBrightness(clamped);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setBrightness(clamped);
     onThemeGlassChanged();
 }
 
@@ -808,8 +827,10 @@ void LineEdit::setGlassHue(double degrees) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](StyleRulePatch& patch) { patch.glass().hueDegrees = clamped; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setHueDegrees(clamped);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setHueDegrees(clamped);
     onThemeGlassChanged();
 }
 
@@ -822,8 +843,10 @@ void LineEdit::setGlassEdgeHighlight(bool enabled) {
         d->m_themeBinding->editExplicitOverrides(
             [enabled](StyleRulePatch& patch) { patch.glass().edgeHighlight = enabled; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEdgeHighlight(enabled);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setEdgeHighlight(enabled);
     onThemeGlassChanged();
 }
 
@@ -836,8 +859,10 @@ void LineEdit::setGlassEdgeHighlightColor(const QColor& color) {
         d->m_themeBinding->editExplicitOverrides(
             [color](StyleRulePatch& patch) { patch.glass().edgeHighlightColor = color; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEdgeHighlightColor(color);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setEdgeHighlightColor(color);
     onThemeGlassChanged();
 }
 
@@ -850,8 +875,10 @@ void LineEdit::setGlassRealtime(bool realtime) {
         d->m_themeBinding->editExplicitOverrides(
             [realtime](StyleRulePatch& patch) { patch.glass().realtime = realtime; }, false);
     }
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setRealtime(realtime);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setRealtime(realtime);
     onThemeGlassChanged();
 }
 
@@ -868,8 +895,10 @@ void LineEdit::refreshGlassBackdrop() {
 }
 
 QSize LineEdit::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const QString content = !text().isEmpty() ? displayText() : placeholderText();
     const int textWidth = content.isEmpty() ? 0 : QFontMetrics(font()).horizontalAdvance(content);
     const QMargins textInset = textMargins();
@@ -881,8 +910,10 @@ QSize LineEdit::sizeHint() const {
 }
 
 QSize LineEdit::minimumSizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const QMargins textInset = textMargins();
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;

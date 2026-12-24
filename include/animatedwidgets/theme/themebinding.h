@@ -84,8 +84,8 @@ public:
     bool hasAppliedStyle() const;
 
     const StyleRulePatch& explicitOverrides() const;
-    void editExplicitOverrides(const std::function<void(StyleRulePatch&)>& editor,
-                               bool syncImmediately = false);
+    SyncOutcome editExplicitOverrides(const std::function<void(StyleRulePatch&)>& editor,
+                                      bool syncImmediately = false);
     void resetExplicitOverrides();
 
     bool isApplying() const;
@@ -102,6 +102,8 @@ public:
     void scheduleDeferredGlassRefresh();
 
     // Synchronously brings this widget up to date (used before sizeHint/show/popup positioning).
+    SyncOutcome ensureCurrentOutcome(bool immediate = true);
+    static SyncOutcome ensureCurrentOutcome(QWidget* widget, QWidget* anchor = nullptr, bool immediate = true);
     bool ensureCurrent(bool immediate = true);
     static bool ensureCurrent(QWidget* widget, QWidget* anchor = nullptr, bool immediate = true);
     static QVector<ThemeBinding*> collectSubtreeBindings(QWidget* root);
@@ -149,6 +151,7 @@ private:
     bool m_localDirty = true;
     bool m_effectsDirty = false;
     bool m_explicitModifiedSinceSync = false;
+    bool m_forceFullSyncNextPass = false;
     bool m_failedForCurrentTarget = false;
     bool m_inSync = false;
     bool m_resyncRequested = false;

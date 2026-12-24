@@ -80,6 +80,19 @@ void showOffscreen(QWidget* widget) {
 
 } // namespace
 
+class Stage5DetachRelay : public QObject {
+    Q_OBJECT
+
+public:
+    std::function<void()> callback;
+
+public slots:
+    void onDetached() {
+        if (callback)
+            callback();
+    }
+};
+
 class Stage5ThemeTest : public QObject {
     Q_OBJECT
 
@@ -99,6 +112,10 @@ private slots:
     void legacyPluginAbiAndWindowTeardownOrder();
     void crossPluginSharedThemeContextAndDeferredUnload();
     void crossPluginMultiRendererUnloadFailureAndQssOwner();
+    void reentrantPluginUnloadDuringDetachKeepsModuleAliveUntilUnwind();
+    void previewCanvasDestroyingSiblingBindingDuringSyncContinuesCleanly();
+    void clearRendererAndStyleObjectDestructionSafety();
+    void overlayScrollBarDualAxisForwardingSafety();
 };
 
 void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
@@ -1254,6 +1271,596 @@ void Stage5ThemeTest::crossPluginMultiRendererUnloadFailureAndQssOwner() {
     QCOMPARE(qApp->styleSheet(), hostBaseline);
     ThemeContext::setApplicationStyleSheetOwner(&ThemeContext::defaultContext());
     qApp->setStyleSheet(originalAppQss);
+}
+
+void Stage5ThemeTest::reentrantPluginUnloadDuringDetachKeepsModuleAliveUntilUnwind() {
+    const QString pluginPath = QString::fromUtf8(STAGE5_TEST_PLUGIN_PATH);
+
+    // Case 1: Reentrant unloadPlugin() inside unloadPlugin()'s detachThemeContext() signal.
+    {
+        ThemeContext ctx;
+        StylePluginRegistry registry;
+        registry.setThemeContext(&ctx);
+        QVERIFY(registry.loadFile(pluginPath));
+
+        int detachSignalCalls = 0;
+        bool nestedUnloadReturned = true;
+        bool invokeSucceeded = false;
+        int observedDetachCountDuringSignal = 0;
+
+        Stage5DetachRelay relay;
+        {
+            QPluginLoader probe(pluginPath);
+            QPointer<QObject> pluginGuard(probe.instance());
+            QVERIFY(!pluginGuard.isNull());
+
+            relay.callback = [&, pluginGuard]() {
+                ++detachSignalCalls;
+                nestedUnloadReturned = registry.unloadPlugin(QStringLiteral("test.stage5.theme"));
+                if (!pluginGuard.isNull()) {
+                    invokeSucceeded = QMetaObject::invokeMethod(
+                        pluginGuard.data(), "detachCount", Qt::DirectConnection,
+                        Q_RETURN_ARG(int, observedDetachCountDuringSignal));
+                }
+            };
+            QVERIFY(QObject::connect(pluginGuard.data(), SIGNAL(themeContextDetached()),
+                                     &relay, SLOT(onDetached()), Qt::DirectConnection));
+            // Drop probe's extra reference while registry still owns the loaded plugin.
+            QVERIFY(!probe.unload());
+        }
+
+        QVERIFY(registry.unloadPlugin(QStringLiteral("test.stage5.theme")));
+        QCOMPARE(detachSignalCalls, 1);
+        QCOMPARE(nestedUnloadReturned, false);
+        QVERIFY(invokeSucceeded);
+        QCOMPARE(observedDetachCountDuringSignal, 1);
+        QVERIFY(registry.loadedPluginIds().isEmpty());
+        QVERIFY(registry.pendingUnloadPluginIds().isEmpty());
+    }
+
+    // Case 2: Reentrant unloadPlugin() inside setThemeContext(nullptr) defers actual unload until detach unwinds.
+    {
+        ThemeContext ctx;
+        StylePluginRegistry registry;
+        registry.setThemeContext(&ctx);
+        QVERIFY(registry.loadFile(pluginPath));
+
+        int detachSignalCalls = 0;
+        bool nestedUnloadReturned = true;
+        bool invokeSucceeded = false;
+        int observedDetachCountDuringSignal = 0;
+
+        Stage5DetachRelay relay;
+        {
+            QPluginLoader probe(pluginPath);
+            QPointer<QObject> pluginGuard(probe.instance());
+            QVERIFY(!pluginGuard.isNull());
+
+            relay.callback = [&, pluginGuard]() {
+                ++detachSignalCalls;
+                nestedUnloadReturned = registry.unloadPlugin(QStringLiteral("test.stage5.theme"));
+                if (!pluginGuard.isNull()) {
+                    invokeSucceeded = QMetaObject::invokeMethod(
+                        pluginGuard.data(), "detachCount", Qt::DirectConnection,
+                        Q_RETURN_ARG(int, observedDetachCountDuringSignal));
+                }
+            };
+            QVERIFY(QObject::connect(pluginGuard.data(), SIGNAL(themeContextDetached()),
+                                     &relay, SLOT(onDetached()), Qt::DirectConnection));
+            QVERIFY(!probe.unload());
+        }
+
+        registry.setThemeContext(nullptr);
+        QCOMPARE(detachSignalCalls, 1);
+        QCOMPARE(nestedUnloadReturned, false);
+        QVERIFY(invokeSucceeded);
+        QCOMPARE(observedDetachCountDuringSignal, 1);
+        QVERIFY(registry.loadedPluginIds().isEmpty());
+        QVERIFY(registry.pendingUnloadPluginIds().isEmpty());
+    }
+}
+
+void Stage5ThemeTest::previewCanvasDestroyingSiblingBindingDuringSyncContinuesCleanly() {
+    StylePreviewCanvas canvas;
+    ThemeContext& ctx = canvas.previewThemeContext();
+
+    QPointer<FilledButton> siblingB;
+    bool deleteBOnSync = false;
+    bool failCOnSync = false;
+    bool siblingAliveAfterThemeManagerCommit = false;
+
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("lr05.killB"),
+        [&](const QVariantMap&) {
+            if (deleteBOnSync && siblingB) {
+                deleteBOnSync = false;
+                delete siblingB.data();
+            }
+            return QSharedPointer<const ButtonRenderer>(new ButtonRenderer);
+        }));
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("lr05.failC"),
+        [&](const QVariantMap&) -> QSharedPointer<const ButtonRenderer> {
+            if (failCOnSync)
+                return {};
+            return QSharedPointer<const ButtonRenderer>(new ButtonRenderer);
+        }));
+
+    auto* container = new QWidget();
+    auto* btnA = new FilledButton(container);
+    auto* btnB = new FilledButton(container);
+    auto* btnC = new FilledButton(container);
+    btnA->setStyleRole(QStringLiteral("roleA"));
+    btnB->setStyleRole(QStringLiteral("roleB"));
+    btnC->setStyleRole(QStringLiteral("roleC"));
+    siblingB = btnB;
+    canvas.addPreview(container);
+    // Keep canvas hidden so themeManager().setTheme() and scope->setTheme() defer all bindings,
+    // guaranteeing deletion occurs strictly inside StylePreviewCanvas::syncPreviewBindings().
+    QVERIFY(!canvas.isVisible());
+
+    QString expectedCommitThemeId;
+    QObject::connect(&ctx.themeManager(), &ThemeManager::commitCompleted, this,
+                     [&](const ThemeCommitReport& report) {
+                         if (report.themeId == expectedCommitThemeId)
+                             siblingAliveAfterThemeManagerCommit = !siblingB.isNull();
+                     },
+                     Qt::DirectConnection);
+
+    const QColor expectedC(QStringLiteral("#0f766e"));
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr05-ok"));
+    builder.rule(QStringLiteral("button:filled.roleA"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.killB")));
+    });
+    builder.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(expectedC);
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.failC")));
+    });
+    const ThemePtr themeOk = builder.build(&ctx.effectSchemas());
+    QVERIFY(themeOk);
+
+    // 1. A deletes B strictly inside syncPreviewBindings(); canvas skips destroyed B and syncs C.
+    deleteBOnSync = true;
+    failCOnSync = false;
+    expectedCommitThemeId = QStringLiteral("lr05-ok");
+    siblingAliveAfterThemeManagerCommit = false;
+    QString err;
+    QVERIFY2(canvas.setPreviewTheme(themeOk, &err), qPrintable(err));
+    QVERIFY(siblingAliveAfterThemeManagerCommit);
+    QVERIFY(siblingB.isNull());
+    QCOMPARE(btnC->backgroundColor(ButtonState::Normal), expectedC);
+
+    // 2. When another sibling is deleted inside syncPreviewBindings() while C fails, diagnostics report cleanly.
+    auto* btnB2 = new FilledButton(container);
+    btnB2->setStyleRole(QStringLiteral("roleB"));
+    siblingB = btnB2;
+
+    ThemeBuilder builderFail = Theme::darkBuilder().setId(QStringLiteral("lr05-fail"));
+    builderFail.rule(QStringLiteral("button:filled.roleA"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.killB"),
+                                               {{QStringLiteral("step"), 2}}));
+    });
+    builderFail.rule(QStringLiteral("button:filled.roleC"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.failC"),
+                                               {{QStringLiteral("step"), 2}}));
+    });
+    const ThemePtr themeFail = builderFail.build(&ctx.effectSchemas());
+    QVERIFY(themeFail);
+
+    deleteBOnSync = true;
+    failCOnSync = true;
+    expectedCommitThemeId = QStringLiteral("lr05-fail");
+    siblingAliveAfterThemeManagerCommit = false;
+    err.clear();
+    QVERIFY(!canvas.setPreviewTheme(themeFail, &err));
+    QVERIFY(siblingAliveAfterThemeManagerCommit);
+    QVERIFY(siblingB.isNull());
+    QVERIFY(!err.isEmpty());
+}
+
+void Stage5ThemeTest::clearRendererAndStyleObjectDestructionSafety() {
+    ThemeContext ctx;
+    QPointer<QWidget> doomed;
+    bool destroyNext = false;
+    bool failNext = false;
+
+    auto handleFactory = [&]() {
+        if (destroyNext && doomed) {
+            destroyNext = false;
+            delete doomed.data();
+        }
+    };
+
+    QVERIFY(ctx.rendererRegistry().registerTagRenderer(
+        QStringLiteral("lr03.tag"),
+        [&](const QVariantMap&) -> QSharedPointer<const TagRenderer> {
+            handleFactory();
+            if (failNext)
+                return {};
+            return QSharedPointer<const TagRenderer>(new CustomTagRenderer);
+        }));
+    QVERIFY(ctx.rendererRegistry().registerSwitchRenderer(
+        QStringLiteral("lr03.switch"),
+        [&](const QVariantMap&) -> QSharedPointer<const SwitchRenderer> {
+            handleFactory();
+            if (failNext)
+                return {};
+            return QSharedPointer<const SwitchRenderer>(new CustomSwitchRenderer);
+        }));
+    QVERIFY(ctx.rendererRegistry().registerProgressBarRenderer(
+        QStringLiteral("lr03.progress"),
+        [&](const QVariantMap&) -> QSharedPointer<const ProgressBarRenderer> {
+            handleFactory();
+            if (failNext)
+                return {};
+            return QSharedPointer<const ProgressBarRenderer>(new CustomProgressBarRenderer);
+        }));
+    QVERIFY(ctx.rendererRegistry().registerSliderRenderer(
+        QStringLiteral("lr03.slider"),
+        [&](const QVariantMap&) -> QSharedPointer<const SliderRenderer> {
+            handleFactory();
+            if (failNext)
+                return {};
+            return QSharedPointer<const SliderRenderer>(new CustomSliderRenderer);
+        }));
+    QVERIFY(ctx.rendererRegistry().registerScrollBarRenderer(
+        QStringLiteral("lr03.scrollbar"),
+        [&](const QVariantMap&) -> QSharedPointer<const ScrollBarRenderer> {
+            handleFactory();
+            if (failNext)
+                return {};
+            return QSharedPointer<const ScrollBarRenderer>(new CustomScrollBarRenderer);
+        }));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr03-s5"));
+    builder.rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.tag")));
+    });
+    builder.rule(QStringLiteral("switch"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.switch")));
+    });
+    builder.rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.progress")));
+    });
+    builder.rule(QStringLiteral("slider"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.slider")));
+    });
+    builder.rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.scrollbar")));
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    // 1. clearRendererOverride() destroying host across TagWidget, Switch, ProgressBar2, Slider2, RangeSlider, ScrollBar.
+    {
+        auto* tag = new TagWidget();
+        tag->setTagRenderer(QSharedPointer<const TagRenderer>(new CustomTagRenderer));
+        tag->setThemeContext(&ctx);
+        doomed = tag;
+        destroyNext = true;
+        tag->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* sw = new Switch();
+        sw->setSwitchRenderer(QSharedPointer<const SwitchRenderer>(new CustomSwitchRenderer));
+        sw->setThemeContext(&ctx);
+        doomed = sw;
+        destroyNext = true;
+        sw->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* pb = new ProgressBar2();
+        pb->setProgressBarRenderer(QSharedPointer<const ProgressBarRenderer>(new CustomProgressBarRenderer));
+        pb->setThemeContext(&ctx);
+        doomed = pb;
+        destroyNext = true;
+        pb->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* slider = new Slider2();
+        slider->setSliderRenderer(QSharedPointer<const SliderRenderer>(new CustomSliderRenderer));
+        slider->setThemeContext(&ctx);
+        doomed = slider;
+        destroyNext = true;
+        slider->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* range = new RangeSlider();
+        range->setSliderRenderer(QSharedPointer<const SliderRenderer>(new CustomSliderRenderer));
+        range->setThemeContext(&ctx);
+        doomed = range;
+        destroyNext = true;
+        range->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* bar = new ScrollBar();
+        bar->setScrollBarRenderer(QSharedPointer<const ScrollBarRenderer>(new CustomScrollBarRenderer));
+        bar->setThemeContext(&ctx);
+        doomed = bar;
+        destroyNext = true;
+        bar->clearRendererOverride();
+        QVERIFY(doomed.isNull());
+    }
+
+    // 2. Style-object replacement destroying host (TagWidget, ProgressBar2, Slider2, RangeSlider, ScrollBar).
+    {
+        auto* tag = new TagWidget();
+        tag->setThemeContext(&ctx);
+        doomed = tag;
+        destroyNext = true;
+        TagStyle st;
+        st.background = QColor(QStringLiteral("#fee2e2"));
+        tag->setTagStyle(st);
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* pb = new ProgressBar2();
+        pb->setThemeContext(&ctx);
+        doomed = pb;
+        destroyNext = true;
+        ProgressBarStyle st;
+        st.track.cornerRadius = 10;
+        pb->setProgressBarStyle(st);
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* slider = new Slider2();
+        slider->setThemeContext(&ctx);
+        doomed = slider;
+        destroyNext = true;
+        SliderStyle st;
+        st.stateAnimationDuration = 120;
+        slider->setSliderStyle(st);
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* range = new RangeSlider();
+        range->setThemeContext(&ctx);
+        doomed = range;
+        destroyNext = true;
+        SliderStyle st;
+        st.stateAnimationDuration = 120;
+        range->setSliderStyle(st);
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* bar = new ScrollBar();
+        bar->setThemeContext(&ctx);
+        doomed = bar;
+        destroyNext = true;
+        ScrollBarStyle st;
+        st.cornerRadius = 5;
+        bar->setScrollBarStyle(st);
+        QVERIFY(doomed.isNull());
+    }
+
+    // 3. OverlayScrollBar forwarding when inherited source style change destroys overlayBar.
+    {
+        QScrollArea area;
+        auto* sourceBar = new ScrollBar(Qt::Vertical, &area);
+        area.setVerticalScrollBar(sourceBar);
+        area.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto* overlay = OverlayScrollBar::installOn(area, Qt::Vertical);
+        QVERIFY(overlay != nullptr);
+        QVERIFY(overlay->verticalScrollBar() != nullptr);
+
+        overlay->setThemeContext(&ctx);
+        QPointer<ScrollBar> overlayBarGuard(overlay->verticalScrollBar());
+        doomed = overlayBarGuard;
+        destroyNext = true;
+        ScrollBarStyle st;
+        st.cornerRadius = 4;
+        sourceBar->setScrollBarStyle(st);
+        QVERIFY(overlayBarGuard.isNull());
+    }
+
+    // 4. Ordinary factory failure and success still update style objects and clearRendererOverride cleanly.
+    {
+        TagWidget tag;
+        auto custom = QSharedPointer<const TagRenderer>(new CustomTagRenderer);
+        tag.setTagRenderer(custom);
+        tag.setThemeContext(&ctx);
+
+        failNext = true;
+        tag.clearRendererOverride();
+        QVERIFY(tag.tagRenderer() != custom);
+        QVERIFY(tag.themeBinding()->isFailedForCurrentTarget());
+
+        failNext = false;
+        tag.clearRendererOverride();
+        QVERIFY(!tag.themeBinding()->isFailedForCurrentTarget());
+        TagStyle st;
+        st.background = QColor(QStringLiteral("#dcfce7"));
+        tag.setTagStyle(st);
+        QCOMPARE(tag.backgroundColor(), QColor(QStringLiteral("#dcfce7")));
+    }
+}
+
+void Stage5ThemeTest::overlayScrollBarDualAxisForwardingSafety() {
+    // LR-10: OverlayScrollBar forwarding setThemeContext() and setStyleRole() across vertical and
+    // horizontal axes must handle Context destruction, Overlay destruction, and reentrant updates.
+    auto makeScrollBarTheme = [](const QString& id, int baseRadius,
+                                 int accentRadius = -1, int finalRadius = -1) {
+        ThemeBuilder b = Theme::lightBuilder().setId(id);
+        b.rule(QStringLiteral("scrollbar"), [baseRadius](StyleRulePatch& r) {
+            r.surface().cornerRadius = baseRadius;
+        });
+        if (accentRadius >= 0) {
+            b.rule(QStringLiteral("scrollbar.accent"), [accentRadius](StyleRulePatch& r) {
+                r.surface().cornerRadius = accentRadius;
+            });
+        }
+        if (finalRadius >= 0) {
+            b.rule(QStringLiteral("scrollbar.final"), [finalRadius](StyleRulePatch& r) {
+                r.surface().cornerRadius = finalRadius;
+            });
+        }
+        return b.build();
+    };
+
+    ThemeContext fallbackCtx;
+    const ThemePtr fallbackTheme = makeScrollBarTheme(QStringLiteral("lr10-fallback"), 3, 8, 12);
+    const ThemePtr ctx1Theme = makeScrollBarTheme(QStringLiteral("lr10-ctx1"), 9);
+    const ThemePtr ctx2Theme = makeScrollBarTheme(QStringLiteral("lr10-ctx2"), 11);
+    QVERIFY(fallbackTheme && ctx1Theme && ctx2Theme);
+    fallbackCtx.themeManager().setTheme(fallbackTheme);
+
+    auto setupDualOverlay = [&](QScrollArea& area) -> OverlayScrollBar* {
+        ThemeScope::ensure(&area, ThemeScope::Mode::Inherit, &fallbackCtx);
+        auto* content = new QWidget(&area);
+        content->setMinimumSize(400, 400);
+        area.setWidget(content);
+        area.resize(160, 120);
+        auto* overlay = OverlayScrollBar::installOn(area, Qt::Vertical | Qt::Horizontal);
+        showOffscreen(&area);
+        return overlay;
+    };
+
+    // 1. Direct slot on vertical scrollBarStyleChanged deletes explicit ThemeContext during setThemeContext().
+    {
+        QScrollArea area;
+        OverlayScrollBar* overlay = setupDualOverlay(area);
+        QVERIFY(overlay && overlay->verticalScrollBar() && overlay->horizontalScrollBar());
+        QVERIFY(overlay->verticalScrollBar()->isVisible());
+        QVERIFY(overlay->horizontalScrollBar()->isVisible());
+        QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 3);
+        QCOMPARE(overlay->horizontalScrollBar()->cornerRadius(), 3);
+
+        auto* doomedCtx = new ThemeContext();
+        doomedCtx->themeManager().setTheme(ctx1Theme);
+
+        bool deletedCtx = false;
+        QObject::connect(overlay->verticalScrollBar(), &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!deletedCtx && doomedCtx) {
+                                 deletedCtx = true;
+                                 delete doomedCtx;
+                                 doomedCtx = nullptr;
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        overlay->setThemeContext(doomedCtx);
+        QVERIFY(deletedCtx);
+        QVERIFY(doomedCtx == nullptr);
+        QCOMPARE(overlay->themeContext(), &fallbackCtx);
+        QCOMPARE(overlay->verticalScrollBar()->themeContext(), &fallbackCtx);
+        QCOMPARE(overlay->horizontalScrollBar()->themeContext(), &fallbackCtx);
+        QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 3);
+        QCOMPARE(overlay->horizontalScrollBar()->cornerRadius(), 3);
+    }
+
+    // 2. Direct slot on vertical scrollBarStyleChanged deletes OverlayScrollBar during setThemeContext().
+    {
+        QScrollArea area;
+        OverlayScrollBar* overlay = setupDualOverlay(area);
+        QPointer<OverlayScrollBar> overlayGuard(overlay);
+        QPointer<ScrollBar> hBarGuard(overlay->horizontalScrollBar());
+        QVERIFY(overlayGuard && hBarGuard);
+
+        ThemeContext ctx1;
+        ctx1.themeManager().setTheme(ctx1Theme);
+
+        bool deletedOverlay = false;
+        QObject::connect(overlay->verticalScrollBar(), &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!deletedOverlay && overlayGuard) {
+                                 deletedOverlay = true;
+                                 delete overlayGuard.data();
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        overlay->setThemeContext(&ctx1);
+        QVERIFY(deletedOverlay);
+        QVERIFY(overlayGuard.isNull());
+        QVERIFY(hBarGuard.isNull());
+    }
+
+    // 3. Direct slot reentrantly switches setThemeContext() to ctx2 while forwarding ctx1.
+    {
+        QScrollArea area;
+        OverlayScrollBar* overlay = setupDualOverlay(area);
+        QVERIFY(overlay && overlay->verticalScrollBar() && overlay->horizontalScrollBar());
+
+        ThemeContext ctx1;
+        ThemeContext ctx2;
+        ctx1.themeManager().setTheme(ctx1Theme);
+        ctx2.themeManager().setTheme(ctx2Theme);
+
+        bool reentered = false;
+        QObject::connect(overlay->verticalScrollBar(), &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!reentered) {
+                                 reentered = true;
+                                 overlay->setThemeContext(&ctx2);
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        overlay->setThemeContext(&ctx1);
+        QVERIFY(reentered);
+        QCOMPARE(overlay->themeContext(), &ctx2);
+        QCOMPARE(overlay->verticalScrollBar()->themeContext(), &ctx2);
+        QCOMPARE(overlay->horizontalScrollBar()->themeContext(), &ctx2);
+        QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 11);
+        QCOMPARE(overlay->horizontalScrollBar()->cornerRadius(), 11);
+    }
+
+    // 4. Direct slot on vertical scrollBarStyleChanged deletes OverlayScrollBar during setStyleRole().
+    {
+        QScrollArea area;
+        OverlayScrollBar* overlay = setupDualOverlay(area);
+        QPointer<OverlayScrollBar> overlayGuard(overlay);
+        QPointer<ScrollBar> hBarGuard(overlay->horizontalScrollBar());
+        QVERIFY(overlayGuard && hBarGuard);
+
+        bool deletedOverlay = false;
+        QObject::connect(overlay->verticalScrollBar(), &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!deletedOverlay && overlayGuard) {
+                                 deletedOverlay = true;
+                                 delete overlayGuard.data();
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        overlay->setStyleRole(QStringLiteral("accent"));
+        QVERIFY(deletedOverlay);
+        QVERIFY(overlayGuard.isNull());
+        QVERIFY(hBarGuard.isNull());
+    }
+
+    // 5. Direct slot reentrantly switches setStyleRole() to "final" while forwarding "accent".
+    {
+        QScrollArea area;
+        OverlayScrollBar* overlay = setupDualOverlay(area);
+        QVERIFY(overlay && overlay->verticalScrollBar() && overlay->horizontalScrollBar());
+
+        bool reentered = false;
+        QObject::connect(overlay->verticalScrollBar(), &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!reentered) {
+                                 reentered = true;
+                                 overlay->setStyleRole(QStringLiteral("final"));
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        overlay->setStyleRole(QStringLiteral("accent"));
+        QVERIFY(reentered);
+        QCOMPARE(overlay->styleRole(), QStringLiteral("final"));
+        QCOMPARE(overlay->verticalScrollBar()->styleRole(), QStringLiteral("final"));
+        QCOMPARE(overlay->horizontalScrollBar()->styleRole(), QStringLiteral("final"));
+        QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 12);
+        QCOMPARE(overlay->horizontalScrollBar()->cornerRadius(), 12);
+    }
 }
 
 QTEST_MAIN(Stage5ThemeTest)

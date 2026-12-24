@@ -179,9 +179,9 @@ void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
     applyExtraColor(QStringLiteral("tooltipText"), style.tooltip.textColor);
 }
 
-void SliderThemeSync::syncStyleObjectOverrides(SliderStyle& style,
-                                               SliderStyleFieldTracker& tracker,
-                                               ThemeBinding* binding) {
+ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle& style,
+                                                                    SliderStyleFieldTracker& tracker,
+                                                                    ThemeBinding* binding) {
     const SliderStyle defaults;
     const int clampedAnimDuration = qMax(0, style.stateAnimationDuration);
     style.stateAnimationDuration = clampedAnimDuration;
@@ -274,7 +274,7 @@ void SliderThemeSync::syncStyleObjectOverrides(SliderStyle& style,
         style.tooltip.textColor = *eff;
 
     if (!binding)
-        return;
+        return ThemeBinding::SyncOutcome::Unchanged;
 
     binding->editExplicitOverrides([&](StyleRulePatch& patch) {
         const auto writeFill = [](StylePatchValue<SurfaceFill>& slot, const std::optional<SurfaceFill>& eff) {
@@ -329,8 +329,9 @@ void SliderThemeSync::syncStyleObjectOverrides(SliderStyle& style,
 
     if (binding->hasAppliedStyle() || binding->isDirty()) {
         binding->markLocalDirty();
-        binding->syncNow(true);
+        return binding->syncNow(true);
     }
+    return ThemeBinding::SyncOutcome::Unchanged;
 }
 
 } // namespace animatedwidgets

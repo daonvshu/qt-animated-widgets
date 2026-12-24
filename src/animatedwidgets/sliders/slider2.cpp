@@ -130,7 +130,8 @@ struct Slider2::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -343,7 +344,8 @@ void Slider2::clearRendererOverride() {
             patch.renderer() = PatchValue<RendererSpec>::inherit();
         });
         d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+            return;
     }
     if (previous != sliderRenderer()) {
         updateLayoutCache();
@@ -569,7 +571,10 @@ const SliderStyle& Slider2::sliderStyle() const {
 
 void Slider2::setSliderStyle(const SliderStyle& style) {
     d->m_style = style;
-    SliderThemeSync::syncStyleObjectOverrides(d->m_style, d->m_fieldTracker, d->m_themeBinding);
+    if (SliderThemeSync::syncStyleObjectOverrides(d->m_style, d->m_fieldTracker, d->m_themeBinding)
+        == ThemeBinding::SyncOutcome::Destroyed) {
+        return;
+    }
     applyStyleUpdate(true);
 }
 
@@ -1729,8 +1734,10 @@ void Slider2::setTooltipFormatter(SliderTooltipFormatter formatter) {
 }
 
 QSize Slider2::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const RendererPtr renderer = sliderRenderer();
     SliderLayoutOption option;
     initLayoutOption(option);
@@ -1738,8 +1745,10 @@ QSize Slider2::sizeHint() const {
 }
 
 QSize Slider2::minimumSizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const RendererPtr renderer = sliderRenderer();
     SliderLayoutOption option;
     initLayoutOption(option);

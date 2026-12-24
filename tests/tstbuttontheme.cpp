@@ -7,7 +7,10 @@
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/buttons/outlinebutton.h"
 #include "animatedwidgets/buttons/outlineiconbutton.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/theme/effectbuilders.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -87,6 +90,9 @@ private slots:
     void sameSnapshotConvergenceHiddenDeferralAndPreMeasure();
     void reentrancyUpdatesEnabledPreservationAndDestructionSafety();
     void dualThemeContextStrictIsolation();
+    void outerSyncDestructionGuardsSizeHintEffectAndGlass();
+    void reentrantRoleRevertDuringApplyTriggersFullSync();
+    void retryFailedBindingsBoundedRecursionOnCommitCompleted();
 };
 
 void TstButtonTheme::unthemedButtonsKeepConstructorDefaults() {
@@ -879,6 +885,313 @@ void TstButtonTheme::dualThemeContextStrictIsolation() {
     ctxB.themeManager().setTheme(light);
     QCOMPARE(btnB->backgroundColor(ButtonState::Normal), light->tokens().accent);
     QCOMPARE(btnA->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+}
+
+void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
+    ThemeContext ctx;
+    QPointer<FilledButton> doomed;
+    bool destroyNext = false;
+    bool failNext = false;
+    bool reenterSizeHint = false;
+    QSize reentrantHint;
+
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("lr03.guard"),
+        [&](const QVariantMap&) -> QSharedPointer<const ButtonRenderer> {
+            if (destroyNext) {
+                destroyNext = false;
+                delete doomed.data();
+                return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(4.0));
+            }
+            if (reenterSizeHint && doomed) {
+                reenterSizeHint = false;
+                reentrantHint = doomed->sizeHint();
+            }
+            if (failNext)
+                return {};
+            return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(6.0));
+        }));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr03-theme"));
+    builder.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.guard")));
+        r.addEffect(SheenSpecBuilder().color(QColor(Qt::white)).build());
+        r.glass().enabled = true;
+        r.glass().blurRadius = 10.0;
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    // 1. Destruction during hidden sizeHint() returns empty QSize safely.
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        doomed = btn;
+        destroyNext = true;
+        const QSize hint = btn->sizeHint();
+        QVERIFY(doomed.isNull());
+        QVERIFY(hint.isEmpty());
+    }
+
+    // 2. Destruction during setSheenEnabled(true) exits cleanly without touching destroyed members.
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        doomed = btn;
+        destroyNext = true;
+        btn->setSheenEnabled(true);
+        QVERIFY(doomed.isNull());
+    }
+
+    // 3. Destruction during setGlassEnabled(true) and setGlassBlurRadius() exits cleanly.
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        doomed = btn;
+        destroyNext = true;
+        btn->setGlassEnabled(true);
+        QVERIFY(doomed.isNull());
+    }
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        doomed = btn;
+        destroyNext = true;
+        btn->setGlassBlurRadius(12.0);
+        QVERIFY(doomed.isNull());
+    }
+
+    // 4. Ordinary factory failure and reentrant sizeHint() inside factory preserve fallback behavior.
+    {
+        FilledButton btn;
+        btn.setThemeContext(&ctx);
+        btn.setText(QStringLiteral("Fallback"));
+        doomed = &btn;
+        failNext = true;
+        const QSize failedHint = btn.sizeHint();
+        QVERIFY(failedHint.isValid() && !failedHint.isEmpty());
+
+        failNext = false;
+        reenterSizeHint = true;
+        reentrantHint = QSize();
+        const QSize okHint = btn.sizeHint();
+        QVERIFY(reentrantHint.isValid() && !reentrantHint.isEmpty());
+        QVERIFY(okHint.width() > failedHint.width());
+    }
+}
+
+void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
+    ThemeContext ctx;
+    const QColor blueBg(QStringLiteral("#1d4ed8"));
+    const QColor redBg(QStringLiteral("#dc2626"));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr06-theme"));
+    builder.rule(QStringLiteral("button:filled.roleA"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(blueBg);
+        r.surface().cornerRadius = 6;
+    });
+    builder.rule(QStringLiteral("button:filled.roleB"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(redBg);
+        r.surface().cornerRadius = 12;
+        r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
+    });
+    builder.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(blueBg);
+        r.surface().cornerRadius = 18;
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    QWidget host;
+    auto* btn = new FilledButton(&host);
+    btn->setThemeContext(&ctx);
+    btn->setStyleRole(QStringLiteral("roleA"));
+    HostWindowHelper::showOffscreen(host);
+
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
+    QCOMPARE(btn->cornerRadius(), 6);
+    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+
+    // Case 1: A -> B triggers effectsChanged; direct slot reverts role back to A mid-apply.
+    bool revertedToA = false;
+    QMetaObject::Connection conn = QObject::connect(
+        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        [&]() {
+            if (!revertedToA && btn->styleRole() == QLatin1String("roleB")) {
+                revertedToA = true;
+                btn->setStyleRole(QStringLiteral("roleA"));
+            }
+        },
+        Qt::DirectConnection);
+
+    btn->setStyleRole(QStringLiteral("roleB"));
+    QObject::disconnect(conn);
+
+    QVERIFY(revertedToA);
+    QCOMPARE(btn->styleRole(), QStringLiteral("roleA"));
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
+    QCOMPARE(btn->cornerRadius(), 6);
+    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
+
+    // Case 2: A -> B -> C where C shares background with A but has distinct cornerRadius and no sheen.
+    bool switchedToC = false;
+    conn = QObject::connect(
+        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        [&]() {
+            if (!switchedToC && btn->styleRole() == QLatin1String("roleB")) {
+                switchedToC = true;
+                btn->setStyleRole(QStringLiteral("roleC"));
+            }
+        },
+        Qt::DirectConnection);
+
+    btn->setStyleRole(QStringLiteral("roleB"));
+    QObject::disconnect(conn);
+
+    QVERIFY(switchedToC);
+    QCOMPARE(btn->styleRole(), QStringLiteral("roleC"));
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
+    QCOMPARE(btn->cornerRadius(), 18);
+    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+
+    // Case 3: A -> B -> C where C's first renderer creation fails; verify snapshot/failure state & recovery.
+    bool failRoleC = true;
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("lr06.failC"),
+        [&](const QVariantMap&) -> QSharedPointer<const ButtonRenderer> {
+            if (failRoleC)
+                return {};
+            return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(4.0));
+        }));
+
+    ThemeBuilder builderFailC = Theme::lightBuilder().setId(QStringLiteral("lr06-failc"));
+    builderFailC.rule(QStringLiteral("button:filled.roleA"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(blueBg);
+        r.surface().cornerRadius = 6;
+    });
+    builderFailC.rule(QStringLiteral("button:filled.roleB"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(redBg);
+        r.surface().cornerRadius = 12;
+        r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
+    });
+    builderFailC.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
+        r.surface().background.normal = SurfaceFill::solid(blueBg);
+        r.surface().cornerRadius = 20;
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr06.failC")));
+    });
+    const ThemePtr themeFailC = builderFailC.build(&ctx.effectSchemas());
+    QVERIFY(themeFailC);
+
+    btn->setStyleRole(QStringLiteral("roleA"));
+    ctx.themeManager().setTheme(themeFailC);
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
+    QCOMPARE(btn->cornerRadius(), 6);
+    QVERIFY(!btn->themeBinding()->isFailedForCurrentTarget());
+
+    bool switchedToFailingC = false;
+    conn = QObject::connect(
+        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        [&]() {
+            if (!switchedToFailingC && btn->styleRole() == QLatin1String("roleB")) {
+                switchedToFailingC = true;
+                btn->setStyleRole(QStringLiteral("roleC"));
+            }
+        },
+        Qt::DirectConnection);
+
+    btn->setStyleRole(QStringLiteral("roleB"));
+    QObject::disconnect(conn);
+
+    QVERIFY(switchedToFailingC);
+    QCOMPARE(btn->styleRole(), QStringLiteral("roleC"));
+    // Intermediate state B was applied on pass 1 before pass 2 failed precheck for C; snapshot matches B.
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), redBg);
+    QCOMPARE(btn->cornerRadius(), 12);
+    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), redBg);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 12);
+    QVERIFY(btn->themeBinding()->isFailedForCurrentTarget());
+
+    // After the renderer factory recovers, retryFailedBindings() performs a full sync to C and removes B's sheen.
+    failRoleC = false;
+    const ThemeCommitReport retryReport = ctx.themeManager().retryFailedBindings();
+    QVERIFY(!retryReport.partialFailure);
+    QCOMPARE(retryReport.syncedCount, 1);
+    QVERIFY(!btn->themeBinding()->isFailedForCurrentTarget());
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
+    QCOMPARE(btn->cornerRadius(), 20);
+    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 20);
+}
+
+void TstButtonTheme::retryFailedBindingsBoundedRecursionOnCommitCompleted() {
+    ThemeContext ctx;
+    bool failFactory = true;
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("lr08.flaky"),
+        [&](const QVariantMap&) -> QSharedPointer<const ButtonRenderer> {
+            if (failFactory)
+                return {};
+            return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(5.0));
+        }));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr08-theme"));
+    builder.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr08.flaky")));
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+
+    QWidget host;
+    auto* btn = new FilledButton(&host);
+    btn->setThemeContext(&ctx);
+    HostWindowHelper::showOffscreen(host);
+
+    const ThemeCommitReport initial = ctx.themeManager().setTheme(theme);
+    QVERIFY(initial.partialFailure);
+    QCOMPARE(initial.failedCount, 1);
+    QVERIFY(btn->themeBinding()->isFailedForCurrentTarget());
+
+    int callbackDepth = 0;
+    int maxDepth = 0;
+    int reentrantShortCircuits = 0;
+    int totalCallbacks = 0;
+    QMetaObject::Connection conn = QObject::connect(
+        &ctx.themeManager(), &ThemeManager::commitCompleted, this,
+        [&](const ThemeCommitReport& report) {
+            ++totalCallbacks;
+            ++callbackDepth;
+            maxDepth = qMax(maxDepth, callbackDepth);
+            if (report.partialFailure && totalCallbacks < 10) {
+                const ThemeCommitReport nested = ctx.themeManager().retryFailedBindings();
+                if (nested.shortCircuited)
+                    ++reentrantShortCircuits;
+            }
+            --callbackDepth;
+        },
+        Qt::DirectConnection);
+
+    const ThemeCommitReport retryReport = ctx.themeManager().retryFailedBindings();
+    QObject::disconnect(conn);
+
+    QVERIFY(retryReport.partialFailure);
+    QCOMPARE(retryReport.failedCount, 1);
+    QCOMPARE(maxDepth, 1);
+    QCOMPARE(totalCallbacks, 1);
+    QCOMPARE(reentrantShortCircuits, 1);
+    QVERIFY(btn->themeBinding()->isFailedForCurrentTarget());
+
+    // Once the factory recovers, an explicit retry succeeds cleanly.
+    failFactory = false;
+    const ThemeCommitReport recovered = ctx.themeManager().retryFailedBindings();
+    QVERIFY(!recovered.partialFailure);
+    QCOMPARE(recovered.failedCount, 0);
+    QCOMPARE(recovered.syncedCount, 1);
+    QVERIFY(!btn->themeBinding()->isFailedForCurrentTarget());
 }
 
 QTEST_MAIN(TstButtonTheme)

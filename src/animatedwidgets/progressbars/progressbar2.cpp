@@ -239,7 +239,8 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -617,7 +618,8 @@ void ProgressBar2::clearRendererOverride() {
             patch.renderer() = PatchValue<RendererSpec>::inherit();
         });
         d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+            return;
     }
     if (previous != progressBarRenderer()) {
         if (d->m_pipeline->isGlassEnabled())
@@ -946,7 +948,8 @@ void ProgressBar2::setProgressBarStyle(const ProgressBarStyle& style) {
         });
         if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
             d->m_themeBinding->markLocalDirty();
-            d->m_themeBinding->syncNow(true);
+            if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+                return;
         }
     }
 
@@ -1690,8 +1693,10 @@ void ProgressBar2::refreshGlassBackdrop() {
 }
 
 QSize ProgressBar2::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const RendererPtr renderer = progressBarRenderer();
     ProgressBarLayoutOption option;
     initLayoutOption(option);
@@ -1699,8 +1704,10 @@ QSize ProgressBar2::sizeHint() const {
 }
 
 QSize ProgressBar2::minimumSizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const RendererPtr renderer = progressBarRenderer();
     ProgressBarLayoutOption option;
     initLayoutOption(option);

@@ -24,20 +24,20 @@ class SafeFlagGuard final {
 public:
     SafeFlagGuard(ThemeBinding* binding, bool& flagRef)
         : m_binding(binding)
-        , m_flagPtr(&flagRef)
+        , m_flag(flagRef)
         , m_previous(flagRef)
     {
         flagRef = true;
     }
 
     ~SafeFlagGuard() {
-        if (m_binding && m_flagPtr)
-            *m_flagPtr = m_previous;
+        if (m_binding)
+            m_flag = m_previous;
     }
 
 private:
     QPointer<ThemeBinding> m_binding;
-    bool* m_flagPtr = nullptr;
+    bool& m_flag;
     bool m_previous = false;
 };
 
@@ -251,27 +251,31 @@ const StyleRulePatch& ThemeBinding::explicitOverrides() const {
     return m_explicitOverrides;
 }
 
-void ThemeBinding::editExplicitOverrides(const std::function<void(StyleRulePatch&)>& editor,
-                                         bool syncImmediately) {
+ThemeBinding::SyncOutcome ThemeBinding::editExplicitOverrides(
+    const std::function<void(StyleRulePatch&)>& editor,
+    bool syncImmediately) {
     if (!editor)
-        return;
+        return SyncOutcome::Unchanged;
 
     QPointer<ThemeBinding> selfGuard(this);
     QPointer<QWidget> widgetGuard(m_widget);
     editor(m_explicitOverrides);
     if (!selfGuard || !widgetGuard)
-        return;
+        return SyncOutcome::Destroyed;
 
     m_explicitModifiedSinceSync = true;
     markLocalDirty();
     if (!syncImmediately)
-        return;
+        return SyncOutcome::Deferred;
 
     const ScopeSnapshot snapshot = captureScopeSnapshot();
     if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches || m_hasAppliedStyle) {
-        if (syncNow(true) == SyncOutcome::Applied && hasActiveGlass())
+        const SyncOutcome outcome = syncNow(true);
+        if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
             scheduleDeferredGlassRefresh();
+        return outcome;
     }
+    return SyncOutcome::Unchanged;
 }
 
 void ThemeBinding::resetExplicitOverrides() {
@@ -343,7 +347,6 @@ void ThemeBinding::scheduleDeferredGlassRefresh() {
     if (!m_widget || !m_adapter || !m_widget->isVisible() || !m_adapter->hasActiveGlass())
         return;
 
-    const QPointer<ThemeBinding> selfGuard(this);
     const QPointer<QWidget> widgetGuard(m_widget);
     const ThemeContext* expectedContext = m_appliedContext;
     const quint64 expectedGlobalRev = m_appliedGlobalRevision;
@@ -351,7 +354,7 @@ void ThemeBinding::scheduleDeferredGlassRefresh() {
     const quint64 expectedGeneration = ++m_glassRefreshGeneration;
 
     QTimer::singleShot(0, this, [=] {
-        if (!selfGuard || !widgetGuard || !m_adapter)
+        if (!widgetGuard || !m_adapter)
             return;
         if (m_glassRefreshGeneration != expectedGeneration)
             return;
@@ -402,31 +405,41 @@ void ThemeBinding::handleContextDestroyed(ThemeContext* dyingContext) {
         refreshContextBinding();
 }
 
-bool ThemeBinding::ensureCurrent(bool immediate) {
+ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(bool immediate) {
     if (!m_widget || !m_adapter)
-        return true;
+        return SyncOutcome::Destroyed;
 
     // Reentrant size queries inside Renderer factories use the last committed geometry without recursing (S2-03).
     if (m_inSync)
-        return true;
+        return SyncOutcome::Deferred;
 
     refreshContextBinding();
     m_failedForCurrentTarget = false;
     if (!isDirty())
-        return true;
+        return SyncOutcome::Unchanged;
 
-    return syncNow(immediate) != SyncOutcome::Failed;
+    return syncNow(immediate);
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(QWidget* widget, QWidget* anchor, bool immediate) {
+    if (!widget)
+        return SyncOutcome::Unchanged;
+    ThemeBinding* binding = widget->findChild<ThemeBinding*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!binding)
+        return SyncOutcome::Unchanged;
+    if (anchor)
+        binding->setAnchorWidget(anchor);
+    return binding->ensureCurrentOutcome(immediate);
+}
+
+bool ThemeBinding::ensureCurrent(bool immediate) {
+    const SyncOutcome outcome = ensureCurrentOutcome(immediate);
+    return outcome != SyncOutcome::Failed && outcome != SyncOutcome::Destroyed;
 }
 
 bool ThemeBinding::ensureCurrent(QWidget* widget, QWidget* anchor, bool immediate) {
-    if (!widget)
-        return true;
-    ThemeBinding* binding = widget->findChild<ThemeBinding*>(QString(), Qt::FindDirectChildrenOnly);
-    if (!binding)
-        return true;
-    if (anchor)
-        binding->setAnchorWidget(anchor);
-    return binding->ensureCurrent(immediate);
+    const SyncOutcome outcome = ensureCurrentOutcome(widget, anchor, immediate);
+    return outcome != SyncOutcome::Failed && outcome != SyncOutcome::Destroyed;
 }
 
 ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagnostic* diagnosticOut) {
@@ -451,8 +464,6 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const quint64 preMutation = m_mutationCounter;
         const ScopeSnapshot snapshot = captureScopeSnapshot();
         rebindManager(snapshot.context);
-        if (!selfGuard || !widgetGuard)
-            return SyncOutcome::Destroyed;
 
         const quint64 currentGlobalRev =
             snapshot.context ? snapshot.context->themeManager().revision() : 0;
@@ -511,16 +522,19 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         }
 
         const StyleDiff diff = StyleDiff::compute(m_lastAppliedStyle, resolved.style);
-        const bool forceFullSync = !m_hasAppliedStyle || m_explicitModifiedSinceSync;
+        const bool forceFullSync = !m_hasAppliedStyle || m_explicitModifiedSinceSync || m_forceFullSyncNextPass;
         const bool forceRendererRebind =
-            (snapshot.context != m_appliedContext)
+            m_forceFullSyncNextPass
+            || (snapshot.context != m_appliedContext)
             || (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision);
         const bool forceEffectsRebind =
-            m_effectsDirty
+            m_forceFullSyncNextPass
+            || m_effectsDirty
             || (snapshot.context != m_appliedContext)
             || (snapshot.effectRegistryRevision != m_appliedEffectRegistryRevision)
             || (currentPipelineTopology != m_appliedPipelineTopologyVersion);
 
+        bool appliedThisPass = false;
         if (!diff.isEmpty() || forceFullSync || forceRendererRebind || forceEffectsRebind) {
             QString applyError;
             AdapterApplyResult applyResult = AdapterApplyResult::Unchanged;
@@ -548,15 +562,23 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
                 return SyncOutcome::Failed;
             }
 
-            if (applyResult == AdapterApplyResult::Applied)
+            if (applyResult == AdapterApplyResult::Applied) {
                 anyApplied = true;
+                appliedThisPass = true;
+            }
         }
 
-        // If a factory/callback invalidated state during apply(), commit latest target before advancing versions.
+        // If a callback invalidated state during apply(), update the baseline to what was just written
+        // and require a full sync on the next pass so returning to the original role/style cannot be skipped (LR-06).
         const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();
         if (m_resyncRequested || m_mutationCounter != preMutation
             || postApplySnapshot.context != snapshot.context
             || postApplySnapshot.scopeHash != snapshot.scopeHash) {
+            if (appliedThisPass) {
+                m_lastAppliedStyle = resolved.style;
+                m_hasAppliedStyle = true;
+                m_forceFullSyncNextPass = true;
+            }
             continue;
         }
 
@@ -574,6 +596,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         m_localDirty = false;
         m_effectsDirty = false;
         m_explicitModifiedSinceSync = false;
+        m_forceFullSyncNextPass = false;
         m_failedForCurrentTarget = false;
         return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
     }

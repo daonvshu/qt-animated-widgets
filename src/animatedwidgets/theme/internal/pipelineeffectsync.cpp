@@ -162,9 +162,12 @@ GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeli
     if (!pipeline)
         return nullptr;
 
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
     const bool existed = pipeline->hasGlass();
-    if (!existed && binding && !binding->isApplying() && binding->isDirty())
-        binding->syncNow(true);
+    if (!existed && binding && !binding->isApplying() && binding->isDirty()) {
+        if (binding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed || !pipelineGuard)
+            return nullptr;
+    }
 
     const bool existsNow = pipeline->hasGlass();
     GlassSurface* glass = pipeline->glass(true);
@@ -174,6 +177,8 @@ GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeli
             : binding->defaults().glass;
         initial = mergeGlassPatch(initial, binding->explicitOverrides().glass());
         applyGlass(pipeline, initial, true);
+        if (!pipelineGuard)
+            return nullptr;
     }
     return glass;
 }
@@ -186,8 +191,11 @@ void PipelineEffectSync::applyGlassEnabledOverride(SurfacePipeline* pipeline,
     // Preserve lazy GlassSurface allocation when disabling glass before any instance exists (S5-13).
     if (!enabled && !pipeline->hasGlass())
         return;
-    if (enabled)
-        ensureGlassInitialized(pipeline, binding);
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
+    if (enabled && !ensureGlassInitialized(pipeline, binding))
+        return;
+    if (!pipelineGuard)
+        return;
     PipelineGlassUtils::setGlassEnabled(pipeline, enabled);
 }
 
@@ -200,8 +208,11 @@ void PipelineEffectSync::applyGlassFieldOverride(SurfacePipeline* pipeline,
     // Defer allocation while glass has not been created and the explicit value equals the default (S5-13).
     if (!pipeline->hasGlass() && matchesDefault)
         return;
-    if (!pipeline->hasGlass())
-        ensureGlassInitialized(pipeline, binding);
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
+    if (!pipeline->hasGlass() && !ensureGlassInitialized(pipeline, binding))
+        return;
+    if (!pipelineGuard)
+        return;
     if (applyToPipeline)
         applyToPipeline();
 }
@@ -324,13 +335,41 @@ bool PipelineEffectSync::setPropertyOverride(SurfacePipeline* pipeline, const QS
     if (!registry.schemaTable().validateProperty(effectId, propertyName, candidate, &validated))
         return false;
 
-    // Validate live write before storing the override so invalid inputs never poison subsequent commits.
+    // Publish the override before invoking the live setter so nested direct-slot setters or resets
+    // take precedence in true call order and never get overwritten on unwind (LR-02, LR-07).
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
+    FieldOverride& entry = m_overrides[effectId];
+    const auto prevIt = entry.properties.constFind(propertyName);
+    const bool hadPrevious = (prevIt != entry.properties.cend());
+    const QVariant previousValue = hadPrevious ? prevIt.value() : QVariant();
+    const quint64 previousToken = entry.propertyWriteTokens.value(propertyName, 0);
+    const quint64 writeToken = ++m_propertyWriteSerial;
+
+    entry.properties.insert(propertyName, validated);
+    entry.propertyWriteTokens.insert(propertyName, writeToken);
+
     if (VisualEffect* existing = pipeline->effect(effectId)) {
-        if (!registry.applyValidatedProperties(existing, {{propertyName, validated}}))
+        const bool applied = registry.applyValidatedProperties(existing, {{propertyName, validated}});
+        if (!pipelineGuard)
             return false;
+        if (!applied) {
+            auto currentEntry = m_overrides.find(effectId);
+            if (currentEntry != m_overrides.end()
+                && currentEntry.value().propertyWriteTokens.value(propertyName, 0) == writeToken) {
+                if (hadPrevious) {
+                    currentEntry.value().properties.insert(propertyName, previousValue);
+                    currentEntry.value().propertyWriteTokens.insert(propertyName, previousToken);
+                } else {
+                    currentEntry.value().properties.remove(propertyName);
+                    currentEntry.value().propertyWriteTokens.remove(propertyName);
+                    if (currentEntry.value().isEmpty())
+                        m_overrides.erase(currentEntry);
+                }
+            }
+            return false;
+        }
     }
 
-    m_overrides[effectId].properties.insert(propertyName, validated);
     return true;
 }
 
@@ -612,11 +651,11 @@ bool PipelineEffectSync::prepareSyncPlan(const SurfacePipeline* pipeline,
     return prepareExplicitOnlyEffects(pipeline, registry, desiredIds, handledExistingIds, *planOut, errorOut);
 }
 
-bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
-                                              const QVector<EffectSyncPlan::UpdateItem>& updates,
-                                              const EffectRegistry& registry,
-                                              bool& anyChanged,
-                                              QString* errorOut) const {
+AdapterApplyResult PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
+                                                            const QVector<EffectSyncPlan::UpdateItem>& updates,
+                                                            const EffectRegistry& registry,
+                                                            bool& anyChanged,
+                                                            QString* errorOut) const {
     struct RollbackRecord {
         QString effectId;
         QPointer<VisualEffect> target;
@@ -625,14 +664,18 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
         QVariantMap oldProperties;
     };
 
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
     QVector<RollbackRecord> rollbackJournal;
     rollbackJournal.reserve(updates.size());
 
     auto rollbackUpdates = [&]() {
         for (int i = rollbackJournal.size() - 1; i >= 0; --i) {
+            if (!pipelineGuard)
+                return;
             const RollbackRecord& rec = rollbackJournal.at(i);
             auto ownershipGuard = [&]() {
-                return PipelineEffectSyncDetail::isStillThemeManagedInstance(pipeline, rec.effectId, rec.target);
+                return !pipelineGuard.isNull()
+                    && PipelineEffectSyncDetail::isStillThemeManagedInstance(pipelineGuard.data(), rec.effectId, rec.target);
             };
             if (!ownershipGuard())
                 continue;
@@ -648,8 +691,12 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
     };
 
     for (const EffectSyncPlan::UpdateItem& item : updates) {
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
+
         auto ownershipGuard = [&]() {
-            return PipelineEffectSyncDetail::isStillThemeManagedInstance(pipeline, item.effectId, item.expectedInstance);
+            return !pipelineGuard.isNull()
+                && PipelineEffectSyncDetail::isStillThemeManagedInstance(pipelineGuard.data(), item.effectId, item.expectedInstance);
         };
         if (!ownershipGuard())
             continue;
@@ -662,10 +709,14 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
         QVariantMap previousProps;
         if (!registry.applyValidatedProperties(target, item.normalizedProperties, errorOut,
                                                &propsChanged, &previousProps, ownershipGuard)) {
+            if (!pipelineGuard)
+                return AdapterApplyResult::Destroyed;
             rollbackUpdates();
-            return false;
+            return pipelineGuard ? AdapterApplyResult::ApplyFailed : AdapterApplyResult::Destroyed;
         }
 
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
         if (!ownershipGuard())
             continue;
 
@@ -675,6 +726,8 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
             zOrderChanged = true;
         }
 
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
         if (!ownershipGuard())
             continue;
 
@@ -683,6 +736,9 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
             target->setEnabled(item.enabled);
             enabledChanged = true;
         }
+
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
 
         if (propsChanged || zOrderChanged || enabledChanged) {
             anyChanged = true;
@@ -696,26 +752,35 @@ bool PipelineEffectSync::commitInPlaceUpdates(SurfacePipeline* pipeline,
         }
     }
 
-    return true;
+    return pipelineGuard ? AdapterApplyResult::Applied : AdapterApplyResult::Destroyed;
 }
 
-void PipelineEffectSync::commitTopologyChanges(SurfacePipeline* pipeline,
-                                               EffectSyncPlan& plan,
-                                               bool& anyChanged) const {
+AdapterApplyResult PipelineEffectSync::commitTopologyChanges(SurfacePipeline* pipeline,
+                                                             EffectSyncPlan& plan,
+                                                             bool& anyChanged) const {
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
     for (const QString& id : plan.removeIds) {
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
         if (pipeline->isThemeManagedEffect(id) && pipeline->removeThemeManagedEffect(id))
             anyChanged = true;
     }
 
     for (EffectSyncPlan::MountItem& mount : plan.mounts) {
+        if (!pipelineGuard)
+            return AdapterApplyResult::Destroyed;
         if (pipeline->effect(mount.effectId) && !pipeline->isThemeManagedEffect(mount.effectId))
             continue;
         if (pipeline->addThemeManagedEffect(std::move(mount.instance), mount.origin))
             anyChanged = true;
     }
 
+    if (!pipelineGuard)
+        return AdapterApplyResult::Destroyed;
     if (pipeline->reorderEffects(plan.desiredOrder))
         anyChanged = true;
+
+    return pipelineGuard ? AdapterApplyResult::Applied : AdapterApplyResult::Destroyed;
 }
 
 AdapterApplyResult PipelineEffectSync::commitSyncPlan(SurfacePipeline* pipeline,
@@ -728,14 +793,21 @@ AdapterApplyResult PipelineEffectSync::commitSyncPlan(SurfacePipeline* pipeline,
     if (!pipeline)
         return AdapterApplyResult::Unchanged;
 
+    QPointer<SurfacePipeline> pipelineGuard(pipeline);
     SurfacePipeline::BatchGuard batch(pipeline);
     bool anyChanged = false;
 
     // Apply fallible in-place updates first so a runtime setter failure rolls back before removals/mounts.
-    if (!commitInPlaceUpdates(pipeline, plan.updates, registry, anyChanged, errorOut))
+    const AdapterApplyResult updateResult =
+        commitInPlaceUpdates(pipeline, plan.updates, registry, anyChanged, errorOut);
+    if (updateResult == AdapterApplyResult::Destroyed || !pipelineGuard)
+        return AdapterApplyResult::Destroyed;
+    if (updateResult == AdapterApplyResult::ApplyFailed)
         return AdapterApplyResult::ApplyFailed;
 
-    commitTopologyChanges(pipeline, plan, anyChanged);
+    const AdapterApplyResult topoResult = commitTopologyChanges(pipeline, plan, anyChanged);
+    if (topoResult == AdapterApplyResult::Destroyed || !pipelineGuard)
+        return AdapterApplyResult::Destroyed;
 
     if (changedOut)
         *changedOut = anyChanged;

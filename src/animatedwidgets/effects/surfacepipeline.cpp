@@ -248,11 +248,10 @@ SurfacePipeline::BatchGuard::~BatchGuard() {
         if (emitEffects)
             state->syncHostHooks();
 
-        QPointer<SurfacePipeline> self(m_pipeline);
         if (emitEffects)
             emit m_pipeline->effectsChanged();
-        if (self && emitSurface)
-            self->d->notifySurfaceChanged();
+        if (m_pipeline && emitSurface)
+            m_pipeline->d->notifySurfaceChanged();
     }
 
     if (m_pipeline && --m_pipeline->d->m_dispatchDepth == 0 && !m_pipeline->d->m_retiredEffects.empty()) {

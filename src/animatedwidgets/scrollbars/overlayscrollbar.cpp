@@ -83,21 +83,30 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
     axis.overlayBar->setFocusPolicy(Qt::NoFocus);
     axis.overlayBar->hide();
 
+    const QPointer<OverlayScrollBar> ownerGuard(owner);
     if (m_explicitThemeManager)
         axis.overlayBar->setThemeContext(&m_explicitThemeManager->context());
     if (!m_styleRole.isEmpty())
         axis.overlayBar->setStyleRole(m_styleRole);
+    if (!ownerGuard || !axis.overlayBar)
+        return;
 
     if (m_style) {
         axis.overlayBar->setScrollBarStyle(*m_style);
+        if (!ownerGuard || !axis.overlayBar)
+            return;
     } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
         axis.overlayBar->applyInheritedBaseStyle(*styledSource);
+        if (!ownerGuard || !axis.overlayBar)
+            return;
     }
     if (m_renderer) {
         axis.overlayBar->setScrollBarRenderer(m_renderer);
     } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
         axis.overlayBar->setInheritedBaseRenderer(styledSource->explicitScrollBarRenderer());
     }
+    if (!ownerGuard || !axis.overlayBar)
+        return;
     if (!m_customStyleSheet.isNull()) {
         axis.overlayBar->setCustomStyleSheet(m_customStyleSheet);
         axis.hasCustomStyleSheet = !m_customStyleSheet.isEmpty();
@@ -105,13 +114,18 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
 
     if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
         QObject::connect(styledSource, &ScrollBar::scrollBarStyleChanged, owner, [owner, this, &axis, styledSource] {
+            const QPointer<OverlayScrollBar> guard(owner);
             if (!axis.overlayBar)
                 return;
-            if (!m_style)
+            if (!m_style) {
                 axis.overlayBar->applyInheritedBaseStyle(*styledSource);
+                if (!guard || !axis.overlayBar)
+                    return;
+            }
             if (!m_renderer)
                 axis.overlayBar->setInheritedBaseRenderer(styledSource->explicitScrollBarRenderer());
-            owner->updateGeometry();
+            if (guard)
+                owner->updateGeometry();
         });
     }
 
@@ -285,9 +299,12 @@ ScrollBar* OverlayScrollBar::horizontalScrollBar() const {
 
 void OverlayScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
     d->m_style = style;
+    const QPointer<OverlayScrollBar> selfGuard(this);
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (axis->overlayBar)
             axis->overlayBar->setScrollBarStyle(style);
+        if (!selfGuard)
+            return;
     }
     updateGeometry();
 }
@@ -320,10 +337,14 @@ void OverlayScrollBar::setStyleRole(const QString& role) {
     if (d->m_styleRole == role)
         return;
     d->m_styleRole = role;
-    for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
-        if (axis->overlayBar)
-            axis->overlayBar->setStyleRole(role);
+    const QPointer<OverlayScrollBar> selfGuard(this);
+    if (d->m_vertical.overlayBar) {
+        d->m_vertical.overlayBar->setStyleRole(d->m_styleRole);
+        if (!selfGuard)
+            return;
     }
+    if (d->m_horizontal.overlayBar)
+        d->m_horizontal.overlayBar->setStyleRole(d->m_styleRole);
 }
 
 ThemeContext* OverlayScrollBar::themeContext() const {
@@ -338,25 +359,42 @@ ThemeContext* OverlayScrollBar::themeContext() const {
 
 void OverlayScrollBar::setThemeContext(ThemeContext* context) {
     d->m_explicitThemeManager = context ? &context->themeManager() : nullptr;
-    for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
-        if (axis->overlayBar)
-            axis->overlayBar->setThemeContext(context);
+    const QPointer<OverlayScrollBar> selfGuard(this);
+    auto currentContext = [this]() -> ThemeContext* {
+        return d->m_explicitThemeManager ? &d->m_explicitThemeManager->context() : nullptr;
+    };
+    if (d->m_vertical.overlayBar) {
+        d->m_vertical.overlayBar->setThemeContext(currentContext());
+        if (!selfGuard)
+            return;
     }
+    if (d->m_horizontal.overlayBar)
+        d->m_horizontal.overlayBar->setThemeContext(currentContext());
 }
 
 void OverlayScrollBar::resetThemeOverrides() {
     d->m_style.reset();
     d->m_renderer.clear();
+    const QPointer<OverlayScrollBar> selfGuard(this);
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (!axis->overlayBar)
             continue;
         axis->overlayBar->resetThemeOverrides();
+        if (!selfGuard)
+            return;
+        if (!axis->overlayBar)
+            continue;
         if (auto* styledSource = qobject_cast<ScrollBar*>(axis->sourceBar)) {
             axis->overlayBar->applyInheritedBaseStyle(*styledSource);
+            if (!selfGuard)
+                return;
+            if (!axis->overlayBar)
+                continue;
             axis->overlayBar->setInheritedBaseRenderer(styledSource->explicitScrollBarRenderer());
         }
     }
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 void OverlayScrollBar::setCustomStyleSheet(const QString& styleSheet) {

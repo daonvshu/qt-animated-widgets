@@ -115,7 +115,7 @@ protected:
     bool isApplyingTheme() const;
     ThemeBinding* mutableThemeBinding() const;
     void setThemeAnchorWidget(QWidget* anchor);
-    void ensureThemeCurrent(bool immediate = true) const;
+    bool ensureThemeCurrent(bool immediate = true) const;
     void setSuppressShadowOverrideRecording(bool suppress);
 
     bool isManagedEffectEnabled(const QString& effectId) const;

@@ -94,6 +94,7 @@ public:
     struct FieldOverride {
         std::optional<bool> enabled;
         QVariantMap properties;
+        QHash<QString, quint64> propertyWriteTokens;
 
         bool isEmpty() const {
             return !enabled.has_value() && properties.isEmpty();
@@ -186,16 +187,17 @@ private:
                                     EffectSyncPlan& planOut,
                                     QString* errorOut) const;
 
-    bool commitInPlaceUpdates(SurfacePipeline* pipeline,
-                              const QVector<EffectSyncPlan::UpdateItem>& updates,
-                              const EffectRegistry& registry,
-                              bool& anyChanged,
-                              QString* errorOut) const;
-    void commitTopologyChanges(SurfacePipeline* pipeline,
-                               EffectSyncPlan& plan,
-                               bool& anyChanged) const;
+    AdapterApplyResult commitInPlaceUpdates(SurfacePipeline* pipeline,
+                                            const QVector<EffectSyncPlan::UpdateItem>& updates,
+                                            const EffectRegistry& registry,
+                                            bool& anyChanged,
+                                            QString* errorOut) const;
+    AdapterApplyResult commitTopologyChanges(SurfacePipeline* pipeline,
+                                             EffectSyncPlan& plan,
+                                             bool& anyChanged) const;
 
     QHash<QString, FieldOverride> m_overrides;
+    quint64 m_propertyWriteSerial = 0;
 };
 
 } // namespace animatedwidgets

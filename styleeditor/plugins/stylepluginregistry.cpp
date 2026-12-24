@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QLibrary>
 #include <QPluginLoader>
+#include <QPointer>
 
 using animatedwidgets::styleeditor::StyleEditorPlugin;
 using animatedwidgets::styleeditor::StyleEditorThemePlugin;
@@ -23,22 +24,61 @@ void StylePluginRegistry::setThemeContext(animatedwidgets::ThemeContext* context
     if (m_themeContext == context)
         return;
 
-    for (LoadedPlugin& entry : m_plugins) {
+    QPointer<StylePluginRegistry> selfGuard(this);
+    const QStringList detachIds = loadedPluginIds();
+    for (const QString& id : detachIds) {
+        if (!selfGuard)
+            return;
+        const int idx = indexOfPlugin(id);
+        if (idx < 0)
+            continue;
+
+        LoadedPlugin& entry = m_plugins[idx];
         const bool stillLoaded = entry.loader && entry.loader->isLoaded();
-        if (stillLoaded && entry.themePlugin && entry.themeContextAttached) {
-            entry.themePlugin->detachThemeContext();
+        if (stillLoaded && entry.themePlugin && entry.themeContextAttached && !entry.detaching) {
+            entry.detaching = true;
+            entry.themeContextAttached = false;
+            StyleEditorThemePlugin* themePlugin = entry.themePlugin;
+            themePlugin->detachThemeContext();
+            if (!selfGuard)
+                return;
+
+            const int afterIdx = indexOfPlugin(id);
+            if (afterIdx >= 0) {
+                m_plugins[afterIdx].detaching = false;
+                const bool deferredUnload = m_plugins[afterIdx].unloadRequestedDuringDetach;
+                m_plugins[afterIdx].unloadRequestedDuringDetach = false;
+                if (deferredUnload) {
+                    unloadPlugin(id);
+                    if (!selfGuard)
+                        return;
+                }
+            }
+        } else {
+            entry.themeContextAttached = false;
         }
-        entry.themeContextAttached = false;
     }
 
     m_themeContext = context;
 
     if (m_themeContext) {
-        for (LoadedPlugin& entry : m_plugins) {
+        const QStringList attachIds = loadedPluginIds();
+        for (const QString& id : attachIds) {
+            if (!selfGuard || !m_themeContext)
+                return;
+            const int idx = indexOfPlugin(id);
+            if (idx < 0)
+                continue;
+
+            LoadedPlugin& entry = m_plugins[idx];
             const bool stillLoaded = entry.loader && entry.loader->isLoaded();
-            if (stillLoaded && entry.themePlugin && !entry.pendingUnload && !entry.themeContextAttached) {
-                entry.themePlugin->attachThemeContext(m_themeContext);
+            if (stillLoaded && entry.themePlugin && !entry.pendingUnload
+                && !entry.detaching && !entry.themeContextAttached) {
                 entry.themeContextAttached = true;
+                StyleEditorThemePlugin* themePlugin = entry.themePlugin;
+                themePlugin->attachThemeContext(m_themeContext);
+                if (!selfGuard)
+                    return;
             }
         }
     }
@@ -110,50 +150,73 @@ bool StylePluginRegistry::loadFile(const QString& filePath) {
 }
 
 bool StylePluginRegistry::unloadPlugin(const QString& pluginId) {
-    for (int i = 0; i < m_plugins.size(); ++i) {
-        LoadedPlugin& entry = m_plugins[i];
-        if (entry.pluginId != pluginId)
-            continue;
+    const int idx = indexOfPlugin(pluginId);
+    if (idx < 0)
+        return false;
 
-        // 1. Stop creating new objects from this plugin immediately.
-        removeTypesForPlugin(entry);
+    // 1. Stop creating new objects from this plugin immediately.
+    removeTypesForPlugin(m_plugins[idx]);
 
+    // Defer reentrant unload requests until detachThemeContext() unwinds so the plugin DLL stays
+    // mapped while its own frames are still on the call stack.
+    if (m_plugins[idx].detaching) {
+        m_plugins[idx].unloadRequestedDuringDetach = true;
+        return false;
+    }
+
+    QPointer<StylePluginRegistry> selfGuard(this);
+    {
+        LoadedPlugin& entry = m_plugins[idx];
         QPluginLoader* loader = entry.loader;
         const bool stillLoaded = loader && loader->isLoaded();
 
         // 2. Detach from shared ThemeContext exactly once while the module is still loaded.
         if (stillLoaded && entry.themePlugin && entry.themeContextAttached) {
-            entry.themePlugin->detachThemeContext();
+            entry.detaching = true;
             entry.themeContextAttached = false;
+            StyleEditorThemePlugin* themePlugin = entry.themePlugin;
+            themePlugin->detachThemeContext();
+            if (!selfGuard)
+                return false;
         } else if (!stillLoaded) {
             entry.themeContextAttached = false;
         }
-
-        // 3. Defer actual module unload while live plugin-owned references still exist.
-        if (stillLoaded && entry.themePlugin && !entry.themePlugin->canUnload()) {
-            entry.pendingUnload = true;
-            entry.lastUnloadError = QStringLiteral("Plugin '%1' still has active references").arg(pluginId);
-            return false;
-        }
-
-        // 4. Verify QPluginLoader actually unloaded the module (another loader may still hold it).
-        if (stillLoaded && !loader->unload()) {
-            entry.pendingUnload = true;
-            const QString nativeErr = loader->errorString().trimmed();
-            entry.lastUnloadError = nativeErr.isEmpty()
-                ? QStringLiteral("Plugin '%1' is still held by another loader").arg(pluginId)
-                : nativeErr;
-            return false;
-        }
-
-        entry.plugin = nullptr;
-        entry.themePlugin = nullptr;
-        entry.themeContextAttached = false;
-        m_plugins.removeAt(i);
-        delete loader;
-        return true;
     }
-    return false;
+
+    const int currentIdx = indexOfPlugin(pluginId);
+    if (currentIdx < 0)
+        return false;
+
+    LoadedPlugin& entry = m_plugins[currentIdx];
+    entry.detaching = false;
+    entry.unloadRequestedDuringDetach = false;
+
+    QPluginLoader* loader = entry.loader;
+    const bool stillLoaded = loader && loader->isLoaded();
+
+    // 3. Defer actual module unload while live plugin-owned references still exist.
+    if (stillLoaded && entry.themePlugin && !entry.themePlugin->canUnload()) {
+        entry.pendingUnload = true;
+        entry.lastUnloadError = QStringLiteral("Plugin '%1' still has active references").arg(pluginId);
+        return false;
+    }
+
+    // 4. Verify QPluginLoader actually unloaded the module (another loader may still hold it).
+    if (stillLoaded && !loader->unload()) {
+        entry.pendingUnload = true;
+        const QString nativeErr = loader->errorString().trimmed();
+        entry.lastUnloadError = nativeErr.isEmpty()
+            ? QStringLiteral("Plugin '%1' is still held by another loader").arg(pluginId)
+            : nativeErr;
+        return false;
+    }
+
+    entry.plugin = nullptr;
+    entry.themePlugin = nullptr;
+    entry.themeContextAttached = false;
+    m_plugins.removeAt(currentIdx);
+    delete loader;
+    return true;
 }
 
 bool StylePluginRegistry::unloadAll() {
@@ -193,6 +256,14 @@ QString StylePluginRegistry::lastUnloadError(const QString& pluginId) const {
             return entry.lastUnloadError;
     }
     return {};
+}
+
+int StylePluginRegistry::indexOfPlugin(const QString& pluginId) const {
+    for (int i = 0; i < m_plugins.size(); ++i) {
+        if (m_plugins.at(i).pluginId == pluginId)
+            return i;
+    }
+    return -1;
 }
 
 void StylePluginRegistry::removeTypesForPlugin(const LoadedPlugin& entry) {

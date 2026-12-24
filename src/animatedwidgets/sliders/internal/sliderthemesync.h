@@ -45,9 +45,9 @@ public:
                                  ThemeApplyChanges& changes);
 
     // Reconciles layered direct vs style-object overrides and immediately merges active theme values.
-    static void syncStyleObjectOverrides(SliderStyle& style,
-                                         SliderStyleFieldTracker& tracker,
-                                         ThemeBinding* binding);
+    static ThemeBinding::SyncOutcome syncStyleObjectOverrides(SliderStyle& style,
+                                                              SliderStyleFieldTracker& tracker,
+                                                              ThemeBinding* binding);
 };
 
 } // namespace animatedwidgets

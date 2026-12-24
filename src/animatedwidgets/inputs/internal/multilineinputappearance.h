@@ -40,7 +40,7 @@ public:
     ~MultilineInputAppearance() override;
 
     void initialize();
-    void ensureThemeCurrent(bool immediate = true) const;
+    bool ensureThemeCurrent(bool immediate = true) const;
     void handleEvent(QEvent* event);
     void initLayoutOption(InputLayoutOption& option) const;
     void initPaintOption(InputPaintOption& option) const;

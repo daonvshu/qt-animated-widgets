@@ -39,10 +39,13 @@ private:
         animatedwidgets::styleeditor::StyleEditorThemePlugin* themePlugin = nullptr;
         QStringList typeIds;
         bool themeContextAttached = false;
+        bool detaching = false;
+        bool unloadRequestedDuringDetach = false;
         bool pendingUnload = false;
         QString lastUnloadError;
     };
 
+    int indexOfPlugin(const QString& pluginId) const;
     void removeTypesForPlugin(const LoadedPlugin& entry);
 
     animatedwidgets::ThemeContext* m_themeContext = nullptr;

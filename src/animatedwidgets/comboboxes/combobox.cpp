@@ -148,7 +148,8 @@ struct ComboBox::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -401,6 +402,7 @@ void ComboBox::resetThemeOverrides() {
     const bool hadRenderer = !d->m_explicitRenderer.isNull();
     d->m_explicitRenderer.reset();
     const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<ComboBox> selfGuard(this);
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
@@ -411,6 +413,8 @@ void ComboBox::resetThemeOverrides() {
             d->m_themeBinding->markLocalDirty();
             d->m_themeBinding->syncNow(true);
         }
+        if (!selfGuard)
+            return;
     }
     if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
         const QVector<VisualEffect*> current = d->m_pipeline->effects();
@@ -459,6 +463,7 @@ void ComboBox::clearRendererOverride() {
 
 void ComboBox::resetEffectOverrides(const QString& effectId) {
     const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
+    QPointer<ComboBox> selfGuard(this);
     if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
         if (cleared)
             d->m_themeBinding->markEffectsDirty();
@@ -467,7 +472,9 @@ void ComboBox::resetEffectOverrides(const QString& effectId) {
             return;
         }
         if (d->m_themeBinding->isDirty()) {
-            d->m_themeBinding->syncNow(true);
+            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
+                return;
             if (d->m_themeBinding->hasAppliedStyle())
                 return;
         }
@@ -939,8 +946,12 @@ DefaultPopupMenuListStyle ComboBox::popupListStyle() const {
 void ComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
     d->m_popupListStyle = style;
     if (d->m_popup) {
-        d->m_popup->setListStyle(new DefaultPopupMenuListStyle(style));
-        d->m_popup->setIconHint(d->m_itemIconHint);
+        const QPointer<ComboBox> selfGuard(this);
+        const QPointer<ComboListPopup> popup(d->m_popup);
+        popup->setListStyle(new DefaultPopupMenuListStyle(style));
+        if (!selfGuard || !popup || d->m_popup != popup)
+            return;
+        popup->setIconHint(d->m_itemIconHint);
     }
 }
 
@@ -988,15 +999,22 @@ void ComboBox::setGlassEnabled(bool enabled) {
         enabled && !d->m_pipeline->hasGlass()
         && d->m_themeBinding && !d->m_themeBinding->isApplying()
         && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
+    QPointer<ComboBox> selfGuard(this);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
             [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; },
             needsInitialSync);
+        if (!selfGuard)
+            return;
     }
     if (!enabled && !d->m_pipeline->hasGlass())
         return;
-    if (!(needsInitialSync && d->m_pipeline->hasGlass() && d->m_pipeline->isGlassEnabled() == enabled))
-        d->ensureGlassInitialized()->setEnabled(enabled);
+    if (!(needsInitialSync && d->m_pipeline->hasGlass() && d->m_pipeline->isGlassEnabled() == enabled)) {
+        GlassSurface* glass = d->ensureGlassInitialized();
+        if (!glass)
+            return;
+        glass->setEnabled(enabled);
+    }
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1013,7 +1031,10 @@ void ComboBox::setGlassBlurRadius(double radius) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(radius + 1.0, GlassStyle{}.blurRadius + 1.0))
         return;
-    d->ensureGlassInitialized()->setBlurRadius(radius);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setBlurRadius(radius);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1030,7 +1051,10 @@ void ComboBox::setGlassDownsampleRatio(double ratio) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(ratio + 1.0, GlassStyle{}.downsampleRatio + 1.0))
         return;
-    d->ensureGlassInitialized()->setDownsampleRatio(ratio);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setDownsampleRatio(ratio);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1046,7 +1070,10 @@ void ComboBox::setGlassTint(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.tint)
         return;
-    d->ensureGlassInitialized()->setTint(color);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setTint(color);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1063,7 +1090,10 @@ void ComboBox::setGlassSaturation(double saturation) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(saturation + 1.0, GlassStyle{}.saturation + 1.0))
         return;
-    d->ensureGlassInitialized()->setSaturation(saturation);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setSaturation(saturation);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1080,7 +1110,10 @@ void ComboBox::setGlassBrightness(double brightness) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(brightness + 1.0, GlassStyle{}.brightness + 1.0))
         return;
-    d->ensureGlassInitialized()->setBrightness(brightness);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setBrightness(brightness);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1097,7 +1130,10 @@ void ComboBox::setGlassHue(double degrees) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(degrees + 1.0, GlassStyle{}.hueDegrees + 1.0))
         return;
-    d->ensureGlassInitialized()->setHueDegrees(degrees);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setHueDegrees(degrees);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1113,7 +1149,10 @@ void ComboBox::setGlassEdgeHighlight(bool enabled) {
     }
     if (!d->m_pipeline->hasGlass() && enabled == GlassStyle{}.edgeHighlight)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlight(enabled);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setEdgeHighlight(enabled);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1129,7 +1168,10 @@ void ComboBox::setGlassEdgeHighlightColor(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.edgeHighlightColor)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlightColor(color);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setEdgeHighlightColor(color);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1145,7 +1187,10 @@ void ComboBox::setGlassRealtime(bool realtime) {
     }
     if (!d->m_pipeline->hasGlass() && realtime == GlassStyle{}.realtime)
         return;
-    d->ensureGlassInitialized()->setRealtime(realtime);
+    GlassSurface* glass = d->ensureGlassInitialized();
+    if (!glass)
+        return;
+    glass->setRealtime(realtime);
     if (d->m_popup)
         d->m_popup->setInheritedGlassBase(glassStyle());
 }
@@ -1170,8 +1215,10 @@ void ComboBox::setArrowVisible(bool visible) {
 }
 
 QSize ComboBox::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const QFontMetrics metrics(font());
     int contentWidth = 0;
@@ -1213,8 +1260,10 @@ QSize ComboBox::sizeHint() const {
 }
 
 QSize ComboBox::minimumSizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const QMargins extra = rendererInsets();
     const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
@@ -1277,8 +1326,10 @@ void ComboBox::showPopup() {
     if (d->m_popup || !canShowPopup() || !isEnabled())
         return;
 
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return;
+    }
 
     d->m_popupNavigation = false;
     auto* popup = createPopup();
@@ -1300,7 +1351,12 @@ void ComboBox::showPopup() {
     if (!d->m_popupScrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
     // Synchronize popup theme against this anchor before measuring items and positioning (§5.2).
-    ThemeBinding::ensureCurrent(popup, this, true);
+    const QPointer<ComboBox> selfGuard(this);
+    const QPointer<ComboListPopup> popupGuard(popup);
+    if (ThemeBinding::ensureCurrentOutcome(popup, this, true) == ThemeBinding::SyncOutcome::Destroyed
+        || !selfGuard || !popupGuard || d->m_popup != popupGuard) {
+        return;
+    }
 
     connect(popup, &ComboListPopup::modelIndexChosen, this, [this](const QModelIndex& index) {
         QPointer<ComboBox> guard(this);

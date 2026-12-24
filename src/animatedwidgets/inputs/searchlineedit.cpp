@@ -111,23 +111,26 @@ void SearchLineEdit::setSuggestions(const QStringList& suggestions) {
     }
 
     const bool wasVisible = d->popup && d->popup->isVisible();
+    const QPointer<SearchLineEdit> selfGuard(this);
     ensurePopup();
-    if (!d->popup || !d->suggestionModel) {
+    if (!selfGuard || !d->popup || !d->suggestionModel) {
         return;
     }
 
     rebuildSuggestionModel();
+    const QPointer<PopupMenu> popup = d->popup;
     if (!wasVisible) {
-        const QPointer<SearchLineEdit> guard(this);
-        const QPointer<PopupMenu> popup = d->popup;
         emit popupAboutToShow(popup);
-        if (!guard || d->popup != popup)
+        if (!selfGuard || !popup || d->popup != popup)
             return;
     }
-    d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
-    d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
-    d->popup->show();
-    d->popup->raise();
+    popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+    if (!selfGuard || !popup || d->popup != popup)
+        return;
+    popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+    popup->show();
+    if (popup)
+        popup->raise();
 }
 
 QStringList SearchLineEdit::suggestions() const {
@@ -150,9 +153,13 @@ int SearchLineEdit::maximumVisibleItems() const {
 void SearchLineEdit::setMaximumVisibleItems(int count) {
     d->maximumVisibleItemsValue = qMax(1, count);
     if (d->popup) {
-        d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
-        if (d->popup->isVisible())
-            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        const QPointer<SearchLineEdit> selfGuard(this);
+        const QPointer<PopupMenu> popup(d->popup);
+        popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+        if (!selfGuard || !popup || d->popup != popup)
+            return;
+        if (popup->isVisible())
+            popup->moveToTargetBottom(this, d->m_popupAlign, 2);
     }
 }
 
@@ -163,9 +170,13 @@ int SearchLineEdit::popupWidth() const {
 void SearchLineEdit::setPopupWidth(int width) {
     d->m_popupWidth = qMax(0, width);
     if (d->popup) {
-        d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
-        if (d->popup->isVisible())
-            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        const QPointer<SearchLineEdit> selfGuard(this);
+        const QPointer<PopupMenu> popup(d->popup);
+        popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+        if (!selfGuard || !popup || d->popup != popup)
+            return;
+        if (popup->isVisible())
+            popup->moveToTargetBottom(this, d->m_popupAlign, 2);
     }
 }
 
@@ -283,10 +294,16 @@ DefaultPopupMenuStyle SearchLineEdit::popupStyle() const {
 void SearchLineEdit::setPopupStyle(const DefaultPopupMenuStyle& style) {
     d->m_popupStyle = style;
     if (d->popup) {
-        d->popup->setPopupStyle(new DefaultPopupMenuStyle(style));
-        if (d->popup->isVisible()) {
-            d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
-            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        const QPointer<SearchLineEdit> selfGuard(this);
+        const QPointer<PopupMenu> popup(d->popup);
+        popup->setPopupStyle(new DefaultPopupMenuStyle(style));
+        if (!selfGuard || !popup || d->popup != popup)
+            return;
+        if (popup->isVisible()) {
+            popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+            if (!selfGuard || !popup || d->popup != popup)
+                return;
+            popup->moveToTargetBottom(this, d->m_popupAlign, 2);
         }
     }
 }
@@ -298,10 +315,16 @@ DefaultPopupMenuListStyle SearchLineEdit::popupListStyle() const {
 void SearchLineEdit::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
     d->m_popupListStyle = style;
     if (d->popup) {
-        d->popup->setListStyle(new DefaultPopupMenuListStyle(style));
-        if (d->popup->isVisible()) {
-            d->popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
-            d->popup->moveToTargetBottom(this, d->m_popupAlign, 2);
+        const QPointer<SearchLineEdit> selfGuard(this);
+        const QPointer<PopupMenu> popup(d->popup);
+        popup->setListStyle(new DefaultPopupMenuListStyle(style));
+        if (!selfGuard || !popup || d->popup != popup)
+            return;
+        if (popup->isVisible()) {
+            popup->setAdaptiveHeight(resolvedPopupWidth(), d->maximumVisibleItemsValue);
+            if (!selfGuard || !popup || d->popup != popup)
+                return;
+            popup->moveToTargetBottom(this, d->m_popupAlign, 2);
         }
     }
 }
@@ -353,7 +376,12 @@ void SearchLineEdit::ensurePopup() {
     d->popup->setWindowFlags((d->popup->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask))
                           | Qt::Tool | Qt::WindowDoesNotAcceptFocus);
     d->popup->setAttribute(Qt::WA_ShowWithoutActivating);
-    ThemeBinding::ensureCurrent(this, nullptr, true);
+    const QPointer<SearchLineEdit> selfGuard(this);
+    const QPointer<PopupMenu> popupGuard(d->popup);
+    if (ThemeBinding::ensureCurrentOutcome(this, nullptr, true) == ThemeBinding::SyncOutcome::Destroyed
+        || !selfGuard || !popupGuard || d->popup != popupGuard) {
+        return;
+    }
     d->popup->setGlassBackdropOwner(this);
     if (const ThemeBinding* binding = themeBinding(); binding && binding->explicitContext())
         d->popup->setThemeContext(binding->explicitContext());
@@ -364,7 +392,10 @@ void SearchLineEdit::ensurePopup() {
         d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_popupScrollBarStyleSheet.isNull())
         d->popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
-    ThemeBinding::ensureCurrent(d->popup, this, true);
+    if (ThemeBinding::ensureCurrentOutcome(d->popup, this, true) == ThemeBinding::SyncOutcome::Destroyed
+        || !selfGuard || !popupGuard || d->popup != popupGuard) {
+        return;
+    }
 
     d->suggestionModel = new QStandardItemModel(d->popup);
     d->popup->setModel(d->suggestionModel);

@@ -301,7 +301,7 @@ void PopupMenu::setPopupStyle(PopupMenuStyle* style) {
             d->m_styleObjectPopupFields = nextObjectFields;
 
             const bool syncNow = binding->hasAppliedStyle();
-            binding->editExplicitOverrides(
+            const ThemeBinding::SyncOutcome outcome = binding->editExplicitOverrides(
                 [snapshot, staleFields, applyFields](StyleRulePatch& patch) {
                     if (staleFields & Private::PopupFieldBackground)
                         patch.surface().background.normal = StylePatchValue<SurfaceFill>::inherit();
@@ -334,6 +334,8 @@ void PopupMenu::setPopupStyle(PopupMenuStyle* style) {
                         patch.shadow().radius = qMax(0, snapshot.shadowRadius);
                 },
                 syncNow);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed)
+                return;
             if (syncNow) {
                 applyStyle();
                 return;
@@ -395,7 +397,7 @@ void PopupMenu::setListStyle(PopupMenuListStyle* style) {
             d->m_styleObjectListFields = nextObjectFields;
 
             const bool syncNow = binding->hasAppliedStyle();
-            binding->editExplicitOverrides(
+            const ThemeBinding::SyncOutcome outcome = binding->editExplicitOverrides(
                 [snapshot, staleFields, applyFields](StyleRulePatch& patch) {
                     if (staleFields & Private::ListFieldHoverBg)
                         patch.surface().background.hover = StylePatchValue<SurfaceFill>::inherit();
@@ -428,6 +430,8 @@ void PopupMenu::setListStyle(PopupMenuListStyle* style) {
                         patch.surface().content.disabled = snapshot.itemDisabledText;
                 },
                 syncNow);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed)
+                return;
             if (syncNow) {
                 applyStyle();
                 return;
@@ -1128,8 +1132,8 @@ void PopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
     d->m_adaptiveMaximumVisibleItems = maximumVisibleItems;
 
     // Resolve effective theme before measuring shadow margins and adaptive menu size (§5.2).
-    if (!d->m_inAdaptiveRemeasure)
-        ensureThemeCurrent(true);
+    if (!d->m_inAdaptiveRemeasure && !ensureThemeCurrent(true))
+        return;
 
     const QSize previousSize = size();
     ensureShadowSizeExpanded();
@@ -1615,7 +1619,12 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
             submenu->setThemeContext(binding->explicitContext());
         if (isGlassEnabled())
             submenu->setInheritedGlassBase(glassStyle());
-        ThemeBinding::ensureCurrent(submenu, this, true);
+        QPointer<PopupMenu> selfGuard(this);
+        QPointer<PopupMenu> submenuGuard(submenu);
+        if (ThemeBinding::ensureCurrentOutcome(submenu, this, true) == ThemeBinding::SyncOutcome::Destroyed
+            || !selfGuard || !submenuGuard) {
+            return;
+        }
         submenu->applyScrollBarStyle();
         submenu->setPopupAnimation(nullptr);
         if (rootMenu()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus)) {

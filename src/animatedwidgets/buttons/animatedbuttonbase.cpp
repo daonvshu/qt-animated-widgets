@@ -190,22 +190,7 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
     }
 
     GlassSurface* ensureGlassInitialized() {
-        const bool existed = m_pipeline->hasGlass();
-        if (!existed && m_themeBinding && !m_themeBinding->isApplying()
-            && !m_themeBinding->hasAppliedStyle() && m_themeBinding->isDirty()) {
-            m_themeBinding->syncNow(true);
-        }
-
-        const bool existsNow = m_pipeline->hasGlass();
-        GlassSurface* glass = m_pipeline->glass(true);
-        if (!existsNow && glass && m_themeBinding) {
-            ResolvedGlass initial = m_themeBinding->hasAppliedStyle()
-                ? m_themeBinding->lastAppliedStyle().glass
-                : m_themeBinding->defaults().glass;
-            initial = PipelineEffectSync::mergeGlassPatch(initial, m_themeBinding->explicitOverrides().glass());
-            PipelineEffectSync::applyGlass(m_pipeline.get(), initial, true);
-        }
-        return glass;
+        return PipelineEffectSync::ensureGlassInitialized(m_pipeline.get(), m_themeBinding);
     }
 
     void setEffectEnabledWithThemeSync(const QString& effectId, bool enabled) {
@@ -219,6 +204,8 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
             m_effectSync.recordEnabledOverride(effectId, true);
             m_themeBinding->markEffectsDirty();
             const ThemeBinding::SyncOutcome outcome = m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed)
+                return;
             if (outcome == ThemeBinding::SyncOutcome::Failed) {
                 m_effectSync.restoreEnabledOverride(effectId, previousEnabled);
                 return;
@@ -304,7 +291,8 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -666,16 +654,20 @@ void AnimatedButtonBase::setGlassEnabled(bool enabled) {
         enabled && !d->m_pipeline->hasGlass()
         && d->m_themeBinding && !d->m_themeBinding->isApplying()
         && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
+    QPointer<AnimatedButtonBase> selfGuard(this);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
             [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; },
             needsInitialSync);
+        if (!selfGuard)
+            return;
     }
     if (!enabled && !d->m_pipeline->hasGlass())
         return;
     if (needsInitialSync && d->m_pipeline->hasGlass() && d->m_pipeline->isGlassEnabled() == enabled)
         return;
-    d->ensureGlassInitialized()->setEnabled(enabled);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEnabled(enabled);
 }
 
 double AnimatedButtonBase::glassBlurRadius() const {
@@ -691,7 +683,8 @@ void AnimatedButtonBase::setGlassBlurRadius(double radius) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(radius + 1.0, GlassStyle{}.blurRadius + 1.0))
         return;
-    d->ensureGlassInitialized()->setBlurRadius(radius);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setBlurRadius(radius);
 }
 
 double AnimatedButtonBase::glassDownsampleRatio() const {
@@ -707,7 +700,8 @@ void AnimatedButtonBase::setGlassDownsampleRatio(double ratio) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(ratio + 1.0, GlassStyle{}.downsampleRatio + 1.0))
         return;
-    d->ensureGlassInitialized()->setDownsampleRatio(ratio);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setDownsampleRatio(ratio);
 }
 
 QColor AnimatedButtonBase::glassTint() const {
@@ -722,7 +716,8 @@ void AnimatedButtonBase::setGlassTint(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.tint)
         return;
-    d->ensureGlassInitialized()->setTint(color);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setTint(color);
 }
 
 double AnimatedButtonBase::glassSaturation() const {
@@ -738,7 +733,8 @@ void AnimatedButtonBase::setGlassSaturation(double saturation) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(saturation + 1.0, GlassStyle{}.saturation + 1.0))
         return;
-    d->ensureGlassInitialized()->setSaturation(saturation);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setSaturation(saturation);
 }
 
 double AnimatedButtonBase::glassBrightness() const {
@@ -754,7 +750,8 @@ void AnimatedButtonBase::setGlassBrightness(double brightness) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(brightness + 1.0, GlassStyle{}.brightness + 1.0))
         return;
-    d->ensureGlassInitialized()->setBrightness(brightness);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setBrightness(brightness);
 }
 
 double AnimatedButtonBase::glassHue() const {
@@ -770,7 +767,8 @@ void AnimatedButtonBase::setGlassHue(double degrees) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(degrees + 1.0, GlassStyle{}.hueDegrees + 1.0))
         return;
-    d->ensureGlassInitialized()->setHueDegrees(degrees);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setHueDegrees(degrees);
 }
 
 bool AnimatedButtonBase::glassEdgeHighlight() const {
@@ -785,7 +783,8 @@ void AnimatedButtonBase::setGlassEdgeHighlight(bool enabled) {
     }
     if (!d->m_pipeline->hasGlass() && enabled == GlassStyle{}.edgeHighlight)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlight(enabled);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEdgeHighlight(enabled);
 }
 
 QColor AnimatedButtonBase::glassEdgeHighlightColor() const {
@@ -800,7 +799,8 @@ void AnimatedButtonBase::setGlassEdgeHighlightColor(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.edgeHighlightColor)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlightColor(color);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEdgeHighlightColor(color);
 }
 
 bool AnimatedButtonBase::isGlassRealtime() const {
@@ -815,7 +815,8 @@ void AnimatedButtonBase::setGlassRealtime(bool realtime) {
     }
     if (!d->m_pipeline->hasGlass() && realtime == GlassStyle{}.realtime)
         return;
-    d->ensureGlassInitialized()->setRealtime(realtime);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setRealtime(realtime);
 }
 
 GlassSurface* AnimatedButtonBase::glassSurface() const {
@@ -1108,6 +1109,7 @@ void AnimatedButtonBase::resetThemeOverrides() {
     const bool hadRenderer = !d->m_explicitRenderer.isNull();
     d->m_explicitRenderer.reset();
     const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<AnimatedButtonBase> selfGuard(this);
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
@@ -1118,6 +1120,8 @@ void AnimatedButtonBase::resetThemeOverrides() {
             d->m_themeBinding->markLocalDirty();
             d->m_themeBinding->syncNow(true);
         }
+        if (!selfGuard)
+            return;
     }
     if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
         const QVector<VisualEffect*> current = d->m_pipeline->effects();
@@ -1204,6 +1208,7 @@ void AnimatedButtonBase::clearGlassOverride() {
 
 void AnimatedButtonBase::resetEffectOverrides(const QString& effectId) {
     const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
+    QPointer<AnimatedButtonBase> selfGuard(this);
     if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
         if (cleared)
             d->m_themeBinding->markEffectsDirty();
@@ -1212,7 +1217,9 @@ void AnimatedButtonBase::resetEffectOverrides(const QString& effectId) {
             return;
         }
         if (d->m_themeBinding->isDirty()) {
-            d->m_themeBinding->syncNow(true);
+            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
+                return;
             if (d->m_themeBinding->hasAppliedStyle())
                 return;
         }
@@ -1274,8 +1281,10 @@ void AnimatedButtonBase::applyButtonThemeSurface(const ResolvedStyle&, const Sty
 }
 
 QSize AnimatedButtonBase::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     ensurePolished();
     const auto renderer = buttonRenderer();
     ButtonLayoutOption option;

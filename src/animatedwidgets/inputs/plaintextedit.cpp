@@ -553,12 +553,14 @@ void PlainTextEdit::refreshGlassBackdrop() {
 }
 
 QSize PlainTextEdit::sizeHint() const {
-    d->m_appearance.ensureThemeCurrent(true);
+    if (!d->m_appearance.ensureThemeCurrent(true))
+        return {};
     return d->m_appearance.sizeHint(QPlainTextEdit::sizeHint(), toPlainText(), placeholderText());
 }
 
 QSize PlainTextEdit::minimumSizeHint() const {
-    d->m_appearance.ensureThemeCurrent(true);
+    if (!d->m_appearance.ensureThemeCurrent(true))
+        return {};
     return d->m_appearance.minimumSizeHint(QPlainTextEdit::minimumSizeHint());
 }
 

@@ -74,6 +74,8 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
             m_effectSync.recordEnabledOverride(effectId, true);
             m_themeBinding->markEffectsDirty();
             const ThemeBinding::SyncOutcome outcome = m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed)
+                return;
             if (outcome == ThemeBinding::SyncOutcome::Failed) {
                 m_effectSync.restoreEnabledOverride(effectId, previousEnabled);
                 return;
@@ -159,7 +161,8 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -314,9 +317,10 @@ void ShadowWidget::setThemeAnchorWidget(QWidget* anchor) {
         d->m_themeBinding->setAnchorWidget(anchor);
 }
 
-void ShadowWidget::ensureThemeCurrent(bool immediate) const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(immediate);
+bool ShadowWidget::ensureThemeCurrent(bool immediate) const {
+    if (!d->m_themeBinding)
+        return true;
+    return d->m_themeBinding->ensureCurrentOutcome(immediate) != ThemeBinding::SyncOutcome::Destroyed;
 }
 
 void ShadowWidget::setSuppressShadowOverrideRecording(bool suppress) {
@@ -396,6 +400,7 @@ void ShadowWidget::resetThemeOverrides() {
     d->m_explicitRenderer.reset();
     onThemeOverridesReset();
     const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<ShadowWidget> selfGuard(this);
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
@@ -406,6 +411,8 @@ void ShadowWidget::resetThemeOverrides() {
             d->m_themeBinding->markLocalDirty();
             d->m_themeBinding->syncNow(true);
         }
+        if (!selfGuard)
+            return;
     }
     if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
         const QVector<VisualEffect*> current = d->m_pipeline->effects();
@@ -440,6 +447,7 @@ void ShadowWidget::clearRendererOverride() {
 
 void ShadowWidget::resetEffectOverrides(const QString& effectId) {
     const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
+    QPointer<ShadowWidget> selfGuard(this);
     if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
         if (cleared)
             d->m_themeBinding->markEffectsDirty();
@@ -448,7 +456,9 @@ void ShadowWidget::resetEffectOverrides(const QString& effectId) {
             return;
         }
         if (d->m_themeBinding->isDirty()) {
-            d->m_themeBinding->syncNow(true);
+            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
+            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
+                return;
             if (d->m_themeBinding->hasAppliedStyle())
                 return;
         }
@@ -620,16 +630,20 @@ void ShadowWidget::setGlassEnabled(bool enabled) {
         enabled && !d->m_pipeline->hasGlass()
         && d->m_themeBinding && !d->m_themeBinding->isApplying()
         && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
+    QPointer<ShadowWidget> selfGuard(this);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
             [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; },
             needsInitialSync);
+        if (!selfGuard)
+            return;
     }
     if (!enabled && !d->m_pipeline->hasGlass())
         return;
     if (needsInitialSync && d->m_pipeline->hasGlass() && d->m_pipeline->isGlassEnabled() == enabled)
         return;
-    d->ensureGlassInitialized()->setEnabled(enabled);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEnabled(enabled);
 }
 
 double ShadowWidget::glassBlurRadius() const {
@@ -645,7 +659,8 @@ void ShadowWidget::setGlassBlurRadius(double radius) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(radius + 1.0, GlassStyle{}.blurRadius + 1.0))
         return;
-    d->ensureGlassInitialized()->setBlurRadius(radius);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setBlurRadius(radius);
 }
 
 double ShadowWidget::glassDownsampleRatio() const {
@@ -661,7 +676,8 @@ void ShadowWidget::setGlassDownsampleRatio(double ratio) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(ratio + 1.0, GlassStyle{}.downsampleRatio + 1.0))
         return;
-    d->ensureGlassInitialized()->setDownsampleRatio(ratio);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setDownsampleRatio(ratio);
 }
 
 QColor ShadowWidget::glassTint() const {
@@ -676,7 +692,8 @@ void ShadowWidget::setGlassTint(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.tint)
         return;
-    d->ensureGlassInitialized()->setTint(color);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setTint(color);
 }
 
 double ShadowWidget::glassSaturation() const {
@@ -692,7 +709,8 @@ void ShadowWidget::setGlassSaturation(double saturation) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(saturation + 1.0, GlassStyle{}.saturation + 1.0))
         return;
-    d->ensureGlassInitialized()->setSaturation(saturation);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setSaturation(saturation);
 }
 
 double ShadowWidget::glassBrightness() const {
@@ -708,7 +726,8 @@ void ShadowWidget::setGlassBrightness(double brightness) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(brightness + 1.0, GlassStyle{}.brightness + 1.0))
         return;
-    d->ensureGlassInitialized()->setBrightness(brightness);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setBrightness(brightness);
 }
 
 double ShadowWidget::glassHue() const {
@@ -724,7 +743,8 @@ void ShadowWidget::setGlassHue(double degrees) {
     }
     if (!d->m_pipeline->hasGlass() && qFuzzyCompare(degrees + 1.0, GlassStyle{}.hueDegrees + 1.0))
         return;
-    d->ensureGlassInitialized()->setHueDegrees(degrees);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setHueDegrees(degrees);
 }
 
 bool ShadowWidget::glassEdgeHighlight() const {
@@ -739,7 +759,8 @@ void ShadowWidget::setGlassEdgeHighlight(bool enabled) {
     }
     if (!d->m_pipeline->hasGlass() && enabled == GlassStyle{}.edgeHighlight)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlight(enabled);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEdgeHighlight(enabled);
 }
 
 QColor ShadowWidget::glassEdgeHighlightColor() const {
@@ -754,7 +775,8 @@ void ShadowWidget::setGlassEdgeHighlightColor(const QColor& color) {
     }
     if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.edgeHighlightColor)
         return;
-    d->ensureGlassInitialized()->setEdgeHighlightColor(color);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setEdgeHighlightColor(color);
 }
 
 bool ShadowWidget::isGlassRealtime() const {
@@ -769,7 +791,8 @@ void ShadowWidget::setGlassRealtime(bool realtime) {
     }
     if (!d->m_pipeline->hasGlass() && realtime == GlassStyle{}.realtime)
         return;
-    d->ensureGlassInitialized()->setRealtime(realtime);
+    if (GlassSurface* glass = d->ensureGlassInitialized())
+        glass->setRealtime(realtime);
 }
 
 GlassSurface* ShadowWidget::glassSurface() const {

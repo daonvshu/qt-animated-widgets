@@ -174,7 +174,8 @@ void BasePopupDlg::setKeepInsideHostWindow(bool enabled) {
 void BasePopupDlg::setVisible(bool visible) {
     if (visible && !isVisible()) {
         // Synchronize effective theme before shadow expansion and anchor placement (R2/§5.2).
-        ensureThemeCurrent(true);
+        if (!ensureThemeCurrent(true))
+            return;
         ensureShadowSizeExpanded();
         placePopup();
         d->m_placedBeforeShow = true;
@@ -185,7 +186,10 @@ void BasePopupDlg::setVisible(bool visible) {
                 : targetGeometry;
             const QRect sweptBody = bodyRectForPopupRect(targetGeometry).united(bodyRectForPopupRect(startGeometry));
             // Capture before the native window becomes visible so screen capture never includes this popup.
-            glassSurface()->preparePopupBackdrop(sweptBody);
+            if (GlassSurface* glass = glassSurface())
+                glass->preparePopupBackdrop(sweptBody);
+            else
+                return;
         }
     } else if (!visible) {
         d->m_placedBeforeShow = false;

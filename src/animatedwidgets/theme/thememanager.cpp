@@ -216,7 +216,11 @@ ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
 
             QString qssConflict;
             const bool qssOk = applyApplicationStyleSheet(m_theme, &qssConflict);
+            if (!selfGuard || m_destroying)
+                return finalReport;
             syncInheritScopeStyleSheets();
+            if (!selfGuard || m_destroying)
+                return finalReport;
 
             QVector<QPointer<ThemeBinding>> glassCandidates;
             finalReport = commitTargets(m_bindings, true, false, false, &glassCandidates);
@@ -306,6 +310,21 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
     if (m_destroying)
         return report;
 
+    // Reject recursive retryFailedBindings() triggered inside commitCompleted() while keeping
+    // failure flags intact so callers can retry explicitly once the underlying fault is fixed (LR-08).
+    if (m_inRetry) {
+        report.revision = m_revision;
+        report.themeId = m_theme ? m_theme->id() : QString();
+        report.shortCircuited = true;
+        for (const QPointer<ThemeBinding>& binding : m_bindings) {
+            if (binding && binding->widget() && binding->isFailedForCurrentTarget()) {
+                ++report.failedCount;
+                report.partialFailure = true;
+            }
+        }
+        return report;
+    }
+
     QVector<QPointer<ThemeBinding>> failedTargets;
     for (const QPointer<ThemeBinding>& binding : m_bindings) {
         if (!binding || !binding->widget())
@@ -324,13 +343,16 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
     }
 
     QPointer<ThemeManager> selfGuard(this);
+    m_inRetry = true;
     QVector<QPointer<ThemeBinding>> glassCandidates;
     report = commitTargets(failedTargets, false, true, false, &glassCandidates);
-    if (selfGuard) {
+    if (selfGuard && !m_destroying) {
         emit commitCompleted(report);
-        if (selfGuard)
+        if (selfGuard && !m_destroying)
             scheduleGlassRefreshes(glassCandidates);
     }
+    if (selfGuard)
+        m_inRetry = false;
     return report;
 }
 
@@ -399,20 +421,33 @@ void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
         return;
 
     const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(root);
-    QHash<ThemeManager*, QVector<QPointer<ThemeBinding>>> grouped;
+    struct ManagerGroup {
+        QPointer<ThemeManager> manager;
+        QVector<QPointer<ThemeBinding>> bindings;
+    };
+    QHash<ThemeManager*, int> groupIndex;
+    QVector<ManagerGroup> groups;
     for (ThemeBinding* binding : subtreeBindings) {
         if (!binding)
             continue;
         binding->markLocalDirty();
         binding->refreshContextBinding();
-        if (ThemeContext* ctx = binding->context())
-            grouped[&ctx->themeManager()].append(binding);
+        if (ThemeContext* ctx = binding->context()) {
+            ThemeManager* mgr = &ctx->themeManager();
+            auto it = groupIndex.constFind(mgr);
+            if (it == groupIndex.cend()) {
+                groupIndex.insert(mgr, groups.size());
+                groups.append(ManagerGroup{QPointer<ThemeManager>(mgr), {binding}});
+            } else {
+                groups[it.value()].bindings.append(binding);
+            }
+        }
     }
 
-    for (auto it = grouped.begin(); it != grouped.end(); ++it) {
-        if (it.key() && !it.key()->m_destroying) {
+    for (const ManagerGroup& group : groups) {
+        if (group.manager && !group.manager->m_destroying) {
             QVector<QPointer<ThemeBinding>> glassCandidates;
-            it.key()->commitTargets(it.value(), false, true, false, &glassCandidates);
+            group.manager->commitTargets(group.bindings, false, true, false, &glassCandidates);
             scheduleGlassRefreshes(glassCandidates);
         }
     }
@@ -458,6 +493,7 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
     report.revision = m_revision;
     report.themeId = m_theme ? m_theme->id() : QString();
 
+    QPointer<ThemeManager> selfGuard(this);
     QVector<QPointer<ThemeBinding>> queue = initialTargets;
     QSet<ThemeBinding*> processed;
 
@@ -487,6 +523,8 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
 
                 ThemeCommitDiagnostic diag;
                 const ThemeBinding::SyncOutcome outcome = binding->syncNow(immediate, &diag);
+                if (!selfGuard || m_destroying)
+                    return report;
                 if (outcome == ThemeBinding::SyncOutcome::Failed) {
                     ++report.failedCount;
                     report.partialFailure = true;

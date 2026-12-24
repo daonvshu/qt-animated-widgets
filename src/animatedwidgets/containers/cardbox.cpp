@@ -363,7 +363,8 @@ QRect CardBox::contentRect() const {
 }
 
 QSize CardBox::sizeHint() const {
-    ensureThemeCurrent(true);
+    if (!ensureThemeCurrent(true))
+        return {};
     if (layout())
         return ShadowWidget::sizeHint();
     const QMargins margins = effectiveContentsMargins();
@@ -371,7 +372,8 @@ QSize CardBox::sizeHint() const {
 }
 
 QSize CardBox::minimumSizeHint() const {
-    ensureThemeCurrent(true);
+    if (!ensureThemeCurrent(true))
+        return {};
     if (layout())
         return ShadowWidget::minimumSizeHint();
     const QMargins margins = effectiveContentsMargins();

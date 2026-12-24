@@ -151,7 +151,8 @@ struct TagWidget::Private : public IThemeStyleAdapter {
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
                     m_pipeline.get(), effectPlan, effectRegistry(), &effectsChanged, applyCtx.errorOut);
                 if (effectResult == AdapterApplyResult::PrecheckFailed
-                    || effectResult == AdapterApplyResult::ApplyFailed) {
+                    || effectResult == AdapterApplyResult::ApplyFailed
+                    || effectResult == AdapterApplyResult::Destroyed) {
                     return effectResult;
                 }
                 if (effectsChanged)
@@ -363,7 +364,8 @@ void TagWidget::clearRendererOverride() {
             patch.renderer() = PatchValue<RendererSpec>::inherit();
         });
         d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+            return;
     }
     if (previous != tagRenderer()) {
         updateCloseGeometry();
@@ -512,7 +514,8 @@ void TagWidget::setTagStyle(const TagStyle& style) {
         });
         if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
             d->m_themeBinding->markLocalDirty();
-            d->m_themeBinding->syncNow(true);
+            if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+                return;
         }
     }
 
@@ -881,8 +884,10 @@ void TagWidget::refreshGlassBackdrop() {
 }
 
 QSize TagWidget::sizeHint() const {
-    if (d->m_themeBinding)
-        d->m_themeBinding->ensureCurrent(true);
+    if (d->m_themeBinding
+        && d->m_themeBinding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return {};
+    }
     const auto renderer = tagRenderer();
     TagLayoutOption option;
     initLayoutOption(option);

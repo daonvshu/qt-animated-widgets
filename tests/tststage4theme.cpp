@@ -5,12 +5,14 @@
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/textbrowser.h"
 #include "animatedwidgets/inputs/textedit.h"
 #include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/theme/effectbuilders.h"
@@ -31,6 +33,8 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QtTest>
+
+#include <functional>
 
 namespace {
 
@@ -162,6 +166,12 @@ private slots:
     void scopeConflictSlotDestroyingScopeIsSafe();
     void nestedScopeSubtreeReparentingUpdatesPinnedChild();
     void themeDrivenHostGlassUpdatesActivePopupAndSubmenu();
+    void managerDestroyedDuringStyleSheetConflictAndTopologyCallback();
+    void popupAndComboBoxOuterSyncDestructionSafety();
+    void multilineAndIconInputMeasureSafety();
+    void searchLineEditPopupAboutToShowSafety();
+    void popupStyleAndComboBoxForwardingDestructionSafety();
+    void searchLineEditPopupStyleForwardingDestructionSafety();
 };
 
 void TstStage4Theme::nativeStyleSheetPolicyMatrixAndConflict() {
@@ -1722,6 +1732,742 @@ void TstStage4Theme::themeDrivenHostGlassUpdatesActivePopupAndSubmenu() {
 
     ctx.themeManager().setTheme(popupGlassOff);
     QCOMPARE(submenu->isGlassEnabled(), false);
+}
+
+void TstStage4Theme::managerDestroyedDuringStyleSheetConflictAndTopologyCallback() {
+    // 1. Destroying standalone ThemeContext inside nativeStyleSheetConflict during Inherit scope sync.
+    {
+        auto* ctx = new ThemeContext();
+        QWidget rootA;
+        ThemeScope* scopeA = ThemeScope::ensure(&rootA, ThemeScope::Mode::Inherit, ctx);
+        scopeA->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
+        auto* cardA = new CardBox(&rootA);
+
+        QWidget survivingWindow;
+        auto* survivingCard = new CardBox(&survivingWindow);
+        survivingCard->setThemeContext(ctx);
+        showOffscreen(&rootA);
+        showOffscreen(&survivingWindow);
+
+        const ThemePtr t1 = Theme::lightBuilder()
+            .setId(QStringLiteral("lr01-qss-1"))
+            .setNativeStyleSheet(QStringLiteral("QLabel { color: #111111; }"))
+            .build(&ctx->effectSchemas());
+        const ThemePtr t2 = Theme::darkBuilder()
+            .setId(QStringLiteral("lr01-qss-2"))
+            .setNativeStyleSheet(QStringLiteral("QLabel { color: #222222; }"))
+            .build(&ctx->effectSchemas());
+        QVERIFY(t1 && t2);
+
+        ctx->themeManager().setTheme(t1);
+        QCOMPARE(rootA.styleSheet(), QStringLiteral("QLabel { color: #111111; }"));
+
+        // External tamper triggers nativeStyleSheetConflict on the next setTheme().
+        rootA.setStyleSheet(QStringLiteral("QLabel { color: #abcdef; }"));
+
+        bool conflictDestroyed = false;
+        QObject::connect(scopeA, &ThemeScope::nativeStyleSheetConflict, this,
+                         [&](const QString&) {
+                             if (!conflictDestroyed && ctx) {
+                                 conflictDestroyed = true;
+                                 delete ctx;
+                                 ctx = nullptr;
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        ctx->themeManager().setTheme(t2);
+        QVERIFY(conflictDestroyed);
+        QVERIFY(ctx == nullptr);
+        QVERIFY(rootA.updatesEnabled());
+        QVERIFY(survivingWindow.updatesEnabled());
+
+        // Surviving widget can cleanly rebind to a fresh context.
+        ThemeContext freshCtx;
+        freshCtx.themeManager().setTheme(Theme::dark());
+        survivingCard->setThemeContext(&freshCtx);
+        QCOMPARE(survivingCard->themeContext(), &freshCtx);
+        Q_UNUSED(cardA);
+    }
+
+    // 2. Destroying standalone ThemeContext inside a widget's synchronous signal during commitTargets().
+    {
+        auto* ctx = new ThemeContext();
+        QWidget host;
+        auto* scrollBar = new ScrollBar(Qt::Vertical, &host);
+        auto* sibling = new CardBox(&host);
+        scrollBar->setThemeContext(ctx);
+        sibling->setThemeContext(ctx);
+        showOffscreen(&host);
+
+        ctx->themeManager().setTheme(Theme::light());
+
+        bool destroyedInCommit = false;
+        QObject::connect(scrollBar, &ScrollBar::scrollBarStyleChanged, this,
+                         [&]() {
+                             if (!destroyedInCommit && ctx) {
+                                 destroyedInCommit = true;
+                                 delete ctx;
+                                 ctx = nullptr;
+                             }
+                         },
+                         Qt::DirectConnection);
+
+        ctx->themeManager().setTheme(Theme::dark());
+        QVERIFY(destroyedInCommit);
+        QVERIFY(ctx == nullptr);
+        QVERIFY(host.updatesEnabled());
+    }
+
+    // 3. Cross-context ThemeManager::notifySubtreeTopologyChanged where group 1 destroys group 2's context.
+    {
+        ThemeContext ctx1;
+        auto* ctx2 = new ThemeContext();
+
+        bool destroyCtx2 = false;
+        bool deletedInsideNotify = false;
+        auto registerKiller = [&]() {
+            return ctx1.rendererRegistry().registerShadowSurfaceRenderer(
+                QStringLiteral("lr01.topo.killer"),
+                [&](const QVariantMap&) {
+                    if (destroyCtx2 && ctx2) {
+                        destroyCtx2 = false;
+                        deletedInsideNotify = true;
+                        delete ctx2;
+                        ctx2 = nullptr;
+                    }
+                    return QSharedPointer<const ShadowSurfaceRenderer>(new CustomShadowRenderer(1));
+                });
+        };
+        QVERIFY(registerKiller());
+
+        ThemeBuilder b1 = Theme::lightBuilder().setId(QStringLiteral("lr01-topo-1"));
+        b1.rule(QStringLiteral("card"), [](StyleRulePatch& r) {
+            r.setRenderer(RendererSpec::registered(QStringLiteral("lr01.topo.killer")));
+        });
+        const ThemePtr t1 = b1.build(&ctx1.effectSchemas());
+        QVERIFY(t1);
+        ctx1.themeManager().setTheme(t1);
+        ctx2->themeManager().setTheme(Theme::dark());
+
+        QWidget targetParent;
+        ThemeScope::ensure(&targetParent, ThemeScope::Mode::Inherit, &ctx1);
+        auto* container = new QWidget(&targetParent);
+        auto* card1 = new CardBox(container);
+        card1->setThemeContext(&ctx1);
+        auto* card2 = new CardBox(container);
+        card2->setThemeContext(ctx2);
+        showOffscreen(&targetParent);
+
+        // Both groups are live and visible; bump ctx1's renderer registry revision without committing yet.
+        QVERIFY(registerKiller());
+        QVERIFY(ctx2 != nullptr);
+        QVERIFY(!deletedInsideNotify);
+
+        destroyCtx2 = true;
+        ThemeManager::notifySubtreeTopologyChanged(container);
+
+        QVERIFY(deletedInsideNotify);
+        QVERIFY(ctx2 == nullptr);
+        QVERIFY(targetParent.updatesEnabled());
+        QCOMPARE(card2->themeContext(), &ctx1);
+    }
+}
+
+void TstStage4Theme::popupAndComboBoxOuterSyncDestructionSafety() {
+    ThemeContext ctx;
+    QPointer<QWidget> doomedWidget;
+    bool destroyOnPopupSync = false;
+
+    QVERIFY(ctx.rendererRegistry().registerShadowSurfaceRenderer(
+        QStringLiteral("lr03.popup.killer"),
+        [&](const QVariantMap&) {
+            if (destroyOnPopupSync && doomedWidget) {
+                destroyOnPopupSync = false;
+                delete doomedWidget.data();
+            }
+            return QSharedPointer<const ShadowSurfaceRenderer>(new CustomShadowRenderer(9));
+        }));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr03-popup-theme"));
+    builder.rule(QStringLiteral("popup"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.popup.killer")));
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    // 1. BasePopupDlg::setVisible(true) exits cleanly when ensureThemeCurrent(true) destroys self.
+    {
+        auto* menu = new InspectablePopupMenu();
+        menu->setAttribute(Qt::WA_DontShowOnScreen, true);
+        menu->setThemeContext(&ctx);
+        doomedWidget = menu;
+        destroyOnPopupSync = true;
+        menu->show();
+        QVERIFY(doomedWidget.isNull());
+    }
+
+    // 2. ComboBox::showPopup() exits cleanly when popup sync destroys host ComboBox.
+    {
+        auto* combo = new InspectableComboBox();
+        combo->setThemeContext(&ctx);
+        combo->addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        showOffscreen(combo);
+        doomedWidget = combo;
+        destroyOnPopupSync = true;
+        combo->showPopup();
+        QVERIFY(doomedWidget.isNull());
+    }
+}
+
+void TstStage4Theme::multilineAndIconInputMeasureSafety() {
+    // LR-03: Multiline inputs (TextEdit, PlainTextEdit, TextBrowser) and IconLineEdit return invalid
+    // size cleanly when their pending InputRenderer factory deletes them during sizeHint/minimumSizeHint.
+    ThemeContext ctx;
+    QPointer<QWidget> doomed;
+    bool destroyNext = false;
+    bool failNext = false;
+
+    QVERIFY(ctx.rendererRegistry().registerInputRenderer(
+        QStringLiteral("lr03.input.guard"),
+        [&](const QVariantMap&) -> QSharedPointer<const InputRenderer> {
+            if (destroyNext && doomed) {
+                destroyNext = false;
+                delete doomed.data();
+                return QSharedPointer<const InputRenderer>(new CustomInputRenderer(1));
+            }
+            if (failNext)
+                return {};
+            return QSharedPointer<const InputRenderer>(new CustomInputRenderer(2));
+        }));
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr03-inputs"));
+    builder.rule(QStringLiteral("input"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.input.guard")));
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    auto verifyDestroyOnMeasure = [&](auto makeWidget, bool minimum) {
+        auto* widget = makeWidget();
+        widget->setThemeContext(&ctx);
+        doomed = widget;
+        destroyNext = true;
+        const QSize hint = minimum ? widget->minimumSizeHint() : widget->sizeHint();
+        QVERIFY(doomed.isNull());
+        QVERIFY(!hint.isValid());
+    };
+
+    verifyDestroyOnMeasure([] { return new TextEdit(); }, false);
+    verifyDestroyOnMeasure([] { return new TextEdit(); }, true);
+    verifyDestroyOnMeasure([] { return new PlainTextEdit(); }, false);
+    verifyDestroyOnMeasure([] { return new PlainTextEdit(); }, true);
+    verifyDestroyOnMeasure([] { return new TextBrowser(); }, false);
+    verifyDestroyOnMeasure([] { return new TextBrowser(); }, true);
+    verifyDestroyOnMeasure([] { return new IconLineEdit(); }, false);
+    verifyDestroyOnMeasure([] { return new IconLineEdit(); }, true);
+
+    // Ordinary factory failure still falls back to valid geometry.
+    failNext = true;
+    IconLineEdit survivingIcon;
+    survivingIcon.setThemeContext(&ctx);
+    survivingIcon.setText(QStringLiteral("Query"));
+    QVERIFY(survivingIcon.sizeHint().isValid());
+    QVERIFY(survivingIcon.minimumSizeHint().isValid());
+
+    TextEdit survivingEdit;
+    survivingEdit.setThemeContext(&ctx);
+    QVERIFY(survivingEdit.sizeHint().isValid());
+    QVERIFY(survivingEdit.minimumSizeHint().isValid());
+}
+
+void TstStage4Theme::searchLineEditPopupAboutToShowSafety() {
+    // LR-09: SearchLineEdit::setSuggestions() safely handles popup deletion, popup replacement,
+    // host deletion, and normal display inside popupAboutToShow().
+    auto focusOffscreen = [](QWidget& window, QWidget* target) {
+        showOffscreen(&window);
+        window.activateWindow();
+        target->setFocus(Qt::OtherFocusReason);
+        QCoreApplication::processEvents();
+    };
+    {
+        QWidget host;
+        auto* search = new SearchLineEdit(&host);
+        focusOffscreen(host, search);
+        if (!search->hasFocus())
+            QSKIP("Offscreen window could not obtain active focus on this desktop session");
+
+        // 2a. Slot deletes only the popup while SearchLineEdit survives (both QPointers become null).
+        bool deletePopupTriggered = false;
+        QMetaObject::Connection conn = QObject::connect(
+            search, &SearchLineEdit::popupAboutToShow, this,
+            [&](PopupMenu* popup) {
+                deletePopupTriggered = true;
+                delete popup;
+            },
+            Qt::DirectConnection);
+        search->setSuggestions({QStringLiteral("alpha"), QStringLiteral("beta")});
+        QObject::disconnect(conn);
+        QVERIFY(deletePopupTriggered);
+        QVERIFY(!search->suggestionsVisible());
+
+        // 2b. Slot deletes the original popup and reentrantly replaces it with a new popup.
+        bool replaceTriggered = false;
+        PopupMenu* replacedPopup = nullptr;
+        conn = QObject::connect(
+            search, &SearchLineEdit::popupAboutToShow, this,
+            [&](PopupMenu* popup) {
+                if (popup)
+                    popup->setAttribute(Qt::WA_DontShowOnScreen, true);
+                if (!replaceTriggered) {
+                    replaceTriggered = true;
+                    delete popup;
+                    search->setSuggestions({QStringLiteral("replacement")});
+                } else {
+                    replacedPopup = popup;
+                }
+            },
+            Qt::DirectConnection);
+        search->setSuggestions({QStringLiteral("gamma")});
+        QObject::disconnect(conn);
+        QVERIFY(replaceTriggered);
+        QVERIFY(replacedPopup != nullptr);
+        QVERIFY(search->suggestionsVisible());
+        search->clearSuggestions();
+
+        // 2c. Normal display succeeds when slot leaves popup untouched.
+        int shownCount = 0;
+        conn = QObject::connect(
+            search, &SearchLineEdit::popupAboutToShow, this,
+            [&](PopupMenu* popup) {
+                if (popup)
+                    popup->setAttribute(Qt::WA_DontShowOnScreen, true);
+                ++shownCount;
+            },
+            Qt::DirectConnection);
+        search->setSuggestions({QStringLiteral("delta"), QStringLiteral("epsilon")});
+        QObject::disconnect(conn);
+        QCOMPARE(shownCount, 1);
+        QVERIFY(search->suggestionsVisible());
+        search->clearSuggestions();
+    }
+
+    // 2d. Slot deletes the SearchLineEdit itself during popupAboutToShow().
+    {
+        QWidget host;
+        auto* doomedSearch = new SearchLineEdit(&host);
+        QPointer<SearchLineEdit> searchGuard(doomedSearch);
+        focusOffscreen(host, doomedSearch);
+        if (!doomedSearch->hasFocus())
+            QSKIP("Offscreen window could not obtain active focus on this desktop session");
+
+        QObject::connect(doomedSearch, &SearchLineEdit::popupAboutToShow, this,
+                         [&](PopupMenu*) {
+                             if (searchGuard)
+                                 delete searchGuard.data();
+                         },
+                         Qt::DirectConnection);
+        doomedSearch->setSuggestions({QStringLiteral("zeta")});
+        QVERIFY(searchGuard.isNull());
+    }
+}
+
+void TstStage4Theme::popupStyleAndComboBoxForwardingDestructionSafety() {
+    // LR-11: PopupMenu::setPopupStyle()/setListStyle() and ComboBox::setPopupListStyle() safely
+    // handle popup destruction, host destruction, reentrant popup replacement, and normal updates.
+    ThemeContext ctx;
+    int factoryCalls = 0;
+    std::function<void()> onFactoryCall;
+
+    auto registerFactory = [&]() {
+        return ctx.rendererRegistry().registerShadowSurfaceRenderer(
+            QStringLiteral("lr11.popup.guard"),
+            [&](const QVariantMap&) {
+                ++factoryCalls;
+                if (onFactoryCall)
+                    onFactoryCall();
+                return QSharedPointer<const ShadowSurfaceRenderer>(new CustomShadowRenderer(11));
+            });
+    };
+    QVERIFY(registerFactory());
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr11-popup-theme"));
+    builder.rule(QStringLiteral("popup"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr11.popup.guard")));
+        r.glass().enabled = true;
+        r.glass().blurRadius = 8.0;
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    // 1a. Direct PopupMenu::setPopupStyle() when factory deletes popup.
+    {
+        auto* menu = new InspectablePopupMenu();
+        menu->setAttribute(Qt::WA_DontShowOnScreen, true);
+        menu->setThemeContext(&ctx);
+        menu->setItems({PopupMenuItem{QStringLiteral("Item A")}, PopupMenuItem{QStringLiteral("Item B")}});
+        menu->show();
+        QCoreApplication::processEvents();
+        const int beforeCalls = factoryCalls;
+        QVERIFY(beforeCalls >= 1);
+
+        QPointer<InspectablePopupMenu> menuGuard(menu);
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (menuGuard)
+                delete menuGuard.data();
+        };
+
+        auto* nextStyle = new DefaultPopupMenuStyle();
+        nextStyle->popupCornerRadius = 14;
+        menu->setPopupStyle(nextStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(menuGuard.isNull());
+    }
+
+    // 1b. Direct PopupMenu::setListStyle() when factory deletes popup.
+    {
+        auto* menu = new InspectablePopupMenu();
+        menu->setAttribute(Qt::WA_DontShowOnScreen, true);
+        menu->setThemeContext(&ctx);
+        menu->setItems({PopupMenuItem{QStringLiteral("Item A")}, PopupMenuItem{QStringLiteral("Item B")}});
+        menu->show();
+        QCoreApplication::processEvents();
+        const int beforeCalls = factoryCalls;
+
+        QPointer<InspectablePopupMenu> menuGuard(menu);
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (menuGuard)
+                delete menuGuard.data();
+        };
+
+        auto* nextListStyle = new DefaultPopupMenuListStyle();
+        nextListStyle->itemText = QColor(QStringLiteral("#0f172a"));
+        menu->setListStyle(nextListStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(menuGuard.isNull());
+    }
+
+    // 1c. Direct PopupMenu normal update preserves style application and deferred glass refresh.
+    {
+        InspectablePopupMenu menu;
+        menu.setAttribute(Qt::WA_DontShowOnScreen, true);
+        menu.setThemeContext(&ctx);
+        menu.setItems({PopupMenuItem{QStringLiteral("Item A")}, PopupMenuItem{QStringLiteral("Item B")}});
+        menu.show();
+        QCoreApplication::processEvents();
+        const int beforeCalls = factoryCalls;
+        QVERIFY(menu.isGlassEnabled());
+
+        auto* nextPopupStyle = new DefaultPopupMenuStyle();
+        nextPopupStyle->popupCornerRadius = 15;
+        menu.setPopupStyle(nextPopupStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QCOMPARE(menu.shadowCornerRadius(), 15);
+
+        auto* nextListStyle = new DefaultPopupMenuListStyle();
+        nextListStyle->itemText = QColor(QStringLiteral("#1d4ed8"));
+        menu.setListStyle(nextListStyle);
+        QCoreApplication::processEvents();
+        QCOMPARE(factoryCalls, beforeCalls + 2);
+        const auto* appliedList = dynamic_cast<const DefaultPopupMenuListStyle*>(menu.listStyle());
+        QVERIFY(appliedList != nullptr);
+        QCOMPARE(appliedList->itemText, QColor(QStringLiteral("#1d4ed8")));
+        QVERIFY(menu.isGlassEnabled());
+    }
+
+    // 2a. ComboBox::setPopupListStyle() when factory deletes only the active popup.
+    {
+        InspectableComboBox combo;
+        combo.setThemeContext(&ctx);
+        combo.setItemIconHint(true);
+        combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        showOffscreen(&combo);
+        combo.showPopup();
+        QPointer<ComboListPopup> popupGuard(combo.activePopup());
+        QVERIFY(popupGuard != nullptr);
+        const int beforeCalls = factoryCalls;
+
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (popupGuard)
+                delete popupGuard.data();
+        };
+
+        DefaultPopupMenuListStyle listStyle;
+        listStyle.itemText = QColor(QStringLiteral("#334155"));
+        combo.setPopupListStyle(listStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(popupGuard.isNull());
+        QVERIFY(combo.activePopup() == nullptr);
+    }
+
+    // 2b. ComboBox::setPopupListStyle() when factory deletes host ComboBox.
+    {
+        auto* combo = new InspectableComboBox();
+        combo->setThemeContext(&ctx);
+        combo->setItemIconHint(true);
+        combo->addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        showOffscreen(combo);
+        combo->showPopup();
+        QPointer<InspectableComboBox> comboGuard(combo);
+        QPointer<ComboListPopup> popupGuard(combo->activePopup());
+        QVERIFY(popupGuard != nullptr);
+        const int beforeCalls = factoryCalls;
+
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (comboGuard)
+                delete comboGuard.data();
+        };
+
+        DefaultPopupMenuListStyle listStyle;
+        listStyle.itemText = QColor(QStringLiteral("#334155"));
+        combo->setPopupListStyle(listStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(comboGuard.isNull());
+        QVERIFY(popupGuard.isNull());
+    }
+
+    // 2c. ComboBox::setPopupListStyle() reentrant popup replacement must NOT touch the replaced popup.
+    {
+        InspectableComboBox combo;
+        combo.setThemeContext(&ctx);
+        combo.setItemIconHint(true);
+        combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        showOffscreen(&combo);
+        combo.showPopup();
+        QPointer<ComboListPopup> originalPopup(combo.activePopup());
+        QPointer<ComboListPopup> replacedPopup;
+        QVERIFY(originalPopup != nullptr);
+        const int beforeCalls = factoryCalls;
+
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            combo.hidePopup();
+            combo.showPopup();
+            replacedPopup = combo.activePopup();
+            if (replacedPopup)
+                replacedPopup->setIconHint(false);
+        };
+
+        DefaultPopupMenuListStyle listStyle;
+        listStyle.itemText = QColor(QStringLiteral("#334155"));
+        combo.setPopupListStyle(listStyle);
+        QVERIFY(factoryCalls >= beforeCalls + 1);
+        QVERIFY(replacedPopup != nullptr);
+        QVERIFY(replacedPopup != originalPopup);
+        QCOMPARE(combo.activePopup(), replacedPopup.data());
+        // Original request must not overwrite replacedPopup's iconHint back to true.
+        QCOMPARE(replacedPopup->iconHint(), false);
+        combo.hidePopup();
+    }
+
+    // 2d. ComboBox::setPopupListStyle() normal update preserves iconHint and applies list style.
+    {
+        InspectableComboBox combo;
+        combo.setThemeContext(&ctx);
+        combo.setItemIconHint(true);
+        combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
+        showOffscreen(&combo);
+        combo.showPopup();
+        QPointer<ComboListPopup> popup(combo.activePopup());
+        QVERIFY(popup != nullptr);
+        const int beforeCalls = factoryCalls;
+
+        DefaultPopupMenuListStyle listStyle;
+        listStyle.itemText = QColor(QStringLiteral("#047857"));
+        listStyle.iconHint = false;
+        combo.setPopupListStyle(listStyle);
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(popup != nullptr);
+        QCOMPARE(popup->iconHint(), true);
+        const auto* appliedList = dynamic_cast<const DefaultPopupMenuListStyle*>(popup->listStyle());
+        QVERIFY(appliedList != nullptr);
+        QCOMPARE(appliedList->itemText, QColor(QStringLiteral("#047857")));
+        combo.hidePopup();
+    }
+}
+
+void TstStage4Theme::searchLineEditPopupStyleForwardingDestructionSafety() {
+    // LR-11: SearchLineEdit::setPopupStyle(), setPopupListStyle(), setMaximumVisibleItems(), and
+    // setPopupWidth() safely handle popup deletion, host deletion, replacement, and normal updates.
+    ThemeContext ctx;
+    int factoryCalls = 0;
+    std::function<void()> onFactoryCall;
+
+    auto registerFactory = [&]() {
+        return ctx.rendererRegistry().registerShadowSurfaceRenderer(
+            QStringLiteral("lr11.search.guard"),
+            [&](const QVariantMap&) {
+                ++factoryCalls;
+                if (onFactoryCall)
+                    onFactoryCall();
+                return QSharedPointer<const ShadowSurfaceRenderer>(new CustomShadowRenderer(12));
+            });
+    };
+    QVERIFY(registerFactory());
+
+    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr11-search-theme"));
+    builder.rule(QStringLiteral("popup"), [](StyleRulePatch& r) {
+        r.setRenderer(RendererSpec::registered(QStringLiteral("lr11.search.guard")));
+    });
+    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    auto focusOffscreen = [](QWidget& window, QWidget* target) {
+        showOffscreen(&window);
+        window.activateWindow();
+        target->setFocus(Qt::OtherFocusReason);
+        QCoreApplication::processEvents();
+    };
+
+    auto openSearchPopup = [&](SearchLineEdit* search) -> QPointer<PopupMenu> {
+        QPointer<PopupMenu> captured;
+        QMetaObject::Connection conn = QObject::connect(
+            search, &SearchLineEdit::popupAboutToShow, this,
+            [&](PopupMenu* popup) {
+                if (popup)
+                    popup->setAttribute(Qt::WA_DontShowOnScreen, true);
+                captured = popup;
+            },
+            Qt::DirectConnection);
+        search->setSuggestions({QStringLiteral("alpha"), QStringLiteral("beta"),
+                                QStringLiteral("gamma"), QStringLiteral("delta")});
+        QObject::disconnect(conn);
+        QCoreApplication::processEvents();
+        return captured;
+    };
+
+    // Probe focus availability once.
+    {
+        QWidget probeHost;
+        auto* probe = new SearchLineEdit(&probeHost);
+        focusOffscreen(probeHost, probe);
+        if (!probe->hasFocus())
+            QSKIP("Offscreen window could not obtain active focus on this desktop session");
+    }
+
+    // 1. setPopupStyle() & setPopupListStyle(): popup deletion and host deletion.
+    for (int mode = 0; mode < 4; ++mode) {
+        QWidget host;
+        auto* search = new SearchLineEdit(&host);
+        search->setThemeContext(&ctx);
+        focusOffscreen(host, search);
+        QVERIFY(search->hasFocus());
+        QPointer<SearchLineEdit> searchGuard(search);
+        QPointer<PopupMenu> popupGuard = openSearchPopup(search);
+        QVERIFY(popupGuard != nullptr);
+        QVERIFY(search->suggestionsVisible());
+        const int beforeCalls = factoryCalls;
+
+        const bool deleteHost = (mode == 1 || mode == 3);
+        const bool isListStyle = (mode >= 2);
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (deleteHost) {
+                if (searchGuard)
+                    delete searchGuard.data();
+            } else if (popupGuard) {
+                delete popupGuard.data();
+            }
+        };
+
+        if (isListStyle) {
+            DefaultPopupMenuListStyle st;
+            st.itemText = QColor(QStringLiteral("#7c3aed"));
+            search->setPopupListStyle(st);
+        } else {
+            DefaultPopupMenuStyle st;
+            st.popupCornerRadius = 14;
+            search->setPopupStyle(st);
+        }
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(popupGuard.isNull());
+        QCOMPARE(searchGuard.isNull(), deleteHost);
+    }
+
+    // 2. setMaximumVisibleItems() & setPopupWidth(): dirty registry triggers factory during setAdaptiveHeight().
+    for (int mode = 0; mode < 4; ++mode) {
+        QWidget host;
+        auto* search = new SearchLineEdit(&host);
+        search->setThemeContext(&ctx);
+        focusOffscreen(host, search);
+        QVERIFY(search->hasFocus());
+        QPointer<SearchLineEdit> searchGuard(search);
+        QPointer<PopupMenu> popupGuard = openSearchPopup(search);
+        QVERIFY(popupGuard != nullptr);
+
+        // Bump renderer registry revision so setAdaptiveHeight()'s ensureThemeCurrent(true) runs factory.
+        QVERIFY(registerFactory());
+        const int beforeCalls = factoryCalls;
+
+        const bool deleteHost = (mode == 1 || mode == 3);
+        const bool isWidth = (mode >= 2);
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (deleteHost) {
+                if (searchGuard)
+                    delete searchGuard.data();
+            } else if (popupGuard) {
+                delete popupGuard.data();
+            }
+        };
+
+        if (isWidth)
+            search->setPopupWidth(260);
+        else
+            search->setMaximumVisibleItems(2);
+
+        QCOMPARE(factoryCalls, beforeCalls + 1);
+        QVERIFY(popupGuard.isNull());
+        QCOMPARE(searchGuard.isNull(), deleteHost);
+    }
+
+    // 3. Reentrant replacement during setPopupStyle() and setPopupWidth() must NOT reposition/resize replacement.
+    {
+        QWidget host;
+        auto* search = new SearchLineEdit(&host);
+        search->setThemeContext(&ctx);
+        focusOffscreen(host, search);
+        QVERIFY(search->hasFocus());
+        QPointer<PopupMenu> originalPopup = openSearchPopup(search);
+        QVERIFY(originalPopup != nullptr);
+
+        QPointer<PopupMenu> replacedPopup;
+        const QPoint sentinelPos(13, 17);
+        const int beforeCalls = factoryCalls;
+        onFactoryCall = [&]() {
+            onFactoryCall = {};
+            if (originalPopup)
+                delete originalPopup.data();
+            replacedPopup = openSearchPopup(search);
+            if (replacedPopup)
+                replacedPopup->move(sentinelPos);
+        };
+
+        DefaultPopupMenuStyle st;
+        st.popupCornerRadius = 16;
+        search->setPopupStyle(st);
+        QVERIFY(factoryCalls >= beforeCalls + 1);
+        QVERIFY(replacedPopup != nullptr);
+        QVERIFY(replacedPopup != originalPopup);
+        QCOMPARE(replacedPopup->pos(), sentinelPos);
+
+        // Normal updates keep resizing and positioning intact.
+        const int widthBefore = replacedPopup->width();
+        search->setPopupWidth(320);
+        QVERIFY(replacedPopup->width() >= 320);
+        QVERIFY(replacedPopup->width() != widthBefore);
+        search->setMaximumVisibleItems(2);
+        QVERIFY(search->suggestionsVisible());
+        search->clearSuggestions();
+    }
 }
 
 QTEST_MAIN(TstStage4Theme)

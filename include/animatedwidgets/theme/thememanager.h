@@ -95,6 +95,7 @@ private:
     QVector<QPointer<ThemeScope>> m_scopes;
     bool m_destroying = false;
     bool m_inTransaction = false;
+    bool m_inRetry = false;
     bool m_hasPendingTheme = false;
     ThemePtr m_pendingTheme;
 };

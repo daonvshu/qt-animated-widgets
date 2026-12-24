@@ -12,6 +12,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
+#include <QPointer>
 #include <QVBoxLayout>
 
 class StylePreviewCanvas::BoundsOverlay : public QWidget {
@@ -97,9 +98,16 @@ bool StylePreviewCanvas::setPreviewTheme(const animatedwidgets::ThemePtr& theme,
 }
 
 bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
-    const QVector<animatedwidgets::ThemeBinding*> bindings =
+    const QVector<animatedwidgets::ThemeBinding*> rawBindings =
         animatedwidgets::ThemeBinding::collectSubtreeBindings(this);
-    for (animatedwidgets::ThemeBinding* binding : bindings) {
+    QVector<QPointer<animatedwidgets::ThemeBinding>> bindings;
+    bindings.reserve(rawBindings.size());
+    for (animatedwidgets::ThemeBinding* binding : rawBindings) {
+        if (binding)
+            bindings.append(binding);
+    }
+
+    for (const QPointer<animatedwidgets::ThemeBinding>& binding : bindings) {
         if (!binding)
             continue;
         if (!binding->isDirty() && !binding->isFailedForCurrentTarget() && binding->hasAppliedStyle())
@@ -108,9 +116,13 @@ bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
         animatedwidgets::ThemeCommitDiagnostic diag;
         binding->clearFailureState();
         const auto outcome = binding->syncNow(true, &diag);
+        if (outcome == animatedwidgets::ThemeBinding::SyncOutcome::Destroyed)
+            continue;
         if (outcome == animatedwidgets::ThemeBinding::SyncOutcome::Failed) {
             if (errorOut) {
-                const QString selector = diag.selector.isEmpty() ? binding->selector().toString() : diag.selector;
+                const QString selector = diag.selector.isEmpty()
+                    ? (binding ? binding->selector().toString() : QString())
+                    : diag.selector;
                 const QString field = diag.field.isEmpty() ? QStringLiteral("theme") : diag.field;
                 const QString reason = diag.reason.isEmpty()
                     ? QStringLiteral("Style commit failed")

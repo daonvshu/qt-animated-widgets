@@ -280,6 +280,8 @@ private slots:
     void crossContextAndFactoryReplacementRebindsOrigin();
     void invalidSetterAndRegistryValidationRejected();
     void runningAnimationContinuesAcrossAppearanceChange();
+    void effectChangedDestroyingOrMutatingHostDuringCommitAndSetter();
+    void nestedSamePropertySetterPreservesInnermostOverrideAndRollback();
 };
 
 void TstEffectTheme::effectRegistryBuiltInAndCustom() {
@@ -1564,6 +1566,179 @@ void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
     QVERIFY(sheen->progress() >= progressBefore);
     QCOMPARE(sheen->color(), QColor(Qt::red));
     QCOMPARE(sheen->width(), 0.55);
+}
+
+void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter() {
+    ThemeContext ctx;
+
+    auto makeSheenTheme = [&](const QString& id, const QColor& color, qreal width) {
+        ThemeBuilder builder = Theme::lightBuilder().setId(id);
+        builder.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+            r.addEffect(SheenSpecBuilder()
+                            .trigger(SheenEffect::Trigger::Manual)
+                            .color(color)
+                            .width(width)
+                            .duration(400)
+                            .build());
+        });
+        return builder.build(&ctx.effectSchemas());
+    };
+
+    const ThemePtr themeA = makeSheenTheme(QStringLiteral("lr02-a"), QColor(Qt::blue), 0.25);
+    const ThemePtr themeB = makeSheenTheme(QStringLiteral("lr02-b"), QColor(Qt::red), 0.50);
+    QVERIFY(themeA && themeB);
+    ctx.themeManager().setTheme(themeA);
+
+    // 1. Direct VisualEffect::changed slot destroys host during theme commit in-place update.
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        showOffscreen(*btn);
+        QPointer<FilledButton> btnGuard(btn);
+        SheenEffect* sheen = btn->surfacePipeline()->effect<SheenEffect>();
+        QVERIFY(sheen != nullptr);
+
+        QObject::connect(sheen, &VisualEffect::changed, this,
+                         [&]() {
+                             if (btnGuard)
+                                 delete btnGuard.data();
+                         },
+                         Qt::DirectConnection);
+
+        const ThemeCommitReport report = ctx.themeManager().setTheme(themeB);
+        QVERIFY(btnGuard.isNull());
+        QVERIFY(!report.partialFailure);
+    }
+
+    // 2. Direct VisualEffect::changed slot destroys host during public setSheenColor() override.
+    ctx.themeManager().setTheme(themeA);
+    {
+        auto* btn = new FilledButton();
+        btn->setThemeContext(&ctx);
+        showOffscreen(*btn);
+        QPointer<FilledButton> btnGuard(btn);
+        SheenEffect* sheen = btn->surfacePipeline()->effect<SheenEffect>();
+        QVERIFY(sheen != nullptr);
+
+        QObject::connect(sheen, &VisualEffect::changed, this,
+                         [&]() {
+                             if (btnGuard)
+                                 delete btnGuard.data();
+                         },
+                         Qt::DirectConnection);
+
+        btn->setSheenColor(QColor(Qt::yellow));
+        QVERIFY(btnGuard.isNull());
+    }
+
+    // 3. Direct VisualEffect::changed slot replaces the effect with a business-owned same-ID instance.
+    ctx.themeManager().setTheme(themeA);
+    {
+        FilledButton btn;
+        btn.setThemeContext(&ctx);
+        showOffscreen(btn);
+        SheenEffect* oldSheen = btn.surfacePipeline()->effect<SheenEffect>();
+        QVERIFY(oldSheen != nullptr);
+
+        bool replaced = false;
+        SheenEffect* businessSheen = nullptr;
+        QObject::connect(oldSheen, &VisualEffect::changed, this,
+                         [&]() {
+                             if (replaced)
+                                 return;
+                             replaced = true;
+                             auto custom = std::make_unique<SheenEffect>();
+                             custom->setColor(QColor(Qt::cyan));
+                             custom->setWidth(0.75);
+                             businessSheen = custom.get();
+                             btn.surfacePipeline()->addEffect(std::move(custom));
+                         },
+                         Qt::DirectConnection);
+
+        ctx.themeManager().setTheme(themeB);
+        QVERIFY(replaced);
+        QCOMPARE(btn.surfacePipeline()->effect<SheenEffect>(), businessSheen);
+        QCOMPARE(businessSheen->color(), QColor(Qt::cyan));
+        QCOMPARE(businessSheen->width(), 0.75);
+    }
+}
+
+void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollback() {
+    ThemeContext ctx;
+
+    auto makeSheenTheme = [&](const QString& id, const QColor& color) {
+        ThemeBuilder builder = Theme::lightBuilder().setId(id);
+        builder.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+            r.addEffect(SheenSpecBuilder()
+                            .trigger(SheenEffect::Trigger::Manual)
+                            .color(color)
+                            .duration(300)
+                            .build());
+        });
+        return builder.build(&ctx.effectSchemas());
+    };
+
+    const ThemePtr themeA = makeSheenTheme(QStringLiteral("lr07-a"), QColor(Qt::blue));
+    const ThemePtr themeB = makeSheenTheme(QStringLiteral("lr07-b"), QColor(Qt::magenta));
+    QVERIFY(themeA && themeB);
+    ctx.themeManager().setTheme(themeA);
+
+    // 1. Nested same-property setter: outer setSheenColor(red) triggers slot calling setSheenColor(green).
+    {
+        FilledButton btn;
+        btn.setThemeContext(&ctx);
+        showOffscreen(btn);
+        SheenEffect* sheen = btn.surfacePipeline()->effect<SheenEffect>();
+        QVERIFY(sheen != nullptr);
+
+        bool nestedFired = false;
+        QMetaObject::Connection conn = QObject::connect(
+            sheen, &VisualEffect::changed, this,
+            [&]() {
+                if (!nestedFired && sheen->color() == QColor(Qt::red)) {
+                    nestedFired = true;
+                    btn.setSheenColor(QColor(Qt::green));
+                }
+            },
+            Qt::DirectConnection);
+
+        btn.setSheenColor(QColor(Qt::red));
+        QObject::disconnect(conn);
+
+        QVERIFY(nestedFired);
+        QCOMPARE(sheen->color(), QColor(Qt::green));
+        // Subsequent theme switch must preserve innermost override (green), not outer (red).
+        ctx.themeManager().setTheme(themeB);
+        QCOMPARE(sheen->color(), QColor(Qt::green));
+    }
+
+    // 2. Nested resetEffectOverrides during outer setSheenColor(red) must not be overwritten back to red.
+    ctx.themeManager().setTheme(themeA);
+    {
+        FilledButton btn;
+        btn.setThemeContext(&ctx);
+        showOffscreen(btn);
+        SheenEffect* sheen = btn.surfacePipeline()->effect<SheenEffect>();
+        QVERIFY(sheen != nullptr);
+
+        bool resetFired = false;
+        QMetaObject::Connection conn = QObject::connect(
+            sheen, &VisualEffect::changed, this,
+            [&]() {
+                if (!resetFired && sheen->color() == QColor(Qt::red)) {
+                    resetFired = true;
+                    btn.resetEffectOverrides(SheenEffect::staticEffectId());
+                }
+            },
+            Qt::DirectConnection);
+
+        btn.setSheenColor(QColor(Qt::red));
+        QObject::disconnect(conn);
+
+        QVERIFY(resetFired);
+        ctx.themeManager().setTheme(themeB);
+        QCOMPARE(sheen->color(), QColor(Qt::magenta));
+    }
 }
 
 QTEST_MAIN(TstEffectTheme)

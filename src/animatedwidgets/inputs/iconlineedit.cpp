@@ -336,11 +336,17 @@ void IconLineEdit::setAnimationDuration(int duration) {
 }
 
 QSize IconLineEdit::sizeHint() const {
-    return expandHintForIcons(LineEdit::sizeHint());
+    const QSize baseHint = LineEdit::sizeHint();
+    if (!baseHint.isValid())
+        return baseHint;
+    return expandHintForIcons(baseHint);
 }
 
 QSize IconLineEdit::minimumSizeHint() const {
-    return expandHintForIcons(LineEdit::minimumSizeHint());
+    const QSize baseHint = LineEdit::minimumSizeHint();
+    if (!baseHint.isValid())
+        return baseHint;
+    return expandHintForIcons(baseHint);
 }
 
 QSize IconLineEdit::expandHintForIcons(QSize hint) const {
