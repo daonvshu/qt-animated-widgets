@@ -2,6 +2,7 @@
 
 #include "../utils/sliderstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
 #include "animatedwidgets/sliders/rangeslider.h"
 #include "animatedwidgets/sliders/slider.h"
 #include "animatedwidgets/sliders/slider2.h"
@@ -61,7 +62,7 @@ void SliderStyleProperties::slider2(StylePropertyBuilder& builder) {
     }
 
     SliderStyleBindings::add<animatedwidgets::Slider2>(builder);
-    builder.addGroups({P::glass()});
+    StyleWidgetBindings::effects<animatedwidgets::Slider2>(builder);
 }
 
 void SliderStyleProperties::rangeSlider(StylePropertyBuilder& builder) {
@@ -82,7 +83,7 @@ void SliderStyleProperties::rangeSlider(StylePropertyBuilder& builder) {
     }
 
     SliderStyleBindings::add<animatedwidgets::RangeSlider>(builder);
-    builder.addGroups({P::glass()});
+    StyleWidgetBindings::effects<animatedwidgets::RangeSlider>(builder);
 }
 
 StylePropertyGroup SliderStyleProperties::nativeRange() {

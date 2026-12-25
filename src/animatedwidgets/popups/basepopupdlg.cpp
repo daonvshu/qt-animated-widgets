@@ -1,5 +1,5 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
-#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include <QPointer>
 
@@ -179,21 +179,21 @@ void BasePopupDlg::setVisible(bool visible) {
         ensureShadowSizeExpanded();
         placePopup();
         d->m_placedBeforeShow = true;
-        if (isGlassEnabled()) {
+        if (effects()->isGlassEnabled()) {
             const QRect targetGeometry = geometry();
             const QRect startGeometry = d->m_animation
                 ? d->m_animation->startGeometry(this, arrowEdgeAlign, targetGeometry)
                 : targetGeometry;
             const QRect sweptBody = bodyRectForPopupRect(targetGeometry).united(bodyRectForPopupRect(startGeometry));
             // Capture before the native window becomes visible so screen capture never includes this popup.
-            if (GlassSurface* glass = glassSurface())
+            if (GlassSurface* glass = effects()->glassSurface())
                 glass->preparePopupBackdrop(sweptBody);
             else
                 return;
         }
     } else if (!visible) {
         d->m_placedBeforeShow = false;
-        if (GlassSurface* glass = surfacePipeline()->glass(false))
+        if (GlassSurface* glass = effects()->glassSurface(false))
             glass->clearPopupDesktopBackdrop();
     }
     ShadowWidget::setVisible(visible);
@@ -292,7 +292,7 @@ QRect BasePopupDlg::hostWindowRectForPlacement(const QRect& screenRect) const {
         return nullptr;
     };
 
-    QWidget* host = resolveHost(glassBackdropOwner());
+    QWidget* host = resolveHost(effects()->glassBackdropOwner());
     if (!host)
         host = resolveHost(d->m_anchorTarget);
     if (!host)
@@ -439,8 +439,10 @@ void BasePopupDlg::showEvent(QShowEvent* event) {
     if (d->m_animation)
         d->m_animation->prepareShow(this, targetEdge, targetGeometry);
     ShadowWidget::showEvent(event);
-    if (isGlassEnabled())
-        glassSurface()->refreshBackdropNow();
+    if (effects()->isGlassEnabled()) {
+        if (GlassSurface* glass = effects()->glassSurface())
+            glass->refreshBackdropNow();
+    }
     QTimer::singleShot(0, this, [this, targetEdge, targetGeometry, generation] {
         if (isVisible() && !d->m_closing && d->m_animation && generation == d->m_showGeneration)
             d->m_animation->show(this, targetEdge, targetGeometry, [] {});

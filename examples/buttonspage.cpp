@@ -3,6 +3,8 @@
 
 #include "animatedwidgets/buttons/buttonrenderer.h"
 #include "animatedwidgets/buttons/buttonstatestyle.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
 #include <QIcon>
@@ -52,7 +54,7 @@ ButtonsPage::ButtonsPage(QWidget* parent)
     const auto renderer = QSharedPointer<DashedBadgeRenderer>::create();
     ui.borderedBadge->setButtonRenderer(renderer);
     ui.outlineBadge->setButtonRenderer(renderer);
-    ui.borderedBadge->setSheenEnabled(true);
+    ui.borderedBadge->effects()->setEnabled<aw::SheenEffect>(true);
 
     const QVector<QPushButton*> textButtons = {ui.filledInteractive, ui.filledChecked,    ui.filledDisabled,      ui.outlineInteractive,
                                                ui.outlineChecked,    ui.outlineDisabled,  ui.borderedInteractive, ui.borderedChecked,

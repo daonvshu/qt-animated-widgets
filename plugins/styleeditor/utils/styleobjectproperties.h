@@ -82,6 +82,51 @@ public:
         builder.add(property);
     }
 
+    template <typename Widget, typename Enum, typename Getter, typename Setter>
+    static void enumMethod(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
+                           Getter getter, Setter setter, const QList<animatedwidgets::styleeditor::StyleEnumOption>& options,
+                           const QString& setterCode) {
+        auto* widget = qobject_cast<Widget*>(builder.object());
+        auto* defaults = qobject_cast<Widget*>(builder.defaults());
+        if (!widget || !defaults)
+            return;
+
+        animatedwidgets::styleeditor::StyleProperty property;
+        property.name = name;
+        property.group = group;
+        property.label = label;
+        property.type = animatedwidgets::styleeditor::StylePropertyType::Enum;
+        for (const auto& option : options) {
+            property.enumNames.append(option.name);
+            property.enumExpressions.append(option.expression);
+            if (int(getter(widget)) == option.value)
+                property.value = option.name;
+            if (int(getter(defaults)) == option.value)
+                property.defaultValue = option.name;
+        }
+        property.apply = [target = QPointer<Widget>(widget), setter, options](const QVariant& value) {
+            if (!target)
+                return;
+            for (const auto& option : options) {
+                if (option.name == value.toString()) {
+                    setter(target.data(), static_cast<Enum>(option.value));
+                    return;
+                }
+            }
+        };
+        property.codeExpression = [options](const QVariant& value) {
+            for (const auto& option : options) {
+                if (option.name == value.toString())
+                    return option.expression;
+            }
+            return QString();
+        };
+        property.codeStatement = [setterCode, expr = property.codeExpression](const QVariant& value) {
+            return QStringLiteral("widget->%1;\n").arg(setterCode.arg(expr(value)));
+        };
+        builder.add(property);
+    }
+
     template <typename Widget, typename Style, typename Value, typename Getter, typename Setter>
     static void add(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
                     Value Style::* member, Getter getter, Setter setter, const QString& getterCode, const QString& setterCode,

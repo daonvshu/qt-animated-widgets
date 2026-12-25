@@ -1,4 +1,5 @@
 #include "animatedwidgets/inputs/searchlineedit.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
@@ -349,15 +350,9 @@ void SearchLineEdit::setPopupScrollBarStyleSheet(const QString& styleSheet) {
         d->popup->setScrollBarStyleSheet(styleSheet);
 }
 
-void SearchLineEdit::setGlassStyle(const GlassStyle& style) {
-    IconLineEdit::setGlassStyle(style);
-    if (d->popup)
-        d->popup->setInheritedGlassBase(style);
-}
-
 void SearchLineEdit::onThemeGlassChanged() {
     if (d->popup)
-        d->popup->setInheritedGlassBase(glassStyle());
+        d->popup->setInheritedGlassBase(effects()->glassStyle());
 }
 
 void SearchLineEdit::ensurePopup() {
@@ -382,11 +377,11 @@ void SearchLineEdit::ensurePopup() {
         || !selfGuard || !popupGuard || d->popup != popupGuard) {
         return;
     }
-    d->popup->setGlassBackdropOwner(this);
+    d->popup->effects()->setGlassBackdropOwner(this);
     if (const ThemeBinding* binding = themeBinding(); binding && binding->explicitContext())
         d->popup->setThemeContext(binding->explicitContext());
-    if (isGlassEnabled())
-        d->popup->setInheritedGlassBase(glassStyle());
+    if (effects()->isGlassEnabled())
+        d->popup->setInheritedGlassBase(effects()->glassStyle());
     applyPopupStyle();
     if (d->m_popupScrollBarStyle)
         d->popup->setScrollBarStyle(*d->m_popupScrollBarStyle);

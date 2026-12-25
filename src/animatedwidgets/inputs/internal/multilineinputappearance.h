@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/core/valuetransition.h"
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
@@ -28,7 +28,6 @@ class QWidget;
 namespace animatedwidgets {
 
 class EffectRegistry;
-class GlassSurface;
 class SurfacePipeline;
 class ThemeContext;
 
@@ -66,9 +65,9 @@ public:
     void clearCornerRadiusOverride();
     void clearBorderWidthOverride();
     void clearAnimationDurationOverride();
-    void clearGlassOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     bool hasError() const;
     bool setHasError(bool error);
@@ -124,30 +123,6 @@ public:
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
 
-    GlassStyle glassStyle() const;
-    void setGlassStyle(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
     void refreshGlassBackdrop() override;
 
 private:
@@ -159,7 +134,6 @@ private:
                                           bool immediate, bool forceFullSync,
                                           bool forceRendererRebind, bool forceEffectsRebind,
                                           QString* errorOut) override;
-    GlassSurface* ensureGlassInitialized();
     void updateVisuals();
 
     void initializeScrollBars();
@@ -184,6 +158,7 @@ private:
     std::unique_ptr<SurfacePipeline> m_pipeline;
     ThemeBinding* m_themeBinding = nullptr;
     PipelineEffectSync m_effectSync;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
 

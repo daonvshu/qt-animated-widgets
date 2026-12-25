@@ -7,6 +7,7 @@
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
 #include "animatedwidgets/labels/tagwidget.h"
@@ -247,7 +248,7 @@ void GlassPage::applySettings() {
         card->setShadowVisible(shadowVisible);
         card->setBackgroundColor(cardBg);
         card->setBorderColor(cardBorder);
-        card->setGlassStyle(style);
+        card->effects()->setGlass(style);
         for (auto* label : card->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
             QPalette pal = label->palette();
             pal.setColor(QPalette::WindowText, textColor);
@@ -255,13 +256,13 @@ void GlassPage::applySettings() {
         }
     }
 
-    m_filledButton->setGlassStyle(style);
+    m_filledButton->effects()->setGlass(style);
     m_filledButton->setBackgroundNormal(QColor(52, 120, 246, qMin(255, alpha + 70)));
-    m_borderedButton->setGlassStyle(style);
+    m_borderedButton->effects()->setGlass(style);
     m_borderedButton->setBackgroundNormal(controlBg);
     m_borderedButton->setBorderNormal(controlBorder);
     m_borderedButton->setContentNormal(textColor);
-    m_outlineButton->setGlassStyle(style);
+    m_outlineButton->effects()->setGlass(style);
     m_outlineButton->setBorderNormal(controlBorder);
     m_outlineButton->setContentNormal(textColor);
 
@@ -270,18 +271,18 @@ void GlassPage::applySettings() {
         m_tagWidget->setTagRenderer(tagRenderer);
     else
         m_tagWidget->resetTagRenderer();
-    m_tagWidget->setGlassStyle(style);
+    m_tagWidget->effects()->setGlass(style);
     m_tagWidget->setBackground(controlBg);
     m_tagWidget->setBorder(controlBorder);
     m_tagWidget->setContent(textColor);
 
-    m_lineEdit->setGlassStyle(style);
+    m_lineEdit->effects()->setGlass(style);
     m_lineEdit->setBackgroundNormal(controlBg);
     m_lineEdit->setBackgroundFocus(controlBg);
     m_lineEdit->setBorderNormal(controlBorder);
     m_lineEdit->setTextColor(textColor);
 
-    m_spinBox->setGlassStyle(style);
+    m_spinBox->effects()->setGlass(style);
     m_spinBox->setBackgroundNormal(controlBg);
     m_spinBox->setBackgroundFocus(controlBg);
     m_spinBox->setBorderNormal(controlBorder);
@@ -296,7 +297,7 @@ void GlassPage::applySettings() {
     popupListStyle.itemHoverBackground = dark ? QColor(255, 255, 255, 28) : QColor(15, 23, 42, 22);
     popupListStyle.itemSelectedBackground = dark ? QColor(96, 165, 250, 72) : QColor(52, 120, 246, 52);
 
-    m_comboBox->setGlassStyle(style);
+    m_comboBox->effects()->setGlass(style);
     m_comboBox->setBackgroundNormal(controlBg);
     m_comboBox->setBackgroundFocus(controlBg);
     m_comboBox->setBorderNormal(controlBorder);
@@ -304,7 +305,7 @@ void GlassPage::applySettings() {
     m_comboBox->setPopupStyle(popupStyle);
     m_comboBox->setPopupListStyle(popupListStyle);
 
-    m_multiCombo->setGlassStyle(style);
+    m_multiCombo->effects()->setGlass(style);
     m_multiCombo->setBackgroundNormal(controlBg);
     m_multiCombo->setBackgroundFocus(controlBg);
     m_multiCombo->setBorderNormal(controlBorder);

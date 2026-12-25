@@ -1,6 +1,8 @@
 #include "scrollbarstyleproperties.h"
 
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
+#include "animatedwidgets/scrollbars/scrollbar.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -13,6 +15,7 @@ void ScrollBarStyleProperties::scrollBar(StylePropertyBuilder& builder) {
         geometry(),
         animation()
     });
+    StyleWidgetBindings::visualEffects<animatedwidgets::ScrollBar>(builder);
 }
 
 StylePropertyGroup ScrollBarStyleProperties::interaction() {

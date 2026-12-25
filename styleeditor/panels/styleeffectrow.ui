@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>StyleEffectRow</class>
+ <widget class="QWidget" name="StyleEffectRow">
+  <property name="styleSheet">
+   <string notr="true">QWidget#StyleEffectRow {
+    background: transparent;
+}
+
+#StyleEffectRow QLabel#nameLabel {
+    font-size: 11px;
+    background: transparent;
+}
+
+#StyleEffectRow animatedwidgets--HoverIconButton {
+    qproperty-animateContentColor: true;
+    qproperty-iconHint: true;
+    qproperty-cornerRadius: 4;
+}</string>
+  </property>
+  <layout class="QHBoxLayout" name="rowLayout" stretch="1,0,0">
+   <property name="spacing">
+    <number>4</number>
+   </property>
+   <property name="leftMargin">
+    <number>4</number>
+   </property>
+   <property name="topMargin">
+    <number>3</number>
+   </property>
+   <property name="rightMargin">
+    <number>4</number>
+   </property>
+   <property name="bottomMargin">
+    <number>3</number>
+   </property>
+   <item>
+    <widget class="QLabel" name="nameLabel">
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+       <horstretch>0</horstretch>
+       <verstretch>0</verstretch>
+      </sizepolicy>
+     </property>
+     <property name="text">
+      <string>Effect</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="aw::HoverIconButton" name="settingsButton">
+     <property name="minimumSize">
+      <size>
+       <width>24</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>24</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="iconSize">
+      <size>
+       <width>13</width>
+       <height>13</height>
+      </size>
+     </property>
+     <property name="icon">
+      <iconset resource="../resources/styleeditor.qrc">
+       <normaloff>:/styleeditor/icons/settings.svg</normaloff>:/styleeditor/icons/settings.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Configure effect settings</string>
+     </property>
+     <property name="accessibleName">
+      <string>Configure effect</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="aw::HoverIconButton" name="removeButton">
+     <property name="minimumSize">
+      <size>
+       <width>22</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>22</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="iconSize">
+      <size>
+       <width>12</width>
+       <height>12</height>
+      </size>
+     </property>
+     <property name="icon">
+      <iconset resource="../resources/styleeditor.qrc">
+       <normaloff>:/styleeditor/icons/close.svg</normaloff>:/styleeditor/icons/close.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Remove effect</string>
+     </property>
+     <property name="accessibleName">
+      <string>Remove effect</string>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>aw::HoverIconButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/hovericonbutton.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="../resources/styleeditor.qrc"/>
+ </resources>
+ <connections/>
+</ui>

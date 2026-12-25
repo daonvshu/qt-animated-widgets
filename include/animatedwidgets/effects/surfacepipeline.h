@@ -74,6 +74,7 @@ public:
                                         ThemeEffectOrigin origin = {});
     bool removeEffect(const QString& id);
     bool removeThemeManagedEffect(const QString& id);
+    bool clearThemeManagedEffects();
     void clearEffects();
     VisualEffect* effect(const QString& id) const;
     QVector<VisualEffect*> effects() const;

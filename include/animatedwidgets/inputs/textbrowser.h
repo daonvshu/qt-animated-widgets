@@ -1,6 +1,5 @@
 #pragma once
 
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
@@ -14,8 +13,7 @@
 
 namespace animatedwidgets {
 
-class GlassSurface;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 
@@ -55,16 +53,6 @@ class TextBrowser : public QTextBrowser {
     Q_PROPERTY(int scrollBarAutoHideDelay READ scrollBarAutoHideDelay WRITE setScrollBarAutoHideDelay)
     Q_PROPERTY(int scrollBarAutoHideAnimationDuration READ scrollBarAutoHideAnimationDuration WRITE setScrollBarAutoHideAnimationDuration)
     Q_PROPERTY(double scrollBarIdleOpacity READ scrollBarIdleOpacity WRITE setScrollBarIdleOpacity)
-    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
-    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
-    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
-    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
-    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
-    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
-    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
-    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
-    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
-    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
@@ -87,9 +75,9 @@ public:
     void clearCornerRadiusOverride();
     void clearBorderWidthOverride();
     void clearAnimationDurationOverride();
-    void clearGlassOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     bool hasError() const;
     void setHasError(bool error);
@@ -181,31 +169,6 @@ public:
     double scrollBarIdleOpacity() const;
     void setScrollBarIdleOpacity(double value);
 
-    GlassStyle glassStyle() const;
-    void setGlassStyle(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
-    void refreshGlassBackdrop();
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 

@@ -10,7 +10,7 @@ class StylePopupDialog : public animatedwidgets::BasePopupDlg {
 public:
     explicit StylePopupDialog(QWidget* parent = nullptr);
 
-    void showDialog();
+    virtual void showDialog();
 
 signals:
     void finished(int result);

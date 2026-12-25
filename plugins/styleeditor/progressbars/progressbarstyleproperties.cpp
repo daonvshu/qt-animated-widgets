@@ -2,6 +2,7 @@
 
 #include "../utils/progressbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
 #include "animatedwidgets/progressbars/progressbar2.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
@@ -23,7 +24,7 @@ void ProgressBarStyleProperties::progressBar2(StylePropertyBuilder& builder) {
     });
 
     ProgressBarStyleBindings::add<animatedwidgets::ProgressBar2>(builder);
-    builder.addGroups({P::glass()});
+    StyleWidgetBindings::effects<animatedwidgets::ProgressBar2>(builder);
 }
 
 StylePropertyGroup ProgressBarStyleProperties::content() {

@@ -72,6 +72,9 @@ add_executable(animatedwidgets-styleeditor
     dialogs/stylesurfacefillpopup.h
     dialogs/stylesurfacefillpopup.cpp
     dialogs/stylesurfacefillpopup.ui
+    dialogs/styleeffectpopup.h
+    dialogs/styleeffectpopup.cpp
+    dialogs/styleeffectpopup.ui
     dialogs/colorpickerdialog.h
     dialogs/colorpickerdialog.cpp
     dialogs/colorpickerdialog.ui
@@ -101,6 +104,11 @@ add_executable(animatedwidgets-styleeditor
     panels/stylepropertytreeadapter.cpp
     panels/stylepropertygrouprow.h
     panels/stylepropertygrouprow.cpp
+    panels/styleeffectrow.h
+    panels/styleeffectrow.cpp
+    panels/styleeffectrow.ui
+    panels/styleeffectaddrow.h
+    panels/styleeffectaddrow.cpp
     panels/stylepreviewpanel.h
     panels/stylepreviewpanel.cpp
     panels/stylepreviewpanel.ui

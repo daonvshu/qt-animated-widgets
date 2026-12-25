@@ -1,6 +1,7 @@
 #include "animatedwidgets/shadow/shadowwidget.h"
 
 #include "animatedwidgets/effects/dropshadoweffect.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/shadow/internal/shadowsurfacestylepainter.h"
@@ -27,6 +28,7 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
     explicit Private(ShadowWidget* owner)
         : m_owner(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
         m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
             glass.setTargetRectProvider([owner] {
@@ -34,6 +36,13 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
                 return QRectF(owner->rect().adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom()));
             });
         });
+
+        SurfaceEffectsBridge::Options opts;
+        opts.effectSync = &m_effectSync;
+        opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
+        opts.onGlassChanged = [owner] { owner->onThemeGlassChanged(); };
+        opts.protectedEffectIds.insert(DropShadowEffect::staticEffectId());
+        SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
     }
 
     const EffectRegistry& effectRegistry() const {
@@ -56,35 +65,8 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
     }
 
     void refreshGlassBackdrop() override {
-        m_owner->refreshGlassBackdrop();
-    }
-
-    GlassSurface* ensureGlassInitialized() {
-        return PipelineEffectSync::ensureGlassInitialized(m_pipeline.get(), m_themeBinding);
-    }
-
-    void setEffectEnabledWithThemeSync(const QString& effectId, bool enabled) {
-        if (enabled && m_pipeline->isThemeEffectSuppressed(effectId))
-            return;
-
-        if (enabled && !m_pipeline->effect(effectId)
-            && m_themeBinding && !m_themeBinding->isApplying()
-            && (m_themeBinding->hasAppliedStyle() || m_themeBinding->isDirty())) {
-            const std::optional<bool> previousEnabled = m_effectSync.enabledOverride(effectId);
-            m_effectSync.recordEnabledOverride(effectId, true);
-            m_themeBinding->markEffectsDirty();
-            const ThemeBinding::SyncOutcome outcome = m_themeBinding->syncNow(true);
-            if (outcome == ThemeBinding::SyncOutcome::Destroyed)
-                return;
-            if (outcome == ThemeBinding::SyncOutcome::Failed) {
-                m_effectSync.restoreEnabledOverride(effectId, previousEnabled);
-                return;
-            }
-            if (m_pipeline->effect(effectId) || m_themeBinding->hasAppliedStyle())
-                return;
-        }
-
-        m_effectSync.setEnabledOverride(m_pipeline.get(), effectId, enabled, effectRegistry());
+        if (m_effects)
+            m_effects->refreshGlassBackdrop();
     }
 
     ResolvedStyle captureThemeDefaults() const override {
@@ -268,6 +250,7 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
     QMargins m_lastShadowMargins;
     std::unique_ptr<SurfacePipeline> m_pipeline;
     PipelineEffectSync m_effectSync;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
@@ -302,6 +285,7 @@ void ShadowWidget::initThemeBinding() {
     if (d->m_themeBinding)
         return;
     d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(themeFamily(), themeVariant()), d.get());
+    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
 bool ShadowWidget::isApplyingTheme() const {
@@ -325,25 +309,6 @@ bool ShadowWidget::ensureThemeCurrent(bool immediate) const {
 
 void ShadowWidget::setSuppressShadowOverrideRecording(bool suppress) {
     d->m_suppressShadowOverrideRecording = suppress;
-}
-
-bool ShadowWidget::isManagedEffectEnabled(const QString& effectId) const {
-    return d->m_effectSync.isEffectEnabled(d->m_pipeline.get(), effectId);
-}
-
-void ShadowWidget::setManagedEffectEnabled(const QString& effectId, bool enabled) {
-    d->setEffectEnabledWithThemeSync(effectId, enabled);
-}
-
-QVariant ShadowWidget::managedEffectProperty(const QString& effectId, const QString& propertyName,
-                                             const QVariant& defaultValue) const {
-    return d->m_effectSync.propertyValue(d->m_pipeline.get(), effectId, propertyName, defaultValue);
-}
-
-bool ShadowWidget::setManagedEffectProperty(const QString& effectId, const QString& propertyName,
-                                            const QVariant& value) {
-    return d->m_effectSync.setPropertyOverride(d->m_pipeline.get(), effectId, propertyName, value,
-                                               d->effectRegistry());
 }
 
 QString ShadowWidget::themeFamily() const {
@@ -414,13 +379,8 @@ void ShadowWidget::resetThemeOverrides() {
         if (!selfGuard)
             return;
     }
-    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
-        const QVector<VisualEffect*> current = d->m_pipeline->effects();
-        for (VisualEffect* effect : current) {
-            if (effect && d->m_pipeline->isThemeManagedEffect(effect->effectId()))
-                d->m_pipeline->removeThemeManagedEffect(effect->effectId());
-        }
-    }
+    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle()))
+        d->m_pipeline->clearThemeManagedEffects();
 }
 
 void ShadowWidget::clearShadowOverride() {
@@ -428,13 +388,6 @@ void ShadowWidget::clearShadowOverride() {
         return;
     d->m_themeBinding->editExplicitOverrides(
         [](StyleRulePatch& patch) { patch.shadow() = ShadowPatch{}; }, true);
-}
-
-void ShadowWidget::clearGlassOverride() {
-    if (!d->m_themeBinding)
-        return;
-    d->m_themeBinding->editExplicitOverrides(
-        [](StyleRulePatch& patch) { patch.glass() = GlassPatch{}; }, true);
 }
 
 void ShadowWidget::clearRendererOverride() {
@@ -445,26 +398,8 @@ void ShadowWidget::clearRendererOverride() {
         [](StyleRulePatch& patch) { patch.renderer() = PatchValue<RendererSpec>::inherit(); }, true);
 }
 
-void ShadowWidget::resetEffectOverrides(const QString& effectId) {
-    const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
-    QPointer<ShadowWidget> selfGuard(this);
-    if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
-        if (cleared)
-            d->m_themeBinding->markEffectsDirty();
-        if (d->m_themeBinding->hasAppliedStyle()) {
-            d->m_themeBinding->syncNow(true);
-            return;
-        }
-        if (d->m_themeBinding->isDirty()) {
-            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
-            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
-                return;
-            if (d->m_themeBinding->hasAppliedStyle())
-                return;
-        }
-    }
-    if (cleared && d->m_pipeline && d->m_pipeline->isThemeManagedEffect(effectId))
-        d->m_pipeline->removeThemeManagedEffect(effectId);
+SurfaceEffects* ShadowWidget::effects() const {
+    return d->m_effects.get();
 }
 
 void ShadowWidget::setSurfaceRenderer(const RendererPtr& renderer) {
@@ -584,239 +519,25 @@ DropShadowEffect* ShadowWidget::dropShadowEffect() const {
     return d->m_pipeline->effect<DropShadowEffect>();
 }
 
-GlassStyle ShadowWidget::glassStyle() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->glassStyle() : GlassStyle{};
-}
-
-void ShadowWidget::setGlassStyle(const GlassStyle& style) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const ResolvedGlass sanitized = PipelineEffectSync::sanitizedResolvedGlass(style);
-        d->m_themeBinding->editExplicitOverrides(
-            [sanitized](StyleRulePatch& patch) { patch.glass() = GlassPatch::replace(sanitized); }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && style == GlassStyle{})
-        return;
-    d->m_pipeline->glass(true)->setGlassStyle(style);
-}
-
 void ShadowWidget::setInheritedGlassBase(const GlassStyle& style) {
-    const GlassStyle previousGlass = glassStyle();
+    const GlassStyle previousGlass = d->m_effects->glassStyle();
     const ResolvedGlass sanitized = PipelineEffectSync::sanitizedResolvedGlass(style);
     if (d->m_themeBinding) {
         d->m_themeBinding->setDefaultGlass(sanitized);
         if (d->m_themeBinding->hasAppliedStyle()) {
             const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
-            if (outcome == ThemeBinding::SyncOutcome::Applied && isVisible() && isGlassEnabled())
+            if (outcome == ThemeBinding::SyncOutcome::Applied && isVisible() && d->m_pipeline->isGlassEnabled())
                 d->m_themeBinding->scheduleDeferredGlassRefresh();
             return;
         }
         const ResolvedGlass merged = PipelineEffectSync::mergeGlassPatch(
             sanitized, d->m_themeBinding->explicitOverrides().glass());
-        if (PipelineEffectSync::applyGlass(d->m_pipeline.get(), merged, true) || glassStyle() != previousGlass)
+        if (PipelineEffectSync::applyGlass(d->m_pipeline.get(), merged, true) || d->m_effects->glassStyle() != previousGlass)
             onThemeGlassChanged();
         return;
     }
-    if (PipelineEffectSync::applyGlass(d->m_pipeline.get(), sanitized, true) || glassStyle() != previousGlass)
+    if (PipelineEffectSync::applyGlass(d->m_pipeline.get(), sanitized, true) || d->m_effects->glassStyle() != previousGlass)
         onThemeGlassChanged();
-}
-
-bool ShadowWidget::isGlassEnabled() const {
-    return d->m_pipeline->isGlassEnabled();
-}
-
-void ShadowWidget::setGlassEnabled(bool enabled) {
-    const bool needsInitialSync =
-        enabled && !d->m_pipeline->hasGlass()
-        && d->m_themeBinding && !d->m_themeBinding->isApplying()
-        && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
-    QPointer<ShadowWidget> selfGuard(this);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; },
-            needsInitialSync);
-        if (!selfGuard)
-            return;
-    }
-    if (!enabled && !d->m_pipeline->hasGlass())
-        return;
-    if (needsInitialSync && d->m_pipeline->hasGlass() && d->m_pipeline->isGlassEnabled() == enabled)
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEnabled(enabled);
-}
-
-double ShadowWidget::glassBlurRadius() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->blurRadius() : GlassStyle{}.blurRadius;
-}
-
-void ShadowWidget::setGlassBlurRadius(double radius) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().blurRadius = clamped; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(radius + 1.0, GlassStyle{}.blurRadius + 1.0))
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setBlurRadius(radius);
-}
-
-double ShadowWidget::glassDownsampleRatio() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->downsampleRatio() : GlassStyle{}.downsampleRatio;
-}
-
-void ShadowWidget::setGlassDownsampleRatio(double ratio) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().downsampleRatio = clamped; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(ratio + 1.0, GlassStyle{}.downsampleRatio + 1.0))
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setDownsampleRatio(ratio);
-}
-
-QColor ShadowWidget::glassTint() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->tint() : GlassStyle{}.tint;
-}
-
-void ShadowWidget::setGlassTint(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().tint = color; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.tint)
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setTint(color);
-}
-
-double ShadowWidget::glassSaturation() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->saturation() : GlassStyle{}.saturation;
-}
-
-void ShadowWidget::setGlassSaturation(double saturation) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().saturation = clamped; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(saturation + 1.0, GlassStyle{}.saturation + 1.0))
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setSaturation(saturation);
-}
-
-double ShadowWidget::glassBrightness() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->brightness() : GlassStyle{}.brightness;
-}
-
-void ShadowWidget::setGlassBrightness(double brightness) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().brightness = clamped; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(brightness + 1.0, GlassStyle{}.brightness + 1.0))
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setBrightness(brightness);
-}
-
-double ShadowWidget::glassHue() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->hueDegrees() : GlassStyle{}.hueDegrees;
-}
-
-void ShadowWidget::setGlassHue(double degrees) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().hueDegrees = clamped; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && qFuzzyCompare(degrees + 1.0, GlassStyle{}.hueDegrees + 1.0))
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setHueDegrees(degrees);
-}
-
-bool ShadowWidget::glassEdgeHighlight() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->edgeHighlight() : GlassStyle{}.edgeHighlight;
-}
-
-void ShadowWidget::setGlassEdgeHighlight(bool enabled) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().edgeHighlight = enabled; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && enabled == GlassStyle{}.edgeHighlight)
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEdgeHighlight(enabled);
-}
-
-QColor ShadowWidget::glassEdgeHighlightColor() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->edgeHighlightColor() : GlassStyle{}.edgeHighlightColor;
-}
-
-void ShadowWidget::setGlassEdgeHighlightColor(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().edgeHighlightColor = color; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && color == GlassStyle{}.edgeHighlightColor)
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setEdgeHighlightColor(color);
-}
-
-bool ShadowWidget::isGlassRealtime() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->isRealtime() : GlassStyle{}.realtime;
-}
-
-void ShadowWidget::setGlassRealtime(bool realtime) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [realtime](StyleRulePatch& patch) { patch.glass().realtime = realtime; }, false);
-    }
-    if (!d->m_pipeline->hasGlass() && realtime == GlassStyle{}.realtime)
-        return;
-    if (GlassSurface* glass = d->ensureGlassInitialized())
-        glass->setRealtime(realtime);
-}
-
-GlassSurface* ShadowWidget::glassSurface() const {
-    return d->ensureGlassInitialized();
-}
-
-SurfacePipeline* ShadowWidget::surfacePipeline() const {
-    return d->m_pipeline.get();
-}
-
-QWidget* ShadowWidget::glassBackdropOwner() const {
-    const GlassSurface* glass = d->m_pipeline->glass(false);
-    return glass ? glass->backdropOwner() : nullptr;
-}
-
-void ShadowWidget::setGlassBackdropOwner(QWidget* owner) {
-    if (!owner && !d->m_pipeline->hasGlass())
-        return;
-    d->m_pipeline->glass(true)->setBackdropOwner(owner);
-}
-
-void ShadowWidget::refreshGlassBackdrop() {
-    if (GlassSurface* glass = d->m_pipeline->glass(false))
-        glass->refreshBackdrop();
 }
 
 bool ShadowWidget::isArrowVisible() const {

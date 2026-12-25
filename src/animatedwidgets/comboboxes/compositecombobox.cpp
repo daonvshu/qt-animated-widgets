@@ -1,6 +1,7 @@
 #include "animatedwidgets/comboboxes/compositecombobox.h"
 
 #include "animatedwidgets/comboboxes/combobox.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 
 #include <QPointer>
 
@@ -34,9 +35,9 @@ CompositeComboBox::CompositeComboBox(QWidget* parent)
     connect(d->m_editor, &ComboBox::popupAboutToShow, this, [this](PopupMenu* popup) {
         d->m_activePopup = popup;
         if (popup) {
-            popup->setGlassBackdropOwner(this);
-            if (isGlassEnabled())
-                popup->setInheritedGlassBase(glassStyle());
+            popup->effects()->setGlassBackdropOwner(this);
+            if (effects()->isGlassEnabled())
+                popup->setInheritedGlassBase(effects()->glassStyle());
         }
         emit popupAboutToShow(popup);
     });
@@ -165,10 +166,9 @@ void CompositeComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet) {
     d->m_editor->setPopupScrollBarStyleSheet(styleSheet);
 }
 
-void CompositeComboBox::setGlassStyle(const GlassStyle& style) {
-    CompositeInputBase::setGlassStyle(style);
+void CompositeComboBox::onGlassChanged() {
     if (d->m_activePopup)
-        d->m_activePopup->setInheritedGlassBase(style);
+        d->m_activePopup->setInheritedGlassBase(effects()->glassStyle());
 }
 
 } // namespace animatedwidgets

@@ -15,8 +15,7 @@
 namespace animatedwidgets {
 
 class DropShadowEffect;
-class GlassSurface;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 struct ResolvedStyle;
@@ -25,16 +24,6 @@ struct StyleDiff;
 class ShadowWidget : public QWidget {
     Q_OBJECT
     Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
-    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
-    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
-    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
-    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
-    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
-    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
-    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
-    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
-    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
-    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     using RendererPtr = QSharedPointer<const ShadowSurfaceRenderer>;
@@ -55,9 +44,9 @@ public:
 
     void resetThemeOverrides();
     void clearShadowOverride();
-    void clearGlassOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     QColor shadowColor() const;
     void setShadowColor(const QColor& color);
@@ -72,35 +61,8 @@ public:
     Qt::Edges shadowEdges() const;
     DropShadowEffect* dropShadowEffect() const;
 
-    GlassStyle glassStyle() const;
-    virtual void setGlassStyle(const GlassStyle& style);
     // Sets fallback glass defaults inherited from a host control without locking theme or explicit overrides.
     void setInheritedGlassBase(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
-    QWidget* glassBackdropOwner() const;
-    void setGlassBackdropOwner(QWidget* owner);
-    void refreshGlassBackdrop();
 
     bool isArrowVisible() const;
     void showArrow(bool show = true);
@@ -117,13 +79,6 @@ protected:
     void setThemeAnchorWidget(QWidget* anchor);
     bool ensureThemeCurrent(bool immediate = true) const;
     void setSuppressShadowOverrideRecording(bool suppress);
-
-    bool isManagedEffectEnabled(const QString& effectId) const;
-    void setManagedEffectEnabled(const QString& effectId, bool enabled);
-    QVariant managedEffectProperty(const QString& effectId, const QString& propertyName,
-                                   const QVariant& defaultValue) const;
-    bool setManagedEffectProperty(const QString& effectId, const QString& propertyName,
-                                  const QVariant& value);
 
     virtual QString themeFamily() const;
     virtual QString themeVariant() const;

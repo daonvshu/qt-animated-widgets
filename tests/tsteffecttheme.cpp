@@ -2,8 +2,12 @@
 #include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/effects/visualeffect.h"
+#include "animatedwidgets/inputs/doublespinbox.h"
+#include "animatedwidgets/inputs/spinbox.h"
+#include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/styleresolver.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/theme/effectbuilders.h"
@@ -282,6 +286,12 @@ private slots:
     void runningAnimationContinuesAcrossAppearanceChange();
     void effectChangedDestroyingOrMutatingHostDuringCommitAndSetter();
     void nestedSamePropertySetterPreservesInnermostOverrideAndRollback();
+    void resetOverridesBatchAndReentrancySafe();
+    void clearThemeManagedEffectsZeroMatchPreservesExplicitAndProtected();
+    void suppressUpdatesTopologyBeforeSignalAndSurvivesHostDestruction();
+    void protectedDropShadowRejectsTemplateAdd();
+    void deferredSetPropertyAndSchemaValidationConsistentAcrossWidgets();
+    void glassPatchTokenRefResolvesImmediatelyWhenAlreadyEnabled();
 };
 
 void TstEffectTheme::effectRegistryBuiltInAndCustom() {
@@ -394,13 +404,13 @@ void TstEffectTheme::themeEffectLifecycleAndAnimationContinuity() {
     showOffscreen(button);
 
     ctx.themeManager().setTheme(themeA);
-    SurfacePipeline* pipeline = button.surfacePipeline();
-    auto* spotlightA = pipeline->effect<SpotlightEffect>();
-    auto* sheenA = pipeline->effect<SheenEffect>();
+    SurfaceEffects* fx = button.effects();
+    auto* spotlightA = fx->effect<SpotlightEffect>();
+    auto* sheenA = fx->effect<SheenEffect>();
     QVERIFY(spotlightA != nullptr);
     QVERIFY(sheenA != nullptr);
-    QVERIFY(pipeline->isThemeManagedEffect(SpotlightEffect::staticEffectId()));
-    QVERIFY(pipeline->isThemeManagedEffect(SheenEffect::staticEffectId()));
+    QVERIFY(fx->isThemeManaged<SpotlightEffect>());
+    QVERIFY(fx->isThemeManaged<SheenEffect>());
     QCOMPARE(spotlightA->color(), QColor(Qt::red));
     QCOMPARE(spotlightA->radius(), 140.0);
     QCOMPARE(spotlightA->fadeDuration(), 800);
@@ -415,19 +425,19 @@ void TstEffectTheme::themeEffectLifecycleAndAnimationContinuity() {
     // Switch to Theme B: Spotlight must reuse exact same instance in place, reset omitted fields to defaults,
     // preserve animation continuity, and release removed Sheen.
     ctx.themeManager().setTheme(themeB);
-    auto* spotlightB = pipeline->effect<SpotlightEffect>();
+    auto* spotlightB = fx->effect<SpotlightEffect>();
     QCOMPARE(spotlightB, spotlightA);
     QCOMPARE(spotlightB->radius(), 80.0);
     QCOMPARE(spotlightB->color(), SpotlightEffect::defaultColor());
     QCOMPARE(spotlightB->fadeDuration(), SpotlightEffect::defaultFadeDuration());
     QCOMPARE(spotlightB->position(), QPointF(24.0, 18.0));
     QVERIFY(qFuzzyCompare(spotlightB->opacity(), 0.65));
-    QVERIFY(pipeline->effect<SheenEffect>() == nullptr);
+    QVERIFY(fx->effect<SheenEffect>() == nullptr);
 
     // Switch to Theme C: disabled theme-declared effect is created disabled.
     ctx.themeManager().setTheme(themeC);
-    QVERIFY(pipeline->effect<SpotlightEffect>() == nullptr);
-    auto* sheenC = pipeline->effect<SheenEffect>();
+    QVERIFY(fx->effect<SpotlightEffect>() == nullptr);
+    auto* sheenC = fx->effect<SheenEffect>();
     QVERIFY(sheenC != nullptr);
     QVERIFY(!sheenC->isEnabled());
     QCOMPARE(sheenC->color(), QColor(Qt::cyan));
@@ -467,34 +477,23 @@ void TstEffectTheme::effectOrderingAndSameZOrderDrawOrder() {
     // Business adds an ExplicitOwned effect with identical zOrder = 15 before applying theme.
     auto explicitEffect = std::make_unique<RecordingOrderEffect>(QStringLiteral("test.explicitC"), &paintLog);
     explicitEffect->setEnabled(true);
-    button.surfacePipeline()->addEffect(std::move(explicitEffect));
+    button.effects()->add(std::move(explicitEffect));
 
     ctx.themeManager().setTheme(themeAB);
 
+    button.resize(160, 48);
     QImage canvas(160, 48, QImage::Format_ARGB32_Premultiplied);
     canvas.fill(Qt::transparent);
-    {
-        QPainter painter(&canvas);
-        SurfaceGeometry geom;
-        geom.rect = QRectF(0, 0, 160, 48);
-        geom.cornerRadius = 8.0;
-        paintLog.clear();
-        button.surfacePipeline()->paintPass(painter, VisualEffect::RenderPass::FillOverlay, geom);
-    }
+    paintLog.clear();
+    button.render(&canvas, QPoint(), QRegion(), QWidget::RenderFlags());
     QCOMPARE(paintLog, QStringList({QStringLiteral("test.orderA"),
                                     QStringLiteral("test.orderB"),
                                     QStringLiteral("test.explicitC")}));
 
     // Reorder theme effects from [A, B] to [B, A]: ThemeManaged items reorder while staying before ExplicitOwned.
     ctx.themeManager().setTheme(themeBA);
-    {
-        QPainter painter(&canvas);
-        SurfaceGeometry geom;
-        geom.rect = QRectF(0, 0, 160, 48);
-        geom.cornerRadius = 8.0;
-        paintLog.clear();
-        button.surfacePipeline()->paintPass(painter, VisualEffect::RenderPass::FillOverlay, geom);
-    }
+    paintLog.clear();
+    button.render(&canvas, QPoint(), QRegion(), QWidget::RenderFlags());
     QCOMPARE(paintLog, QStringList({QStringLiteral("test.orderB"),
                                     QStringLiteral("test.orderA"),
                                     QStringLiteral("test.explicitC")}));
@@ -517,32 +516,29 @@ void TstEffectTheme::ownershipSeparationThemeFirstAndBusinessFirst() {
 
     const ThemePtr themeEmpty = Theme::lightBuilder().setId(QStringLiteral("own-empty")).build();
 
-    // Case 1: Theme-first -> borrow via effect()/ensureEffect() preserves ThemeManaged; takeEffectOwnership() promotes.
+    // Case 1: Theme-first -> borrow via effect() preserves ThemeManaged; takeOwnership() promotes.
     FilledButton btnThemeFirst;
     btnThemeFirst.setThemeContext(&ctx);
     showOffscreen(btnThemeFirst);
 
     ctx.themeManager().setTheme(themeA);
-    SurfacePipeline* pipe1 = btnThemeFirst.surfacePipeline();
-    SheenEffect* borrowed1 = pipe1->effect<SheenEffect>();
-    SheenEffect* borrowed2 = pipe1->ensureEffect<SheenEffect>();
+    SurfaceEffects* fx1 = btnThemeFirst.effects();
+    SheenEffect* borrowed1 = fx1->effect<SheenEffect>();
     QVERIFY(borrowed1 != nullptr);
-    QCOMPARE(borrowed2, borrowed1);
-    QVERIFY(pipe1->isThemeManagedEffect(SheenEffect::staticEffectId()));
+    QVERIFY(fx1->isThemeManaged<SheenEffect>());
 
-    QVERIFY(pipe1->takeEffectOwnership(SheenEffect::staticEffectId()));
-    QVERIFY(!pipe1->isThemeManagedEffect(SheenEffect::staticEffectId()));
-    QCOMPARE(pipe1->effectOwnership(SheenEffect::staticEffectId()), SurfacePipeline::EffectOwnership::ExplicitOwned);
+    QVERIFY(fx1->takeOwnership<SheenEffect>());
+    QVERIFY(!fx1->isThemeManaged<SheenEffect>());
 
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(pipe1->effect<SheenEffect>(), borrowed1);
+    QCOMPARE(fx1->effect<SheenEffect>(), borrowed1);
     QCOMPARE(borrowed1->color(), QColor(Qt::blue));
     QCOMPARE(borrowed1->duration(), 500);
 
     ctx.themeManager().setTheme(themeEmpty);
-    QCOMPARE(pipe1->effect<SheenEffect>(), borrowed1);
+    QCOMPARE(fx1->effect<SheenEffect>(), borrowed1);
 
-    // Case 2: Business-first -> addEffect() marks ExplicitOwned; theme switch never overwrites or removes it.
+    // Case 2: Business-first -> add() marks ExplicitOwned; theme switch never overwrites or removes it.
     FilledButton btnBizFirst;
     btnBizFirst.setThemeContext(&ctx);
     showOffscreen(btnBizFirst);
@@ -551,17 +547,17 @@ void TstEffectTheme::ownershipSeparationThemeFirstAndBusinessFirst() {
     bizSheen->setColor(QColor(Qt::cyan));
     bizSheen->setDuration(1200);
     bizSheen->setEnabled(true);
-    SheenEffect* bizPtr = qobject_cast<SheenEffect*>(btnBizFirst.surfacePipeline()->addEffect(std::move(bizSheen)));
+    SheenEffect* bizPtr = qobject_cast<SheenEffect*>(btnBizFirst.effects()->add(std::move(bizSheen)));
     QVERIFY(bizPtr != nullptr);
-    QVERIFY(!btnBizFirst.surfacePipeline()->isThemeManagedEffect(SheenEffect::staticEffectId()));
+    QVERIFY(!btnBizFirst.effects()->isThemeManaged<SheenEffect>());
 
     ctx.themeManager().setTheme(themeA);
-    QCOMPARE(btnBizFirst.surfacePipeline()->effect<SheenEffect>(), bizPtr);
+    QCOMPARE(btnBizFirst.effects()->effect<SheenEffect>(), bizPtr);
     QCOMPARE(bizPtr->color(), QColor(Qt::cyan));
     QCOMPARE(bizPtr->duration(), 1200);
 
     ctx.themeManager().setTheme(themeEmpty);
-    QCOMPARE(btnBizFirst.surfacePipeline()->effect<SheenEffect>(), bizPtr);
+    QCOMPARE(btnBizFirst.effects()->effect<SheenEffect>(), bizPtr);
 }
 
 void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
@@ -594,40 +590,40 @@ void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
     showOffscreen(button);
 
     ctx.themeManager().setTheme(themeA);
-    QCOMPARE(button.sheenColor(), QColor(Qt::blue));
-    QCOMPARE(button.sheenDuration(), 600);
-    QCOMPARE(button.sheenAngle(), 10.0);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::blue));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 600);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("angle")).toDouble(), 10.0);
 
-    // Forwarding setter overrides only color without taking ownership.
-    button.setSheenColor(QColor(Qt::red));
-    QVERIFY(button.surfacePipeline()->isThemeManagedEffect(SheenEffect::staticEffectId()));
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
+    // Property override locks only color without taking ownership.
+    button.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::red));
+    QVERIFY(button.effects()->isThemeManaged<SheenEffect>());
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
 
     // Switch to Theme B: color remains locked to red, while duration & angle inherit from Theme B.
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
-    QCOMPARE(button.sheenDuration(), 900);
-    QCOMPARE(button.sheenAngle(), 45.0);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 900);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("angle")).toDouble(), 45.0);
 
     // Switch to Theme None: ThemeManaged instance is released, field override does not implicitly enable it.
     ctx.themeManager().setTheme(themeNone);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(!button.isSheenEnabled());
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(!button.effects()->isEnabled<SheenEffect>());
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
 
     // Explicitly enabling rebuilds with schema defaults + preserved color override.
-    button.setSheenEnabled(true);
-    QVERIFY(button.isSheenEnabled());
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
-    QCOMPARE(button.sheenDuration(), SheenEffect::defaultDuration());
+    button.effects()->setEnabled<SheenEffect>(true);
+    QVERIFY(button.effects()->isEnabled<SheenEffect>());
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), SheenEffect::defaultDuration());
 
     // Switch back to Theme B, then reset effect overrides to restore Theme B's green color immediately.
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
-    button.resetEffectOverrides(SheenEffect::staticEffectId());
-    QCOMPARE(button.sheenColor(), QColor(Qt::green));
-    QCOMPARE(button.sheenDuration(), 900);
-    QCOMPARE(button.sheenAngle(), 45.0);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+    button.effects()->resetOverride<SheenEffect>();
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::green));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 900);
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("angle")).toDouble(), 45.0);
 }
 
 void TstEffectTheme::explicitDisableDefersCreation() {
@@ -644,16 +640,16 @@ void TstEffectTheme::explicitDisableDefersCreation() {
     showOffscreen(button);
 
     // Explicitly disabling an uncreated effect defers instantiation.
-    button.setSheenEnabled(false);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    button.effects()->setEnabled<SheenEffect>(false);
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
 
     ctx.themeManager().setTheme(themeA);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(!button.isSheenEnabled());
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(!button.effects()->isEnabled<SheenEffect>());
 
     // Resetting effect overrides lets the active theme instantiate and enable it immediately.
-    button.resetEffectOverrides(SheenEffect::staticEffectId());
-    auto* sheen = button.surfacePipeline()->effect<SheenEffect>();
+    button.effects()->resetOverride<SheenEffect>();
+    auto* sheen = button.effects()->effect<SheenEffect>();
     QVERIFY(sheen != nullptr);
     QVERIFY(sheen->isEnabled());
     QCOMPARE(sheen->color(), QColor(Qt::magenta));
@@ -679,31 +675,31 @@ void TstEffectTheme::oneShotRemoveVsPersistentSuppression() {
     showOffscreen(button);
 
     ctx.themeManager().setTheme(themeA);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() != nullptr);
+    QVERIFY(button.effects()->effect<SheenEffect>() != nullptr);
 
-    // One-shot removeEffect() removes immediately; re-submitting the same theme reconciles and recreates it.
-    QVERIFY(button.surfacePipeline()->removeEffect(SheenEffect::staticEffectId()));
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    // One-shot remove() removes immediately; re-submitting the same theme reconciles and recreates it.
+    QVERIFY(button.effects()->remove<SheenEffect>());
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
     ctx.themeManager().setTheme(themeA);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() != nullptr);
+    QVERIFY(button.effects()->effect<SheenEffect>() != nullptr);
 
-    // One-shot clearEffects() removes immediately; next sync recreates it.
-    button.surfacePipeline()->clearEffects();
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    // One-shot clear() removes immediately; next sync recreates it.
+    button.effects()->clear();
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
     ctx.themeManager().setTheme(themeA);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() != nullptr);
+    QVERIFY(button.effects()->effect<SheenEffect>() != nullptr);
 
     // Persistent suppression survives both same-snapshot re-sync and switching to another theme.
-    button.surfacePipeline()->suppressThemeEffect(SheenEffect::staticEffectId());
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    button.effects()->suppress<SheenEffect>();
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
     ctx.themeManager().setTheme(themeA);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
     ctx.themeManager().setTheme(themeB);
-    QVERIFY(button.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(button.effects()->effect<SheenEffect>() == nullptr);
 
-    // resetEffectOverrides clears suppression and restores Theme B's sheen immediately.
-    button.resetEffectOverrides(SheenEffect::staticEffectId());
-    auto* restored = button.surfacePipeline()->effect<SheenEffect>();
+    // resetOverride clears suppression and restores Theme B's sheen immediately.
+    button.effects()->resetOverride<SheenEffect>();
+    auto* restored = button.effects()->effect<SheenEffect>();
     QVERIFY(restored != nullptr);
     QCOMPARE(restored->color(), QColor(Qt::green));
 }
@@ -740,22 +736,22 @@ void TstEffectTheme::glassThemeIntegrationSameValueLockingAndDeferredRefresh() {
 
     // Disabled glass theme must not allocate GlassSurface lazily.
     ctx.themeManager().setTheme(themeOff);
-    QVERIFY(!button.surfacePipeline()->hasGlass());
-    QVERIFY(!button.isGlassEnabled());
+    QVERIFY(!button.effects()->hasGlass());
+    QVERIFY(!button.effects()->isGlassEnabled());
 
     // Same-value locking on default blurRadius (6.0) without allocating GlassSurface before theme enables glass.
-    button.setGlassBlurRadius(6.0);
-    QVERIFY(!button.surfacePipeline()->hasGlass());
+    button.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    QVERIFY(!button.effects()->hasGlass());
 
     ctx.themeManager().setTheme(themeGlass1);
-    QVERIFY(button.surfacePipeline()->hasGlass());
-    QVERIFY(button.isGlassEnabled());
-    QCOMPARE(button.glassBlurRadius(), 6.0);
-    QCOMPARE(button.glassTint(), QColor(10, 20, 30, 80));
+    QVERIFY(button.effects()->hasGlass());
+    QVERIFY(button.effects()->isGlassEnabled());
+    QCOMPARE(button.effects()->glassStyle().blurRadius, 6.0);
+    QCOMPARE(button.effects()->glassStyle().tint, QColor(10, 20, 30, 80));
 
-    // Clearing glass override restores Theme 1's blurRadius immediately.
-    button.clearGlassOverride();
-    QCOMPARE(button.glassBlurRadius(), 14.0);
+    // Clearing glass overrides restores Theme 1's blurRadius immediately.
+    button.effects()->clearGlassOverrides();
+    QCOMPARE(button.effects()->glassStyle().blurRadius, 14.0);
 
     // Deferred glass refresh ordering and stale-refresh discard across rapid switches.
     ctx.themeManager().setTheme(themeOff);
@@ -940,7 +936,7 @@ void TstEffectTheme::atomicCommitRollbackOnFactoryFailure() {
     showOffscreen(siblingBtn);
 
     ctx.themeManager().setTheme(themeA);
-    SheenEffect* originalSheen = faultyBtn.surfacePipeline()->effect<SheenEffect>();
+    SheenEffect* originalSheen = faultyBtn.effects()->effect<SheenEffect>();
     QVERIFY(originalSheen != nullptr);
     QCOMPARE(faultyBtn.cornerRadius(), 8);
     QCOMPARE(faultyBtn.backgroundColor(ButtonState::Normal), QColor(Qt::blue));
@@ -954,12 +950,12 @@ void TstEffectTheme::atomicCommitRollbackOnFactoryFailure() {
 
     QCOMPARE(siblingBtn.cornerRadius(), 20);
     QCOMPARE(siblingBtn.backgroundColor(ButtonState::Normal), QColor(Qt::red));
-    QVERIFY(siblingBtn.surfacePipeline()->effect<SpotlightEffect>() != nullptr);
+    QVERIFY(siblingBtn.effects()->effect<SpotlightEffect>() != nullptr);
 
     QCOMPARE(faultyBtn.cornerRadius(), 8);
     QCOMPARE(faultyBtn.backgroundColor(ButtonState::Normal), QColor(Qt::blue));
-    QCOMPARE(faultyBtn.surfacePipeline()->effect<SheenEffect>(), originalSheen);
-    QVERIFY(faultyBtn.surfacePipeline()->effect(QStringLiteral("test.flaky")) == nullptr);
+    QCOMPARE(faultyBtn.effects()->effect<SheenEffect>(), originalSheen);
+    QVERIFY(faultyBtn.effects()->effect(QStringLiteral("test.flaky")) == nullptr);
     QVERIFY(faultyBtn.themeBinding()->isFailedForCurrentTarget());
 
     // Recover factory and retry: faultyBtn converges to Theme B, then switching back to A matches direct load.
@@ -969,14 +965,14 @@ void TstEffectTheme::atomicCommitRollbackOnFactoryFailure() {
     QCOMPARE(retryReport.syncedCount, 1);
     QCOMPARE(faultyBtn.cornerRadius(), 20);
     QCOMPARE(faultyBtn.backgroundColor(ButtonState::Normal), QColor(Qt::red));
-    QVERIFY(faultyBtn.surfacePipeline()->effect(QStringLiteral("test.flaky")) != nullptr);
-    QVERIFY(faultyBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(faultyBtn.effects()->effect(QStringLiteral("test.flaky")) != nullptr);
+    QVERIFY(faultyBtn.effects()->effect<SheenEffect>() == nullptr);
 
     ctx.themeManager().setTheme(themeA);
     QCOMPARE(faultyBtn.cornerRadius(), 8);
     QCOMPARE(faultyBtn.backgroundColor(ButtonState::Normal), QColor(Qt::blue));
-    QVERIFY(faultyBtn.surfacePipeline()->effect<SheenEffect>() != nullptr);
-    QVERIFY(faultyBtn.surfacePipeline()->effect(QStringLiteral("test.flaky")) == nullptr);
+    QVERIFY(faultyBtn.effects()->effect<SheenEffect>() != nullptr);
+    QVERIFY(faultyBtn.effects()->effect(QStringLiteral("test.flaky")) == nullptr);
 }
 
 void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
@@ -1040,10 +1036,10 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
 
     ctx.themeManager().setTheme(themeA);
     auto* first = qobject_cast<RecordingOrderEffect*>(
-        failBtn.surfacePipeline()->effect(QStringLiteral("test.first")));
+        failBtn.effects()->effect(QStringLiteral("test.first")));
     auto* second = qobject_cast<RejectingWriteEffect*>(
-        failBtn.surfacePipeline()->effect(RejectingWriteEffect::staticEffectId()));
-    SheenEffect* originalSheen = failBtn.surfacePipeline()->effect<SheenEffect>();
+        failBtn.effects()->effect(RejectingWriteEffect::staticEffectId()));
+    SheenEffect* originalSheen = failBtn.effects()->effect<SheenEffect>();
     QVERIFY(first && second && originalSheen);
 
     // Enable runtime rejection on second->setBeta: first updates completely, second writes alpha=50 then fails beta=60.
@@ -1056,7 +1052,7 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
     // Sibling committed Theme B cleanly.
     QCOMPARE(siblingBtn.cornerRadius(), 20);
     QCOMPARE(siblingBtn.backgroundColor(ButtonState::Normal), QColor(Qt::red));
-    QVERIFY(siblingBtn.surfacePipeline()->effect<SpotlightEffect>() != nullptr);
+    QVERIFY(siblingBtn.effects()->effect<SpotlightEffect>() != nullptr);
 
     // Both intra-effect (second->alpha) and cross-effect (first->strength/tint/zOrder/enabled) rolled back cleanly,
     // sheen was not removed, and host button properties stayed at Theme A.
@@ -1067,7 +1063,7 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
     QCOMPARE(first->tint(), QColor(Qt::blue));
     QCOMPARE(first->zOrder(), 12);
     QVERIFY(first->isEnabled());
-    QCOMPARE(failBtn.surfacePipeline()->effect<SheenEffect>(), originalSheen);
+    QCOMPARE(failBtn.effects()->effect<SheenEffect>(), originalSheen);
     QCOMPARE(failBtn.cornerRadius(), 8);
     QCOMPARE(failBtn.backgroundColor(ButtonState::Normal), QColor(Qt::blue));
 
@@ -1089,7 +1085,7 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
     QCOMPARE(second->alpha(), 50);
     QCOMPARE(second->beta(), 60);
     QCOMPARE(second->zOrder(), 30);
-    QVERIFY(failBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(failBtn.effects()->effect<SheenEffect>() == nullptr);
     QCOMPARE(failBtn.cornerRadius(), 20);
     QCOMPARE(failBtn.backgroundColor(ButtonState::Normal), QColor(Qt::red));
 }
@@ -1121,26 +1117,26 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
     showOffscreen(button);
 
     // Coalescing check (S3-08): mounting 2 effects + multi-property config emits effectsChanged once.
-    QSignalSpy effectsSpy(button.surfacePipeline(), &SurfacePipeline::effectsChanged);
+    QSignalSpy effectsSpy(button.effects(), &SurfaceEffects::effectsChanged);
     ctx.themeManager().setTheme(themeBoth);
     QCOMPARE(effectsSpy.count(), 1);
 
     // Synchronous removal of an existing Spotlight inside effectsChanged actually removes it,
     // leaves binding dirty (not swallowing callback topology change), and next sync restores it.
     bool removedInSlot = false;
-    QMetaObject::Connection conn = connect(button.surfacePipeline(), &SurfacePipeline::effectsChanged,
+    QMetaObject::Connection conn = connect(button.effects(), &SurfaceEffects::effectsChanged,
                                            &button, [&] {
         if (!removedInSlot)
-            removedInSlot = button.surfacePipeline()->removeEffect(SpotlightEffect::staticEffectId());
+            removedInSlot = button.effects()->remove<SpotlightEffect>();
     });
     ctx.themeManager().setTheme(themeKeepSpot);
     disconnect(conn);
     QVERIFY(removedInSlot);
-    QVERIFY(button.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
+    QVERIFY(button.effects()->effect<SpotlightEffect>() == nullptr);
     QVERIFY(button.themeBinding()->isDirty());
 
     ctx.themeManager().setTheme(themeKeepSpot);
-    QVERIFY(button.surfacePipeline()->effect<SpotlightEffect>() != nullptr);
+    QVERIFY(button.effects()->effect<SpotlightEffect>() != nullptr);
 
     // Direct VisualEffect::changed slot taking ownership during strength write must stop tint, zOrder, and enabled writes.
     ThemeBuilder builderNotify1 = Theme::lightBuilder().setId(QStringLiteral("slot-n1"));
@@ -1170,14 +1166,14 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
     showOffscreen(takeoverBtn);
     ctx.themeManager().setTheme(themeN1);
     auto* notifyEffect = qobject_cast<RecordingOrderEffect*>(
-        takeoverBtn.surfacePipeline()->effect(QStringLiteral("test.notify")));
+        takeoverBtn.effects()->effect(QStringLiteral("test.notify")));
     QVERIFY(notifyEffect != nullptr);
 
     connect(notifyEffect, &VisualEffect::changed, &takeoverBtn, [&] {
-        takeoverBtn.surfacePipeline()->takeEffectOwnership(QStringLiteral("test.notify"));
+        takeoverBtn.effects()->takeOwnership(QStringLiteral("test.notify"));
     });
     ctx.themeManager().setTheme(themeN2);
-    QVERIFY(!takeoverBtn.surfacePipeline()->isThemeManagedEffect(QStringLiteral("test.notify")));
+    QVERIFY(!takeoverBtn.effects()->isThemeManaged(QStringLiteral("test.notify")));
     QCOMPARE(notifyEffect->strength(), 80);
     QCOMPARE(notifyEffect->tint(), QColor(Qt::blue));
     QCOMPARE(notifyEffect->zOrder(), 15);
@@ -1190,7 +1186,7 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
     showOffscreen(replaceBtn);
     ctx.themeManager().setTheme(themeN1);
     auto* origEffect = qobject_cast<RecordingOrderEffect*>(
-        replaceBtn.surfacePipeline()->effect(QStringLiteral("test.notify")));
+        replaceBtn.effects()->effect(QStringLiteral("test.notify")));
     QVERIFY(origEffect != nullptr);
 
     RecordingOrderEffect* bizRaw = nullptr;
@@ -1200,12 +1196,12 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
         biz->setStrength(77);
         biz->setZOrder(42);
         biz->setEnabled(true);
-        bizRaw = qobject_cast<RecordingOrderEffect*>(replaceBtn.surfacePipeline()->addEffect(std::move(biz)));
+        bizRaw = qobject_cast<RecordingOrderEffect*>(replaceBtn.effects()->add(std::move(biz)));
     });
     ctx.themeManager().setTheme(themeN2);
     QVERIFY(bizRaw != nullptr);
-    QCOMPARE(replaceBtn.surfacePipeline()->effect(QStringLiteral("test.notify")), bizRaw);
-    QVERIFY(!replaceBtn.surfacePipeline()->isThemeManagedEffect(QStringLiteral("test.notify")));
+    QCOMPARE(replaceBtn.effects()->effect(QStringLiteral("test.notify")), bizRaw);
+    QVERIFY(!replaceBtn.effects()->isThemeManaged(QStringLiteral("test.notify")));
     QCOMPARE(bizRaw->tint(), QColor(Qt::cyan));
     QCOMPARE(bizRaw->strength(), 77);
     QCOMPARE(bizRaw->zOrder(), 42);
@@ -1240,15 +1236,15 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
     FilledButton btnEffects;
     btnEffects.setThemeContext(&ctx);
     showOffscreen(btnEffects);
-    btnEffects.setSheenEnabled(false);
-    btnEffects.setSpotlightEnabled(false);
+    btnEffects.effects()->setEnabled<SheenEffect>(false);
+    btnEffects.effects()->setEnabled<SpotlightEffect>(false);
 
     ctx.themeManager().setTheme(theme);
-    QVERIFY(btnEffects.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(btnEffects.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
+    QVERIFY(btnEffects.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(btnEffects.effects()->effect<SpotlightEffect>() == nullptr);
 
-    btnEffects.setSheenEnabled(true);
-    auto* sheen = btnEffects.surfacePipeline()->effect<SheenEffect>();
+    btnEffects.effects()->setEnabled<SheenEffect>(true);
+    auto* sheen = btnEffects.effects()->effect<SheenEffect>();
     QVERIFY(sheen != nullptr);
     QVERIFY(sheen->isEnabled());
     QCOMPARE(sheen->color(), QColor(Qt::magenta));
@@ -1256,8 +1252,8 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
     QCOMPARE(sheen->angle(), 45.0);
     QCOMPARE(sheen->zOrder(), 35);
 
-    btnEffects.setSpotlightEnabled(true);
-    auto* spot = btnEffects.surfacePipeline()->effect<SpotlightEffect>();
+    btnEffects.effects()->setEnabled<SpotlightEffect>(true);
+    auto* spot = btnEffects.effects()->effect<SpotlightEffect>();
     QVERIFY(spot != nullptr);
     QVERIFY(spot->isEnabled());
     QCOMPARE(spot->color(), QColor(Qt::cyan));
@@ -1266,43 +1262,43 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
 
     // Also verify color override combined with direct enable preserves user override + theme other fields.
     FilledButton btnOverrideEnable;
-    btnOverrideEnable.setSheenEnabled(false);
-    btnOverrideEnable.setSheenColor(QColor(Qt::yellow));
+    btnOverrideEnable.effects()->setEnabled<SheenEffect>(false);
+    btnOverrideEnable.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::yellow));
     btnOverrideEnable.setThemeContext(&ctx);
     showOffscreen(btnOverrideEnable);
-    QVERIFY(btnOverrideEnable.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(btnOverrideEnable.effects()->effect<SheenEffect>() == nullptr);
 
-    btnOverrideEnable.setSheenEnabled(true);
-    QCOMPARE(btnOverrideEnable.sheenColor(), QColor(Qt::yellow));
-    QCOMPARE(btnOverrideEnable.sheenDuration(), 1600);
-    QCOMPARE(btnOverrideEnable.sheenAngle(), 45.0);
-    QCOMPARE(btnOverrideEnable.surfacePipeline()->effect<SheenEffect>()->zOrder(), 35);
+    btnOverrideEnable.effects()->setEnabled<SheenEffect>(true);
+    QCOMPARE(btnOverrideEnable.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::yellow));
+    QCOMPARE(btnOverrideEnable.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 1600);
+    QCOMPARE(btnOverrideEnable.effects()->property<SheenEffect>(QStringLiteral("angle")).toDouble(), 45.0);
+    QCOMPARE(btnOverrideEnable.effects()->effect<SheenEffect>()->zOrder(), 35);
 
     // S3-05: Disabled glass theme avoids allocation; first setGlassEnabled(true) immediately merges full GlassStyle.
     FilledButton btnGlass;
     btnGlass.setThemeContext(&ctx);
     showOffscreen(btnGlass);
     ctx.themeManager().setTheme(theme);
-    QVERIFY(!btnGlass.surfacePipeline()->hasGlass());
+    QVERIFY(!btnGlass.effects()->hasGlass());
 
-    btnGlass.setGlassEnabled(true);
-    QVERIFY(btnGlass.isGlassEnabled());
-    QCOMPARE(btnGlass.glassBlurRadius(), 22.0);
-    QCOMPARE(btnGlass.glassTint(), QColor(12, 34, 56, 120));
+    btnGlass.effects()->setGlassEnabled(true);
+    QVERIFY(btnGlass.effects()->isGlassEnabled());
+    QCOMPARE(btnGlass.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(btnGlass.effects()->glassStyle().tint, QColor(12, 34, 56, 120));
 
     // S3-05 + same-value lock + consecutive setters without intermediate re-theming.
     FilledButton btnGlassLocked;
     btnGlassLocked.setThemeContext(&ctx);
     showOffscreen(btnGlassLocked);
-    QVERIFY(!btnGlassLocked.surfacePipeline()->hasGlass());
+    QVERIFY(!btnGlassLocked.effects()->hasGlass());
 
-    btnGlassLocked.setGlassBlurRadius(6.0);
-    QVERIFY(!btnGlassLocked.surfacePipeline()->hasGlass());
-    btnGlassLocked.setGlassTint(QColor(Qt::red));
-    btnGlassLocked.setGlassEnabled(true);
-    QVERIFY(btnGlassLocked.isGlassEnabled());
-    QCOMPARE(btnGlassLocked.glassBlurRadius(), 6.0);
-    QCOMPARE(btnGlassLocked.glassTint(), QColor(Qt::red));
+    btnGlassLocked.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    QVERIFY(!btnGlassLocked.effects()->hasGlass());
+    btnGlassLocked.effects()->setGlass([](GlassStyle& g) { g.tint = QColor(Qt::red); });
+    btnGlassLocked.effects()->setGlassEnabled(true);
+    QVERIFY(btnGlassLocked.effects()->isGlassEnabled());
+    QCOMPARE(btnGlassLocked.effects()->glassStyle().blurRadius, 6.0);
+    QCOMPARE(btnGlassLocked.effects()->glassStyle().tint, QColor(Qt::red));
 }
 
 void TstEffectTheme::suppressedAndFailedEnableBlocksDefaultCreation() {
@@ -1331,63 +1327,63 @@ void TstEffectTheme::suppressedAndFailedEnableBlocksDefaultCreation() {
     });
     const ThemePtr themeWithFlaky = builderWithFlaky.build(&ctx.effectSchemas());
 
-    // Case 1: Persistent suppression blocks setSheenEnabled(true) & setSpotlightEnabled(true) until resetEffectOverrides().
+    // Case 1: Persistent suppression blocks setEnabled(true) until resetOverride().
     FilledButton supBtn;
     supBtn.setThemeContext(&ctx);
     showOffscreen(supBtn);
     ctx.themeManager().setTheme(themeNormal);
 
-    supBtn.surfacePipeline()->suppressThemeEffect(SheenEffect::staticEffectId());
-    supBtn.surfacePipeline()->suppressThemeEffect(SpotlightEffect::staticEffectId());
-    supBtn.setSheenEnabled(true);
-    supBtn.setSpotlightEnabled(true);
+    supBtn.effects()->suppress<SheenEffect>();
+    supBtn.effects()->suppress<SpotlightEffect>();
+    supBtn.effects()->setEnabled<SheenEffect>(true);
+    supBtn.effects()->setEnabled<SpotlightEffect>(true);
 
-    QVERIFY(supBtn.surfacePipeline()->isThemeEffectSuppressed(SheenEffect::staticEffectId()));
-    QVERIFY(supBtn.surfacePipeline()->isThemeEffectSuppressed(SpotlightEffect::staticEffectId()));
-    QVERIFY(supBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(supBtn.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
+    QVERIFY(supBtn.effects()->isSuppressed<SheenEffect>());
+    QVERIFY(supBtn.effects()->isSuppressed<SpotlightEffect>());
+    QVERIFY(supBtn.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(supBtn.effects()->effect<SpotlightEffect>() == nullptr);
 
     ctx.themeManager().setTheme(themeNormal);
-    QVERIFY(supBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(supBtn.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
+    QVERIFY(supBtn.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(supBtn.effects()->effect<SpotlightEffect>() == nullptr);
 
-    supBtn.resetEffectOverrides(SheenEffect::staticEffectId());
-    supBtn.resetEffectOverrides(SpotlightEffect::staticEffectId());
-    QVERIFY(supBtn.surfacePipeline()->effect<SheenEffect>() != nullptr);
-    QCOMPARE(supBtn.sheenColor(), QColor(Qt::magenta));
-    QCOMPARE(supBtn.sheenDuration(), 1500);
-    QVERIFY(supBtn.surfacePipeline()->effect<SpotlightEffect>() != nullptr);
-    QCOMPARE(supBtn.spotlightColor(), QColor(Qt::cyan));
-    QCOMPARE(supBtn.spotlightRadius(), 180.0);
+    supBtn.effects()->resetOverride<SheenEffect>();
+    supBtn.effects()->resetOverride<SpotlightEffect>();
+    QVERIFY(supBtn.effects()->effect<SheenEffect>() != nullptr);
+    QCOMPARE(supBtn.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::magenta));
+    QCOMPARE(supBtn.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 1500);
+    QVERIFY(supBtn.effects()->effect<SpotlightEffect>() != nullptr);
+    QCOMPARE(supBtn.effects()->property<SpotlightEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::cyan));
+    QCOMPARE(supBtn.effects()->property<SpotlightEffect>(QStringLiteral("radius")).toDouble(), 180.0);
 
-    // Case 2: Sync failure on another effect blocks default Sheen instantiation during setSheenEnabled(true).
+    // Case 2: Sync failure on another effect blocks default Sheen instantiation during setEnabled(true).
     FilledButton failBtn;
-    failBtn.setSheenEnabled(false);
+    failBtn.effects()->setEnabled<SheenEffect>(false);
     failBtn.setThemeContext(&ctx);
     showOffscreen(failBtn);
-    QVERIFY(failBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(failBtn.effects()->effect<SheenEffect>() == nullptr);
 
     failFactory = true;
     const ThemeCommitReport failReport = ctx.themeManager().setTheme(themeWithFlaky);
     QVERIFY(failReport.partialFailure);
     QVERIFY(failBtn.themeBinding()->isFailedForCurrentTarget());
 
-    failBtn.setSheenEnabled(true);
+    failBtn.effects()->setEnabled<SheenEffect>(true);
     QVERIFY(failBtn.themeBinding()->isFailedForCurrentTarget());
-    QVERIFY(failBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(failBtn.surfacePipeline()->effect(QStringLiteral("test.gatefail")) == nullptr);
+    QVERIFY(failBtn.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(failBtn.effects()->effect(QStringLiteral("test.gatefail")) == nullptr);
 
     // Fixing factory and retrying succeeds cleanly; then direct enable activates theme's yellow sheen.
     failFactory = false;
     const ThemeCommitReport retryReport = ctx.themeManager().retryFailedBindings();
     QVERIFY(!retryReport.partialFailure);
-    QVERIFY(failBtn.surfacePipeline()->effect(QStringLiteral("test.gatefail")) != nullptr);
-    QVERIFY(failBtn.surfacePipeline()->effect<SheenEffect>() == nullptr);
+    QVERIFY(failBtn.effects()->effect(QStringLiteral("test.gatefail")) != nullptr);
+    QVERIFY(failBtn.effects()->effect<SheenEffect>() == nullptr);
 
-    failBtn.setSheenEnabled(true);
-    QVERIFY(failBtn.surfacePipeline()->effect<SheenEffect>() != nullptr);
-    QCOMPARE(failBtn.sheenColor(), QColor(Qt::yellow));
-    QCOMPARE(failBtn.sheenDuration(), 900);
+    failBtn.effects()->setEnabled<SheenEffect>(true);
+    QVERIFY(failBtn.effects()->effect<SheenEffect>() != nullptr);
+    QCOMPARE(failBtn.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::yellow));
+    QCOMPARE(failBtn.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 900);
 }
 
 void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
@@ -1430,13 +1426,13 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
     button.setThemeContext(&ctxA);
     showOffscreen(button);
 
-    auto* instA = qobject_cast<TaggedOriginEffect*>(button.surfacePipeline()->effect(QStringLiteral("test.origin")));
+    auto* instA = qobject_cast<TaggedOriginEffect*>(button.effects()->effect(QStringLiteral("test.origin")));
     QVERIFY(instA != nullptr);
     QCOMPARE(instA->tag(), QStringLiteral("ctxA"));
 
     // Move to ctxB with same ID and identical property value -> must create ctxB instance!
     button.setThemeContext(&ctxB);
-    auto* instB = qobject_cast<TaggedOriginEffect*>(button.surfacePipeline()->effect(QStringLiteral("test.origin")));
+    auto* instB = qobject_cast<TaggedOriginEffect*>(button.effects()->effect(QStringLiteral("test.origin")));
     QVERIFY(instB != nullptr);
     QCOMPARE(instB->tag(), QStringLiteral("ctxB"));
     QVERIFY(callsB >= 2); // 1 prototype + 1 mounted
@@ -1450,7 +1446,7 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
             return std::make_unique<TaggedOriginEffect>(QStringLiteral("test.origin"), QStringLiteral("ctxB2"));
         }));
     ctxB.themeManager().setTheme(themeB);
-    auto* instB2 = qobject_cast<TaggedOriginEffect*>(button.surfacePipeline()->effect(QStringLiteral("test.origin")));
+    auto* instB2 = qobject_cast<TaggedOriginEffect*>(button.effects()->effect(QStringLiteral("test.origin")));
     QVERIFY(instB2 != nullptr);
     QCOMPARE(instB2->tag(), QStringLiteral("ctxB2"));
     const int callsBeforeUnrelated = callsB2;
@@ -1461,13 +1457,13 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
         [] { return std::make_unique<TaggedOriginEffect>(QStringLiteral("test.unrelated"), QStringLiteral("u")); }));
     ctxB.themeManager().setTheme(themeB);
     auto* instAfterUnrelated = qobject_cast<TaggedOriginEffect*>(
-        button.surfacePipeline()->effect(QStringLiteral("test.origin")));
+        button.effects()->effect(QStringLiteral("test.origin")));
     QCOMPARE(instAfterUnrelated, instB2);
     QCOMPARE(callsB2, callsBeforeUnrelated);
 }
 
 void TstEffectTheme::invalidSetterAndRegistryValidationRejected() {
-    // S3-07: Invalid forwarding setter value (invalid QColor) is rejected without poisoning overrides or future themes.
+    // S3-07: Invalid property override value (invalid QColor) is rejected without poisoning overrides or future themes.
     ThemeContext ctx;
     ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("valid-sheen"));
     builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
@@ -1480,18 +1476,19 @@ void TstEffectTheme::invalidSetterAndRegistryValidationRejected() {
     showOffscreen(button);
 
     // Invalid color before effect creation must not poison future theme commit.
-    button.setSheenColor(QColor());
-    QCOMPARE(button.sheenColor(), SheenEffect::defaultColor());
+    QVERIFY(!button.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor()));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color"), SheenEffect::defaultColor()).value<QColor>(),
+             SheenEffect::defaultColor());
 
     const ThemeCommitReport report1 = ctx.themeManager().setTheme(theme);
     QVERIFY(!report1.partialFailure);
-    QCOMPARE(button.sheenColor(), QColor(Qt::blue));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::blue));
 
     // Invalid color on existing effect must preserve previous valid color.
-    button.setSheenColor(QColor(Qt::red));
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
-    button.setSheenColor(QColor());
-    QCOMPARE(button.sheenColor(), QColor(Qt::red));
+    QVERIFY(button.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::red)));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+    QVERIFY(!button.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor()));
+    QCOMPARE(button.effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
 
     // S3-09: Registry rejects misspelled constraint keys, invalid default enum codes, and runtime mismatched IDs.
     QString err;
@@ -1550,7 +1547,7 @@ void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
     showOffscreen(button);
 
     ctx.themeManager().setTheme(themeA);
-    SheenEffect* sheen = button.surfacePipeline()->effect<SheenEffect>();
+    SheenEffect* sheen = button.effects()->effect<SheenEffect>();
     QVERIFY(sheen != nullptr);
 
     sheen->play();
@@ -1561,7 +1558,7 @@ void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
 
     // Appearance-only change must reuse exact instance and keep running animation advancing without reset.
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(button.surfacePipeline()->effect<SheenEffect>(), sheen);
+    QCOMPARE(button.effects()->effect<SheenEffect>(), sheen);
     QVERIFY(sheen->isRunning());
     QVERIFY(sheen->progress() >= progressBefore);
     QCOMPARE(sheen->color(), QColor(Qt::red));
@@ -1595,7 +1592,7 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
         btn->setThemeContext(&ctx);
         showOffscreen(*btn);
         QPointer<FilledButton> btnGuard(btn);
-        SheenEffect* sheen = btn->surfacePipeline()->effect<SheenEffect>();
+        SheenEffect* sheen = btn->effects()->effect<SheenEffect>();
         QVERIFY(sheen != nullptr);
 
         QObject::connect(sheen, &VisualEffect::changed, this,
@@ -1610,14 +1607,14 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
         QVERIFY(!report.partialFailure);
     }
 
-    // 2. Direct VisualEffect::changed slot destroys host during public setSheenColor() override.
+    // 2. Direct VisualEffect::changed slot destroys host during public setProperty() override.
     ctx.themeManager().setTheme(themeA);
     {
         auto* btn = new FilledButton();
         btn->setThemeContext(&ctx);
         showOffscreen(*btn);
         QPointer<FilledButton> btnGuard(btn);
-        SheenEffect* sheen = btn->surfacePipeline()->effect<SheenEffect>();
+        SheenEffect* sheen = btn->effects()->effect<SheenEffect>();
         QVERIFY(sheen != nullptr);
 
         QObject::connect(sheen, &VisualEffect::changed, this,
@@ -1627,7 +1624,7 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
                          },
                          Qt::DirectConnection);
 
-        btn->setSheenColor(QColor(Qt::yellow));
+        btn->effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::yellow));
         QVERIFY(btnGuard.isNull());
     }
 
@@ -1637,7 +1634,7 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
         FilledButton btn;
         btn.setThemeContext(&ctx);
         showOffscreen(btn);
-        SheenEffect* oldSheen = btn.surfacePipeline()->effect<SheenEffect>();
+        SheenEffect* oldSheen = btn.effects()->effect<SheenEffect>();
         QVERIFY(oldSheen != nullptr);
 
         bool replaced = false;
@@ -1651,13 +1648,13 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
                              custom->setColor(QColor(Qt::cyan));
                              custom->setWidth(0.75);
                              businessSheen = custom.get();
-                             btn.surfacePipeline()->addEffect(std::move(custom));
+                             btn.effects()->add(std::move(custom));
                          },
                          Qt::DirectConnection);
 
         ctx.themeManager().setTheme(themeB);
         QVERIFY(replaced);
-        QCOMPARE(btn.surfacePipeline()->effect<SheenEffect>(), businessSheen);
+        QCOMPARE(btn.effects()->effect<SheenEffect>(), businessSheen);
         QCOMPARE(businessSheen->color(), QColor(Qt::cyan));
         QCOMPARE(businessSheen->width(), 0.75);
     }
@@ -1683,12 +1680,12 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
     QVERIFY(themeA && themeB);
     ctx.themeManager().setTheme(themeA);
 
-    // 1. Nested same-property setter: outer setSheenColor(red) triggers slot calling setSheenColor(green).
+    // 1. Nested same-property setter: outer setProperty(red) triggers slot calling setProperty(green).
     {
         FilledButton btn;
         btn.setThemeContext(&ctx);
         showOffscreen(btn);
-        SheenEffect* sheen = btn.surfacePipeline()->effect<SheenEffect>();
+        SheenEffect* sheen = btn.effects()->effect<SheenEffect>();
         QVERIFY(sheen != nullptr);
 
         bool nestedFired = false;
@@ -1697,12 +1694,12 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
             [&]() {
                 if (!nestedFired && sheen->color() == QColor(Qt::red)) {
                     nestedFired = true;
-                    btn.setSheenColor(QColor(Qt::green));
+                    btn.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::green));
                 }
             },
             Qt::DirectConnection);
 
-        btn.setSheenColor(QColor(Qt::red));
+        btn.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::red));
         QObject::disconnect(conn);
 
         QVERIFY(nestedFired);
@@ -1712,13 +1709,13 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
         QCOMPARE(sheen->color(), QColor(Qt::green));
     }
 
-    // 2. Nested resetEffectOverrides during outer setSheenColor(red) must not be overwritten back to red.
+    // 2. Nested resetOverride during outer setProperty(red) must not be overwritten back to red.
     ctx.themeManager().setTheme(themeA);
     {
         FilledButton btn;
         btn.setThemeContext(&ctx);
         showOffscreen(btn);
-        SheenEffect* sheen = btn.surfacePipeline()->effect<SheenEffect>();
+        SheenEffect* sheen = btn.effects()->effect<SheenEffect>();
         QVERIFY(sheen != nullptr);
 
         bool resetFired = false;
@@ -1727,18 +1724,300 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
             [&]() {
                 if (!resetFired && sheen->color() == QColor(Qt::red)) {
                     resetFired = true;
-                    btn.resetEffectOverrides(SheenEffect::staticEffectId());
+                    btn.effects()->resetOverride<SheenEffect>();
                 }
             },
             Qt::DirectConnection);
 
-        btn.setSheenColor(QColor(Qt::red));
+        btn.effects()->setProperty<SheenEffect>(QStringLiteral("color"), QColor(Qt::red));
         QObject::disconnect(conn);
 
         QVERIFY(resetFired);
         ctx.themeManager().setTheme(themeB);
         QCOMPARE(sheen->color(), QColor(Qt::magenta));
     }
+}
+
+void TstEffectTheme::resetOverridesBatchAndReentrancySafe() {
+    // FX-01: No active theme; two theme-managed effects created via setEnabled<T>(true) plus one explicit effect.
+    // A direct slot on effectsChanged deletes the second effect during resetOverrides() and must observe a single
+    // complete batch removal without dereferencing freed pointers, while preserving explicit-owned effects.
+    ThemeContext ctx;
+    FilledButton btn;
+    btn.setThemeContext(&ctx);
+    showOffscreen(btn);
+
+    btn.effects()->setEnabled<SheenEffect>(true);
+    btn.effects()->setEnabled<SpotlightEffect>(true);
+    auto* custom = btn.effects()->add(std::make_unique<RecordingOrderEffect>(QStringLiteral("test.explicit")));
+    QVERIFY(custom != nullptr);
+    QVERIFY(btn.effects()->has<SheenEffect>());
+    QVERIFY(btn.effects()->has<SpotlightEffect>());
+    QVERIFY(btn.effects()->isThemeManaged<SheenEffect>());
+    QVERIFY(btn.effects()->isThemeManaged<SpotlightEffect>());
+    QVERIFY(!btn.effects()->isThemeManaged(QStringLiteral("test.explicit")));
+
+    int signalCount = 0;
+    bool observedBothRemoved = false;
+    QMetaObject::Connection conn = QObject::connect(
+        btn.effects(), &SurfaceEffects::effectsChanged, this,
+        [&]() {
+            ++signalCount;
+            observedBothRemoved = !btn.effects()->has<SheenEffect>() && !btn.effects()->has<SpotlightEffect>();
+            btn.effects()->remove<SpotlightEffect>();
+        },
+        Qt::DirectConnection);
+
+    btn.effects()->resetOverrides();
+    QObject::disconnect(conn);
+
+    QCOMPARE(signalCount, 1);
+    QVERIFY(observedBothRemoved);
+    QVERIFY(!btn.effects()->has<SheenEffect>());
+    QVERIFY(!btn.effects()->has<SpotlightEffect>());
+    QVERIFY(btn.effects()->has(QStringLiteral("test.explicit")));
+}
+
+void TstEffectTheme::clearThemeManagedEffectsZeroMatchPreservesExplicitAndProtected() {
+    // FX-08 Case 1: Only explicit-owned effect + deferred disable override -> resetOverrides() must keep
+    // exact pointer, ownership, order, topology version, and emit zero effectsChanged signals.
+    {
+        FilledButton btn;
+        SheenEffect* explicitSheen = btn.effects()->add<SheenEffect>();
+        QVERIFY(explicitSheen != nullptr);
+        QPointer<SheenEffect> sheenGuard(explicitSheen);
+        auto* explicitCustom = qobject_cast<RecordingOrderEffect*>(
+            btn.effects()->add(std::make_unique<RecordingOrderEffect>(QStringLiteral("test.order"))));
+        QVERIFY(explicitCustom != nullptr);
+        QPointer<RecordingOrderEffect> customGuard(explicitCustom);
+
+        // Deferred disable records an override without creating a theme-managed instance.
+        btn.effects()->setEnabled<SpotlightEffect>(false);
+
+        auto* pipeline = btn.findChild<SurfacePipeline*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(pipeline != nullptr);
+        const quint64 beforeVersion = pipeline->effectTopologyVersion();
+        QSignalSpy spy(btn.effects(), &SurfaceEffects::effectsChanged);
+
+        btn.effects()->resetOverrides();
+
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(pipeline->effectTopologyVersion(), beforeVersion);
+        QVERIFY(!sheenGuard.isNull());
+        QVERIFY(!customGuard.isNull());
+        QCOMPARE(btn.effects()->effect<SheenEffect>(), explicitSheen);
+        QCOMPARE(btn.effects()->effect(QStringLiteral("test.order")), explicitCustom);
+        const QVector<VisualEffect*> order = btn.effects()->all();
+        QCOMPARE(order.size(), 2);
+        QCOMPARE(order.at(0), explicitSheen);
+        QCOMPARE(order.at(1), explicitCustom);
+        QVERIFY(!btn.effects()->isThemeManaged<SheenEffect>());
+        QVERIFY(!btn.effects()->isThemeManaged(QStringLiteral("test.order")));
+    }
+
+    // FX-08 Case 2: Only protected built-in DropShadowEffect on ShadowWidget + deferred disable.
+    {
+        ShadowWidget shadowWidget;
+        DropShadowEffect* shadow = shadowWidget.effects()->effect<DropShadowEffect>();
+        QVERIFY(shadow != nullptr);
+        QPointer<DropShadowEffect> shadowGuard(shadow);
+
+        shadowWidget.effects()->setEnabled<SheenEffect>(false);
+
+        auto* pipeline = shadowWidget.findChild<SurfacePipeline*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(pipeline != nullptr);
+        const quint64 beforeVersion = pipeline->effectTopologyVersion();
+        QSignalSpy spy(shadowWidget.effects(), &SurfaceEffects::effectsChanged);
+
+        shadowWidget.effects()->resetOverrides();
+
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(pipeline->effectTopologyVersion(), beforeVersion);
+        QVERIFY(!shadowGuard.isNull());
+        QCOMPARE(shadowWidget.effects()->effect<DropShadowEffect>(), shadow);
+    }
+
+    // FX-08 Case 3: Mixed ownership -> removes only theme-managed, preserves explicit-owned & protected.
+    {
+        ShadowWidget shadowWidget;
+        DropShadowEffect* shadow = shadowWidget.effects()->effect<DropShadowEffect>();
+        SheenEffect* explicitSheen = shadowWidget.effects()->add<SheenEffect>();
+        shadowWidget.effects()->setEnabled<SpotlightEffect>(true);
+        QVERIFY(shadow && explicitSheen);
+        QVERIFY(shadowWidget.effects()->has<SpotlightEffect>());
+        QVERIFY(shadowWidget.effects()->isThemeManaged<SpotlightEffect>());
+
+        QSignalSpy spy(shadowWidget.effects(), &SurfaceEffects::effectsChanged);
+        shadowWidget.effects()->resetOverrides();
+
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(shadowWidget.effects()->effect<DropShadowEffect>(), shadow);
+        QCOMPARE(shadowWidget.effects()->effect<SheenEffect>(), explicitSheen);
+        QVERIFY(!shadowWidget.effects()->has<SpotlightEffect>());
+    }
+}
+
+void TstEffectTheme::suppressUpdatesTopologyBeforeSignalAndSurvivesHostDestruction() {
+    // FX-02 Path A: direct slot on effectsChanged destroys host during suppress<T>().
+    {
+        ThemeContext ctx;
+        ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("fx02-a"));
+        builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
+            r.addEffect(SheenSpecBuilder().color(QColor(Qt::white)).duration(400).build());
+        });
+        ctx.themeManager().setTheme(builder.build(&ctx.effectSchemas()));
+
+        auto* btn = new FilledButton;
+        QPointer<FilledButton> guard(btn);
+        btn->setThemeContext(&ctx);
+        showOffscreen(*btn);
+        QVERIFY(btn->effects()->has<SheenEffect>());
+
+        bool destroyedInSlot = false;
+        QObject::connect(
+            btn->effects(), &SurfaceEffects::effectsChanged, this,
+            [&]() {
+                if (!destroyedInSlot) {
+                    destroyedInSlot = true;
+                    delete btn;
+                }
+            },
+            Qt::DirectConnection);
+
+        btn->effects()->suppress<SheenEffect>();
+        QVERIFY(destroyedInSlot);
+        QVERIFY(guard.isNull());
+    }
+
+    // FX-02 Path B: direct slot on SurfacePipeline::effectsChanged observes updated topology version & suppression.
+    {
+        QWidget host;
+        SurfacePipeline pipeline(&host);
+        pipeline.addThemeManagedEffect(std::make_unique<SheenEffect>());
+        const quint64 beforeVersion = pipeline.effectTopologyVersion();
+
+        quint64 versionInSlot = 0;
+        bool suppressedInSlot = false;
+        bool mountedInSlot = true;
+        QObject::connect(
+            &pipeline, &SurfacePipeline::effectsChanged, this,
+            [&]() {
+                versionInSlot = pipeline.effectTopologyVersion();
+                suppressedInSlot = pipeline.isThemeEffectSuppressed(SheenEffect::staticEffectId());
+                mountedInSlot = pipeline.effect(SheenEffect::staticEffectId()) != nullptr;
+            },
+            Qt::DirectConnection);
+
+        pipeline.suppressThemeEffect(SheenEffect::staticEffectId());
+        QVERIFY(versionInSlot > beforeVersion);
+        QCOMPARE(versionInSlot, pipeline.effectTopologyVersion());
+        QVERIFY(suppressedInSlot);
+        QVERIFY(!mountedInSlot);
+    }
+}
+
+void TstEffectTheme::protectedDropShadowRejectsTemplateAdd() {
+    // FX-03: ShadowWidget protects its built-in DropShadowEffect from template add<T>() and add<T>(fn).
+    ShadowWidget widget;
+    QVERIFY(widget.effects()->has<DropShadowEffect>());
+    QCOMPARE(widget.effects()->add<DropShadowEffect>(), nullptr);
+
+    int callbackRuns = 0;
+    DropShadowEffect* added = widget.effects()->add<DropShadowEffect>([&](DropShadowEffect&) {
+        ++callbackRuns;
+    });
+    QCOMPARE(added, nullptr);
+    QCOMPARE(callbackRuns, 0);
+
+    // Non-protected effects still create and configure normally.
+    SheenEffect* sheen = widget.effects()->add<SheenEffect>([](SheenEffect& s) {
+        s.setDuration(777);
+    });
+    QVERIFY(sheen != nullptr);
+    QCOMPARE(sheen->duration(), 777);
+}
+
+void TstEffectTheme::deferredSetPropertyAndSchemaValidationConsistentAcrossWidgets() {
+    // FX-05: Button, SpinBox, and DoubleSpinBox share identical deferred setProperty and schema validation.
+    FilledButton button;
+    SpinBox spinBox;
+    DoubleSpinBox doubleSpinBox;
+
+    for (SurfaceEffects* fx : {button.effects(), spinBox.effects(), doubleSpinBox.effects()}) {
+        // Deferred configure before enable.
+        QVERIFY(fx->setProperty<SheenEffect>(QStringLiteral("duration"), 1200));
+        QCOMPARE(fx->property<SheenEffect>(QStringLiteral("duration")).toInt(), 1200);
+        fx->setEnabled<SheenEffect>(true);
+        QVERIFY(fx->isEnabled<SheenEffect>());
+        QVERIFY(fx->effect<SheenEffect>() != nullptr);
+        QCOMPARE(fx->effect<SheenEffect>()->duration(), 1200);
+
+        // Schema validation rejects invalid values consistently even when mounted.
+        QVERIFY(!fx->setProperty<SheenEffect>(QStringLiteral("trigger"), QStringLiteral("InvalidTrigger")));
+        QVERIFY(!fx->setProperty<SheenEffect>(QStringLiteral("color"), QColor()));
+        QVERIFY(!fx->setProperty<SheenEffect>(QStringLiteral("duration"), QStringLiteral("not-a-number")));
+        QVERIFY(!fx->setProperty<SheenEffect>(QStringLiteral("nonExistentProp"), 42));
+        QCOMPARE(fx->effect<SheenEffect>()->duration(), 1200);
+
+        // Unregistered custom effect still allows direct Q_PROPERTY writes when mounted.
+        auto* custom = qobject_cast<RecordingOrderEffect*>(
+            fx->add(std::make_unique<RecordingOrderEffect>(QStringLiteral("test.unregistered"))));
+        QVERIFY(custom != nullptr);
+        QVERIFY(fx->setProperty(QStringLiteral("test.unregistered"), QStringLiteral("strength"), 77));
+        QCOMPARE(custom->strength(), 77);
+    }
+}
+
+void TstEffectTheme::glassPatchTokenRefResolvesImmediatelyWhenAlreadyEnabled() {
+    // FX-06: Submitting a GlassPatch containing a TokenRef on an already-enabled glass surface resolves immediately
+    // and stays dynamically bound across subsequent theme switches, while fixed edits remain local.
+    ThemeContext ctx;
+    const QColor accentA(0x11, 0x22, 0x33, 0xaa);
+    const QColor accentB(0x77, 0x88, 0x99, 0xcc);
+    const QColor initialTint(0x44, 0x55, 0x66, 0x80);
+
+    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("fx06-a"));
+    builderA.tokens().accent = accentA;
+    builderA.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+        r.glass().enabled = true;
+        r.glass().blurRadius = 12.0;
+        r.glass().tint = initialTint;
+    });
+    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+
+    ThemeBuilder builderB = Theme::lightBuilder().setId(QStringLiteral("fx06-b"));
+    builderB.tokens().accent = accentB;
+    builderB.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+        r.glass().enabled = true;
+        r.glass().blurRadius = 12.0;
+        r.glass().tint = initialTint;
+    });
+    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+
+    ctx.themeManager().setTheme(themeA);
+    FilledButton btn;
+    btn.setThemeContext(&ctx);
+    showOffscreen(btn);
+
+    QVERIFY(btn.effects()->isGlassEnabled());
+    QCOMPARE(btn.effects()->glassStyle().tint, initialTint);
+
+    // Override tint with TokenId::Accent on an already-enabled glass surface -> must resolve immediately!
+    btn.effects()->setGlass([](GlassPatch& g) {
+        g.tint = TokenId::Accent;
+    });
+    QCOMPARE(btn.effects()->glassStyle().tint, accentA);
+
+    // Switch theme -> token reference follows Theme B.
+    ctx.themeManager().setTheme(themeB);
+    QCOMPARE(btn.effects()->glassStyle().tint, accentB);
+
+    // Fixed-value edit still merges locally without losing token-bound tint.
+    btn.effects()->setGlass([](GlassPatch& g) {
+        g.blurRadius = 20.0;
+    });
+    QCOMPARE(btn.effects()->glassStyle().blurRadius, 20.0);
+    QCOMPARE(btn.effects()->glassStyle().tint, accentB);
 }
 
 QTEST_MAIN(TstEffectTheme)

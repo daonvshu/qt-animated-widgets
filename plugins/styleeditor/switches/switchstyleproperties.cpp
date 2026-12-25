@@ -1,6 +1,8 @@
 #include "switchstyleproperties.h"
 
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
+#include "animatedwidgets/switches/switch.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -11,9 +13,9 @@ void SwitchStyleProperties::switchControl(StylePropertyBuilder& builder) {
         content(),
         track(),
         handle(),
-        P::glass(),
         P::animation()
     });
+    StyleWidgetBindings::effects<animatedwidgets::Switch>(builder);
 }
 
 StylePropertyGroup SwitchStyleProperties::content() {

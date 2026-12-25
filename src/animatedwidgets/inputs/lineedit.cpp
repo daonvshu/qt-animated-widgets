@@ -1,8 +1,7 @@
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/core/valuetransition.h"
-#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/inputthemesync.h"
 #include "animatedwidgets/style/resolvedstyle.h"
@@ -31,7 +30,13 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         , m_borderTransition(owner)
         , m_backgroundFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
+        SurfaceEffectsBridge::Options opts;
+        opts.effectSync = &m_effectSync;
+        opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
+        opts.onGlassChanged = [owner] { owner->onThemeGlassChanged(); };
+        SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
     }
 
     const EffectRegistry& effectRegistry() const {
@@ -50,11 +55,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
     }
 
     void refreshGlassBackdrop() override {
-        m_owner->refreshGlassBackdrop();
-    }
-
-    GlassSurface* ensureGlassInitialized() {
-        return PipelineEffectSync::ensureGlassInitialized(m_pipeline.get(), m_themeBinding);
+        if (m_effects)
+            m_effects->refreshGlassBackdrop();
     }
 
     ResolvedStyle captureThemeDefaults() const override {
@@ -194,6 +196,7 @@ struct LineEdit::Private : public IThemeStyleAdapter {
     std::unique_ptr<SurfacePipeline> m_pipeline;
     ThemeBinding* m_themeBinding = nullptr;
     PipelineEffectSync m_effectSync;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
@@ -234,6 +237,7 @@ LineEdit::LineEdit(QWidget* parent)
     updateTextPalette();
     refreshInputState(true);
     d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("input"), QStringLiteral("line")), d.data());
+    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
 LineEdit::~LineEdit() {
@@ -314,13 +318,8 @@ void LineEdit::resetThemeOverrides() {
         if (!selfGuard)
             return;
     }
-    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle())) {
-        const QVector<VisualEffect*> current = d->m_pipeline->effects();
-        for (VisualEffect* effect : current) {
-            if (effect && d->m_pipeline->isThemeManagedEffect(effect->effectId()))
-                d->m_pipeline->removeThemeManagedEffect(effect->effectId());
-        }
-    }
+    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle()))
+        d->m_pipeline->clearThemeManagedEffects();
 }
 
 void LineEdit::clearCornerRadiusOverride() {
@@ -344,13 +343,6 @@ void LineEdit::clearAnimationDurationOverride() {
     }
 }
 
-void LineEdit::clearGlassOverride() {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.glass() = GlassPatch{}; }, true);
-    }
-}
-
 void LineEdit::clearRendererOverride() {
     d->m_explicitRenderer.reset();
     if (d->m_themeBinding) {
@@ -359,26 +351,8 @@ void LineEdit::clearRendererOverride() {
     }
 }
 
-void LineEdit::resetEffectOverrides(const QString& effectId) {
-    const bool cleared = d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId);
-    QPointer<LineEdit> selfGuard(this);
-    if (d->m_themeBinding && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty() || cleared)) {
-        if (cleared)
-            d->m_themeBinding->markEffectsDirty();
-        if (d->m_themeBinding->hasAppliedStyle()) {
-            d->m_themeBinding->syncNow(true);
-            return;
-        }
-        if (d->m_themeBinding->isDirty()) {
-            const ThemeBinding::SyncOutcome outcome = d->m_themeBinding->syncNow(true);
-            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !selfGuard)
-                return;
-            if (d->m_themeBinding->hasAppliedStyle())
-                return;
-        }
-    }
-    if (cleared && d->m_pipeline && d->m_pipeline->isThemeManagedEffect(effectId))
-        d->m_pipeline->removeThemeManagedEffect(effectId);
+SurfaceEffects* LineEdit::effects() const {
+    return d->m_effects.get();
 }
 
 bool LineEdit::hasError() const {
@@ -690,208 +664,6 @@ void LineEdit::setAnimationDuration(int duration) {
     d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshInputState(true);
-}
-
-GlassStyle LineEdit::glassStyle() const {
-    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassStyle(const GlassStyle& style) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [style](StyleRulePatch& patch) {
-                auto& g = patch.glass();
-                g.enabled = style.enabled;
-                g.blurRadius = PipelineEffectSync::clampGlassBlurRadius(style.blurRadius);
-                g.downsampleRatio = PipelineEffectSync::clampGlassDownsampleRatio(style.downsampleRatio);
-                g.tint = style.tint;
-                g.saturation = PipelineEffectSync::clampGlassSaturation(style.saturation);
-                g.brightness = PipelineEffectSync::clampGlassBrightness(style.brightness);
-                g.hueDegrees = PipelineEffectSync::clampGlassHueDegrees(style.hueDegrees);
-                g.edgeHighlight = style.edgeHighlight;
-                g.edgeHighlightColor = style.edgeHighlightColor;
-                g.realtime = style.realtime;
-            },
-            false);
-    }
-    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
-}
-
-bool LineEdit::isGlassEnabled() const {
-    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassEnabled(bool enabled) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEnabled(enabled);
-    onThemeGlassChanged();
-}
-
-double LineEdit::glassBlurRadius() const {
-    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassBlurRadius(double radius) {
-    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().blurRadius = clamped; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setBlurRadius(clamped);
-    onThemeGlassChanged();
-}
-
-double LineEdit::glassDownsampleRatio() const {
-    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassDownsampleRatio(double ratio) {
-    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().downsampleRatio = clamped; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setDownsampleRatio(clamped);
-    onThemeGlassChanged();
-}
-
-QColor LineEdit::glassTint() const {
-    return PipelineGlassUtils::tint(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassTint(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().tint = color; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setTint(color);
-    onThemeGlassChanged();
-}
-
-double LineEdit::glassSaturation() const {
-    return PipelineGlassUtils::saturation(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassSaturation(double saturation) {
-    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().saturation = clamped; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setSaturation(clamped);
-    onThemeGlassChanged();
-}
-
-double LineEdit::glassBrightness() const {
-    return PipelineGlassUtils::brightness(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassBrightness(double brightness) {
-    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().brightness = clamped; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setBrightness(clamped);
-    onThemeGlassChanged();
-}
-
-double LineEdit::glassHue() const {
-    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassHue(double degrees) {
-    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().hueDegrees = clamped; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setHueDegrees(clamped);
-    onThemeGlassChanged();
-}
-
-bool LineEdit::glassEdgeHighlight() const {
-    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassEdgeHighlight(bool enabled) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().edgeHighlight = enabled; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEdgeHighlight(enabled);
-    onThemeGlassChanged();
-}
-
-QColor LineEdit::glassEdgeHighlightColor() const {
-    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassEdgeHighlightColor(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().edgeHighlightColor = color; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEdgeHighlightColor(color);
-    onThemeGlassChanged();
-}
-
-bool LineEdit::isGlassRealtime() const {
-    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
-}
-
-void LineEdit::setGlassRealtime(bool realtime) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [realtime](StyleRulePatch& patch) { patch.glass().realtime = realtime; }, false);
-    }
-    GlassSurface* glass = d->ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setRealtime(realtime);
-    onThemeGlassChanged();
-}
-
-GlassSurface* LineEdit::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
-}
-
-SurfacePipeline* LineEdit::surfacePipeline() const {
-    return d->m_pipeline.get();
-}
-
-void LineEdit::refreshGlassBackdrop() {
-    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 QSize LineEdit::sizeHint() const {

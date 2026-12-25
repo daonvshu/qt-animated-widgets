@@ -1,6 +1,6 @@
 #include "animatedwidgets/buttons/filledbutton.h"
 #include "animatedwidgets/effects/sheeneffect.h"
-#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/labels/tagrenderer.h"
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/progressbars/progressbar2.h"
@@ -116,6 +116,8 @@ private slots:
     void previewCanvasDestroyingSiblingBindingDuringSyncContinuesCleanly();
     void clearRendererAndStyleObjectDestructionSafety();
     void overlayScrollBarDualAxisForwardingSafety();
+    void stage5WidgetsResetThemeOverridesHandlesEffectOnlyOverrides();
+    void previewWorkerEffectDefaultsAndResetPreserveThemeInheritance();
 };
 
 void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
@@ -160,10 +162,10 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
     QCOMPARE(tag.backgroundColor(), QColor(QStringLiteral("#fef08a")));
     QCOMPARE(tag.borderWidth(), lockedBorderWidth);
     QCOMPARE(tag.content(), dark->tokens().textPrimary);
-    QVERIFY(tag.isGlassEnabled());
-    QCOMPARE(tag.glassBlurRadius(), 10.0);
+    QVERIFY(tag.effects()->isGlassEnabled());
+    QCOMPARE(tag.effects()->glassStyle().blurRadius, 10.0);
     QCOMPARE(tag.tagRenderer(), customRenderer);
-    QVERIFY(tag.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(tag.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     // Replacing TagStyle with defaults revokes background override back to theme while keeping direct borderWidth lock
     tag.setTagStyle(TagStyle{});
@@ -171,7 +173,7 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
     QCOMPARE(tag.borderWidth(), lockedBorderWidth);
 
     // Single-field glass lock must not lock other glass fields
-    tag.setGlassBlurRadius(14.0);
+    tag.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 14.0; });
     const ThemePtr dark2 = dark->clone(QStringLiteral("dark2"))
         .rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
             r.glass().blurRadius = 8.0;
@@ -180,11 +182,11 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
         .build(&ctx.effectSchemas());
     QVERIFY(dark2);
     ctx.themeManager().setTheme(dark2);
-    QCOMPARE(tag.glassBlurRadius(), 14.0);
-    QVERIFY(tag.glassEdgeHighlight());
+    QCOMPARE(tag.effects()->glassStyle().blurRadius, 14.0);
+    QVERIFY(tag.effects()->glassStyle().edgeHighlight);
 
     tag.resetThemeOverrides();
-    QCOMPARE(tag.glassBlurRadius(), 8.0);
+    QCOMPARE(tag.effects()->glassStyle().blurRadius, 8.0);
 }
 
 void Stage5ThemeTest::switchThemeLockGlassRendererEffects() {
@@ -221,10 +223,10 @@ void Stage5ThemeTest::switchThemeLockGlassRendererEffects() {
     QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(light->tokens().accent));
     QCOMPARE(sw.uncheckedTrackFill(), SurfaceFill::solid(dark->tokens().border));
     QCOMPARE(sw.animationDuration(), 180);
-    QVERIFY(sw.isGlassEnabled());
-    QCOMPARE(sw.glassBlurRadius(), 9.0);
+    QVERIFY(sw.effects()->isGlassEnabled());
+    QCOMPARE(sw.effects()->glassStyle().blurRadius, 9.0);
     QCOMPARE(sw.switchRenderer(), customRenderer);
-    QVERIFY(sw.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(sw.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     sw.resetThemeOverrides();
     QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(dark->tokens().accent));
@@ -270,10 +272,10 @@ void Stage5ThemeTest::progressBar2ThemeLockStyleObjectGlassRendererEffects() {
     QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(QColor(QStringLiteral("#ec4899"))));
     QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(dark->tokens().surfaceHover));
     QCOMPARE(bar.trackCornerRadius(), 4);
-    QVERIFY(bar.isGlassEnabled());
-    QCOMPARE(bar.glassBlurRadius(), 7.0);
+    QVERIFY(bar.effects()->isGlassEnabled());
+    QCOMPARE(bar.effects()->glassStyle().blurRadius, 7.0);
     QCOMPARE(bar.progressBarRenderer(), customRenderer);
-    QVERIFY(bar.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(bar.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     // Replacing style object with defaults revokes fillNormal back to theme while keeping direct textNormal lock
     bar.setProgressBarStyle(ProgressBarStyle{});
@@ -333,12 +335,12 @@ void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
     QCOMPARE(single.railNormalFill(), SurfaceFill::solid(light->tokens().surfacePressed));
     QCOMPARE(range.railNormalFill(), SurfaceFill::solid(dark->tokens().surfacePressed));
     QCOMPARE(range.handleBorderNormal(), QColor(QStringLiteral("#a855f7")));
-    QVERIFY(single.isGlassEnabled());
-    QVERIFY(range.isGlassEnabled());
+    QVERIFY(single.effects()->isGlassEnabled());
+    QVERIFY(range.effects()->isGlassEnabled());
     QCOMPARE(single.sliderRenderer(), customRenderer);
     QCOMPARE(range.sliderRenderer(), customRenderer);
-    QVERIFY(single.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
-    QVERIFY(range.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(single.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(range.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     // Revoke range's style-object override
     range.setSliderStyle(SliderStyle{});
@@ -392,7 +394,7 @@ void Stage5ThemeTest::scrollBarAndOverlayScrollBarThemeAndRenderer() {
     QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
     QCOMPARE(bar.cornerRadius(), 5);
     QCOMPARE(bar.scrollBarRenderer(), customRenderer);
-    QVERIFY(bar.surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(bar.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     QCOMPARE(overlay->verticalScrollBar()->handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
     QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 5);
@@ -674,31 +676,31 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
     slider.setThemeContext(&ctx);
     range.setThemeContext(&ctx);
 
-    QVERIFY(!tag.isGlassEnabled());
-    QVERIFY(!sw.isGlassEnabled());
-    QVERIFY(!bar.isGlassEnabled());
-    QVERIFY(!slider.isGlassEnabled());
-    QVERIFY(!range.isGlassEnabled());
+    QVERIFY(!tag.effects()->isGlassEnabled());
+    QVERIFY(!sw.effects()->isGlassEnabled());
+    QVERIFY(!bar.effects()->isGlassEnabled());
+    QVERIFY(!slider.effects()->isGlassEnabled());
+    QVERIFY(!range.effects()->isGlassEnabled());
 
-    tag.setGlassEnabled(true);
-    sw.setGlassEnabled(true);
-    bar.setGlassEnabled(true);
-    slider.setGlassEnabled(true);
-    range.setGlassEnabled(true);
+    tag.effects()->setGlassEnabled(true);
+    sw.effects()->setGlassEnabled(true);
+    bar.effects()->setGlassEnabled(true);
+    slider.effects()->setGlassEnabled(true);
+    range.effects()->setGlassEnabled(true);
 
-    QCOMPARE(tag.glassBlurRadius(), 22.0);
-    QCOMPARE(tag.glassTint(), themeTint);
-    QCOMPARE(sw.glassBlurRadius(), 22.0);
-    QCOMPARE(sw.glassTint(), themeTint);
-    QCOMPARE(bar.glassBlurRadius(), 22.0);
-    QCOMPARE(bar.glassTint(), themeTint);
-    QCOMPARE(slider.glassBlurRadius(), 22.0);
-    QCOMPARE(slider.glassTint(), themeTint);
-    QCOMPARE(range.glassBlurRadius(), 22.0);
-    QCOMPARE(range.glassTint(), themeTint);
+    QCOMPARE(tag.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(tag.effects()->glassStyle().tint, themeTint);
+    QCOMPARE(sw.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(sw.effects()->glassStyle().tint, themeTint);
+    QCOMPARE(bar.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(bar.effects()->glassStyle().tint, themeTint);
+    QCOMPARE(slider.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(slider.effects()->glassStyle().tint, themeTint);
+    QCOMPARE(range.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(range.effects()->glassStyle().tint, themeTint);
 
     // Case B: S5-13 lazy allocation: calling setGlassEnabled(false) and locking default blurRadius (6.0)
-    // must keep surfacePipeline()->hasGlass() == false until glass is actually enabled!
+    // must keep effects()->hasGlass() == false until glass is actually enabled!
     {
         TagWidget lazyTag;
         Switch lazySw;
@@ -712,40 +714,39 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
         lazySlider.setThemeContext(&ctx);
         lazyRange.setThemeContext(&ctx);
 
-        lazyTag.setGlassEnabled(false);
-        lazyTag.setGlassBlurRadius(6.0);
-        lazySw.setGlassEnabled(false);
-        lazySw.setGlassBlurRadius(6.0);
-        lazyBar.setGlassEnabled(false);
-        lazyBar.setGlassBlurRadius(6.0);
-        lazySlider.setGlassEnabled(false);
-        lazySlider.setGlassBlurRadius(6.0);
-        lazyRange.setGlassEnabled(false);
-        lazyRange.setGlassBlurRadius(6.0);
+        const auto lockDefaultGlass = [](SurfaceEffects* fx) {
+            fx->setGlassEnabled(false);
+            fx->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+        };
+        lockDefaultGlass(lazyTag.effects());
+        lockDefaultGlass(lazySw.effects());
+        lockDefaultGlass(lazyBar.effects());
+        lockDefaultGlass(lazySlider.effects());
+        lockDefaultGlass(lazyRange.effects());
 
-        QVERIFY(!lazyTag.surfacePipeline()->hasGlass());
-        QVERIFY(!lazySw.surfacePipeline()->hasGlass());
-        QVERIFY(!lazyBar.surfacePipeline()->hasGlass());
-        QVERIFY(!lazySlider.surfacePipeline()->hasGlass());
-        QVERIFY(!lazyRange.surfacePipeline()->hasGlass());
+        QVERIFY(!lazyTag.effects()->hasGlass());
+        QVERIFY(!lazySw.effects()->hasGlass());
+        QVERIFY(!lazyBar.effects()->hasGlass());
+        QVERIFY(!lazySlider.effects()->hasGlass());
+        QVERIFY(!lazyRange.effects()->hasGlass());
 
-        lazyTag.setGlassEnabled(true);
-        lazySw.setGlassEnabled(true);
-        lazyBar.setGlassEnabled(true);
-        lazySlider.setGlassEnabled(true);
-        lazyRange.setGlassEnabled(true);
+        lazyTag.effects()->setGlassEnabled(true);
+        lazySw.effects()->setGlassEnabled(true);
+        lazyBar.effects()->setGlassEnabled(true);
+        lazySlider.effects()->setGlassEnabled(true);
+        lazyRange.effects()->setGlassEnabled(true);
 
-        QVERIFY(lazyTag.surfacePipeline()->hasGlass());
-        QCOMPARE(lazyTag.glassBlurRadius(), 6.0);
-        QCOMPARE(lazyTag.glassTint(), themeTint);
-        QCOMPARE(lazySw.glassBlurRadius(), 6.0);
-        QCOMPARE(lazySw.glassTint(), themeTint);
-        QCOMPARE(lazyBar.glassBlurRadius(), 6.0);
-        QCOMPARE(lazyBar.glassTint(), themeTint);
-        QCOMPARE(lazySlider.glassBlurRadius(), 6.0);
-        QCOMPARE(lazySlider.glassTint(), themeTint);
-        QCOMPARE(lazyRange.glassBlurRadius(), 6.0);
-        QCOMPARE(lazyRange.glassTint(), themeTint);
+        QVERIFY(lazyTag.effects()->hasGlass());
+        QCOMPARE(lazyTag.effects()->glassStyle().blurRadius, 6.0);
+        QCOMPARE(lazyTag.effects()->glassStyle().tint, themeTint);
+        QCOMPARE(lazySw.effects()->glassStyle().blurRadius, 6.0);
+        QCOMPARE(lazySw.effects()->glassStyle().tint, themeTint);
+        QCOMPARE(lazyBar.effects()->glassStyle().blurRadius, 6.0);
+        QCOMPARE(lazyBar.effects()->glassStyle().tint, themeTint);
+        QCOMPARE(lazySlider.effects()->glassStyle().blurRadius, 6.0);
+        QCOMPARE(lazySlider.effects()->glassStyle().tint, themeTint);
+        QCOMPARE(lazyRange.effects()->glassStyle().blurRadius, 6.0);
+        QCOMPARE(lazyRange.effects()->glassStyle().tint, themeTint);
     }
 
     // Case C: Hidden widget synced under theme1, theme switches to theme2 while hidden,
@@ -755,12 +756,12 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
     showOffscreen(&hiddenTag);
     hiddenTag.hide();
     ctx.themeManager().setTheme(theme2);
-    hiddenTag.setGlassBlurRadius(6.0);
-    QVERIFY(!hiddenTag.surfacePipeline()->hasGlass());
-    hiddenTag.setGlassEnabled(true);
-    QVERIFY(hiddenTag.surfacePipeline()->hasGlass());
-    QCOMPARE(hiddenTag.glassBlurRadius(), 6.0);
-    QCOMPARE(hiddenTag.glassTint(), themeTint2);
+    hiddenTag.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    QVERIFY(!hiddenTag.effects()->hasGlass());
+    hiddenTag.effects()->setGlassEnabled(true);
+    QVERIFY(hiddenTag.effects()->hasGlass());
+    QCOMPARE(hiddenTag.effects()->glassStyle().blurRadius, 6.0);
+    QCOMPARE(hiddenTag.effects()->glassStyle().tint, themeTint2);
 }
 
 void Stage5ThemeTest::overlayScrollBarDanglingThemeContextOnSecondAxis() {
@@ -1169,8 +1170,8 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
     showOffscreen(hostBtn);
     QCOMPARE(hostBtn->themeContext(), &hostContext);
     QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(pluginTheme->tokens().accent));
-    QVERIFY(hostBtn->surfacePipeline()->effect(QStringLiteral("testplugin.badge")) != nullptr);
-    QCOMPARE(hostBtn->surfacePipeline()->effect(QStringLiteral("testplugin.badge"))->property("intensity").toDouble(), 0.75);
+    QVERIFY(hostBtn->effects()->effect(QStringLiteral("testplugin.badge")) != nullptr);
+    QCOMPARE(hostBtn->effects()->effect(QStringLiteral("testplugin.badge"))->property("intensity").toDouble(), 0.75);
 
     // Attempting unload while plugin widget, renderer, and effect are live:
     // 1) stops new widget creation, 2) detaches factories from hostContext, 3) defers actual module unload!
@@ -1193,7 +1194,7 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
 
     // Host context and host widget remain completely healthy after plugin unload
     QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(plainLight->tokens().accent));
-    QVERIFY(hostBtn->surfacePipeline()->effect(QStringLiteral("testplugin.badge")) == nullptr);
+    QVERIFY(hostBtn->effects()->effect(QStringLiteral("testplugin.badge")) == nullptr);
 }
 
 void Stage5ThemeTest::crossPluginMultiRendererUnloadFailureAndQssOwner() {
@@ -1860,6 +1861,228 @@ void Stage5ThemeTest::overlayScrollBarDualAxisForwardingSafety() {
         QCOMPARE(overlay->horizontalScrollBar()->styleRole(), QStringLiteral("final"));
         QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 12);
         QCOMPARE(overlay->horizontalScrollBar()->cornerRadius(), 12);
+    }
+}
+
+void Stage5ThemeTest::stage5WidgetsResetThemeOverridesHandlesEffectOnlyOverrides() {
+    // FX-09: All Stage 5 widgets handle effect-only overrides in resetThemeOverrides(),
+    // both with no active theme (clears theme-managed effects) and with an active theme (resyncs theme effects).
+    const auto verifyNoTheme = [](auto& widget) {
+        SurfaceEffects* fx = widget.effects();
+        fx->setEnabled<SheenEffect>(true);
+        QVERIFY(fx->has<SheenEffect>());
+        QVERIFY(fx->isThemeManaged<SheenEffect>());
+
+        widget.resetThemeOverrides();
+        QVERIFY(!fx->has<SheenEffect>());
+        QVERIFY(!fx->isEnabled<SheenEffect>());
+    };
+
+    {
+        Switch sw;
+        TagWidget tag;
+        ScrollBar bar(Qt::Vertical);
+        Slider2 slider;
+        RangeSlider range;
+        ProgressBar2 progress;
+        verifyNoTheme(sw);
+        verifyNoTheme(tag);
+        verifyNoTheme(bar);
+        verifyNoTheme(slider);
+        verifyNoTheme(range);
+        verifyNoTheme(progress);
+    }
+
+    ThemeContext ctx;
+    const ThemePtr theme = Theme::lightBuilder()
+        .setId(QStringLiteral("fx09-theme"))
+        .rule(QStringLiteral("switch"), [](StyleRulePatch& r) { r.addEffect(SheenSpecBuilder().duration(500).build()); })
+        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) { r.addEffect(SheenSpecBuilder().duration(500).build()); })
+        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) { r.addEffect(SheenSpecBuilder().duration(500).build()); })
+        .rule(QStringLiteral("slider"), [](StyleRulePatch& r) { r.addEffect(SheenSpecBuilder().duration(500).build()); })
+        .rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) { r.addEffect(SheenSpecBuilder().duration(500).build()); })
+        .build(&ctx.effectSchemas());
+    QVERIFY(theme);
+    ctx.themeManager().setTheme(theme);
+
+    const auto verifyActiveTheme = [&](auto& widget) {
+        SurfaceEffects* fx = widget.effects();
+        widget.setThemeContext(&ctx);
+        showOffscreen(&widget);
+        QVERIFY(fx->has<SheenEffect>());
+        QCOMPARE(fx->property<SheenEffect>(QStringLiteral("duration")).toInt(), 500);
+
+        // Effect-only override (no regular surface/renderer explicit patch).
+        QVERIFY(fx->setProperty<SheenEffect>(QStringLiteral("duration"), 1400));
+        QCOMPARE(fx->property<SheenEffect>(QStringLiteral("duration")).toInt(), 1400);
+
+        widget.resetThemeOverrides();
+        QCOMPARE(fx->property<SheenEffect>(QStringLiteral("duration")).toInt(), 500);
+    };
+
+    Switch sw;
+    TagWidget tag;
+    ScrollBar bar(Qt::Vertical);
+    Slider2 slider;
+    RangeSlider range;
+    ProgressBar2 progress;
+    verifyActiveTheme(sw);
+    verifyActiveTheme(tag);
+    verifyActiveTheme(bar);
+    verifyActiveTheme(slider);
+    verifyActiveTheme(range);
+    verifyActiveTheme(progress);
+}
+
+void Stage5ThemeTest::previewWorkerEffectDefaultsAndResetPreserveThemeInheritance() {
+    // FX-04: First preview creation, field reset to default, and cancelled add-preview must NOT lock default
+    // effect/glass fields against theme inheritance, matching exported C++ code semantics.
+    ThemeContext schemaCtx;
+    const QColor tintA(0x10, 0x80, 0x40, 0x90);
+    const QColor tintB(0x20, 0x90, 0xc0, 0xa0);
+
+    const ThemePtr themeA = Theme::lightBuilder()
+        .setId(QStringLiteral("fx04-theme-a"))
+        .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+            r.addEffect(SheenSpecBuilder().color(QColor(Qt::blue)).duration(400).build());
+            r.glass().enabled = true;
+            r.glass().blurRadius = 14.0;
+            r.glass().tint = tintA;
+        })
+        .build(&schemaCtx.effectSchemas());
+    const ThemePtr themeB = Theme::lightBuilder()
+        .setId(QStringLiteral("fx04-theme-b"))
+        .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
+            r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).duration(900).build());
+            r.glass().enabled = true;
+            r.glass().blurRadius = 10.0;
+            r.glass().tint = tintB;
+        })
+        .build(&schemaCtx.effectSchemas());
+    QVERIFY(themeA && themeB);
+
+    const QJsonObject themeAJson = ThemeCodec::themeToJsonObject(*themeA);
+    const QJsonObject themeBJson = ThemeCodec::themeToJsonObject(*themeB);
+
+    const auto makeRequest = [](const QString& revision, const QJsonObject& props, const QJsonValue& themeVal) {
+        QJsonObject item;
+        item.insert(QStringLiteral("id"), QStringLiteral("btn-fx04"));
+        item.insert(QStringLiteral("typeId"), QStringLiteral("filledbutton"));
+        item.insert(QStringLiteral("name"), QStringLiteral("Primary"));
+        item.insert(QStringLiteral("properties"), props);
+
+        QJsonObject req;
+        req.insert(QStringLiteral("type"), QStringLiteral("preview"));
+        req.insert(QStringLiteral("revision"), revision);
+        req.insert(QStringLiteral("item"), item);
+        if (!themeVal.isUndefined())
+            req.insert(QStringLiteral("theme"), themeVal);
+        return req;
+    };
+
+    StylePreviewWorker worker;
+
+    // 1. First creation with NO theme and default Sheen/Glass (all disabled/default), then switch to Theme A.
+    QJsonObject reply = worker.processPreviewRequest(makeRequest(QStringLiteral("1"), QJsonObject{}, QJsonValue::Null));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    auto* btn = qobject_cast<FilledButton*>(worker.previewWidget());
+    QVERIFY(btn != nullptr);
+    QVERIFY(!btn->effects()->isEnabled<SheenEffect>());
+    QVERIFY(!btn->effects()->isGlassEnabled());
+
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("2"), QJsonObject{}, themeAJson));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QVERIFY(btn->effects()->isEnabled<SheenEffect>());
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 400);
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::blue));
+    QVERIFY(btn->effects()->isGlassEnabled());
+    QCOMPARE(btn->effects()->glassStyle().blurRadius, 14.0);
+    QCOMPARE(btn->effects()->glassStyle().tint, tintA);
+
+    // 2. Edit ONLY sheenColor (red) and glassBlurRadius (22), then switch to Theme B.
+    //    Preview keeps red & 22 while inheriting duration=900 & tint=tintB; exported C++ uses setProperty + GlassPatch.
+    QJsonObject editedProps;
+    editedProps.insert(QStringLiteral("sheenColor"), QColor(Qt::red).name(QColor::HexArgb));
+    editedProps.insert(QStringLiteral("glassBlurRadius"), 22.0);
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("3"), editedProps, themeAJson));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    const QString exportedCpp = reply.value(QStringLiteral("code")).toObject().value(QStringLiteral("cpp")).toString();
+    QVERIFY(exportedCpp.contains(QStringLiteral("effects()->setProperty<animatedwidgets::SheenEffect>(QStringLiteral(\"color\")")));
+    QVERIFY(!exportedCpp.contains(QStringLiteral("add<animatedwidgets::SheenEffect>")));
+    QVERIFY(exportedCpp.contains(QStringLiteral("animatedwidgets::GlassPatch patch;")));
+    QVERIFY(exportedCpp.contains(QStringLiteral("patch.blurRadius = 22;")));
+    QVERIFY(!exportedCpp.contains(QStringLiteral("patch.tint")));
+
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("4"), editedProps, themeBJson));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 900);
+    QCOMPARE(btn->effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(btn->effects()->glassStyle().tint, tintB);
+
+    // 3. Reset sheenColor and glassBlurRadius back to default -> explicit overrides clear and Theme B inherits!
+    QJsonObject resetProps;
+    resetProps.insert(QStringLiteral("sheenColor"), SheenEffect::defaultColor().name(QColor::HexArgb));
+    resetProps.insert(QStringLiteral("glassBlurRadius"), GlassStyle{}.blurRadius);
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("5"), resetProps, themeBJson));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("color")).value<QColor>(), QColor(Qt::yellow));
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 900);
+    QCOMPARE(btn->effects()->glassStyle().blurRadius, 10.0);
+    QCOMPARE(btn->effects()->glassStyle().tint, tintB);
+
+    // 4. Simulate temporary add-preview (sheenEnabled=true) under no theme, cancel back to default (false),
+    //    then switch to Theme A -> Sheen must NOT stay locked disabled!
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("6"), QJsonObject{{QStringLiteral("sheenEnabled"), true}}, QJsonValue::Null));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QVERIFY(btn->effects()->isEnabled<SheenEffect>());
+
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("7"), QJsonObject{{QStringLiteral("sheenEnabled"), false}}, QJsonValue::Null));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QVERIFY(!btn->effects()->isEnabled<SheenEffect>());
+
+    reply = worker.processPreviewRequest(makeRequest(QStringLiteral("8"), QJsonObject{{QStringLiteral("sheenEnabled"), false}}, themeAJson));
+    QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+    QVERIFY(btn->effects()->isEnabled<SheenEffect>());
+    QCOMPARE(btn->effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 400);
+
+    // 5. Fresh unthemed preview worker: clearGlassOverrides() keeps unallocated glass lazy,
+    //    cancelling glass preview turns glass off, and resetting blurRadius while keeping glass enabled restores default.
+    {
+        StylePreviewWorker unthemedWorker;
+        QJsonObject r = unthemedWorker.processPreviewRequest(makeRequest(QStringLiteral("1"), QJsonObject{}, QJsonValue::Null));
+        QCOMPARE(r.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+        auto* unthemedBtn = qobject_cast<FilledButton*>(unthemedWorker.previewWidget());
+        QVERIFY(unthemedBtn != nullptr);
+        QVERIFY(!unthemedBtn->effects()->hasGlass());
+        unthemedBtn->effects()->clearGlassOverrides();
+        QVERIFY(!unthemedBtn->effects()->hasGlass());
+
+        // Enable glass in add-preview, then cancel back to default false.
+        r = unthemedWorker.processPreviewRequest(makeRequest(QStringLiteral("2"), QJsonObject{{QStringLiteral("glassEnabled"), true}}, QJsonValue::Null));
+        QCOMPARE(r.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+        QVERIFY(unthemedBtn->effects()->isGlassEnabled());
+
+        r = unthemedWorker.processPreviewRequest(makeRequest(QStringLiteral("3"), QJsonObject{{QStringLiteral("glassEnabled"), false}}, QJsonValue::Null));
+        QCOMPARE(r.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+        QVERIFY(!unthemedBtn->effects()->isGlassEnabled());
+
+        // Enable glass with custom blurRadius=22, then reset blurRadius to default while keeping glass enabled.
+        QJsonObject glassCustom;
+        glassCustom.insert(QStringLiteral("glassEnabled"), true);
+        glassCustom.insert(QStringLiteral("glassBlurRadius"), 22.0);
+        r = unthemedWorker.processPreviewRequest(makeRequest(QStringLiteral("4"), glassCustom, QJsonValue::Null));
+        QCOMPARE(r.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+        QVERIFY(unthemedBtn->effects()->isGlassEnabled());
+        QCOMPARE(unthemedBtn->effects()->glassStyle().blurRadius, 22.0);
+
+        QJsonObject glassDefaultBlur;
+        glassDefaultBlur.insert(QStringLiteral("glassEnabled"), true);
+        glassDefaultBlur.insert(QStringLiteral("glassBlurRadius"), GlassStyle{}.blurRadius);
+        r = unthemedWorker.processPreviewRequest(makeRequest(QStringLiteral("5"), glassDefaultBlur, QJsonValue::Null));
+        QCOMPARE(r.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
+        QVERIFY(unthemedBtn->effects()->isGlassEnabled());
+        QCOMPARE(unthemedBtn->effects()->glassStyle().blurRadius, GlassStyle{}.blurRadius);
     }
 }
 

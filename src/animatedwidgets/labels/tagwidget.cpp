@@ -1,6 +1,7 @@
 #include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/buttons/hovericonbutton.h"
 #include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/labels/internal/tagstylepainter.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
@@ -49,7 +50,12 @@ struct TagWidget::Private : public IThemeStyleAdapter {
     explicit Private(TagWidget* owner)
         : m_owner(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
+        SurfaceEffectsBridge::Options opts;
+        opts.effectSync = &m_effectSync;
+        opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
+        SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
     }
 
     IconTextOptions contentOptions(const TagWidget& owner) const {
@@ -239,6 +245,7 @@ struct TagWidget::Private : public IThemeStyleAdapter {
     HoverIconButton* m_closeButton = nullptr;
     std::unique_ptr<SurfacePipeline> m_pipeline;
     PipelineEffectSync m_effectSync;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
@@ -257,6 +264,7 @@ TagWidget::TagWidget(QWidget* parent)
     connect(d->m_closeButton, &QPushButton::clicked, this, &TagWidget::closeRequested);
     applyStyle();
     d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("tag")), d.get());
+    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
 TagWidget::~TagWidget() {
@@ -317,11 +325,26 @@ const ThemeBinding* TagWidget::themeBinding() const {
 }
 
 void TagWidget::resetThemeOverrides() {
+    const bool hadRenderer = !d->m_explicitRenderer.isNull();
     d->m_explicitRenderer.clear();
     d->m_fieldTracker.clearAll();
-    d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
-    if (d->m_themeBinding)
-        d->m_themeBinding->resetExplicitOverrides();
+    const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<TagWidget> selfGuard(this);
+    if (d->m_themeBinding) {
+        if (hadEffectOverrides)
+            d->m_themeBinding->markEffectsDirty();
+        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
+        if (hadPatchOverrides) {
+            d->m_themeBinding->resetExplicitOverrides();
+        } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
+            d->m_themeBinding->markLocalDirty();
+            d->m_themeBinding->syncNow(true);
+        }
+        if (!selfGuard)
+            return;
+    }
+    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle()))
+        d->m_pipeline->clearThemeManagedEffects();
 }
 
 void TagWidget::clearBorderWidthOverride() {
@@ -346,15 +369,6 @@ void TagWidget::clearCornerRadiusOverride() {
     }
 }
 
-void TagWidget::clearGlassOverride() {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.glass() = GlassPatch{};
-        });
-        d->m_themeBinding->syncNow(true);
-    }
-}
-
 void TagWidget::clearRendererOverride() {
     const auto previous = tagRenderer();
     d->m_explicitRenderer.clear();
@@ -374,9 +388,8 @@ void TagWidget::clearRendererOverride() {
     }
 }
 
-void TagWidget::resetEffectOverrides(const QString& effectId) {
-    if (d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId) && d->m_themeBinding)
-        d->m_themeBinding->syncNow(true);
+SurfaceEffects* TagWidget::effects() const {
+    return d->m_effects.get();
 }
 
 double TagWidget::iconRotationSpeed() const {
@@ -697,190 +710,6 @@ bool TagWidget::closeButtonVisible() const {
 void TagWidget::setCloseButtonVisible(bool visible) {
     d->m_style.closeButtonVisible = visible;
     applyStyle();
-}
-
-GlassStyle TagWidget::glassStyle() const {
-    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassStyle(const GlassStyle& style) {
-    const ResolvedGlass clamped = PipelineEffectSync::sanitizedResolvedGlass(style);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.glass() = GlassPatch::replace(clamped);
-        });
-    }
-    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
-}
-
-bool TagWidget::isGlassEnabled() const {
-    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassEnabled(bool enabled) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
-            patch.glass().enabled = StylePatchValue<bool>::set(enabled);
-        });
-    }
-    PipelineEffectSync::applyGlassEnabledOverride(d->m_pipeline.get(), d->m_themeBinding, enabled);
-}
-
-double TagWidget::glassBlurRadius() const {
-    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassBlurRadius(double radius) {
-    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.glass().blurRadius = StylePatchValue<qreal>::set(clamped);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding,
-        qFuzzyCompare(clamped + 1.0, GlassStyle{}.blurRadius + 1.0),
-        [&] { PipelineGlassUtils::setBlurRadius(d->m_pipeline.get(), clamped); });
-}
-
-double TagWidget::glassDownsampleRatio() const {
-    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassDownsampleRatio(double ratio) {
-    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.glass().downsampleRatio = StylePatchValue<qreal>::set(clamped);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding,
-        qFuzzyCompare(clamped + 1.0, GlassStyle{}.downsampleRatio + 1.0),
-        [&] { PipelineGlassUtils::setDownsampleRatio(d->m_pipeline.get(), clamped); });
-}
-
-QColor TagWidget::glassTint() const {
-    return PipelineGlassUtils::tint(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassTint(const QColor& color) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.glass().tint = StylePatchValue<QColor>::set(color);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.tint,
-        [&] { PipelineGlassUtils::setTint(d->m_pipeline.get(), color); });
-}
-
-double TagWidget::glassSaturation() const {
-    return PipelineGlassUtils::saturation(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassSaturation(double saturation) {
-    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.glass().saturation = StylePatchValue<qreal>::set(clamped);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding,
-        qFuzzyCompare(clamped + 1.0, GlassStyle{}.saturation + 1.0),
-        [&] { PipelineGlassUtils::setSaturation(d->m_pipeline.get(), clamped); });
-}
-
-double TagWidget::glassBrightness() const {
-    return PipelineGlassUtils::brightness(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassBrightness(double brightness) {
-    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.glass().brightness = StylePatchValue<qreal>::set(clamped);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding,
-        qFuzzyCompare(clamped + 1.0, GlassStyle{}.brightness + 1.0),
-        [&] { PipelineGlassUtils::setBrightness(d->m_pipeline.get(), clamped); });
-}
-
-double TagWidget::glassHue() const {
-    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassHue(double degrees) {
-    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.glass().hueDegrees = StylePatchValue<qreal>::set(clamped);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding,
-        qFuzzyCompare(clamped + 1.0, GlassStyle{}.hueDegrees + 1.0),
-        [&] { PipelineGlassUtils::setHueDegrees(d->m_pipeline.get(), clamped); });
-}
-
-bool TagWidget::glassEdgeHighlight() const {
-    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassEdgeHighlight(bool enabled) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([enabled](StyleRulePatch& patch) {
-            patch.glass().edgeHighlight = StylePatchValue<bool>::set(enabled);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding, enabled == GlassStyle{}.edgeHighlight,
-        [&] { PipelineGlassUtils::setEdgeHighlight(d->m_pipeline.get(), enabled); });
-}
-
-QColor TagWidget::glassEdgeHighlightColor() const {
-    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassEdgeHighlightColor(const QColor& color) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.glass().edgeHighlightColor = StylePatchValue<QColor>::set(color);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding, color == GlassStyle{}.edgeHighlightColor,
-        [&] { PipelineGlassUtils::setEdgeHighlightColor(d->m_pipeline.get(), color); });
-}
-
-bool TagWidget::isGlassRealtime() const {
-    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
-}
-
-void TagWidget::setGlassRealtime(bool realtime) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([realtime](StyleRulePatch& patch) {
-            patch.glass().realtime = StylePatchValue<bool>::set(realtime);
-        });
-    }
-    PipelineEffectSync::applyGlassFieldOverride(
-        d->m_pipeline.get(), d->m_themeBinding, realtime == GlassStyle{}.realtime,
-        [&] { PipelineGlassUtils::setRealtime(d->m_pipeline.get(), realtime); });
-}
-
-GlassSurface* TagWidget::glassSurface() const {
-    return PipelineEffectSync::ensureGlassInitialized(d->m_pipeline.get(), d->m_themeBinding);
-}
-
-SurfacePipeline* TagWidget::surfacePipeline() const {
-    return d->m_pipeline.get();
-}
-
-void TagWidget::refreshGlassBackdrop() {
-    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
 }
 
 QSize TagWidget::sizeHint() const {

@@ -180,8 +180,6 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
-    void setGlassStyle(const GlassStyle& style) override;
-
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 public slots:
@@ -197,6 +195,7 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void onGlassChanged() override;
 
 private:
     void updateContentLayout();

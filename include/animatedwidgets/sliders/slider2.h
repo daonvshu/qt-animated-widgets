@@ -1,6 +1,5 @@
 #pragma once
 
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/sliders/sliderrenderer.h"
 #include "animatedwidgets/sliders/sliderstyle.h"
@@ -16,13 +15,13 @@ class QMouseEvent;
 
 namespace animatedwidgets {
 
-class GlassSurface;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 
 class Slider2 : public QSlider {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool animationEnabled READ animationEnabled WRITE setAnimationEnabled)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
     Q_PROPERTY(QEasingCurve::Type animationEasingCurve READ animationEasingCurve WRITE setAnimationEasingCurve)
@@ -119,17 +118,6 @@ class Slider2 : public QSlider {
     Q_PROPERTY(QColor decorationTextColor READ decorationTextColor WRITE setDecorationTextColor)
     Q_PROPERTY(QColor decorationDisabledTextColor READ decorationDisabledTextColor WRITE setDecorationDisabledTextColor)
 
-    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
-    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
-    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
-    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
-    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
-    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
-    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
-    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
-    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
-    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
-
 public:
     using RendererPtr = QSharedPointer<const SliderRenderer>;
 
@@ -150,9 +138,9 @@ public:
 
     void resetThemeOverrides();
     void clearStateAnimationDurationOverride();
-    void clearGlassOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);
@@ -398,32 +386,6 @@ public:
 
     SliderTooltipFormatter tooltipFormatter() const;
     void setTooltipFormatter(SliderTooltipFormatter formatter);
-
-    GlassStyle glassStyle() const;
-    void setGlassStyle(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
-    void refreshGlassBackdrop();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

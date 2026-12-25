@@ -356,6 +356,38 @@ bool SurfacePipeline::removeThemeManagedEffect(const QString& id) {
     return false;
 }
 
+bool SurfacePipeline::clearThemeManagedEffects() {
+    bool hasThemeManaged = false;
+    for (const Private::Entry& item : d->m_effects) {
+        if (item.effect && item.ownership == EffectOwnership::ThemeManaged) {
+            hasThemeManaged = true;
+            break;
+        }
+    }
+    if (!hasThemeManaged)
+        return false;
+
+    Private::DispatchGuard guard(d.data());
+    std::vector<std::unique_ptr<VisualEffect>> removed;
+    std::vector<Private::Entry> kept;
+    kept.reserve(d->m_effects.size());
+
+    for (Private::Entry& item : d->m_effects) {
+        if (item.effect && item.ownership == EffectOwnership::ThemeManaged)
+            removed.push_back(std::move(item.effect));
+        else
+            kept.push_back(std::move(item));
+    }
+
+    d->m_effects.swap(kept);
+    ++d->m_effectTopologyVersion;
+    for (auto& effect : removed)
+        d->retireEffect(std::move(effect));
+
+    d->emitEffectsChangedDeferred(true);
+    return true;
+}
+
 void SurfacePipeline::clearEffects() {
     if (d->m_effects.empty())
         return;
@@ -438,6 +470,7 @@ bool SurfacePipeline::takeEffectOwnership(const QString& id) {
 void SurfacePipeline::suppressThemeEffect(const QString& id) {
     if (id.isEmpty())
         return;
+    BatchGuard batch(this);
     const bool newlyAdded = !d->m_suppressedThemeEffects.contains(id);
     d->m_suppressedThemeEffects.insert(id);
     const bool removed = removeThemeManagedEffect(id);

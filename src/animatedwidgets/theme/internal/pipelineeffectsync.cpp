@@ -314,16 +314,34 @@ bool PipelineEffectSync::setPropertyOverride(SurfacePipeline* pipeline, const QS
     if (!pipeline || effectId.isEmpty() || propertyName.isEmpty())
         return false;
 
+    const EffectSchema* schema = registry.schemaTable().find(effectId);
+    if (!schema) {
+        // Allow direct Q_PROPERTY writes only for already-mounted unregistered custom effects.
+        VisualEffect* existing = pipeline->effect(effectId);
+        if (!existing)
+            return false;
+        const QMetaObject* meta = existing->metaObject();
+        const int idx = meta->indexOfProperty(propertyName.toLatin1().constData());
+        if (idx < VisualEffect::staticMetaObject.propertyCount())
+            return false;
+        return meta->property(idx).write(existing, value);
+    }
+
     QVariant candidate = value;
-    if (const EffectSchema* schema = registry.schemaTable().find(effectId)) {
-        if (const EffectPropertySchema* propSchema = schema->findProperty(propertyName)) {
-            if (propSchema->hasRange) {
-                if (propSchema->type == EffectPropertyType::Int) {
+    if (const EffectPropertySchema* propSchema = schema->findProperty(propertyName)) {
+        if (propSchema->hasRange && value.userType() != QMetaType::QString && value.userType() != QMetaType::Bool) {
+            if (propSchema->type == EffectPropertyType::Int) {
+                bool ok = false;
+                const int raw = value.toInt(&ok);
+                if (ok) {
                     const int minV = qRound(propSchema->minValue);
                     const int maxV = qRound(propSchema->maxValue);
-                    candidate = qBound(minV, value.toInt(), maxV);
-                } else if (propSchema->type == EffectPropertyType::Double) {
-                    const double raw = value.toDouble();
+                    candidate = qBound(minV, raw, maxV);
+                }
+            } else if (propSchema->type == EffectPropertyType::Double) {
+                bool ok = false;
+                const double raw = value.toDouble(&ok);
+                if (ok) {
                     candidate = qIsFinite(raw) ? qBound(propSchema->minValue, raw, propSchema->maxValue)
                                                : propSchema->defaultValue.toDouble();
                 }

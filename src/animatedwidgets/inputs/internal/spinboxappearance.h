@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/core/valuetransition.h"
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
 
@@ -20,7 +20,6 @@ class QPainter;
 
 namespace animatedwidgets {
 
-class GlassSurface;
 class SurfacePipeline;
 
 class SpinBoxAppearance {
@@ -97,11 +96,7 @@ public:
     int animationDuration() const;
     void setAnimationDuration(int duration);
 
-    GlassStyle glassStyle() const;
-    void setGlassStyle(const GlassStyle& style);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
-    void refreshGlassBackdrop();
+    SurfaceEffects* effects() const;
 
 private:
     QColor targetBorderColor() const;
@@ -114,6 +109,7 @@ private:
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));

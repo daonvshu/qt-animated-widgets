@@ -1,4 +1,6 @@
 #include "animatedwidgets/popups/popupmenu.h"
+
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include <optional>
 #include <QPersistentModelIndex>
 #include <QPointer>
@@ -1022,14 +1024,6 @@ void PopupMenu::setScrollBarStyleSheet(const QString& styleSheet) {
     refreshScrollBarStyles();
 }
 
-void PopupMenu::setGlassStyle(const GlassStyle& style) {
-    BasePopupDlg::setGlassStyle(style);
-    for (const auto& submenu : d->m_submenus) {
-        if (submenu)
-            submenu->setInheritedGlassBase(style);
-    }
-}
-
 QAbstractItemModel* PopupMenu::model() const {
     return d->m_view ? d->m_view->model() : nullptr;
 }
@@ -1370,7 +1364,7 @@ void PopupMenu::onThemeGeometryChanged() {
 }
 
 void PopupMenu::onThemeGlassChanged() {
-    const GlassStyle currentGlass = glassStyle();
+    const GlassStyle currentGlass = effects()->glassStyle();
     for (const auto& submenu : d->m_submenus) {
         if (submenu)
             submenu->setInheritedGlassBase(currentGlass);
@@ -1614,11 +1608,12 @@ void PopupMenu::openSubmenu(const QModelIndex& index, bool keyboard) {
     if (!submenu) {
         submenu = new PopupMenu(this);
         submenu->d->m_parentMenu = this;
-        submenu->setGlassBackdropOwner(rootMenu()->glassBackdropOwner() ? rootMenu()->glassBackdropOwner() : parentWidget());
+        submenu->effects()->setGlassBackdropOwner(
+            rootMenu()->effects()->glassBackdropOwner() ? rootMenu()->effects()->glassBackdropOwner() : parentWidget());
         if (const ThemeBinding* binding = themeBinding(); binding && binding->explicitContext())
             submenu->setThemeContext(binding->explicitContext());
-        if (isGlassEnabled())
-            submenu->setInheritedGlassBase(glassStyle());
+        if (effects()->isGlassEnabled())
+            submenu->setInheritedGlassBase(effects()->glassStyle());
         QPointer<PopupMenu> selfGuard(this);
         QPointer<PopupMenu> submenuGuard(submenu);
         if (ThemeBinding::ensureCurrentOutcome(submenu, this, true) == ThemeBinding::SyncOutcome::Destroyed

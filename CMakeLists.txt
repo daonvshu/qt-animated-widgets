@@ -240,6 +240,8 @@ set(animatedwidgets_effects_sources
     src/animatedwidgets/effects/sheeneffect.cpp
     include/animatedwidgets/effects/spotlighteffect.h
     src/animatedwidgets/effects/spotlighteffect.cpp
+    include/animatedwidgets/effects/surfaceeffects.h
+    src/animatedwidgets/effects/surfaceeffects.cpp
     include/animatedwidgets/effects/surfacegeometry.h
     include/animatedwidgets/effects/surfacepipeline.h
     src/animatedwidgets/effects/surfacepipeline.cpp
@@ -248,6 +250,7 @@ set(animatedwidgets_effects_sources
 
     src/animatedwidgets/effects/internal/pipelineeffectutils.h
     src/animatedwidgets/effects/internal/pipelineglassutils.h
+    src/animatedwidgets/effects/internal/surfaceeffectsbridge.h
 )
 
 set(animatedwidgets_glass_sources

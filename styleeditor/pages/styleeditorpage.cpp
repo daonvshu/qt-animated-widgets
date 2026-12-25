@@ -17,6 +17,7 @@
 #include <QClipboard>
 #include <QIcon>
 #include <QLabel>
+#include <QPair>
 #include <QSignalBlocker>
 
 StyleEditorPage::StyleEditorPage(const QVariant& data, QWidget* parent)
@@ -29,6 +30,7 @@ StyleEditorPage::StyleEditorPage(const QVariant& data, QWidget* parent)
 
 void StyleEditorPage::loadDocument(const StyleDocument& document) {
     const QSignalBlocker selectionBlocker(ui.widgetTree->selectionModel());
+    effectPreviewOverrides.clear();
     propertyInspector->clear();
     ui.previewPanel->setPreview(nullptr);
     ui.previewPanel->setPreviewBackground(document.previewBackground);
@@ -144,6 +146,8 @@ void StyleEditorPage::connectEditorSignals() {
         if (index < 0)
             return;
         const bool initialize = editorSession->items().at(index).properties.isEmpty();
+        if (!initialize && !effectPreviewOverrides.isEmpty())
+            return;
         editorSession->updatePreviewResult(index, properties, code);
         if (initialize)
             rebuildProperties();
@@ -152,11 +156,29 @@ void StyleEditorPage::connectEditorSignals() {
     connect(propertyInspector, &StylePropertyInspector::valueEdited, this, [this](const QString& name, const QVariant& value) {
         editorSession->setPropertyValue(currentItemIndex(), name, value);
     });
+    connect(propertyInspector, &StylePropertyInspector::valuesEdited, this,
+            [this](const QList<QPair<QString, QVariant>>& changes) {
+                editorSession->setPropertyValues(currentItemIndex(), changes);
+            });
+    connect(propertyInspector, &StylePropertyInspector::effectPreviewChanged, this,
+            [this](const QList<QPair<QString, QVariant>>& previewOverrides) {
+                effectPreviewOverrides = previewOverrides;
+                refreshDocumentPreview();
+            });
+}
+
+void StyleEditorPage::hideEvent(QHideEvent* event) {
+    if (propertyInspector)
+        propertyInspector->dismissEffectPopup();
+    WorkspacePage::hideEvent(event);
 }
 
 void StyleEditorPage::on_tree_currentChanged(const QModelIndex& index) {
     if (index.isValid() && !index.parent().isValid())
         return;
+
+    if (propertyInspector)
+        propertyInspector->dismissEffectPopup();
 
     currentItemId = index.data(StyleWidgetTreeModel::ItemIdRole).toString();
     const int itemIndex = currentItemIndex();
@@ -211,8 +233,21 @@ void StyleEditorPage::selectTreeItem(const QModelIndex& index) {
 void StyleEditorPage::refreshDocumentPreview() {
     const int index = currentItemIndex();
     if (index >= 0) {
-        const StyleEditorItem& item = editorSession->items().at(index);
-        ui.previewPanel->setPreview(&item, editorSession->resourceSettings());
+        if (effectPreviewOverrides.isEmpty()) {
+            const StyleEditorItem& item = editorSession->items().at(index);
+            ui.previewPanel->setPreview(&item, editorSession->resourceSettings());
+            return;
+        }
+        StyleEditorItem previewItem = editorSession->items().at(index);
+        for (const auto& entry : effectPreviewOverrides) {
+            for (auto& property : previewItem.properties) {
+                if (property.name == entry.first) {
+                    property.value = entry.second;
+                    break;
+                }
+            }
+        }
+        ui.previewPanel->setPreview(&previewItem, editorSession->resourceSettings());
         return;
     }
     ui.previewPanel->setPreview(nullptr);
@@ -381,6 +416,8 @@ void StyleEditorPage::rebuildCode() {
 }
 
 void StyleEditorPage::on_resetAllButton_clicked() {
+    if (propertyInspector)
+        propertyInspector->dismissEffectPopup();
     editorSession->resetProperties(currentItemIndex());
 }
 

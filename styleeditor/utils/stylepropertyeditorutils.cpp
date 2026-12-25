@@ -63,6 +63,20 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(StylePro
         spin->setRange(std::numeric_limits<int>::lowest(), std::numeric_limits<int>::max());
         const auto bind = [spin, binding](const StyleProperty& property, bool) {
             const QScopedValueRollback<bool> guard(*binding, true);
+            const QString field = property.name.section(QLatin1Char('.'), -1);
+            if (field == QStringLiteral("sheenDuration")) {
+                spin->setRange(100, 10000);
+                spin->setSingleStep(50);
+            } else if (field == QStringLiteral("sheenInterval")) {
+                spin->setRange(0, 30000);
+                spin->setSingleStep(100);
+            } else if (field == QStringLiteral("spotlightFadeDuration")) {
+                spin->setRange(0, 5000);
+                spin->setSingleStep(25);
+            } else {
+                spin->setRange(std::numeric_limits<int>::lowest(), std::numeric_limits<int>::max());
+                spin->setSingleStep(1);
+            }
             if (spin->value() != property.value.toInt())
                 spin->setValue(property.value.toInt());
         };
@@ -82,9 +96,18 @@ StylePropertyEditorUtils::Editor StylePropertyEditorUtils::createEditor(StylePro
             if (field == QStringLiteral("idleOpacity") || field == QStringLiteral("edgeScale")) {
                 spin->setRange(0.0, 1.0);
                 spin->setSingleStep(0.1);
+            } else if (field == QStringLiteral("glassBlurRadius")) {
+                spin->setRange(0.0, 48.0);
+                spin->setSingleStep(1.0);
+            } else if (field == QStringLiteral("glassDownsampleRatio")) {
+                spin->setRange(0.125, 1.0);
+                spin->setSingleStep(0.05);
             } else if (field == QStringLiteral("glassSaturation") || field == QStringLiteral("glassBrightness")) {
                 spin->setRange(0.0, 3.0);
                 spin->setSingleStep(0.05);
+            } else if (field == QStringLiteral("glassHue")) {
+                spin->setRange(-360.0, 360.0);
+                spin->setSingleStep(5.0);
             } else if (field == QStringLiteral("sheenWidth")) {
                 spin->setRange(0.05, 1.0);
                 spin->setSingleStep(0.05);

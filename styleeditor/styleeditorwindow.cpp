@@ -1,6 +1,7 @@
 #include "styleeditorwindow.h"
 
 #include "document/styledocumentsession.h"
+#include "dialogs/styleeffectpopup.h"
 #include "dialogs/stylemessagepopup.h"
 #include "navigation/styleworkspacerouter.h"
 #include "pages/thememanagerpage.h"
@@ -71,10 +72,18 @@ StyleEditorWindow::~StyleEditorWindow() {
 
 void StyleEditorWindow::closeEvent(QCloseEvent* event) {
     if (activePopup) {
-        event->ignore();
-        activePopup->raise();
-        activePopup->activateWindow();
-        return;
+        if (activePopup->windowModality() == Qt::NonModal) {
+            if (auto* effectPopup = qobject_cast<StyleEffectPopup*>(activePopup.data()))
+                effectPopup->dismissWithoutAnimation();
+            else
+                activePopup->close();
+            activePopup = nullptr;
+        } else {
+            event->ignore();
+            activePopup->raise();
+            activePopup->activateWindow();
+            return;
+        }
     }
     if (closeApproved) {
         event->accept();
@@ -552,6 +561,12 @@ void StyleEditorWindow::runAfterPopupClosed(std::function<void()> action) {
 }
 
 void StyleEditorWindow::showPopup(StylePopupDialog* popup) {
+    if (activePopup && activePopup != popup && activePopup->windowModality() == Qt::NonModal) {
+        if (auto* effectPopup = qobject_cast<StyleEffectPopup*>(activePopup.data()))
+            effectPopup->dismissWithoutAnimation();
+        else
+            activePopup->close();
+    }
     activePopup = popup;
     connect(popup, &StylePopupDialog::finished, this, [this, popup] {
         if (activePopup == popup)

@@ -1,6 +1,6 @@
 #include "animatedwidgets/inputs/compositeinputbase.h"
 #include "animatedwidgets/core/valuetransition.h"
-#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
@@ -31,7 +31,11 @@ struct CompositeInputBase::Private {
         : m_borderTransition(owner)
         , m_backgroundFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
+        SurfaceEffectsBridge::Options opts;
+        opts.onGlassChanged = [owner] { owner->onGlassChanged(); };
+        SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
     }
 
     static constexpr size_t slotIndex(Slot slot) {
@@ -56,6 +60,7 @@ struct CompositeInputBase::Private {
     ValueTransition m_borderTransition;
     InputSurfaceFillState m_backgroundFill;
     std::unique_ptr<SurfacePipeline> m_pipeline;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
 
     QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
@@ -531,124 +536,11 @@ void CompositeInputBase::setAnimationDuration(int duration) {
         refreshState(true);
 }
 
-GlassStyle CompositeInputBase::glassStyle() const {
-    return PipelineGlassUtils::glassStyle(d->m_pipeline.get());
+SurfaceEffects* CompositeInputBase::effects() const {
+    return d->m_effects.get();
 }
 
-void CompositeInputBase::setGlassStyle(const GlassStyle& style) {
-    PipelineGlassUtils::setGlassStyle(d->m_pipeline.get(), style);
-}
-
-bool CompositeInputBase::isGlassEnabled() const {
-    return PipelineGlassUtils::isGlassEnabled(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassEnabled(bool enabled) {
-    GlassStyle style = glassStyle();
-    style.enabled = enabled;
-    setGlassStyle(style);
-}
-
-double CompositeInputBase::glassBlurRadius() const {
-    return PipelineGlassUtils::blurRadius(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassBlurRadius(double radius) {
-    GlassStyle style = glassStyle();
-    style.blurRadius = radius;
-    setGlassStyle(style);
-}
-
-double CompositeInputBase::glassDownsampleRatio() const {
-    return PipelineGlassUtils::downsampleRatio(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassDownsampleRatio(double ratio) {
-    GlassStyle style = glassStyle();
-    style.downsampleRatio = ratio;
-    setGlassStyle(style);
-}
-
-QColor CompositeInputBase::glassTint() const {
-    return PipelineGlassUtils::tint(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassTint(const QColor& color) {
-    GlassStyle style = glassStyle();
-    style.tint = color;
-    setGlassStyle(style);
-}
-
-double CompositeInputBase::glassSaturation() const {
-    return PipelineGlassUtils::saturation(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassSaturation(double saturation) {
-    GlassStyle style = glassStyle();
-    style.saturation = saturation;
-    setGlassStyle(style);
-}
-
-double CompositeInputBase::glassBrightness() const {
-    return PipelineGlassUtils::brightness(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassBrightness(double brightness) {
-    GlassStyle style = glassStyle();
-    style.brightness = brightness;
-    setGlassStyle(style);
-}
-
-double CompositeInputBase::glassHue() const {
-    return PipelineGlassUtils::hueDegrees(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassHue(double degrees) {
-    GlassStyle style = glassStyle();
-    style.hueDegrees = degrees;
-    setGlassStyle(style);
-}
-
-bool CompositeInputBase::glassEdgeHighlight() const {
-    return PipelineGlassUtils::edgeHighlight(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassEdgeHighlight(bool enabled) {
-    GlassStyle style = glassStyle();
-    style.edgeHighlight = enabled;
-    setGlassStyle(style);
-}
-
-QColor CompositeInputBase::glassEdgeHighlightColor() const {
-    return PipelineGlassUtils::edgeHighlightColor(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassEdgeHighlightColor(const QColor& color) {
-    GlassStyle style = glassStyle();
-    style.edgeHighlightColor = color;
-    setGlassStyle(style);
-}
-
-bool CompositeInputBase::isGlassRealtime() const {
-    return PipelineGlassUtils::isRealtime(d->m_pipeline.get());
-}
-
-void CompositeInputBase::setGlassRealtime(bool realtime) {
-    GlassStyle style = glassStyle();
-    style.realtime = realtime;
-    setGlassStyle(style);
-}
-
-GlassSurface* CompositeInputBase::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(d->m_pipeline.get());
-}
-
-SurfacePipeline* CompositeInputBase::surfacePipeline() const {
-    return d->m_pipeline.get();
-}
-
-void CompositeInputBase::refreshGlassBackdrop() {
-    PipelineGlassUtils::refreshBackdrop(d->m_pipeline.get());
+void CompositeInputBase::onGlassChanged() {
 }
 
 QColor CompositeInputBase::targetBorderColor() const {

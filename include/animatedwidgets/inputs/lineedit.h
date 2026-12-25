@@ -1,6 +1,5 @@
 #pragma once
 
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/style/surfacefill.h"
@@ -14,8 +13,7 @@
 
 namespace animatedwidgets {
 
-class GlassSurface;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 
@@ -40,16 +38,6 @@ class LineEdit : public QLineEdit {
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
-    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
-    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
-    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
-    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
-    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
-    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
-    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
-    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
-    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
-    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
 
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
@@ -72,9 +60,9 @@ public:
     void clearCornerRadiusOverride();
     void clearBorderWidthOverride();
     void clearAnimationDurationOverride();
-    void clearGlassOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     bool hasError() const;
     void setHasError(bool error);
@@ -127,31 +115,6 @@ public:
     int animationDuration() const;
     virtual void setAnimationDuration(int duration);
 
-    GlassStyle glassStyle() const;
-    virtual void setGlassStyle(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    SurfacePipeline* surfacePipeline() const;
-    void refreshGlassBackdrop();
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 

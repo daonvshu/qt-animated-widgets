@@ -9,15 +9,49 @@
 #include "../utils/stylepreviewutils.h"
 #include "../utils/styleresourceutils.h"
 
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/styleeditor/utils/stylepropertystateutils.h"
 
 #include <QApplication>
 #include <QLocalSocket>
+#include <QSet>
 #include <QTimer>
 #include <QWindow>
 
 using animatedwidgets::styleeditor::StyleProperty;
+using animatedwidgets::styleeditor::StylePropertyStateUtils;
 using animatedwidgets::styleeditor::StylePropertyType;
+
+namespace {
+
+const QLatin1String kEffectsGroupPrefix("Effects/");
+
+QString effectGroupKey(const StyleProperty& property) {
+    if (!property.group.startsWith(kEffectsGroupPrefix))
+        return {};
+    return property.group.mid(kEffectsGroupPrefix.size()).trimmed();
+}
+
+void clearPreviewEffectOverrides(QWidget* preview, const QString& effectKey) {
+    if (!preview || effectKey.isEmpty())
+        return;
+    auto* effects = preview->findChild<animatedwidgets::SurfaceEffects*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!effects)
+        return;
+    if (effectKey == QLatin1String("Glass"))
+        effects->clearGlassOverrides();
+    else if (effectKey == QLatin1String("Sheen"))
+        effects->resetOverride<animatedwidgets::SheenEffect>();
+    else if (effectKey == QLatin1String("Spotlight"))
+        effects->resetOverride<animatedwidgets::SpotlightEffect>();
+    else
+        effects->resetOverride(effectKey.toLower());
+}
+
+} // namespace
 
 StylePreviewWorker::StylePreviewWorker(QObject* parent)
     : QObject(parent)
@@ -200,10 +234,42 @@ QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message
     StyleDocumentCodec::applyCompatibleProperties(values, inherited);
     if (inherited.isEmpty())
         StyleDocumentCodec::applySerializedProperties(values, data.value(QStringLiteral("properties")).toObject());
+
+    // Identify effect groups where any previously overridden property returned to its default value so
+    // explicit overrides can be cleared and remaining non-default overrides re-applied cleanly.
+    QSet<QString> effectGroupsNeedingReapply;
+    for (int index = 0; index < values.size(); ++index) {
+        const QString effectKey = effectGroupKey(m_item.properties.at(index));
+        if (effectKey.isEmpty())
+            continue;
+        const bool wasExplicit = !created && StylePropertyStateUtils::isExplicitOverride(m_item.properties.at(index));
+        const bool nowExplicit = StylePropertyStateUtils::isExplicitOverride(values.at(index));
+        if (wasExplicit && !nowExplicit)
+            effectGroupsNeedingReapply.insert(effectKey);
+    }
+    for (const QString& effectKey : effectGroupsNeedingReapply)
+        clearPreviewEffectOverrides(m_preview.data(), effectKey);
+
     for (int index = 0; index < values.size(); ++index) {
         StyleProperty& property = m_item.properties[index];
+        const QString effectKey = effectGroupKey(property);
+        const QVariant previousValue = property.value;
         const bool icon = property.type == StylePropertyType::Icon;
         const bool surfaceFill = property.type == StylePropertyType::SurfaceFill;
+
+        if (!effectKey.isEmpty()) {
+            property.value = values.at(index).value;
+            const bool nowExplicit = StylePropertyStateUtils::isExplicitOverride(property);
+            if (!nowExplicit)
+                continue;
+            const bool changed = created || effectGroupsNeedingReapply.contains(effectKey) || previousValue != property.value;
+            if (!changed)
+                continue;
+            if (property.apply)
+                property.apply(property.value);
+            continue;
+        }
+
         if (!created && property.value == values.at(index).value && !((icon || surfaceFill) && resourcesChanged))
             continue;
         property.value = values.at(index).value;

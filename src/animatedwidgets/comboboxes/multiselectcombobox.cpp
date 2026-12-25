@@ -1,4 +1,6 @@
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
+
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include <optional>
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
@@ -786,10 +788,9 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
         d->m_popup->setScrollBarStyleSheet(styleSheet);
 }
 
-void MultiSelectComboBox::setGlassStyle(const GlassStyle& style) {
-    CompositeInputBase::setGlassStyle(style);
+void MultiSelectComboBox::onGlassChanged() {
     if (d->m_popup)
-        d->m_popup->setInheritedGlassBase(style);
+        d->m_popup->setInheritedGlassBase(effects()->glassStyle());
 }
 
 bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
@@ -920,9 +921,9 @@ void MultiSelectComboBox::showPopup() {
         style->checkedIconAlignment = Qt::AlignRight;
         popup->refreshStyle();
     }
-    popup->setGlassBackdropOwner(this);
-    if (isGlassEnabled())
-        popup->setInheritedGlassBase(glassStyle());
+    popup->effects()->setGlassBackdropOwner(this);
+    if (effects()->isGlassEnabled())
+        popup->setInheritedGlassBase(effects()->glassStyle());
     if (d->m_popupStyle)
         popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, popup->popupStyle())));
     if (d->m_popupListStyle)

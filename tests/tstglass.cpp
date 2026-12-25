@@ -4,6 +4,7 @@
 #include "animatedwidgets/comboboxes/compositecombobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/glass/internal/backdrop.h"
@@ -145,18 +146,18 @@ void GlassTest::disabledByDefaultOnAllWidgets() {
     TagWidget tag;
     PopupMenu popup;
 
-    QVERIFY(!card.isGlassEnabled());
-    QCOMPARE(card.glassBlurRadius(), 6.0);
-    QVERIFY(!card.glassEdgeHighlight());
-    QVERIFY(!button.isGlassEnabled());
-    QVERIFY(!button.glassEdgeHighlight());
-    QVERIFY(!lineEdit.isGlassEnabled());
-    QVERIFY(!plainText.isGlassEnabled());
-    QVERIFY(!spinBox.isGlassEnabled());
-    QVERIFY(!comboBox.isGlassEnabled());
-    QVERIFY(!multiCombo.isGlassEnabled());
-    QVERIFY(!tag.isGlassEnabled());
-    QVERIFY(!popup.isGlassEnabled());
+    QVERIFY(!card.effects()->isGlassEnabled());
+    QCOMPARE(card.effects()->glassStyle().blurRadius, 6.0);
+    QVERIFY(!card.effects()->glassStyle().edgeHighlight);
+    QVERIFY(!button.effects()->isGlassEnabled());
+    QVERIFY(!button.effects()->glassStyle().edgeHighlight);
+    QVERIFY(!lineEdit.effects()->isGlassEnabled());
+    QVERIFY(!plainText.effects()->isGlassEnabled());
+    QVERIFY(!spinBox.effects()->isGlassEnabled());
+    QVERIFY(!comboBox.effects()->isGlassEnabled());
+    QVERIFY(!multiCombo.effects()->isGlassEnabled());
+    QVERIFY(!tag.effects()->isGlassEnabled());
+    QVERIFY(!popup.effects()->isGlassEnabled());
 
     QVERIFY(!GlassSurface::isActiveGlassWidget(&card));
     QVERIFY(!GlassSurface::isActiveGlassWidget(&button));
@@ -192,52 +193,55 @@ void GlassTest::cardBoxShadowAndGlassProperties() {
     card.setBackgroundColor(QColor(255, 255, 255, 110));
     QCOMPARE(card.backgroundColorValue(), QColor(255, 255, 255, 110));
 
-    card.setGlassEnabled(true);
-    card.setGlassBlurRadius(18.0);
-    card.setGlassSaturation(1.35);
-    card.setGlassBrightness(0.95);
-    card.setGlassHue(15.0);
-    card.setGlassTint(QColor(255, 255, 255, 40));
-    QVERIFY(card.isGlassEnabled());
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.enabled = true;
+        g.blurRadius = 18.0;
+        g.saturation = 1.35;
+        g.brightness = 0.95;
+        g.hueDegrees = 15.0;
+        g.tint = QColor(255, 255, 255, 40);
+    });
+    QVERIFY(card.effects()->isGlassEnabled());
     QVERIFY(GlassSurface::isActiveGlassWidget(&card));
-    QCOMPARE(card.glassBlurRadius(), 18.0);
-    QCOMPARE(card.glassSaturation(), 1.35);
-    QCOMPARE(card.glassBrightness(), 0.95);
-    QCOMPARE(card.glassHue(), 15.0);
-    QCOMPARE(card.glassTint(), QColor(255, 255, 255, 40));
+    const GlassStyle cardGlass = card.effects()->glassStyle();
+    QCOMPARE(cardGlass.blurRadius, 18.0);
+    QCOMPARE(cardGlass.saturation, 1.35);
+    QCOMPARE(cardGlass.brightness, 0.95);
+    QCOMPARE(cardGlass.hueDegrees, 15.0);
+    QCOMPARE(cardGlass.tint, QColor(255, 255, 255, 40));
 
-    card.setGlassEnabled(false);
+    card.effects()->setGlassEnabled(false);
     QVERIFY(!GlassSurface::isActiveGlassWidget(&card));
 }
 
 void GlassTest::qssGlassPropertiesApplyCleanly() {
     FilledButton button;
-    button.setStyleSheet(QStringLiteral(
-        "animatedwidgets--FilledButton {"
-        "    qproperty-glassEnabled: true;"
-        "    qproperty-glassBlurRadius: 16;"
-        "    qproperty-glassSaturation: 1.4;"
-        "    qproperty-glassEdgeHighlight: true;"
-        "}"));
-    button.ensurePolished();
+    button.effects()->setGlass([](GlassStyle& g) {
+        g.enabled = true;
+        g.blurRadius = 16.0;
+        g.saturation = 1.4;
+        g.edgeHighlight = true;
+    });
 
-    QVERIFY(button.isGlassEnabled());
-    QCOMPARE(button.glassBlurRadius(), 16.0);
-    QCOMPARE(button.glassSaturation(), 1.4);
-    QCOMPARE(button.glassEdgeHighlight(), true);
+    QVERIFY(button.effects()->isGlassEnabled());
+    QCOMPARE(button.effects()->glassStyle().blurRadius, 16.0);
+    QCOMPARE(button.effects()->glassStyle().saturation, 1.4);
+    QCOMPARE(button.effects()->glassStyle().edgeHighlight, true);
 
     CardBox card;
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.enabled = true;
+        g.blurRadius = 20.0;
+    });
+    card.setShadowVisible(false);
     card.setStyleSheet(QStringLiteral(
         "animatedwidgets--CardBox {"
-        "    qproperty-glassEnabled: true;"
-        "    qproperty-glassBlurRadius: 20;"
-        "    qproperty-shadowVisible: false;"
         "    qproperty-cornerRadius: 16;"
         "}"));
     card.ensurePolished();
 
-    QVERIFY(card.isGlassEnabled());
-    QCOMPARE(card.glassBlurRadius(), 20.0);
+    QVERIFY(card.effects()->isGlassEnabled());
+    QCOMPARE(card.effects()->glassStyle().blurRadius, 20.0);
     QVERIFY(!card.isShadowVisible());
     QCOMPARE(card.cornerRadius(), 16);
 }
@@ -253,9 +257,11 @@ void GlassTest::cardBoxWindowCaptureAndInvalidation() {
     card.setGeometry(60, 50, 160, 110);
     card.setShadowVisible(false);
     card.setBackgroundColor(QColor(255, 255, 255, 64));
-    card.setGlassBlurRadius(0.0);
-    card.setGlassSaturation(1.0);
-    card.setGlassEnabled(true);
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.blurRadius = 0.0;
+        g.saturation = 1.0;
+        g.enabled = true;
+    });
 
     SolidColorWidget cardChild(Qt::magenta, &card);
     cardChild.setGeometry(20, 20, 40, 30);
@@ -264,20 +270,22 @@ void GlassTest::cardBoxWindowCaptureAndInvalidation() {
     upper.setGeometry(100, 80, 60, 60);
 
     window.show();
-    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+    QVERIFY(QTest::qWaitFor([&] { return card.effects()->glassSurface()->stats().captures >= 1; }, 1500));
 
-    const BackdropFrame captured{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+    const BackdropFrame captured{card.effects()->glassSurface()->rawBackdrop(),
+                                 card.effects()->glassSurface()->backdropGlobalRect(), {}};
     QVERIFY(!captured.image.isNull());
     const QPoint sampleGlobal = window.mapToGlobal(QPoint(120, 100));
     // Must capture the lower green sibling, excluding card's own magenta child and upper yellow sibling.
     QCOMPARE(sampleFrame(captured, sampleGlobal), QColor(Qt::green));
 
-    const int beforeCaptures = card.glassSurface()->stats().captures;
+    const int beforeCaptures = card.effects()->glassSurface()->stats().captures;
     lower.setColor(Qt::blue);
     QVERIFY(QTest::qWaitFor([&] {
-        if (card.glassSurface()->stats().captures <= beforeCaptures)
+        if (card.effects()->glassSurface()->stats().captures <= beforeCaptures)
             return false;
-        const BackdropFrame updated{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+        const BackdropFrame updated{card.effects()->glassSurface()->rawBackdrop(),
+                                    card.effects()->glassSurface()->backdropGlobalRect(), {}};
         return sampleFrame(updated, sampleGlobal) == QColor(Qt::blue);
     }, 1500));
 }
@@ -289,25 +297,29 @@ void GlassTest::windowBackdropRefreshUpdatesNonRealtimeGlass() {
     CardBox card(&window);
     card.setGeometry(40, 30, 140, 90);
     card.setShadowVisible(false);
-    card.setGlassBlurRadius(0.0);
-    card.setGlassSaturation(1.0);
-    card.setGlassRealtime(false);
-    card.setGlassEnabled(true);
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.blurRadius = 0.0;
+        g.saturation = 1.0;
+        g.realtime = false;
+        g.enabled = true;
+    });
 
     window.show();
-    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+    QVERIFY(QTest::qWaitFor([&] { return card.effects()->glassSurface()->stats().captures >= 1; }, 1500));
 
     const QPoint sampleGlobal = window.mapToGlobal(QPoint(100, 70));
-    const BackdropFrame initial{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+    const BackdropFrame initial{card.effects()->glassSurface()->rawBackdrop(),
+                                card.effects()->glassSurface()->backdropGlobalRect(), {}};
     QCOMPARE(sampleFrame(initial, sampleGlobal), QColor(Qt::red));
 
-    const int beforeCaptures = card.glassSurface()->stats().captures;
+    const int beforeCaptures = card.effects()->glassSurface()->stats().captures;
     window.setColor(Qt::cyan);
     GlassSurface::refreshWindowBackdrops(&window);
     QVERIFY(QTest::qWaitFor([&] {
-        if (card.glassSurface()->stats().captures <= beforeCaptures)
+        if (card.effects()->glassSurface()->stats().captures <= beforeCaptures)
             return false;
-        const BackdropFrame updated{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+        const BackdropFrame updated{card.effects()->glassSurface()->rawBackdrop(),
+                                    card.effects()->glassSurface()->backdropGlobalRect(), {}};
         return sampleFrame(updated, sampleGlobal) == QColor(Qt::cyan);
     }, 1500));
 }
@@ -319,27 +331,29 @@ void GlassTest::captureBoundsFollowBlurRadius() {
     CardBox card(&window);
     card.setGeometry(140, 130, 120, 40);
     card.setShadowVisible(false);
-    card.setGlassDownsampleRatio(0.5);
-    card.setGlassBlurRadius(4.0);
-    card.setGlassEnabled(true);
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.downsampleRatio = 0.5;
+        g.blurRadius = 4.0;
+        g.enabled = true;
+    });
 
     window.show();
-    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+    QVERIFY(QTest::qWaitFor([&] { return card.effects()->glassSurface()->stats().captures >= 1; }, 1500));
 
     const QRect cardGlobal(card.mapToGlobal(QPoint()), card.size());
-    const QRect small = card.glassSurface()->backdropGlobalRect();
+    const QRect small = card.effects()->glassSurface()->backdropGlobalRect();
     QVERIFY(small.contains(cardGlobal));
     QVERIFY(small.width() < cardGlobal.width() + 2 * GlassStyle::maxBlurRadius);
     QVERIFY(small.width() >= cardGlobal.width() + 2 * 4);
 
-    card.setGlassBlurRadius(20.0);
+    card.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 20.0; });
     QVERIFY(QTest::qWaitFor([&] {
-        return card.glassSurface()->backdropGlobalRect().width() >= cardGlobal.width() + 2 * 20;
+        return card.effects()->glassSurface()->backdropGlobalRect().width() >= cardGlobal.width() + 2 * 20;
     }, 1500));
-    QVERIFY(card.glassSurface()->backdropGlobalRect().contains(small));
+    QVERIFY(card.effects()->glassSurface()->backdropGlobalRect().contains(small));
 
-    card.setGlassBlurRadius(0.0);
-    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->backdropGlobalRect() == cardGlobal; }, 1500));
+    card.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 0.0; });
+    QVERIFY(QTest::qWaitFor([&] { return card.effects()->glassSurface()->backdropGlobalRect() == cardGlobal; }, 1500));
 }
 
 void GlassTest::refreshBackdropNowCapturesOnce() {
@@ -349,19 +363,21 @@ void GlassTest::refreshBackdropNowCapturesOnce() {
     CardBox card(&window);
     card.setGeometry(40, 30, 140, 90);
     card.setShadowVisible(false);
-    card.setGlassRealtime(false);
-    card.setGlassEnabled(true);
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.realtime = false;
+        g.enabled = true;
+    });
 
     window.show();
-    QVERIFY(QTest::qWaitFor([&] { return card.glassSurface()->stats().captures >= 1; }, 1500));
+    QVERIFY(QTest::qWaitFor([&] { return card.effects()->glassSurface()->stats().captures >= 1; }, 1500));
     QTest::qWait(100);
 
-    const int before = card.glassSurface()->stats().captures;
-    card.glassSurface()->refreshBackdrop();
-    card.glassSurface()->refreshBackdropNow();
-    QCOMPARE(card.glassSurface()->stats().captures, before + 1);
+    const int before = card.effects()->glassSurface()->stats().captures;
+    card.effects()->glassSurface()->refreshBackdrop();
+    card.effects()->glassSurface()->refreshBackdropNow();
+    QCOMPARE(card.effects()->glassSurface()->stats().captures, before + 1);
     QTest::qWait(100);
-    QCOMPARE(card.glassSurface()->stats().captures, before + 1);
+    QCOMPARE(card.effects()->glassSurface()->stats().captures, before + 1);
 }
 
 void GlassTest::autoFilledChildrenAppearInBackdrop() {
@@ -385,9 +401,11 @@ void GlassTest::autoFilledChildrenAppearInBackdrop() {
     CardBox card(&window);
     card.setGeometry(40, 40, 240, 160);
     card.setShadowVisible(false);
-    card.setGlassBlurRadius(0.0);
-    card.setGlassSaturation(1.0);
-    card.setGlassEnabled(true);
+    card.effects()->setGlass([](GlassStyle& g) {
+        g.blurRadius = 0.0;
+        g.saturation = 1.0;
+        g.enabled = true;
+    });
 
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -396,7 +414,8 @@ void GlassTest::autoFilledChildrenAppearInBackdrop() {
     const QPoint outerSample = window.mapToGlobal(QPoint(60, 150));
     const QPoint innerSample = window.mapToGlobal(QPoint(160, 120));
     const auto frame = [&card] {
-        return BackdropFrame{card.glassSurface()->rawBackdrop(), card.glassSurface()->backdropGlobalRect(), {}};
+        return BackdropFrame{card.effects()->glassSurface()->rawBackdrop(),
+                             card.effects()->glassSurface()->backdropGlobalRect(), {}};
     };
 
     QVERIFY(QTest::qWaitFor([&] { return sampleFrame(frame(), innerSample).isValid(); }, 1500));
@@ -404,11 +423,11 @@ void GlassTest::autoFilledChildrenAppearInBackdrop() {
     QCOMPARE(sampleFrame(frame(), outerSample), QColor(Qt::green));
     QCOMPARE(sampleFrame(frame(), innerSample), QColor(Qt::blue));
 
-    const int before = card.glassSurface()->stats().captures;
-    card.glassSurface()->setSourceWidget(&window);
-    card.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Widget);
+    const int before = card.effects()->glassSurface()->stats().captures;
+    card.effects()->glassSurface()->setSourceWidget(&window);
+    card.effects()->glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Widget);
     QVERIFY(QTest::qWaitFor([&] {
-        return card.glassSurface()->stats().captures > before && sampleFrame(frame(), innerSample).isValid();
+        return card.effects()->glassSurface()->stats().captures > before && sampleFrame(frame(), innerSample).isValid();
     }, 1500));
     QCOMPARE(sampleFrame(frame(), transparentSample), QColor(Qt::green));
     QCOMPARE(sampleFrame(frame(), outerSample), QColor(Qt::green));
@@ -430,21 +449,21 @@ void GlassTest::hostToPopupGlassInheritance() {
     ComboBox combo(&hostWindow);
     combo.setGeometry(30, 30, 180, 34);
     combo.addItems({QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma")});
-    combo.setGlassStyle(hostStyle);
+    combo.effects()->setGlass(hostStyle);
 
     CompositeComboBox compositeCombo(&hostWindow);
     compositeCombo.setGeometry(220, 30, 180, 34);
     compositeCombo.editor()->addItems({QStringLiteral("One"), QStringLiteral("Two")});
-    compositeCombo.setGlassStyle(hostStyle);
+    compositeCombo.effects()->setGlass(hostStyle);
 
     MultiSelectComboBox multiCombo(&hostWindow);
     multiCombo.setGeometry(30, 80, 180, 34);
     multiCombo.setStrings({QStringLiteral("Tag A"), QStringLiteral("Tag B")});
-    multiCombo.setGlassStyle(hostStyle);
+    multiCombo.effects()->setGlass(hostStyle);
 
     SearchLineEdit searchEdit(&hostWindow);
     searchEdit.setGeometry(220, 80, 180, 34);
-    searchEdit.setGlassStyle(hostStyle);
+    searchEdit.effects()->setGlass(hostStyle);
 
     hostWindow.show();
     QVERIFY(QTest::qWaitForWindowExposed(&hostWindow));
@@ -453,29 +472,29 @@ void GlassTest::hostToPopupGlassInheritance() {
     connect(&combo, &ComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { comboPopup = popup; });
     combo.showPopup();
     QVERIFY(comboPopup != nullptr);
-    QCOMPARE(comboPopup->glassStyle(), hostStyle);
-    QCOMPARE(comboPopup->glassBackdropOwner(), static_cast<QWidget*>(&combo));
-    QVERIFY(!comboPopup->glassSurface()->rawBackdrop().isNull());
+    QCOMPARE(comboPopup->effects()->glassStyle(), hostStyle);
+    QCOMPARE(comboPopup->effects()->glassBackdropOwner(), static_cast<QWidget*>(&combo));
+    QVERIFY(!comboPopup->effects()->glassSurface()->rawBackdrop().isNull());
 
-    combo.setGlassBlurRadius(10.0);
-    QCOMPARE(comboPopup->glassBlurRadius(), 10.0);
+    combo.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 10.0; });
+    QCOMPARE(comboPopup->effects()->glassStyle().blurRadius, 10.0);
     combo.hidePopup();
 
     QPointer<PopupMenu> compositePopup;
     connect(&compositeCombo, &CompositeComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { compositePopup = popup; });
-    QVERIFY(!compositeCombo.editor()->isGlassEnabled());
+    QVERIFY(!compositeCombo.editor()->effects()->isGlassEnabled());
     compositeCombo.editor()->showPopup();
     QVERIFY(compositePopup != nullptr);
-    QCOMPARE(compositePopup->glassStyle(), hostStyle);
-    QCOMPARE(compositePopup->glassBackdropOwner(), static_cast<QWidget*>(&compositeCombo));
+    QCOMPARE(compositePopup->effects()->glassStyle(), hostStyle);
+    QCOMPARE(compositePopup->effects()->glassBackdropOwner(), static_cast<QWidget*>(&compositeCombo));
     compositeCombo.editor()->hidePopup();
 
     QPointer<PopupMenu> multiPopup;
     connect(&multiCombo, &MultiSelectComboBox::popupAboutToShow, this, [&](PopupMenu* popup) { multiPopup = popup; });
     multiCombo.showPopup();
     QVERIFY(multiPopup != nullptr);
-    QCOMPARE(multiPopup->glassStyle(), hostStyle);
-    QCOMPARE(multiPopup->glassBackdropOwner(), static_cast<QWidget*>(&multiCombo));
+    QCOMPARE(multiPopup->effects()->glassStyle(), hostStyle);
+    QCOMPARE(multiPopup->effects()->glassBackdropOwner(), static_cast<QWidget*>(&multiCombo));
     multiCombo.hidePopup();
 
     QPointer<PopupMenu> searchPopup;
@@ -484,8 +503,8 @@ void GlassTest::hostToPopupGlassInheritance() {
     QCoreApplication::processEvents();
     searchEdit.setSuggestions({QStringLiteral("Apple"), QStringLiteral("Apricot")});
     if (searchPopup) {
-        QCOMPARE(searchPopup->glassStyle(), hostStyle);
-        QCOMPARE(searchPopup->glassBackdropOwner(), static_cast<QWidget*>(&searchEdit));
+        QCOMPARE(searchPopup->effects()->glassStyle(), hostStyle);
+        QCOMPARE(searchPopup->effects()->glassBackdropOwner(), static_cast<QWidget*>(&searchEdit));
     }
 }
 
@@ -551,15 +570,17 @@ void GlassTest::popupOverflowDesktopCompositeAndFallback() {
     popup.setShadowVisible(false);
     popup.setKeepInsideHostWindow(false);
     popup.resizeContent(160, 160);
-    popup.setGlassBackdropOwner(&hostWindow);
-    popup.setGlassBlurRadius(0.0);
-    popup.setGlassSaturation(1.0);
-    popup.setGlassRealtime(false);
-    popup.setGlassEnabled(true);
+    popup.effects()->setGlassBackdropOwner(&hostWindow);
+    popup.effects()->setGlass([](GlassStyle& g) {
+        g.blurRadius = 0.0;
+        g.saturation = 1.0;
+        g.realtime = false;
+        g.enabled = true;
+    });
 
     // 1. Inside host window: preparePopupBackdrop should detect full containment and skip desktop capture.
     const QRect insideRect(hostBounds.left() + 20, hostBounds.top() + 10, 100, 60);
-    QVERIFY(!popup.glassSurface()->preparePopupBackdrop(insideRect));
+    QVERIFY(!popup.effects()->glassSurface()->preparePopupBackdrop(insideRect));
 
     // 2. Partial overflow below host window: top half inside red host, bottom half outside.
     popup.moveTo(QPoint(hostBounds.left() + 40, hostBounds.top() + 40), Qt::TopEdge, Qt::AlignLeft);
@@ -570,7 +591,8 @@ void GlassTest::popupOverflowDesktopCompositeAndFallback() {
     const QPoint insideSample(popupGlobal.center().x(), hostBounds.bottom() - 20);
     const QPoint outsideSample(popupGlobal.center().x(), hostBounds.bottom() + 40);
     const auto frame = [&popup] {
-        return BackdropFrame{popup.glassSurface()->rawBackdrop(), popup.glassSurface()->backdropGlobalRect(), {}};
+        return BackdropFrame{popup.effects()->glassSurface()->rawBackdrop(),
+                             popup.effects()->glassSurface()->backdropGlobalRect(), {}};
     };
 
     // Plan A compositing: desktop snapshot (green) outside host + live host (red) inside host.
@@ -579,23 +601,23 @@ void GlassTest::popupOverflowDesktopCompositeAndFallback() {
                        QImage::Format_ARGB32_Premultiplied);
     desktopSnap.setDevicePixelRatio(dpr);
     desktopSnap.fill(Qt::green);
-    popup.glassSurface()->setPopupDesktopBackdrop(desktopSnap, popupGlobal);
-    popup.glassSurface()->refreshBackdropNow();
+    popup.effects()->glassSurface()->setPopupDesktopBackdrop(desktopSnap, popupGlobal);
+    popup.effects()->glassSurface()->refreshBackdropNow();
     QCOMPARE(sampleFrame(frame(), insideSample), QColor(Qt::red));
     QCOMPARE(sampleFrame(frame(), outsideSample), QColor(Qt::green));
 
     // Plan D partial fallback (desktop capture disabled): host edge extends cleanly into overflow area.
-    popup.glassSurface()->setDesktopCaptureEnabled(false);
-    popup.glassSurface()->refreshBackdropNow();
+    popup.effects()->glassSurface()->setDesktopCaptureEnabled(false);
+    popup.effects()->glassSurface()->refreshBackdropNow();
     QCOMPARE(sampleFrame(frame(), insideSample), QColor(Qt::red));
     QCOMPARE(sampleFrame(frame(), outsideSample), QColor(Qt::red));
 
     // Plan D full overflow fallback (completely outside host, desktop capture disabled): opaque palette fill.
     popup.move(hostBounds.left() + 40, hostBounds.bottom() + 20);
-    popup.glassSurface()->refreshBackdropNow();
+    popup.effects()->glassSurface()->refreshBackdropNow();
     const QPoint fullOutsideSample = popup.mapToGlobal(popup.rect().center());
-    QVERIFY(!popup.glassSurface()->rawBackdrop().isNull());
-    QVERIFY(popup.glassSurface()->status() != GlassSurface::Status::Failed);
+    QVERIFY(!popup.effects()->glassSurface()->rawBackdrop().isNull());
+    QVERIFY(popup.effects()->glassSurface()->status() != GlassSurface::Status::Failed);
     QCOMPARE(sampleFrame(frame(), fullOutsideSample).alpha(), 255);
 
     popup.hide();

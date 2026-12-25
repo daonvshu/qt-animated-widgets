@@ -1,8 +1,5 @@
 #include "animatedwidgets/containers/cardbox.h"
 
-#include "animatedwidgets/effects/internal/pipelineeffectutils.h"
-#include "animatedwidgets/effects/spotlighteffect.h"
-#include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -11,42 +8,6 @@
 #include <QtMath>
 
 namespace animatedwidgets {
-
-namespace {
-
-class CardSheenTriggerUtils final {
-public:
-    static QString toString(SheenEffect::Trigger trigger) {
-        switch (trigger) {
-            case SheenEffect::Trigger::Manual:
-                return QStringLiteral("Manual");
-            case SheenEffect::Trigger::Loop:
-                return QStringLiteral("Loop");
-            case SheenEffect::Trigger::OnHover:
-                break;
-        }
-        return QStringLiteral("OnHover");
-    }
-
-    static SheenEffect::Trigger fromVariant(const QVariant& value) {
-        if (value.userType() == QMetaType::QString) {
-            const QString key = value.toString();
-            if (key == QLatin1String("Manual"))
-                return SheenEffect::Trigger::Manual;
-            if (key == QLatin1String("Loop"))
-                return SheenEffect::Trigger::Loop;
-            return SheenEffect::Trigger::OnHover;
-        }
-        const int code = value.toInt();
-        if (code == int(SheenEffect::Trigger::Manual))
-            return SheenEffect::Trigger::Manual;
-        if (code == int(SheenEffect::Trigger::Loop))
-            return SheenEffect::Trigger::Loop;
-        return SheenEffect::Trigger::OnHover;
-    }
-};
-
-} // namespace
 
 struct CardBox::Private {
     SurfaceFill m_backgroundFill = SurfaceFill::solid(Qt::white);
@@ -220,141 +181,6 @@ int CardBox::shadowOffsetY() const {
 
 void CardBox::setShadowOffsetY(int y) {
     setShadowOffset(QPoint(shadowOffset().x(), y));
-}
-
-bool CardBox::isSheenEnabled() const {
-    return isManagedEffectEnabled(SheenEffect::staticEffectId());
-}
-
-void CardBox::setSheenEnabled(bool enabled) {
-    setManagedEffectEnabled(SheenEffect::staticEffectId(), enabled);
-}
-
-SheenEffect::Trigger CardBox::sheenTrigger() const {
-    return CardSheenTriggerUtils::fromVariant(managedEffectProperty(
-        SheenEffect::staticEffectId(), QStringLiteral("trigger"),
-        CardSheenTriggerUtils::toString(SheenEffect::defaultTrigger())));
-}
-
-void CardBox::setSheenTrigger(SheenEffect::Trigger trigger) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("trigger"),
-                             CardSheenTriggerUtils::toString(trigger));
-}
-
-QColor CardBox::sheenColor() const {
-    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("color"),
-                                 SheenEffect::defaultColor())
-        .value<QColor>();
-}
-
-void CardBox::setSheenColor(const QColor& color) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("color"), color);
-}
-
-double CardBox::sheenAngle() const {
-    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("angle"),
-                                 SheenEffect::defaultAngle())
-        .toDouble();
-}
-
-void CardBox::setSheenAngle(double degrees) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("angle"), degrees);
-}
-
-double CardBox::sheenWidth() const {
-    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("width"),
-                                 SheenEffect::defaultWidth())
-        .toDouble();
-}
-
-void CardBox::setSheenWidth(double normalizedWidth) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("width"), normalizedWidth);
-}
-
-int CardBox::sheenDuration() const {
-    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("duration"),
-                                 SheenEffect::defaultDuration())
-        .toInt();
-}
-
-void CardBox::setSheenDuration(int milliseconds) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("duration"), milliseconds);
-}
-
-int CardBox::sheenInterval() const {
-    return managedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("interval"),
-                                 SheenEffect::defaultInterval())
-        .toInt();
-}
-
-void CardBox::setSheenInterval(int milliseconds) {
-    setManagedEffectProperty(SheenEffect::staticEffectId(), QStringLiteral("interval"), milliseconds);
-}
-
-bool CardBox::isSpotlightEnabled() const {
-    return isManagedEffectEnabled(SpotlightEffect::staticEffectId());
-}
-
-void CardBox::setSpotlightEnabled(bool enabled) {
-    setManagedEffectEnabled(SpotlightEffect::staticEffectId(), enabled);
-}
-
-QColor CardBox::spotlightColor() const {
-    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("color"),
-                                 SpotlightEffect::defaultColor())
-        .value<QColor>();
-}
-
-void CardBox::setSpotlightColor(const QColor& color) {
-    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("color"), color);
-}
-
-double CardBox::spotlightRadius() const {
-    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("radius"),
-                                 SpotlightEffect::defaultRadius())
-        .toDouble();
-}
-
-void CardBox::setSpotlightRadius(double radius) {
-    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("radius"), radius);
-}
-
-bool CardBox::spotlightBorderHighlight() const {
-    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderHighlight"),
-                                 SpotlightEffect::defaultBorderHighlight())
-        .toBool();
-}
-
-void CardBox::setSpotlightBorderHighlight(bool enabled) {
-    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderHighlight"), enabled);
-}
-
-QColor CardBox::spotlightBorderColor() const {
-    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderColor"),
-                                 SpotlightEffect::defaultBorderColor())
-        .value<QColor>();
-}
-
-void CardBox::setSpotlightBorderColor(const QColor& color) {
-    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("borderColor"), color);
-}
-
-int CardBox::spotlightFadeDuration() const {
-    return managedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("fadeDuration"),
-                                 SpotlightEffect::defaultFadeDuration())
-        .toInt();
-}
-
-void CardBox::setSpotlightFadeDuration(int milliseconds) {
-    setManagedEffectProperty(SpotlightEffect::staticEffectId(), QStringLiteral("fadeDuration"), milliseconds);
-}
-
-void CardBox::playSheen() {
-    PipelineEffectUtils::playSheen(surfacePipeline());
-}
-
-void CardBox::stopSheen() {
-    PipelineEffectUtils::stopSheen(surfacePipeline());
 }
 
 QRect CardBox::contentRect() const {

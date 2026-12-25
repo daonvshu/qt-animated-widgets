@@ -6,6 +6,14 @@ namespace animatedwidgets::styleeditor {
 
 class StylePropertyStateUtils {
 public:
+    static bool isDefaultValue(const StyleProperty& property) {
+        return property.defaultValue.isValid() && property.value == property.defaultValue;
+    }
+
+    static bool isExplicitOverride(const StyleProperty& property) {
+        return !isDefaultValue(property);
+    }
+
     static bool isEnabled(const StyleProperty& property, const QList<StyleProperty>& properties) {
         for (const StylePropertyCondition& condition : property.enabledWhen) {
             if (condition.propertyName.isEmpty() || !condition.value.isValid())

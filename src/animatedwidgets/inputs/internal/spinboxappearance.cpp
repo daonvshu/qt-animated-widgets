@@ -1,5 +1,5 @@
 #include "animatedwidgets/inputs/internal/spinboxappearance.h"
-#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
@@ -19,6 +19,7 @@ SpinBoxAppearance::SpinBoxAppearance(QAbstractSpinBox* owner)
     , m_borderTransition(owner)
     , m_backgroundFill(owner)
     , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+    , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
 {
     QSizePolicy policy = owner->sizePolicy();
     policy.setHorizontalPolicy(QSizePolicy::Preferred);
@@ -362,24 +363,8 @@ void SpinBoxAppearance::setAnimationDuration(int duration) {
         refresh(true);
 }
 
-GlassStyle SpinBoxAppearance::glassStyle() const {
-    return PipelineGlassUtils::glassStyle(m_pipeline.get());
-}
-
-void SpinBoxAppearance::setGlassStyle(const GlassStyle& style) {
-    PipelineGlassUtils::setGlassStyle(m_pipeline.get(), style);
-}
-
-GlassSurface* SpinBoxAppearance::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(m_pipeline.get());
-}
-
-SurfacePipeline* SpinBoxAppearance::surfacePipeline() const {
-    return m_pipeline.get();
-}
-
-void SpinBoxAppearance::refreshGlassBackdrop() {
-    PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+SurfaceEffects* SpinBoxAppearance::effects() const {
+    return m_effects.get();
 }
 
 QColor SpinBoxAppearance::targetBorderColor() const {

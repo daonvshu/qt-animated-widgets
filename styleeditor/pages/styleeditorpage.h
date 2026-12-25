@@ -4,6 +4,8 @@
 
 #include "ui_styleeditorpage.h"
 
+#include <QList>
+#include <QPair>
 #include <QPersistentModelIndex>
 #include <QPointer>
 #include <QSet>
@@ -23,6 +25,9 @@ public:
 
     void loadDocument(const StyleDocument& document) override;
     void collectDocument(StyleDocument& document) const override;
+
+protected:
+    void hideEvent(QHideEvent* event) override;
 
 private slots:
     void on_resetAllButton_clicked();
@@ -63,6 +68,7 @@ private:
     QPointer<StylePopupDialog> itemPopup;
     QSet<QString> collapsedCategories;
     QString currentItemId;
+    QList<QPair<QString, QVariant>> effectPreviewOverrides;
 };
 
 Q_DECLARE_METATYPE(StyleEditorPage*)

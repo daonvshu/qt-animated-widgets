@@ -1,7 +1,10 @@
 #include "containerstyleproperties.h"
 
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
+#include "animatedwidgets/containers/cardbox.h"
 
+using animatedwidgets::CardBox;
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
 using P = StylePluginProperties;
@@ -10,12 +13,10 @@ void ContainerStyleProperties::cardBox(StylePropertyBuilder& builder) {
     builder.addGroups({
         card(),
         border(),
-        shape(),
-        shadow(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        shape()
     });
+    StyleWidgetBindings::shadow<CardBox>(builder);
+    StyleWidgetBindings::effects<CardBox>(builder);
 }
 
 StylePropertyGroup ContainerStyleProperties::card() {
@@ -45,20 +46,6 @@ StylePropertyGroup ContainerStyleProperties::shape() {
     group.properties = {
         P::field(QStringLiteral("cornerRadius"), QStringLiteral("Corner radius")),
         P::field(QStringLiteral("contentPadding"), QStringLiteral("Content padding"))
-    };
-    return group;
-}
-
-StylePropertyGroup ContainerStyleProperties::shadow() {
-    StylePropertyGroup group;
-    group.name = QStringLiteral("Shadow");
-    const QString visible = QStringLiteral("shadowVisible");
-    group.properties = {
-        P::field(visible, QStringLiteral("Visible")),
-        P::when(P::field(QStringLiteral("shadowColor"), QStringLiteral("Color")), visible),
-        P::when(P::field(QStringLiteral("shadowRadius"), QStringLiteral("Radius")), visible),
-        P::when(P::field(QStringLiteral("shadowOffsetX"), QStringLiteral("Offset X")), visible),
-        P::when(P::field(QStringLiteral("shadowOffsetY"), QStringLiteral("Offset Y")), visible)
     };
     return group;
 }

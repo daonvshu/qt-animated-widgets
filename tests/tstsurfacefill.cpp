@@ -8,6 +8,7 @@
 #include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/effects/visualeffect.h"
 #include "animatedwidgets/glass/glasssurface.h"
@@ -687,28 +688,28 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     card.setBackgroundColor(QColor(QStringLiteral("#181e30")));
     card.resize(160, 80);
 
-    // Configure via QSS qproperty-* rules.
-    card.setStyleSheet(QStringLiteral(
-        "animatedwidgets--CardBox {"
-        "    qproperty-sheenEnabled: true;"
-        "    qproperty-sheenTrigger: Manual;"
-        "    qproperty-sheenAngle: 20;"
-        "    qproperty-sheenWidth: 0.35;"
-        "    qproperty-spotlightEnabled: true;"
-        "    qproperty-spotlightRadius: 60;"
-        "    qproperty-spotlightBorderHighlight: true;"
-        "}"));
-    card.ensurePolished();
-    QVERIFY(card.isSheenEnabled());
-    QCOMPARE(card.sheenTrigger(), SheenEffect::Trigger::Manual);
-    QVERIFY(card.isSpotlightEnabled());
-    QVERIFY(qFuzzyCompare(card.spotlightRadius() + 1.0, 61.0));
-    QVERIFY(card.spotlightBorderHighlight());
+    // Configure effects via unified widget->effects() API.
+    auto* cardSheen = card.effects()->add<SheenEffect>([](SheenEffect& s) {
+        s.setEnabled(true);
+        s.setTrigger(SheenEffect::Trigger::Manual);
+        s.setAngle(20.0);
+        s.setWidth(0.35);
+    });
+    auto* cardSpot = card.effects()->add<SpotlightEffect>([](SpotlightEffect& sp) {
+        sp.setEnabled(true);
+        sp.setRadius(60.0);
+        sp.setBorderHighlight(true);
+    });
+    QVERIFY(card.effects()->isEnabled<SheenEffect>());
+    QCOMPARE(cardSheen->trigger(), SheenEffect::Trigger::Manual);
+    QVERIFY(card.effects()->isEnabled<SpotlightEffect>());
+    QVERIFY(qFuzzyCompare(cardSpot->radius() + 1.0, 61.0));
+    QVERIFY(cardSpot->borderHighlight());
 
     // Render spotlight centered at (30, 20): nearby interior & top-left border brighten while far corner stays dark.
-    card.setSpotlightColor(QColor(180, 220, 255, 190));
-    card.setSpotlightBorderColor(QColor(220, 240, 255, 240));
-    card.surfacePipeline()->ensureEffect<SpotlightEffect>()->setState(QPointF(30.0, 20.0), 1.0);
+    cardSpot->setColor(QColor(180, 220, 255, 190));
+    cardSpot->setBorderColor(QColor(220, 240, 255, 240));
+    cardSpot->setState(QPointF(30.0, 20.0), 1.0);
     QImage spotShot(card.size(), QImage::Format_ARGB32_Premultiplied);
     spotShot.fill(Qt::transparent);
     card.render(&spotShot, QPoint(), QRegion(), QWidget::RenderFlags());
@@ -720,36 +721,37 @@ void SurfaceFillTest::surfaceEffectSheenAndSpotlight() {
     QVERIFY(nearBorder.blue() > farBorder.blue() + 50);
 
     // Disable spotlight and render sheen at midpoint (0.5): center band brightens while corners remain dark.
-    card.setSpotlightEnabled(false);
-    card.setSheenColor(QColor(255, 255, 255, 200));
-    card.surfacePipeline()->ensureEffect<SheenEffect>()->setProgress(0.5);
+    cardSpot->setEnabled(false);
+    cardSheen->setColor(QColor(255, 255, 255, 200));
+    cardSheen->setProgress(0.5);
     QImage sheenShot(card.size(), QImage::Format_ARGB32_Premultiplied);
     sheenShot.fill(Qt::transparent);
     card.render(&sheenShot, QPoint(), QRegion(), QWidget::RenderFlags());
     QVERIFY(sheenShot.pixelColor(80, 40).lightness() > sheenShot.pixelColor(6, 6).lightness() + 50);
 
-    // FilledButton shares the exact same SurfacePipeline SheenEffect API and playSheen / stopSheen lifecycle.
+    // FilledButton shares the exact same SurfaceEffects SheenEffect API and play / stop lifecycle.
     FilledButton button;
     button.setAnimationDuration(0);
     button.setCornerRadius(0);
     button.setBackgroundNormal(QColor(QStringLiteral("#1e293b")));
-    button.setSheenEnabled(true);
-    button.setSheenTrigger(SheenEffect::Trigger::Manual);
-    button.setSheenDuration(60);
-    auto* buttonSheen = button.surfacePipeline()->effect<SheenEffect>();
+    auto* buttonSheen = button.effects()->add<SheenEffect>([](SheenEffect& s) {
+        s.setEnabled(true);
+        s.setTrigger(SheenEffect::Trigger::Manual);
+        s.setDuration(60);
+    });
     QVERIFY(buttonSheen != nullptr);
-    button.playSheen();
+    buttonSheen->play();
     QVERIFY(buttonSheen->isRunning());
     QTRY_VERIFY_WITH_TIMEOUT(!buttonSheen->isRunning(), 1000);
 
     // Loop mode automatically restarts after sheenInterval once a sweep finishes.
     button.show();
-    button.setSheenInterval(30);
-    button.setSheenTrigger(SheenEffect::Trigger::Loop);
+    buttonSheen->setInterval(30);
+    buttonSheen->setTrigger(SheenEffect::Trigger::Loop);
     QTRY_VERIFY_WITH_TIMEOUT(buttonSheen->isRunning(), 1000);
     QTRY_VERIFY_WITH_TIMEOUT(!buttonSheen->isRunning(), 1000);
     QTRY_VERIFY_WITH_TIMEOUT(buttonSheen->isRunning(), 1000);
-    button.stopSheen();
+    buttonSheen->stop();
     QVERIFY(!buttonSheen->isRunning());
     button.hide();
 
@@ -958,24 +960,26 @@ void SurfaceFillTest::controlsSurfaceFillIntegration() {
     QVERIFY(rsRight.blue() > rsRight.red() + 40);
 
     // Glass on Switch, ProgressBar2, Slider2, and RangeSlider tracks (disabled by default, independent Glass group).
-    QVERIFY(!sw.isGlassEnabled());
-    QVERIFY(!pb.isGlassEnabled());
-    QVERIFY(!slider.isGlassEnabled());
-    QVERIFY(!range.isGlassEnabled());
+    QVERIFY(!sw.effects()->isGlassEnabled());
+    QVERIFY(!pb.effects()->isGlassEnabled());
+    QVERIFY(!slider.effects()->isGlassEnabled());
+    QVERIFY(!range.effects()->isGlassEnabled());
 
     QImage backdrop(160, 40, QImage::Format_ARGB32_Premultiplied);
     backdrop.fill(QColor(220, 40, 40));
 
     auto verifyTrackGlass = [&](auto& widget, const QPoint& samplePoint) {
-        widget.setGlassEnabled(true);
-        widget.setGlassBlurRadius(6.0);
-        widget.setGlassTint(QColor(255, 255, 255, 30));
-        QVERIFY(widget.isGlassEnabled());
-        QVERIFY(widget.glassSurface() != nullptr);
-        widget.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
-        widget.glassSurface()->setImageAnchor(&widget);
-        widget.glassSurface()->setBackgroundImage(backdrop);
-        widget.glassSurface()->refreshBackdropNow();
+        widget.effects()->setGlass([](GlassStyle& g) {
+            g.enabled = true;
+            g.blurRadius = 6.0;
+            g.tint = QColor(255, 255, 255, 30);
+        });
+        QVERIFY(widget.effects()->isGlassEnabled());
+        QVERIFY(widget.effects()->glassSurface() != nullptr);
+        widget.effects()->glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
+        widget.effects()->glassSurface()->setImageAnchor(&widget);
+        widget.effects()->glassSurface()->setBackgroundImage(backdrop);
+        widget.effects()->glassSurface()->refreshBackdropNow();
         QImage shot(widget.size(), QImage::Format_ARGB32_Premultiplied);
         shot.fill(Qt::transparent);
         widget.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
@@ -1051,41 +1055,41 @@ void SurfaceFillTest::surfacePipelineArchitecture() {
     FilledButton button;
     button.setAnimationDuration(0);
     button.resize(120, 36);
-    QVERIFY(button.surfacePipeline() != nullptr);
-    QVERIFY(!button.surfacePipeline()->hasGlass());
-    QVERIFY(button.surfacePipeline()->effects().isEmpty());
+    QVERIFY(button.effects() != nullptr);
+    QVERIFY(!button.effects()->hasGlass());
+    QVERIFY(button.effects()->all().isEmpty());
 
     QImage btnShot(button.size(), QImage::Format_ARGB32_Premultiplied);
     btnShot.fill(Qt::transparent);
     button.render(&btnShot, QPoint(), QRegion(), QWidget::RenderFlags());
-    QVERIFY(!button.surfacePipeline()->hasGlass());
-    QVERIFY(button.surfacePipeline()->effects().isEmpty());
+    QVERIFY(!button.effects()->hasGlass());
+    QVERIFY(button.effects()->all().isEmpty());
 
     // Setting default values does not eagerly allocate GlassSurface; enabling glass does.
-    button.setGlassBlurRadius(GlassStyle{}.blurRadius);
-    QVERIFY(!button.surfacePipeline()->hasGlass());
-    button.setGlassEnabled(true);
-    QVERIFY(button.surfacePipeline()->hasGlass());
-    QVERIFY(button.isGlassEnabled());
+    button.effects()->setGlass([](GlassPatch& g) { g.blurRadius = GlassStyle{}.blurRadius; });
+    QVERIFY(!button.effects()->hasGlass());
+    button.effects()->setGlassEnabled(true);
+    QVERIFY(button.effects()->hasGlass());
+    QVERIFY(button.effects()->isGlassEnabled());
 
-    // CardBox properties and SurfacePipeline effects stay synchronized directly.
+    // CardBox properties and SurfaceEffects stay synchronized directly.
     CardBox card;
-    QVERIFY(card.surfacePipeline() != nullptr);
-    auto* shadow = card.surfacePipeline()->effect<DropShadowEffect>();
+    QVERIFY(card.effects() != nullptr);
+    auto* shadow = card.effects()->effect<DropShadowEffect>();
     QVERIFY(shadow != nullptr);
     QCOMPARE(shadow, card.dropShadowEffect());
     QVERIFY(shadow->isEnabled());
     QCOMPARE(qRound(shadow->blurRadius()), card.shadowRadius());
     shadow->setBlurRadius(18.0);
     QCOMPARE(card.shadowRadius(), 18);
-    QVERIFY(card.surfacePipeline()->effect<SheenEffect>() == nullptr);
-    QVERIFY(card.surfacePipeline()->effect<SpotlightEffect>() == nullptr);
-    card.setSheenEnabled(true);
-    auto* sheen = card.surfacePipeline()->effect<SheenEffect>();
+    QVERIFY(card.effects()->effect<SheenEffect>() == nullptr);
+    QVERIFY(card.effects()->effect<SpotlightEffect>() == nullptr);
+    card.effects()->setEnabled<SheenEffect>(true);
+    auto* sheen = card.effects()->effect<SheenEffect>();
     QVERIFY(sheen != nullptr);
     QVERIFY(sheen->isEnabled());
     sheen->setAngle(42.0);
-    QCOMPARE(card.sheenAngle(), 42.0);
+    QCOMPARE(card.effects()->property<SheenEffect>(QStringLiteral("angle")).toDouble(), 42.0);
 
     // ShadowSurfaceRenderer insets expand CardBox contentsMargins and restore on reset.
     class InsetSurfaceRenderer final : public ShadowSurfaceRenderer {
@@ -1429,24 +1433,26 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         card.setBackgroundColor(QColor(255, 255, 255, 30));
         card.resize(140, 80);
 
-        QVERIFY(!card.surfacePipeline()->hasGlass());
-        card.setGlassEnabled(true);
-        card.setGlassEdgeHighlight(true);
-        card.setGlassEdgeHighlightColor(QColor(0, 255, 0, 230));
-        QVERIFY(card.surfacePipeline()->hasGlass());
-        QVERIFY(card.surfacePipeline()->isGlassEnabled());
-        QCOMPARE(card.glassSurface(), card.surfacePipeline()->glass(true));
+        QVERIFY(!card.effects()->hasGlass());
+        card.effects()->setGlass([](GlassStyle& g) {
+            g.enabled = true;
+            g.edgeHighlight = true;
+            g.edgeHighlightColor = QColor(0, 255, 0, 230);
+        });
+        QVERIFY(card.effects()->hasGlass());
+        QVERIFY(card.effects()->isGlassEnabled());
+        QVERIFY(card.effects()->glassSurface() != nullptr);
 
-        card.surfacePipeline()->glass(true)->setBlurRadius(10.0);
-        QCOMPARE(card.glassBlurRadius(), 10.0);
+        card.effects()->glassSurface()->setBlurRadius(10.0);
+        QCOMPARE(card.effects()->glassStyle().blurRadius, 10.0);
 
         QImage backdrop(140, 80, QImage::Format_ARGB32_Premultiplied);
         backdrop.fill(QColor(210, 30, 30));
-        card.glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
-        card.glassSurface()->setImageAnchor(&card);
-        card.glassSurface()->setBackgroundImage(backdrop);
-        card.glassSurface()->refreshBackdropNow();
-        QVERIFY(card.glassSurface()->backdropGlobalRect().contains(
+        card.effects()->glassSurface()->setBackdropMode(GlassStyle::BackdropMode::Image);
+        card.effects()->glassSurface()->setImageAnchor(&card);
+        card.effects()->glassSurface()->setBackgroundImage(backdrop);
+        card.effects()->glassSurface()->refreshBackdropNow();
+        QVERIFY(card.effects()->glassSurface()->backdropGlobalRect().contains(
             QRect(card.mapToGlobal(card.contentRect().topLeft()), card.contentRect().size())));
 
         QImage cardShot(card.size(), QImage::Format_ARGB32_Premultiplied);
@@ -1475,7 +1481,7 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
             else if (pass == VisualEffect::RenderPass::Foreground)
                 edgeAtForeground = cardShot.pixelColor(70, 10);
         };
-        card.surfacePipeline()->addEffect(std::move(probe));
+        card.effects()->add(std::move(probe));
 
         card.render(&cardShot, QPoint(), QRegion(), QWidget::RenderFlags());
 
@@ -1517,7 +1523,7 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
             else if (pass == VisualEffect::RenderPass::Foreground)
                 foregroundGeo = geo;
         };
-        button.surfacePipeline()->addEffect(std::move(geoProbe));
+        button.effects()->add(std::move(geoProbe));
 
         QImage btnShot(button.size(), QImage::Format_ARGB32_Premultiplied);
         btnShot.fill(Qt::transparent);
@@ -1536,8 +1542,8 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
     // keep GlassSurface lazy and run unified FillOverlay + Border + Foreground SurfacePipeline passes.
     {
         auto verifyWidgetPipeline = [](auto& widget, int expectedBorderWidth, bool checkForegroundGeometry) {
-            QVERIFY(widget.surfacePipeline() != nullptr);
-            QVERIFY(!widget.surfacePipeline()->hasGlass());
+            QVERIFY(widget.effects() != nullptr);
+            QVERIFY(!widget.effects()->hasGlass());
 
             SurfaceGeometry fillGeo;
             SurfaceGeometry fgGeo;
@@ -1555,13 +1561,13 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
                 else if (pass == VisualEffect::RenderPass::Foreground)
                     fgGeo = geo;
             };
-            widget.surfacePipeline()->addEffect(std::move(probe));
+            widget.effects()->add(std::move(probe));
 
             QImage shot(widget.size(), QImage::Format_ARGB32_Premultiplied);
             shot.fill(Qt::transparent);
             widget.render(&shot, QPoint(), QRegion(), QWidget::RenderFlags());
 
-            QVERIFY(!widget.surfacePipeline()->hasGlass());
+            QVERIFY(!widget.effects()->hasGlass());
             QCOMPARE(passes, QVector<VisualEffect::RenderPass>({
                 VisualEffect::RenderPass::FillOverlay,
                 VisualEffect::RenderPass::Border,
@@ -1575,10 +1581,10 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
                 QCOMPARE(fgGeo.fillClipPath(), fillGeo.fillClipPath());
             }
 
-            widget.setGlassEnabled(true);
-            QVERIFY(widget.surfacePipeline()->hasGlass());
-            QVERIFY(widget.surfacePipeline()->isGlassEnabled());
-            QCOMPARE(widget.glassSurface(), widget.surfacePipeline()->glass(true));
+            widget.effects()->setGlassEnabled(true);
+            QVERIFY(widget.effects()->hasGlass());
+            QVERIFY(widget.effects()->isGlassEnabled());
+            QVERIFY(widget.effects()->glassSurface() != nullptr);
         };
 
         LineEdit lineEdit;
@@ -1669,7 +1675,7 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         scrollBar.setValue(25);
         scrollBar.resize(140, 16);
 
-        QVERIFY(scrollBar.surfacePipeline() != nullptr);
+        QVERIFY(scrollBar.effects() != nullptr);
         SurfaceGeometry sbFillGeo;
         SurfaceGeometry sbFgGeo;
         QVector<VisualEffect::RenderPass> sbPasses;
@@ -1686,7 +1692,7 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
             else if (pass == VisualEffect::RenderPass::Foreground)
                 sbFgGeo = geo;
         };
-        scrollBar.surfacePipeline()->addEffect(std::move(sbProbe));
+        scrollBar.effects()->add(std::move(sbProbe));
 
         QImage sbShot(scrollBar.size(), QImage::Format_ARGB32_Premultiplied);
         sbShot.fill(Qt::transparent);

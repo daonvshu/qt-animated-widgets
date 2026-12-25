@@ -15,12 +15,13 @@ namespace animatedwidgets {
 class MultilineInputAppearance;
 class OverlayScrollBar;
 class ScrollBarHandleAnimation;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 
 class ScrollBar : public QScrollBar {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(QString handleNormal READ handleNormal WRITE setHandleNormal NOTIFY scrollBarStyleChanged)
     Q_PROPERTY(QString handleHover READ handleHover WRITE setHandleHover NOTIFY scrollBarStyleChanged)
     Q_PROPERTY(QString handlePressed READ handlePressed WRITE setHandlePressed NOTIFY scrollBarStyleChanged)
@@ -58,9 +59,8 @@ public:
     void clearCornerRadiusOverride();
     void clearAnimationDurationOverride();
     void clearRendererOverride();
-    void resetEffectOverrides(const QString& effectId);
 
-    SurfacePipeline* surfacePipeline() const;
+    SurfaceEffects* effects() const;
 
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);

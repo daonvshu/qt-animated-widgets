@@ -8,6 +8,7 @@
         <file alias="helpdocumentation.svg">helpdocumentation.svg</file>
         <file alias="add.svg">add.svg</file>
         <file alias="edit.svg">edit.svg</file>
+        <file alias="settings.svg">settings.svg</file>
         <file alias="reset.svg">reset.svg</file>
         <file alias="autosize.svg">autosize.svg</file>
         <file alias="close.svg">close.svg</file>

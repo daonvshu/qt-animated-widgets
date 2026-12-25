@@ -1,6 +1,8 @@
 #include "tagstyleproperties.h"
 
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
+#include "animatedwidgets/labels/tagwidget.h"
 
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
@@ -11,9 +13,9 @@ void TagStyleProperties::tagWidget(StylePropertyBuilder& builder) {
         content(),
         colors(),
         shape(),
-        closeButton(),
-        P::glass()
+        closeButton()
     });
+    StyleWidgetBindings::effects<animatedwidgets::TagWidget>(builder);
 }
 
 StylePropertyGroup TagStyleProperties::content() {

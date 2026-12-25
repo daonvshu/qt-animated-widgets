@@ -2,6 +2,7 @@
 
 #include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/popups/searchpopupmenu.h"
 #include "animatedwidgets/popups/treepopupmenu.h"
@@ -38,7 +39,7 @@ void PopupStyleProperties::commonPopupProperties(StylePropertyBuilder& builder) 
     list(builder);
     fontsAndMargins(builder);
     checkAlignment(builder);
-    builder.addGroups({P::glass()});
+    StyleWidgetBindings::effects<PopupMenu>(builder);
 }
 
 void PopupStyleProperties::searchPopupMenu(StylePropertyBuilder& builder) {

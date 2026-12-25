@@ -1,8 +1,7 @@
 #include "animatedwidgets/inputs/internal/multilineinputappearance.h"
 
-#include "animatedwidgets/effects/internal/pipelineglassutils.h"
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/inputthemesync.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
@@ -39,7 +38,14 @@ MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, s
             m_owner->viewport()->update();
     })
     , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+    , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
 {
+    SurfaceEffectsBridge::Options opts;
+    opts.effectSync = &m_effectSync;
+    opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
+    opts.onGlassChanged = [this] { updateVisuals(); };
+    SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
+
     QObject::connect(m_pipeline.get(), &SurfacePipeline::updated, &m_connections, [this] {
         if (!m_owner)
             return;
@@ -79,6 +85,7 @@ void MultilineInputAppearance::initialize() {
     updateTextPalette();
     refreshInputState(true);
     m_themeBinding = new ThemeBinding(m_owner, StyleSelector::make(QStringLiteral("input"), QStringLiteral("multiline")), this);
+    SurfaceEffectsBridge::setThemeBinding(m_effects.get(), m_themeBinding);
 }
 
 bool MultilineInputAppearance::ensureThemeCurrent(bool immediate) const {
@@ -100,10 +107,6 @@ quint64 MultilineInputAppearance::pipelineTopologyVersion() const {
 
 bool MultilineInputAppearance::hasActiveGlass() const {
     return m_pipeline && m_pipeline->isGlassEnabled();
-}
-
-GlassSurface* MultilineInputAppearance::ensureGlassInitialized() {
-    return PipelineEffectSync::ensureGlassInitialized(m_pipeline.get(), m_themeBinding);
 }
 
 void MultilineInputAppearance::updateVisuals() {
@@ -438,13 +441,8 @@ void MultilineInputAppearance::resetThemeOverrides() {
         if (!ownerGuard)
             return;
     }
-    if (hadEffectOverrides && (!m_themeBinding || !m_themeBinding->hasAppliedStyle())) {
-        const QVector<VisualEffect*> current = m_pipeline->effects();
-        for (VisualEffect* effect : current) {
-            if (effect && m_pipeline->isThemeManagedEffect(effect->effectId()))
-                m_pipeline->removeThemeManagedEffect(effect->effectId());
-        }
-    }
+    if (hadEffectOverrides && (!m_themeBinding || !m_themeBinding->hasAppliedStyle()))
+        m_pipeline->clearThemeManagedEffects();
 }
 
 void MultilineInputAppearance::clearCornerRadiusOverride() {
@@ -468,13 +466,6 @@ void MultilineInputAppearance::clearAnimationDurationOverride() {
     }
 }
 
-void MultilineInputAppearance::clearGlassOverride() {
-    if (m_themeBinding) {
-        m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.glass() = GlassPatch{}; }, true);
-    }
-}
-
 void MultilineInputAppearance::clearRendererOverride() {
     m_explicitRenderer.reset();
     if (m_themeBinding) {
@@ -483,26 +474,8 @@ void MultilineInputAppearance::clearRendererOverride() {
     }
 }
 
-void MultilineInputAppearance::resetEffectOverrides(const QString& effectId) {
-    const bool cleared = m_effectSync.resetEffectOverrides(m_pipeline.get(), effectId);
-    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
-    if (m_themeBinding && (m_themeBinding->hasAppliedStyle() || m_themeBinding->isDirty() || cleared)) {
-        if (cleared)
-            m_themeBinding->markEffectsDirty();
-        if (m_themeBinding->hasAppliedStyle()) {
-            m_themeBinding->syncNow(true);
-            return;
-        }
-        if (m_themeBinding->isDirty()) {
-            const ThemeBinding::SyncOutcome outcome = m_themeBinding->syncNow(true);
-            if (outcome == ThemeBinding::SyncOutcome::Destroyed || !ownerGuard)
-                return;
-            if (m_themeBinding->hasAppliedStyle())
-                return;
-        }
-    }
-    if (cleared && m_pipeline && m_pipeline->isThemeManagedEffect(effectId))
-        m_pipeline->removeThemeManagedEffect(effectId);
+SurfaceEffects* MultilineInputAppearance::effects() const {
+    return m_effects.get();
 }
 
 void MultilineInputAppearance::initLayoutOption(InputLayoutOption& option) const {
@@ -844,207 +817,9 @@ void MultilineInputAppearance::setScrollBarStyle(const ScrollBarStyle& style) {
     updateScrollBarStyles();
 }
 
-GlassStyle MultilineInputAppearance::glassStyle() const {
-    return PipelineGlassUtils::glassStyle(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassStyle(const GlassStyle& style) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [style](StyleRulePatch& patch) {
-                auto& g = patch.glass();
-                g.enabled = style.enabled;
-                g.blurRadius = PipelineEffectSync::clampGlassBlurRadius(style.blurRadius);
-                g.downsampleRatio = PipelineEffectSync::clampGlassDownsampleRatio(style.downsampleRatio);
-                g.tint = style.tint;
-                g.saturation = PipelineEffectSync::clampGlassSaturation(style.saturation);
-                g.brightness = PipelineEffectSync::clampGlassBrightness(style.brightness);
-                g.hueDegrees = PipelineEffectSync::clampGlassHueDegrees(style.hueDegrees);
-                g.edgeHighlight = style.edgeHighlight;
-                g.edgeHighlightColor = style.edgeHighlightColor;
-                g.realtime = style.realtime;
-            },
-            false);
-    }
-    PipelineGlassUtils::setGlassStyle(m_pipeline.get(), style);
-    updateVisuals();
-}
-
-bool MultilineInputAppearance::isGlassEnabled() const {
-    return PipelineGlassUtils::isGlassEnabled(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassEnabled(bool enabled) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().enabled = enabled; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEnabled(enabled);
-    updateVisuals();
-}
-
-double MultilineInputAppearance::glassBlurRadius() const {
-    return PipelineGlassUtils::blurRadius(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassBlurRadius(double radius) {
-    const qreal clamped = PipelineEffectSync::clampGlassBlurRadius(radius);
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().blurRadius = clamped; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setBlurRadius(clamped);
-    updateVisuals();
-}
-
-double MultilineInputAppearance::glassDownsampleRatio() const {
-    return PipelineGlassUtils::downsampleRatio(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassDownsampleRatio(double ratio) {
-    const qreal clamped = PipelineEffectSync::clampGlassDownsampleRatio(ratio);
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().downsampleRatio = clamped; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setDownsampleRatio(clamped);
-    updateVisuals();
-}
-
-QColor MultilineInputAppearance::glassTint() const {
-    return PipelineGlassUtils::tint(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassTint(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().tint = color; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setTint(color);
-    updateVisuals();
-}
-
-double MultilineInputAppearance::glassSaturation() const {
-    return PipelineGlassUtils::saturation(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassSaturation(double saturation) {
-    const qreal clamped = PipelineEffectSync::clampGlassSaturation(saturation);
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().saturation = clamped; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setSaturation(clamped);
-    updateVisuals();
-}
-
-double MultilineInputAppearance::glassBrightness() const {
-    return PipelineGlassUtils::brightness(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassBrightness(double brightness) {
-    const qreal clamped = PipelineEffectSync::clampGlassBrightness(brightness);
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().brightness = clamped; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setBrightness(clamped);
-    updateVisuals();
-}
-
-double MultilineInputAppearance::glassHue() const {
-    return PipelineGlassUtils::hueDegrees(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassHue(double degrees) {
-    const qreal clamped = PipelineEffectSync::clampGlassHueDegrees(degrees);
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.glass().hueDegrees = clamped; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setHueDegrees(clamped);
-    updateVisuals();
-}
-
-bool MultilineInputAppearance::glassEdgeHighlight() const {
-    return PipelineGlassUtils::edgeHighlight(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassEdgeHighlight(bool enabled) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [enabled](StyleRulePatch& patch) { patch.glass().edgeHighlight = enabled; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEdgeHighlight(enabled);
-    updateVisuals();
-}
-
-QColor MultilineInputAppearance::glassEdgeHighlightColor() const {
-    return PipelineGlassUtils::edgeHighlightColor(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassEdgeHighlightColor(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.glass().edgeHighlightColor = color; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setEdgeHighlightColor(color);
-    updateVisuals();
-}
-
-bool MultilineInputAppearance::isGlassRealtime() const {
-    return PipelineGlassUtils::isRealtime(m_pipeline.get());
-}
-
-void MultilineInputAppearance::setGlassRealtime(bool realtime) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [realtime](StyleRulePatch& patch) { patch.glass().realtime = realtime; }, false);
-    }
-    GlassSurface* glass = ensureGlassInitialized();
-    if (!glass)
-        return;
-    glass->setRealtime(realtime);
-    updateVisuals();
-}
-
-GlassSurface* MultilineInputAppearance::glassSurface() const {
-    return PipelineGlassUtils::glassSurface(m_pipeline.get());
-}
-
-SurfacePipeline* MultilineInputAppearance::surfacePipeline() const {
-    return m_pipeline.get();
-}
-
 void MultilineInputAppearance::refreshGlassBackdrop() {
-    PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
+    if (m_effects)
+        m_effects->refreshGlassBackdrop();
 }
 
 QColor MultilineInputAppearance::targetBorderColor() const {

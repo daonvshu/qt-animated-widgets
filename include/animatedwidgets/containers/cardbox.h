@@ -1,6 +1,5 @@
 #pragma once
 
-#include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/surfacefill.h"
@@ -20,25 +19,6 @@ class CardBox : public ShadowWidget {
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
-    Q_PROPERTY(bool shadowVisible READ isShadowVisible WRITE setShadowVisible)
-    Q_PROPERTY(QColor shadowColor READ shadowColor WRITE setShadowColor)
-    Q_PROPERTY(int shadowRadius READ shadowRadius WRITE setShadowRadius)
-    Q_PROPERTY(QPoint shadowOffset READ shadowOffset WRITE setShadowOffset)
-    Q_PROPERTY(int shadowOffsetX READ shadowOffsetX WRITE setShadowOffsetX)
-    Q_PROPERTY(int shadowOffsetY READ shadowOffsetY WRITE setShadowOffsetY)
-    Q_PROPERTY(bool sheenEnabled READ isSheenEnabled WRITE setSheenEnabled)
-    Q_PROPERTY(animatedwidgets::SheenEffect::Trigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
-    Q_PROPERTY(QColor sheenColor READ sheenColor WRITE setSheenColor)
-    Q_PROPERTY(double sheenAngle READ sheenAngle WRITE setSheenAngle)
-    Q_PROPERTY(double sheenWidth READ sheenWidth WRITE setSheenWidth)
-    Q_PROPERTY(int sheenDuration READ sheenDuration WRITE setSheenDuration)
-    Q_PROPERTY(int sheenInterval READ sheenInterval WRITE setSheenInterval)
-    Q_PROPERTY(bool spotlightEnabled READ isSpotlightEnabled WRITE setSpotlightEnabled)
-    Q_PROPERTY(QColor spotlightColor READ spotlightColor WRITE setSpotlightColor)
-    Q_PROPERTY(double spotlightRadius READ spotlightRadius WRITE setSpotlightRadius)
-    Q_PROPERTY(bool spotlightBorderHighlight READ spotlightBorderHighlight WRITE setSpotlightBorderHighlight)
-    Q_PROPERTY(QColor spotlightBorderColor READ spotlightBorderColor WRITE setSpotlightBorderColor)
-    Q_PROPERTY(int spotlightFadeDuration READ spotlightFadeDuration WRITE setSpotlightFadeDuration)
 
 public:
     explicit CardBox(QWidget* parent = nullptr);
@@ -72,33 +52,6 @@ public:
     int shadowOffsetY() const;
     void setShadowOffsetY(int y);
 
-    bool isSheenEnabled() const;
-    void setSheenEnabled(bool enabled);
-    SheenEffect::Trigger sheenTrigger() const;
-    void setSheenTrigger(SheenEffect::Trigger trigger);
-    QColor sheenColor() const;
-    void setSheenColor(const QColor& color);
-    double sheenAngle() const;
-    void setSheenAngle(double degrees);
-    double sheenWidth() const;
-    void setSheenWidth(double normalizedWidth);
-    int sheenDuration() const;
-    void setSheenDuration(int milliseconds);
-    int sheenInterval() const;
-    void setSheenInterval(int milliseconds);
-    bool isSpotlightEnabled() const;
-    void setSpotlightEnabled(bool enabled);
-    QColor spotlightColor() const;
-    void setSpotlightColor(const QColor& color);
-    double spotlightRadius() const;
-    void setSpotlightRadius(double radius);
-    bool spotlightBorderHighlight() const;
-    void setSpotlightBorderHighlight(bool enabled);
-    QColor spotlightBorderColor() const;
-    void setSpotlightBorderColor(const QColor& color);
-    int spotlightFadeDuration() const;
-    void setSpotlightFadeDuration(int milliseconds);
-
     QRect contentRect() const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -107,10 +60,6 @@ public:
     void clearBorderOverride();
     void clearCornerRadiusOverride();
     void clearBorderWidthOverride();
-
-public slots:
-    void playSheen();
-    void stopSheen();
 
 protected:
     QString themeFamily() const override;

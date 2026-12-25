@@ -179,8 +179,6 @@ public:
     QString scrollBarStyleSheet() const;
     void setScrollBarStyleSheet(const QString& styleSheet);
 
-    void setGlassStyle(const GlassStyle& style) override;
-
     QAbstractItemModel* model() const;
     virtual void setModel(QAbstractItemModel* model);
     DefaultPopupMenuModel* defaultModel() const;

@@ -1,8 +1,6 @@
 #pragma once
 
 #include "animatedwidgets/buttons/buttonrenderer.h"
-#include "animatedwidgets/effects/sheeneffect.h"
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
@@ -11,8 +9,7 @@
 
 namespace animatedwidgets {
 
-class GlassSurface;
-class SurfacePipeline;
+class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
 struct ResolvedStyle;
@@ -27,29 +24,6 @@ class AnimatedButtonBase : public QPushButton {
     Q_PROPERTY(QString backgroundPressed READ backgroundPressed WRITE setBackgroundPressed)
     Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(QString backgroundChecked READ backgroundChecked WRITE setBackgroundChecked)
-    Q_PROPERTY(bool glassEnabled READ isGlassEnabled WRITE setGlassEnabled)
-    Q_PROPERTY(double glassBlurRadius READ glassBlurRadius WRITE setGlassBlurRadius)
-    Q_PROPERTY(double glassDownsampleRatio READ glassDownsampleRatio WRITE setGlassDownsampleRatio)
-    Q_PROPERTY(QColor glassTint READ glassTint WRITE setGlassTint)
-    Q_PROPERTY(double glassSaturation READ glassSaturation WRITE setGlassSaturation)
-    Q_PROPERTY(double glassBrightness READ glassBrightness WRITE setGlassBrightness)
-    Q_PROPERTY(double glassHue READ glassHue WRITE setGlassHue)
-    Q_PROPERTY(bool glassEdgeHighlight READ glassEdgeHighlight WRITE setGlassEdgeHighlight)
-    Q_PROPERTY(QColor glassEdgeHighlightColor READ glassEdgeHighlightColor WRITE setGlassEdgeHighlightColor)
-    Q_PROPERTY(bool glassRealtime READ isGlassRealtime WRITE setGlassRealtime)
-    Q_PROPERTY(bool sheenEnabled READ isSheenEnabled WRITE setSheenEnabled)
-    Q_PROPERTY(animatedwidgets::SheenEffect::Trigger sheenTrigger READ sheenTrigger WRITE setSheenTrigger)
-    Q_PROPERTY(QColor sheenColor READ sheenColor WRITE setSheenColor)
-    Q_PROPERTY(double sheenAngle READ sheenAngle WRITE setSheenAngle)
-    Q_PROPERTY(double sheenWidth READ sheenWidth WRITE setSheenWidth)
-    Q_PROPERTY(int sheenDuration READ sheenDuration WRITE setSheenDuration)
-    Q_PROPERTY(int sheenInterval READ sheenInterval WRITE setSheenInterval)
-    Q_PROPERTY(bool spotlightEnabled READ isSpotlightEnabled WRITE setSpotlightEnabled)
-    Q_PROPERTY(QColor spotlightColor READ spotlightColor WRITE setSpotlightColor)
-    Q_PROPERTY(double spotlightRadius READ spotlightRadius WRITE setSpotlightRadius)
-    Q_PROPERTY(bool spotlightBorderHighlight READ spotlightBorderHighlight WRITE setSpotlightBorderHighlight)
-    Q_PROPERTY(QColor spotlightBorderColor READ spotlightBorderColor WRITE setSpotlightBorderColor)
-    Q_PROPERTY(int spotlightFadeDuration READ spotlightFadeDuration WRITE setSpotlightFadeDuration)
 
 public:
     using RendererPtr = QSharedPointer<const ButtonRenderer>;
@@ -75,8 +49,8 @@ public:
     void clearBorderWidthOverride();
     void clearAnimationDurationOverride();
     void clearRendererOverride();
-    void clearGlassOverride();
-    void resetEffectOverrides(const QString& effectId);
+
+    SurfaceEffects* effects() const;
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -119,63 +93,6 @@ public:
     QString backgroundChecked() const;
     void setBackgroundChecked(const QString& css);
     void setBackgroundChecked(const QColor& color);
-
-    GlassStyle glassStyle() const;
-    void setGlassStyle(const GlassStyle& style);
-    bool isGlassEnabled() const;
-    void setGlassEnabled(bool enabled);
-    double glassBlurRadius() const;
-    void setGlassBlurRadius(double radius);
-    double glassDownsampleRatio() const;
-    void setGlassDownsampleRatio(double ratio);
-    QColor glassTint() const;
-    void setGlassTint(const QColor& color);
-    double glassSaturation() const;
-    void setGlassSaturation(double saturation);
-    double glassBrightness() const;
-    void setGlassBrightness(double brightness);
-    double glassHue() const;
-    void setGlassHue(double degrees);
-    bool glassEdgeHighlight() const;
-    void setGlassEdgeHighlight(bool enabled);
-    QColor glassEdgeHighlightColor() const;
-    void setGlassEdgeHighlightColor(const QColor& color);
-    bool isGlassRealtime() const;
-    void setGlassRealtime(bool realtime);
-    GlassSurface* glassSurface() const;
-    void refreshGlassBackdrop();
-
-    bool isSheenEnabled() const;
-    void setSheenEnabled(bool enabled);
-    SheenEffect::Trigger sheenTrigger() const;
-    void setSheenTrigger(SheenEffect::Trigger trigger);
-    QColor sheenColor() const;
-    void setSheenColor(const QColor& color);
-    double sheenAngle() const;
-    void setSheenAngle(double degrees);
-    double sheenWidth() const;
-    void setSheenWidth(double normalizedWidth);
-    int sheenDuration() const;
-    void setSheenDuration(int milliseconds);
-    int sheenInterval() const;
-    void setSheenInterval(int milliseconds);
-    bool isSpotlightEnabled() const;
-    void setSpotlightEnabled(bool enabled);
-    QColor spotlightColor() const;
-    void setSpotlightColor(const QColor& color);
-    double spotlightRadius() const;
-    void setSpotlightRadius(double radius);
-    bool spotlightBorderHighlight() const;
-    void setSpotlightBorderHighlight(bool enabled);
-    QColor spotlightBorderColor() const;
-    void setSpotlightBorderColor(const QColor& color);
-    int spotlightFadeDuration() const;
-    void setSpotlightFadeDuration(int milliseconds);
-    SurfacePipeline* surfacePipeline() const;
-
-public slots:
-    void playSheen();
-    void stopSheen();
 
 protected:
     explicit AnimatedButtonBase(QWidget* parent = nullptr);

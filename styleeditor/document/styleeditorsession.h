@@ -3,7 +3,9 @@
 #include "styleeditoritem.h"
 #include "animatedwidgets/styleeditor/api/styleeditorplugin.h"
 
+#include <QList>
 #include <QObject>
+#include <QPair>
 
 class StylePluginRegistry;
 
@@ -22,6 +24,7 @@ public:
     int indexOfItem(const QString& id) const;
 
     void setPropertyValue(int itemIndex, const QString& name, const QVariant& value);
+    void setPropertyValues(int itemIndex, const QList<QPair<QString, QVariant>>& changes);
     void resetProperties(int itemIndex);
     void updatePreviewResult(int itemIndex, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code);
 

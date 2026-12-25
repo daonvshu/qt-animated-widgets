@@ -3,6 +3,7 @@
 
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/styleeditor/utils/stylecodeexpressions.h"
+#include "animatedwidgets/styleeditor/utils/stylepropertystateutils.h"
 
 #include <QMetaProperty>
 #include <QObject>
@@ -51,7 +52,7 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
     for (const StyleProperty& property : item.properties) {
         if (!property.apply || (!property.codeExpression && !property.codeStatement))
             continue;
-        if (property.defaultValue.isValid() && property.value == property.defaultValue)
+        if (!animatedwidgets::styleeditor::StylePropertyStateUtils::isExplicitOverride(property))
             continue;
 
         QVariant value = property.value;
@@ -130,10 +131,11 @@ bool StyleCodeGenerator::parseScopedStyleBlock(const QString& statement, Stateme
 
     const QString& header = lines.at(1);
     const QString& footer = lines.at(lines.size() - 2);
-    if (!header.startsWith(QLatin1String("    auto style = ")) || !header.endsWith(QLatin1Char(';'))
-        || !footer.startsWith(QLatin1String("    widget->")) || !footer.endsWith(QLatin1Char(';'))) {
+    const bool validHeader = (header.startsWith(QLatin1String("    auto style = "))
+                              || header.startsWith(QLatin1String("    animatedwidgets::GlassPatch ")))
+        && header.endsWith(QLatin1Char(';'));
+    if (!validHeader || !footer.startsWith(QLatin1String("    widget->")) || !footer.endsWith(QLatin1Char(';')))
         return false;
-    }
 
     QStringList body;
     body.reserve(lines.size() - 4);

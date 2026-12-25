@@ -27,6 +27,9 @@ signals:
     void stringListRequested(const QString& name, const QString& label, const QString& description, const QStringList& items);
     void surfaceFillRequested(const QString& name, const QString& label, const QString& css);
     void resetRequested(const QString& name);
+    void effectAddRequested();
+    void effectSettingsRequested(const QString& effectId);
+    void effectRemoveRequested(const QString& effectId);
 
 private:
     const StylePropertyTreeModel* m_model = nullptr;

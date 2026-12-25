@@ -8,7 +8,8 @@
 #include "animatedwidgets/buttons/outlinebutton.h"
 #include "animatedwidgets/buttons/outlineiconbutton.h"
 #include "animatedwidgets/effects/sheeneffect.h"
-#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/theme/effectbuilders.h"
 #include "animatedwidgets/theme/rendererregistry.h"
@@ -934,23 +935,23 @@ void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
         QVERIFY(hint.isEmpty());
     }
 
-    // 2. Destruction during setSheenEnabled(true) exits cleanly without touching destroyed members.
+    // 2. Destruction during setEnabled<SheenEffect>(true) exits cleanly without touching destroyed members.
     {
         auto* btn = new FilledButton();
         btn->setThemeContext(&ctx);
         doomed = btn;
         destroyNext = true;
-        btn->setSheenEnabled(true);
+        btn->effects()->setEnabled<SheenEffect>(true);
         QVERIFY(doomed.isNull());
     }
 
-    // 3. Destruction during setGlassEnabled(true) and setGlassBlurRadius() exits cleanly.
+    // 3. Destruction during setGlassEnabled(true) and setGlass() exits cleanly.
     {
         auto* btn = new FilledButton();
         btn->setThemeContext(&ctx);
         doomed = btn;
         destroyNext = true;
-        btn->setGlassEnabled(true);
+        btn->effects()->setGlassEnabled(true);
         QVERIFY(doomed.isNull());
     }
     {
@@ -958,7 +959,7 @@ void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
         btn->setThemeContext(&ctx);
         doomed = btn;
         destroyNext = true;
-        btn->setGlassBlurRadius(12.0);
+        btn->effects()->setGlass([](GlassStyle& g) { g.blurRadius = 12.0; });
         QVERIFY(doomed.isNull());
     }
 
@@ -1012,12 +1013,12 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
 
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 6);
-    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
 
     // Case 1: A -> B triggers effectsChanged; direct slot reverts role back to A mid-apply.
     bool revertedToA = false;
     QMetaObject::Connection conn = QObject::connect(
-        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        btn->effects(), &SurfaceEffects::effectsChanged, this,
         [&]() {
             if (!revertedToA && btn->styleRole() == QLatin1String("roleB")) {
                 revertedToA = true;
@@ -1033,13 +1034,13 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QCOMPARE(btn->styleRole(), QStringLiteral("roleA"));
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 6);
-    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
     QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
 
     // Case 2: A -> B -> C where C shares background with A but has distinct cornerRadius and no sheen.
     bool switchedToC = false;
     conn = QObject::connect(
-        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        btn->effects(), &SurfaceEffects::effectsChanged, this,
         [&]() {
             if (!switchedToC && btn->styleRole() == QLatin1String("roleB")) {
                 switchedToC = true;
@@ -1055,7 +1056,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QCOMPARE(btn->styleRole(), QStringLiteral("roleC"));
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 18);
-    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
 
     // Case 3: A -> B -> C where C's first renderer creation fails; verify snapshot/failure state & recovery.
     bool failRoleC = true;
@@ -1093,7 +1094,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
 
     bool switchedToFailingC = false;
     conn = QObject::connect(
-        btn->surfacePipeline(), &SurfacePipeline::effectsChanged, this,
+        btn->effects(), &SurfaceEffects::effectsChanged, this,
         [&]() {
             if (!switchedToFailingC && btn->styleRole() == QLatin1String("roleB")) {
                 switchedToFailingC = true;
@@ -1110,7 +1111,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     // Intermediate state B was applied on pass 1 before pass 2 failed precheck for C; snapshot matches B.
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), redBg);
     QCOMPARE(btn->cornerRadius(), 12);
-    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) != nullptr);
+    QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) != nullptr);
     QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), redBg);
     QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 12);
     QVERIFY(btn->themeBinding()->isFailedForCurrentTarget());
@@ -1123,7 +1124,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QVERIFY(!btn->themeBinding()->isFailedForCurrentTarget());
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 20);
-    QVERIFY(btn->surfacePipeline()->effect(SheenEffect::staticEffectId()) == nullptr);
+    QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
     QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
     QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 20);
 }

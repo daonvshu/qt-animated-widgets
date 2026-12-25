@@ -37,6 +37,7 @@ private slots:
     void customBindingsAndRegistration();
     void styleMembersPreserveOtherFields();
     void scopedStyleBlocksAreMerged();
+    void glassPatchBlocksAreMerged();
     void popupPropertiesPreferPopupMenuStyleSheet();
     void stringListPropertyRoundTripAndEmptyCodegen();
     void customStatementsAndSparseExport();
@@ -772,6 +773,48 @@ void StylePropertyBuilderTest::scopedStyleBlocksAreMerged() {
         "    style.extent = 13;\n"
         "    style.autoHideEnabled = true;\n"
         "    widget->setPopupScrollBarStyle(style);\n"
+        "}\n");
+    QCOMPARE(preview.cpp, expected);
+    QCOMPARE(preview.mixedCpp, expected);
+}
+
+void StylePropertyBuilderTest::glassPatchBlocksAreMerged() {
+    StyleProperty enabled;
+    enabled.name = QStringLiteral("glassEnabled");
+    enabled.type = StylePropertyType::Boolean;
+    enabled.value = true;
+    enabled.defaultValue = false;
+    enabled.apply = [](const QVariant&) {};
+    enabled.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    animatedwidgets::GlassPatch patch;\n    patch.enabled = %1;\n    widget->effects()->setGlass(patch);\n}\n")
+            .arg(value.toBool() ? QStringLiteral("true") : QStringLiteral("false"));
+    };
+
+    StyleProperty blur;
+    blur.name = QStringLiteral("glassBlurRadius");
+    blur.type = StylePropertyType::Real;
+    blur.value = 18.0;
+    blur.defaultValue = 6.0;
+    blur.apply = [](const QVariant&) {};
+    blur.codeStatement = [](const QVariant& value) {
+        return QStringLiteral("{\n    animatedwidgets::GlassPatch patch;\n    patch.blurRadius = %1;\n    widget->effects()->setGlass(patch);\n}\n")
+            .arg(animatedwidgets::styleeditor::StyleCodeExpressions::real(value.toDouble()));
+    };
+
+    StyleEditorItem item;
+    item.displayName = QStringLiteral("Glass button");
+    item.typeName = QStringLiteral("animatedwidgets::FilledButton");
+    item.properties = {enabled, blur};
+
+    const StyleCodePreview preview = StyleCodeGenerator::generatePreview(item, {}, nullptr);
+    const QString expected = QStringLiteral(
+        "// Glass button\n"
+        "auto* widget = new animatedwidgets::FilledButton(parent);\n"
+        "{\n"
+        "    animatedwidgets::GlassPatch patch;\n"
+        "    patch.enabled = true;\n"
+        "    patch.blurRadius = 18;\n"
+        "    widget->effects()->setGlass(patch);\n"
         "}\n");
     QCOMPARE(preview.cpp, expected);
     QCOMPARE(preview.mixedCpp, expected);

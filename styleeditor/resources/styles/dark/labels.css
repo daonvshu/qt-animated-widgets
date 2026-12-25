@@ -69,6 +69,10 @@ QLabel#selectedControlLabel {
     color: #66748e;
 }
 
+#StyleEffectRow QLabel#nameLabel {
+    color: #e7ecf5;
+}
+
 #StyleWidgetTreeRow QLabel#nameLabel {
     color: #e7ecf5;
 }
@@ -112,6 +116,7 @@ QLabel#selectedControlLabel {
 #StyleWidgetItemPopup QLabel,
 #StyleStringListPopup QLabel,
 #StyleSurfaceFillPopup QLabel,
+#StyleEffectPopup QLabel,
 #StyleSheetPopup QLabel {
     color: #e7ecf5;
 }
@@ -125,7 +130,8 @@ QLabel#selectedControlLabel {
 #StyleStringListPopup QLabel#countLabel,
 #StyleSurfaceFillPopup QLabel#hintLabel,
 #StyleSurfaceFillPopup QLabel#noneHintLabel,
-#StyleSurfaceFillPopup QLabel#opacityValueLabel {
+#StyleSurfaceFillPopup QLabel#opacityValueLabel,
+#StyleEffectPopup QLabel#hintLabel {
     color: #98a7c0;
 }
 

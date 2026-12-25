@@ -65,12 +65,13 @@ public:
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 
-    void setGlassStyle(const GlassStyle& style) override;
-
 signals:
     void currentIndexChanged(int index);
     void currentTextChanged(const QString& text);
     void popupAboutToShow(PopupMenu* popup);
+
+protected:
+    void onGlassChanged() override;
 
 private:
     struct Private;

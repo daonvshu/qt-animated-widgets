@@ -83,16 +83,12 @@ void PlainTextEdit::clearAnimationDurationOverride() {
     d->m_appearance.clearAnimationDurationOverride();
 }
 
-void PlainTextEdit::clearGlassOverride() {
-    d->m_appearance.clearGlassOverride();
-}
-
 void PlainTextEdit::clearRendererOverride() {
     d->m_appearance.clearRendererOverride();
 }
 
-void PlainTextEdit::resetEffectOverrides(const QString& effectId) {
-    d->m_appearance.resetEffectOverrides(effectId);
+SurfaceEffects* PlainTextEdit::effects() const {
+    return d->m_appearance.effects();
 }
 
 bool PlainTextEdit::hasError() const {
@@ -450,106 +446,6 @@ void PlainTextEdit::setScrollBarIdleOpacity(double value) {
     auto style = scrollBarStyle();
     style.idleOpacity = qBound(0.0, value, 1.0);
     setScrollBarStyle(style);
-}
-
-GlassStyle PlainTextEdit::glassStyle() const {
-    return d->m_appearance.glassStyle();
-}
-
-void PlainTextEdit::setGlassStyle(const GlassStyle& style) {
-    d->m_appearance.setGlassStyle(style);
-}
-
-bool PlainTextEdit::isGlassEnabled() const {
-    return d->m_appearance.isGlassEnabled();
-}
-
-void PlainTextEdit::setGlassEnabled(bool enabled) {
-    d->m_appearance.setGlassEnabled(enabled);
-}
-
-double PlainTextEdit::glassBlurRadius() const {
-    return d->m_appearance.glassBlurRadius();
-}
-
-void PlainTextEdit::setGlassBlurRadius(double radius) {
-    d->m_appearance.setGlassBlurRadius(radius);
-}
-
-double PlainTextEdit::glassDownsampleRatio() const {
-    return d->m_appearance.glassDownsampleRatio();
-}
-
-void PlainTextEdit::setGlassDownsampleRatio(double ratio) {
-    d->m_appearance.setGlassDownsampleRatio(ratio);
-}
-
-QColor PlainTextEdit::glassTint() const {
-    return d->m_appearance.glassTint();
-}
-
-void PlainTextEdit::setGlassTint(const QColor& color) {
-    d->m_appearance.setGlassTint(color);
-}
-
-double PlainTextEdit::glassSaturation() const {
-    return d->m_appearance.glassSaturation();
-}
-
-void PlainTextEdit::setGlassSaturation(double saturation) {
-    d->m_appearance.setGlassSaturation(saturation);
-}
-
-double PlainTextEdit::glassBrightness() const {
-    return d->m_appearance.glassBrightness();
-}
-
-void PlainTextEdit::setGlassBrightness(double brightness) {
-    d->m_appearance.setGlassBrightness(brightness);
-}
-
-double PlainTextEdit::glassHue() const {
-    return d->m_appearance.glassHue();
-}
-
-void PlainTextEdit::setGlassHue(double degrees) {
-    d->m_appearance.setGlassHue(degrees);
-}
-
-bool PlainTextEdit::glassEdgeHighlight() const {
-    return d->m_appearance.glassEdgeHighlight();
-}
-
-void PlainTextEdit::setGlassEdgeHighlight(bool enabled) {
-    d->m_appearance.setGlassEdgeHighlight(enabled);
-}
-
-QColor PlainTextEdit::glassEdgeHighlightColor() const {
-    return d->m_appearance.glassEdgeHighlightColor();
-}
-
-void PlainTextEdit::setGlassEdgeHighlightColor(const QColor& color) {
-    d->m_appearance.setGlassEdgeHighlightColor(color);
-}
-
-bool PlainTextEdit::isGlassRealtime() const {
-    return d->m_appearance.isGlassRealtime();
-}
-
-void PlainTextEdit::setGlassRealtime(bool realtime) {
-    d->m_appearance.setGlassRealtime(realtime);
-}
-
-GlassSurface* PlainTextEdit::glassSurface() const {
-    return d->m_appearance.glassSurface();
-}
-
-SurfacePipeline* PlainTextEdit::surfacePipeline() const {
-    return d->m_appearance.surfacePipeline();
-}
-
-void PlainTextEdit::refreshGlassBackdrop() {
-    d->m_appearance.refreshGlassBackdrop();
 }
 
 QSize PlainTextEdit::sizeHint() const {

@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>StyleEffectPopup</class>
+ <widget class="QWidget" name="StyleEffectPopup">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>380</width>
+    <height>460</height>
+   </rect>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">QWidget#StyleEffectPopup {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+}
+
+#StyleEffectPopup QLabel {
+    background: transparent;
+}
+
+#StyleEffectPopup QLabel#titleLabel {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+#StyleEffectPopup QLabel#hintLabel {
+    font-size: 12px;
+}
+
+#StyleEffectPopup QScrollArea#parametersScrollArea,
+#StyleEffectPopup QWidget#parametersContainer,
+#StyleEffectPopup QWidget#typeRow {
+    background: transparent;
+    border: none;
+}
+
+#StyleEffectPopup animatedwidgets--ComboBox#typeCombo {
+    background: transparent;
+    border: none;
+    min-height: 28px;
+    max-height: 28px;
+    qproperty-borderVisible: true;
+    qproperty-borderWidth: 1;
+    qproperty-cornerRadius: 6;
+    qproperty-contentPadding: 6;
+}
+
+#StyleEffectPopup animatedwidgets--HoverIconButton#closeButton {
+    qproperty-cornerRadius: 6;
+    qproperty-animateContentColor: true;
+    qproperty-iconHint: true;
+}
+
+#StyleEffectPopup animatedwidgets--FilledButton#acceptButton,
+#StyleEffectPopup animatedwidgets--OutlineButton#resetButton,
+#StyleEffectPopup animatedwidgets--OutlineButton#cancelButton,
+#StyleEffectPopup animatedwidgets--OutlineButton#closeFooterButton {
+    min-height: 28px;
+    max-height: 28px;
+    min-width: 68px;
+    qproperty-cornerRadius: 6;
+    qproperty-contentHorizontalPadding: 10;
+    qproperty-animateContentColor: true;
+}</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout" stretch="0,0,0,1,0">
+   <property name="spacing">
+    <number>10</number>
+   </property>
+   <property name="leftMargin">
+    <number>20</number>
+   </property>
+   <property name="topMargin">
+    <number>18</number>
+   </property>
+   <property name="rightMargin">
+    <number>20</number>
+   </property>
+   <property name="bottomMargin">
+    <number>18</number>
+   </property>
+   <item>
+    <layout class="QHBoxLayout" name="headerLayout">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="QLabel" name="titleLabel">
+       <property name="text">
+        <string>Effect settings</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="headerSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="aw::HoverIconButton" name="closeButton">
+       <property name="minimumSize">
+        <size>
+         <width>26</width>
+         <height>26</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>26</width>
+         <height>26</height>
+        </size>
+       </property>
+       <property name="iconSize">
+        <size>
+         <width>14</width>
+         <height>14</height>
+        </size>
+       </property>
+       <property name="icon">
+        <iconset resource="../resources/styleeditor.qrc">
+         <normaloff>:/styleeditor/icons/close.svg</normaloff>:/styleeditor/icons/close.svg</iconset>
+       </property>
+       <property name="toolTip">
+        <string>Close</string>
+       </property>
+       <property name="accessibleName">
+        <string>Close</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="hintLabel">
+     <property name="text">
+      <string>Changes apply to the live preview immediately.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="typeRow" native="true">
+     <layout class="QHBoxLayout" name="typeRowLayout" stretch="0,1">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>2</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>2</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="typeLabel">
+        <property name="minimumSize">
+         <size>
+          <width>70</width>
+          <height>0</height>
+         </size>
+        </property>
+        <property name="text">
+         <string>Effect</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="aw::ComboBox" name="typeCombo"/>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QScrollArea" name="parametersScrollArea">
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
+     </property>
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarAlwaysOff</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="parametersContainer">
+      <property name="geometry">
+       <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>340</width>
+        <height>260</height>
+       </rect>
+      </property>
+      <layout class="QVBoxLayout" name="parametersLayout">
+       <property name="spacing">
+        <number>2</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>2</number>
+       </property>
+       <property name="rightMargin">
+        <number>4</number>
+       </property>
+       <property name="bottomMargin">
+        <number>2</number>
+       </property>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="footerLayout">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="aw::OutlineButton" name="resetButton">
+       <property name="text">
+        <string>Reset defaults</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="footerSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="aw::OutlineButton" name="cancelButton">
+       <property name="text">
+        <string>Cancel</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="aw::FilledButton" name="acceptButton">
+       <property name="text">
+        <string>Add</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="aw::OutlineButton" name="closeFooterButton">
+       <property name="text">
+        <string>Close</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>aw::ComboBox</class>
+   <extends>QComboBox</extends>
+   <header>animatedwidgets/comboboxes/combobox.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::FilledButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/filledbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::HoverIconButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/hovericonbutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>aw::OutlineButton</class>
+   <extends>QPushButton</extends>
+   <header>animatedwidgets/buttons/outlinebutton.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="../resources/styleeditor.qrc"/>
+ </resources>
+ <connections/>
+</ui>

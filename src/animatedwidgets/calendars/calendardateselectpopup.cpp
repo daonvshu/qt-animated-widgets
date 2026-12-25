@@ -1,5 +1,7 @@
 #include "animatedwidgets/calendars/calendardateselectpopup.h"
 
+#include "animatedwidgets/effects/surfaceeffects.h"
+
 #include "animatedwidgets/calendars/calendarmonthselectpopup.h"
 #include "animatedwidgets/calendars/calendaryearselectpopup.h"
 
@@ -79,8 +81,9 @@ void CalendarDateSelectPopup::setSelectedDate(const QDate& date) const {
 void CalendarDateSelectPopup::showYearSelector() {
     auto popup = new CalendarYearSelectPopup(this);
     popup->setCalendarStyle(d->m_calendarStyle);
-    popup->setGlassBackdropOwner(glassBackdropOwner() ? glassBackdropOwner() : parentWidget());
-    popup->setGlassStyle(glassStyle());
+    popup->effects()->setGlassBackdropOwner(
+        effects()->glassBackdropOwner() ? effects()->glassBackdropOwner() : parentWidget());
+    popup->effects()->setGlass(effects()->glassStyle());
     popup->setCurrentYear(d->dateSelector->currentDisplayDate().year());
     popup->moveToTargetBottom(d->dateSelector->yearTarget(), Qt::AlignLeft, 0);
     popup->show();
@@ -92,8 +95,9 @@ void CalendarDateSelectPopup::showYearSelector() {
 void CalendarDateSelectPopup::showMonthSelector() {
     auto popup = new CalendarMonthSelectPopup(this);
     popup->setCalendarStyle(d->m_calendarStyle);
-    popup->setGlassBackdropOwner(glassBackdropOwner() ? glassBackdropOwner() : parentWidget());
-    popup->setGlassStyle(glassStyle());
+    popup->effects()->setGlassBackdropOwner(
+        effects()->glassBackdropOwner() ? effects()->glassBackdropOwner() : parentWidget());
+    popup->effects()->setGlass(effects()->glassStyle());
     popup->setCurrentDate(d->dateSelector->currentDisplayDate());
     popup->moveToTargetBottom(d->dateSelector->monthTarget(), Qt::AlignLeft, 0);
     popup->show();

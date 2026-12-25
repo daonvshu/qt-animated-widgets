@@ -1,5 +1,6 @@
 #include "animatedwidgets/scrollbars/scrollbar.h"
 
+#include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
@@ -49,12 +50,18 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
     explicit Private(ScrollBar* owner)
         : m_owner(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
+        , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
         m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
             glass.setTargetRectProvider([owner] {
                 return QRectF(owner->rect());
             });
         });
+        SurfaceEffectsBridge::Options opts;
+        opts.effectSync = &m_effectSync;
+        opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
+        opts.glassSupported = false;
+        SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
     }
 
     ThemeContext& activeThemeContext() const {
@@ -213,6 +220,7 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
     QString m_generatedStyleSheet;
     std::unique_ptr<SurfacePipeline> m_pipeline;
     PipelineEffectSync m_effectSync;
+    std::unique_ptr<SurfaceEffects> m_effects;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     RendererPtr m_inheritedBaseRenderer;
@@ -239,6 +247,7 @@ ScrollBar::ScrollBar(Qt::Orientation orientation, QWidget* parent)
     });
     applyStyleSheet(*this, d->m_scrollBarStyle);
     d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("scrollbar")), d.get());
+    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
 ScrollBar::~ScrollBar() {
@@ -303,11 +312,26 @@ const ThemeBinding* ScrollBar::themeBinding() const {
 }
 
 void ScrollBar::resetThemeOverrides() {
+    const bool hadRenderer = !d->m_explicitRenderer.isNull();
     d->m_explicitRenderer.clear();
     d->m_fieldTracker.clearAll();
-    d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
-    if (d->m_themeBinding)
-        d->m_themeBinding->resetExplicitOverrides();
+    const bool hadEffectOverrides = d->m_effectSync.resetAllOverrides(d->m_pipeline.get());
+    QPointer<ScrollBar> selfGuard(this);
+    if (d->m_themeBinding) {
+        if (hadEffectOverrides)
+            d->m_themeBinding->markEffectsDirty();
+        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
+        if (hadPatchOverrides) {
+            d->m_themeBinding->resetExplicitOverrides();
+        } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
+            d->m_themeBinding->markLocalDirty();
+            d->m_themeBinding->syncNow(true);
+        }
+        if (!selfGuard)
+            return;
+    }
+    if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle()))
+        d->m_pipeline->clearThemeManagedEffects();
 }
 
 void ScrollBar::clearCornerRadiusOverride() {
@@ -353,13 +377,8 @@ void ScrollBar::clearRendererOverride() {
     }
 }
 
-void ScrollBar::resetEffectOverrides(const QString& effectId) {
-    if (d->m_effectSync.resetEffectOverrides(d->m_pipeline.get(), effectId) && d->m_themeBinding)
-        d->m_themeBinding->syncNow(true);
-}
-
-SurfacePipeline* ScrollBar::surfacePipeline() const {
-    return d->m_pipeline.get();
+SurfaceEffects* ScrollBar::effects() const {
+    return d->m_effects.get();
 }
 
 void ScrollBar::setManagedByMultilineInput() {
@@ -952,7 +971,7 @@ QScrollBar::sub-line {
     if (auto* scrollBar = qobject_cast<ScrollBar*>(&bar)) {
         useNativeHandle = hasNativeHandleSelector(scrollBar->d->m_customStyleSheet);
         renderer = scrollBar->scrollBarRenderer();
-        pipeline = scrollBar->surfacePipeline();
+        pipeline = scrollBar->d->m_pipeline.get();
         scrollBar->d->m_generatedStyleSheet = sheet;
         sheet += scrollBar->d->m_customStyleSheet;
     }

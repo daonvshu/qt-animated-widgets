@@ -1,7 +1,5 @@
 #include "stylepluginproperties.h"
 
-#include "animatedwidgets/effects/sheeneffect.h"
-
 #include <QDebug>
 #include <QEasingCurve>
 
@@ -141,63 +139,6 @@ StylePropertyGroup StylePluginProperties::valueAnimation() {
         field(QStringLiteral("animationEnabled"), QStringLiteral("Enabled")),
         duration,
         when(easing, QStringLiteral("animationEnabled"))
-    };
-    return group;
-}
-
-StylePropertyGroup StylePluginProperties::glass() {
-    StylePropertyGroup group;
-    group.name = QStringLiteral("Glass");
-    const QString enabled = QStringLiteral("glassEnabled");
-    group.properties = {
-        field(enabled, QStringLiteral("Enabled")),
-        when(field(QStringLiteral("glassBlurRadius"), QStringLiteral("Blur radius")), enabled),
-        when(field(QStringLiteral("glassDownsampleRatio"), QStringLiteral("Downsample ratio")), enabled),
-        when(field(QStringLiteral("glassTint"), QStringLiteral("Tint")), enabled),
-        when(field(QStringLiteral("glassSaturation"), QStringLiteral("Saturation")), enabled),
-        when(field(QStringLiteral("glassBrightness"), QStringLiteral("Brightness")), enabled),
-        when(field(QStringLiteral("glassHue"), QStringLiteral("Hue (°)")), enabled),
-        when(field(QStringLiteral("glassEdgeHighlight"), QStringLiteral("Edge highlight")), enabled),
-        when(when(field(QStringLiteral("glassEdgeHighlightColor"), QStringLiteral("Edge highlight color")), QStringLiteral("glassEdgeHighlight")), enabled),
-        when(field(QStringLiteral("glassRealtime"), QStringLiteral("Realtime")), enabled)
-    };
-    return group;
-}
-
-StylePropertyGroup StylePluginProperties::sheen() {
-    using Trigger = animatedwidgets::SheenEffect::Trigger;
-    StylePropertyGroup group;
-    group.name = QStringLiteral("Sheen");
-    const QString enabled = QStringLiteral("sheenEnabled");
-    auto trigger = enumeration(QStringLiteral("sheenTrigger"), QStringLiteral("Trigger"), QStringLiteral("animatedwidgets::SheenEffect::Trigger"));
-    trigger.enumOptions = {
-        {QStringLiteral("Manual"), static_cast<int>(Trigger::Manual), QStringLiteral("animatedwidgets::SheenEffect::Trigger::Manual")},
-        {QStringLiteral("OnHover"), static_cast<int>(Trigger::OnHover), QStringLiteral("animatedwidgets::SheenEffect::Trigger::OnHover")},
-        {QStringLiteral("Loop"), static_cast<int>(Trigger::Loop), QStringLiteral("animatedwidgets::SheenEffect::Trigger::Loop")}
-    };
-    group.properties = {
-        field(enabled, QStringLiteral("Enabled")),
-        when(trigger, enabled),
-        when(field(QStringLiteral("sheenColor"), QStringLiteral("Color")), enabled),
-        when(field(QStringLiteral("sheenAngle"), QStringLiteral("Angle (°)")), enabled),
-        when(field(QStringLiteral("sheenWidth"), QStringLiteral("Band width")), enabled),
-        when(field(QStringLiteral("sheenDuration"), QStringLiteral("Duration (ms)")), enabled),
-        when(when(field(QStringLiteral("sheenInterval"), QStringLiteral("Interval (ms)")), QStringLiteral("sheenTrigger"), QStringLiteral("Loop")), enabled)
-    };
-    return group;
-}
-
-StylePropertyGroup StylePluginProperties::spotlight() {
-    StylePropertyGroup group;
-    group.name = QStringLiteral("Spotlight");
-    const QString enabled = QStringLiteral("spotlightEnabled");
-    group.properties = {
-        field(enabled, QStringLiteral("Enabled")),
-        when(field(QStringLiteral("spotlightColor"), QStringLiteral("Color")), enabled),
-        when(field(QStringLiteral("spotlightRadius"), QStringLiteral("Radius")), enabled),
-        when(field(QStringLiteral("spotlightBorderHighlight"), QStringLiteral("Border highlight")), enabled),
-        when(when(field(QStringLiteral("spotlightBorderColor"), QStringLiteral("Border color")), QStringLiteral("spotlightBorderHighlight")), enabled),
-        when(field(QStringLiteral("spotlightFadeDuration"), QStringLiteral("Fade duration (ms)")), enabled)
     };
     return group;
 }

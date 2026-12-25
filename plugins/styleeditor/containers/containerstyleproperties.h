@@ -10,5 +10,4 @@ private:
     static animatedwidgets::styleeditor::StylePropertyGroup card();
     static animatedwidgets::styleeditor::StylePropertyGroup border();
     static animatedwidgets::styleeditor::StylePropertyGroup shape();
-    static animatedwidgets::styleeditor::StylePropertyGroup shadow();
 };

@@ -110,21 +110,32 @@ int StyleEditorSession::indexOfItem(const QString& id) const {
 }
 
 void StyleEditorSession::setPropertyValue(int itemIndex, const QString& name, const QVariant& value) {
-    if (itemIndex < 0 || itemIndex >= m_items.size())
+    setPropertyValues(itemIndex, {{name, value}});
+}
+
+void StyleEditorSession::setPropertyValues(int itemIndex, const QList<QPair<QString, QVariant>>& changes) {
+    if (itemIndex < 0 || itemIndex >= m_items.size() || changes.isEmpty())
         return;
 
-    for (StyleProperty& property : m_items[itemIndex].properties) {
-        if (property.name != name)
-            continue;
-        if (property.value == value)
-            return;
-
-        property.value = value;
-        m_items[itemIndex].generatedCode = {};
-        emit contentChanged();
-        emit propertyValuesChanged(itemIndex);
-        return;
+    bool changed = false;
+    auto& properties = m_items[itemIndex].properties;
+    for (const auto& entry : changes) {
+        for (StyleProperty& property : properties) {
+            if (property.name != entry.first)
+                continue;
+            if (property.value != entry.second) {
+                property.value = entry.second;
+                changed = true;
+            }
+            break;
+        }
     }
+    if (!changed)
+        return;
+
+    m_items[itemIndex].generatedCode = {};
+    emit contentChanged();
+    emit propertyValuesChanged(itemIndex);
 }
 
 void StyleEditorSession::resetProperties(int itemIndex) {

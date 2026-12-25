@@ -4,6 +4,7 @@
 #include "../utils/scrollbarstylebindings.h"
 #include "../utils/stylepluginproperties.h"
 #include "../utils/stylepreviewdata.h"
+#include "../utils/stylewidgetbindings.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/combobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
@@ -34,9 +35,9 @@ void ComboBoxStyleProperties::comboBox(StylePropertyBuilder& builder) {
         arrow(),
         P::animation(),
         editing(),
-        P::glass(),
         popup()
     });
+    StyleWidgetBindings::effects<animatedwidgets::ComboBox>(builder);
 
     PopupStyleBindings::add<animatedwidgets::ComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::ComboBox>(builder);
@@ -55,9 +56,9 @@ void ComboBoxStyleProperties::searchComboBox(StylePropertyBuilder& builder) {
         arrow(),
         P::animation(),
         search(),
-        P::glass(),
         popup()
     });
+    StyleWidgetBindings::effects<animatedwidgets::ComboBox>(builder);
 
     PopupStyleBindings::add<animatedwidgets::SearchComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::SearchComboBox>(builder);
@@ -69,7 +70,8 @@ void ComboBoxStyleProperties::creatableComboBox(StylePropertyBuilder& builder) {
     });
     addComboBoxPreviewItems(builder);
     builder.addGroups(
-            {P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), P::animation(), search(), creation(), P::glass(), popup()});
+            {P::inputBackground(), P::inputBorder(), P::inputShape(), P::textColors(), arrow(), P::animation(), search(), creation(), popup()});
+    StyleWidgetBindings::effects<animatedwidgets::ComboBox>(builder);
 
     PopupStyleBindings::add<animatedwidgets::CreatableComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::CreatableComboBox>(builder);
@@ -90,9 +92,9 @@ void ComboBoxStyleProperties::treeComboBox(StylePropertyBuilder& builder) {
         hierarchy(),
         treeSearch(),
         treeSearchInput(),
-        P::glass(),
         popup()
     });
+    StyleWidgetBindings::effects<animatedwidgets::ComboBox>(builder);
 
     PopupStyleBindings::add<animatedwidgets::TreeComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::TreeComboBox>(builder);
@@ -112,9 +114,9 @@ void ComboBoxStyleProperties::cascaderComboBox(StylePropertyBuilder& builder) {
         P::animation(),
         hierarchy(),
         cascader(),
-        P::glass(),
         popup()
     });
+    StyleWidgetBindings::effects<animatedwidgets::ComboBox>(builder);
 
     PopupStyleBindings::add<animatedwidgets::CascaderComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::CascaderComboBox>(builder);
@@ -136,9 +138,9 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
         multiArrow(),
         tags(),
         tagCloseButton(),
-        P::glass(),
         multiPopup()
     });
+    StyleWidgetBindings::effects<animatedwidgets::CompositeInputBase>(builder);
 
     PopupStyleBindings::add<animatedwidgets::MultiSelectComboBox>(builder);
     ScrollBarStyleBindings::addPopup<animatedwidgets::MultiSelectComboBox>(builder);
@@ -146,7 +148,8 @@ void ComboBoxStyleProperties::multiSelectComboBox(StylePropertyBuilder& builder)
 
 void ComboBoxStyleProperties::compositeComboBox(StylePropertyBuilder& builder) {
     builder.addGroups(
-            {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::animation(), P::compositeLayout(), editing(), compositeContent(), P::glass()});
+            {interaction(), P::inputBackground(), P::inputBorder(), P::inputShape(), P::animation(), P::compositeLayout(), editing(), compositeContent()});
+    StyleWidgetBindings::effects<animatedwidgets::CompositeInputBase>(builder);
     addCompositePreviewItems(builder);
 
     auto* widget = qobject_cast<CompositeComboBox*>(builder.object());

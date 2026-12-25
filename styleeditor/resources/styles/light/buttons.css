@@ -70,6 +70,19 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
     qproperty-contentHover: #5b67f1;
 }
 
+#StyleEffectRow animatedwidgets--HoverIconButton#settingsButton {
+    qproperty-backgroundHover: #eef0ff;
+    qproperty-contentNormal: #7c879a;
+    qproperty-contentHover: #5b67f1;
+}
+
+#StyleEffectRow animatedwidgets--HoverIconButton#removeButton,
+#StyleEffectPopup animatedwidgets--HoverIconButton#closeButton {
+    qproperty-backgroundHover: #f53f3f;
+    qproperty-contentNormal: #7c879a;
+    qproperty-contentHover: #ffffff;
+}
+
 #StyleWidgetTreeRow animatedwidgets--HoverIconButton {
     qproperty-backgroundHover: #e5e9ff;
     qproperty-contentNormal: #7c879a;
@@ -132,7 +145,8 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
 
 #StyleWidgetItemPopup animatedwidgets--FilledButton,
 #StyleStringListPopup animatedwidgets--FilledButton,
-#StyleSurfaceFillPopup animatedwidgets--FilledButton {
+#StyleSurfaceFillPopup animatedwidgets--FilledButton,
+#StyleEffectPopup animatedwidgets--FilledButton {
     qproperty-backgroundNormal: #5b67f1;
     qproperty-backgroundHover: #6975fa;
     qproperty-contentNormal: #ffffff;
@@ -141,6 +155,8 @@ StylePreviewPanel animatedwidgets--BorderedButton#previewBoundsColorButton {
 #StyleWidgetItemPopup animatedwidgets--OutlineButton,
 #StyleStringListPopup animatedwidgets--OutlineButton,
 #StyleSurfaceFillPopup animatedwidgets--OutlineButton,
+#StyleEffectPopup animatedwidgets--OutlineButton,
+#StyleEffectAddRow animatedwidgets--OutlineButton,
 #StyleSheetPopup animatedwidgets--OutlineButton,
 StylePreviewPanel animatedwidgets--OutlineButton#styleSheetButton,
 StylePreviewPanel animatedwidgets--OutlineButton#resetPreviewButton {

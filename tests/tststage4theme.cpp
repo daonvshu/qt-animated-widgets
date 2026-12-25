@@ -4,7 +4,7 @@
 #include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
-#include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
@@ -390,20 +390,20 @@ void TstStage4Theme::shadowWidgetAndCardBoxThemeAndSameValueLocking() {
     QCOMPARE(shadowWidget.shadowRadius(), 20);
     QCOMPARE(shadowWidget.shadowColor(), QColor(12, 34, 56, 90));
     QCOMPARE(shadowWidget.shadowOffset(), QPoint(3, 5));
-    QCOMPARE(shadowWidget.isGlassEnabled(), true);
-    QCOMPARE(shadowWidget.glassBlurRadius(), 11.0);
-    QCOMPARE(shadowWidget.glassTint(), QColor(200, 210, 220, 40));
+    QCOMPARE(shadowWidget.effects()->isGlassEnabled(), true);
+    QCOMPARE(shadowWidget.effects()->glassStyle().blurRadius, 11.0);
+    QCOMPARE(shadowWidget.effects()->glassStyle().tint, QColor(200, 210, 220, 40));
 
     auto customRenderer = shadowWidget.surfaceRenderer().dynamicCast<const CustomShadowRenderer>();
     QVERIFY(customRenderer != nullptr);
     QCOMPARE(customRenderer->tag(), 7);
 
-    // Individual glass setter locks only that single field; clearGlassOverride() restores theme.
-    shadowWidget.setGlassBlurRadius(18.0);
-    QCOMPARE(shadowWidget.glassBlurRadius(), 18.0);
-    QCOMPARE(shadowWidget.glassTint(), QColor(200, 210, 220, 40));
-    shadowWidget.clearGlassOverride();
-    QCOMPARE(shadowWidget.glassBlurRadius(), 11.0);
+    // Individual glass field lock; clearGlassOverrides() restores theme.
+    shadowWidget.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 18.0; });
+    QCOMPARE(shadowWidget.effects()->glassStyle().blurRadius, 18.0);
+    QCOMPARE(shadowWidget.effects()->glassStyle().tint, QColor(200, 210, 220, 40));
+    shadowWidget.effects()->clearGlassOverrides();
+    QCOMPARE(shadowWidget.effects()->glassStyle().blurRadius, 11.0);
 
     // Duplicate DropShadowEffect in effects is rejected on ShadowWidget (supportsShadowPatch() == true).
     auto badBuilder = Theme::lightBuilder().setId(QStringLiteral("shadow-dup"));
@@ -431,20 +431,20 @@ void TstStage4Theme::shadowWidgetAndCardBoxThemeAndSameValueLocking() {
     QCOMPARE(lockedCard.borderWidth(), 2);
     QCOMPARE(lockedCard.borderColor(), QColor(QStringLiteral("#465066")));
     QCOMPARE(lockedCard.backgroundColorValue(), QColor(QStringLiteral("#232732")));
-    QCOMPARE(lockedCard.isSheenEnabled(), true);
-    QCOMPARE(lockedCard.sheenDuration(), 750);
-    QCOMPARE(lockedCard.isSpotlightEnabled(), true);
-    QCOMPARE(lockedCard.spotlightColor(), QColor(90, 150, 255, 70));
+    QCOMPARE(lockedCard.effects()->isEnabled<SheenEffect>(), true);
+    QCOMPARE(lockedCard.effects()->property<SheenEffect>(QStringLiteral("duration")).toInt(), 750);
+    QCOMPARE(lockedCard.effects()->isEnabled<SpotlightEffect>(), true);
+    QCOMPARE(lockedCard.effects()->property<SpotlightEffect>(QStringLiteral("color")).value<QColor>(), QColor(90, 150, 255, 70));
 
     // Clearing shadow override restores themeA's shadowRadius (22).
     lockedCard.clearShadowOverride();
     QCOMPARE(lockedCard.shadowRadius(), 22);
 
-    // R1 override on CardBox spotlight color + resetEffectOverrides restores themeA.
-    lockedCard.setSpotlightColor(QColor(255, 80, 120, 100));
-    QCOMPARE(lockedCard.spotlightColor(), QColor(255, 80, 120, 100));
-    lockedCard.resetEffectOverrides(SpotlightEffect::staticEffectId());
-    QCOMPARE(lockedCard.spotlightColor(), QColor(90, 150, 255, 70));
+    // R1 override on CardBox spotlight color + resetOverride restores themeA.
+    lockedCard.effects()->setProperty<SpotlightEffect>(QStringLiteral("color"), QColor(255, 80, 120, 100));
+    QCOMPARE(lockedCard.effects()->property<SpotlightEffect>(QStringLiteral("color")).value<QColor>(), QColor(255, 80, 120, 100));
+    lockedCard.effects()->resetOverride<SpotlightEffect>();
+    QCOMPARE(lockedCard.effects()->property<SpotlightEffect>(QStringLiteral("color")).value<QColor>(), QColor(90, 150, 255, 70));
 }
 
 void TstStage4Theme::popupMenuPreMeasureSyncRepositioningAndAnchorFallback() {
@@ -606,9 +606,9 @@ void TstStage4Theme::comboBoxThemePaletteAndPopupSync() {
     QCOMPARE(combo.disabledTextColor(), QColor(QStringLiteral("#7b8794")));
     QCOMPARE(combo.borderWidth(), 2);
     QCOMPARE(combo.cornerRadius(), 10);
-    QCOMPARE(combo.isGlassEnabled(), true);
-    QCOMPARE(combo.glassBlurRadius(), 8.0);
-    QCOMPARE(combo.glassTint(), QColor(240, 244, 255, 35));
+    QCOMPARE(combo.effects()->isGlassEnabled(), true);
+    QCOMPARE(combo.effects()->glassStyle().blurRadius, 8.0);
+    QCOMPARE(combo.effects()->glassStyle().tint, QColor(240, 244, 255, 35));
 
     // Editable ComboBox internal QLineEdit palette updates with theme text colors.
     QVERIFY(combo.lineEdit() != nullptr);
@@ -621,19 +621,19 @@ void TstStage4Theme::comboBoxThemePaletteAndPopupSync() {
 
     // Same-value locking on cornerRadius and single-field glass lock on blurRadius.
     combo.setCornerRadius(10);
-    combo.setGlassBlurRadius(8.0);
+    combo.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 8.0; });
 
     ctx.themeManager().setTheme(themeB);
     QCOMPARE(combo.cornerRadius(), 10);
-    QCOMPARE(combo.glassBlurRadius(), 8.0);
-    QCOMPARE(combo.glassTint(), QColor(20, 25, 35, 80));
+    QCOMPARE(combo.effects()->glassStyle().blurRadius, 8.0);
+    QCOMPARE(combo.effects()->glassStyle().tint, QColor(20, 25, 35, 80));
     QCOMPARE(combo.lineEdit()->palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f8fafc")));
     QCOMPARE(combo.lineEdit()->palette().color(QPalette::Disabled, QPalette::Text), QColor(QStringLiteral("#64748b")));
 
     combo.clearCornerRadiusOverride();
-    combo.clearGlassOverride();
+    combo.effects()->clearGlassOverrides();
     QCOMPARE(combo.cornerRadius(), 14);
-    QCOMPARE(combo.glassBlurRadius(), 15.0);
+    QCOMPARE(combo.effects()->glassStyle().blurRadius, 15.0);
 
     // showPopup() inherits explicit context and pre-measurement syncs ComboListPopup.
     ctx.themeManager().setTheme(themeA);
@@ -742,19 +742,19 @@ void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
 
     // Same-value locking and single-field glass locking.
     lineEdit.setCornerRadius(12);
-    lineEdit.setGlassBlurRadius(7.0);
+    lineEdit.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 7.0; });
     plainEdit.setCornerRadius(15);
-    plainEdit.setGlassBlurRadius(7.0);
+    plainEdit.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 7.0; });
 
     ctx.themeManager().setTheme(themeB);
     QCOMPARE(lineEdit.cornerRadius(), 12);
-    QCOMPARE(lineEdit.glassBlurRadius(), 7.0);
-    QCOMPARE(lineEdit.glassTint(), QColor(15, 23, 42, 90));
+    QCOMPARE(lineEdit.effects()->glassStyle().blurRadius, 7.0);
+    QCOMPARE(lineEdit.effects()->glassStyle().tint, QColor(15, 23, 42, 90));
     QCOMPARE(lineEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f1f5f9")));
 
     QCOMPARE(plainEdit.cornerRadius(), 15);
-    QCOMPARE(plainEdit.glassBlurRadius(), 7.0);
-    QCOMPARE(plainEdit.glassTint(), QColor(15, 23, 42, 90));
+    QCOMPARE(plainEdit.effects()->glassStyle().blurRadius, 7.0);
+    QCOMPARE(plainEdit.effects()->glassStyle().tint, QColor(15, 23, 42, 90));
     QCOMPARE(plainEdit.viewport()->palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#f1f5f9")));
 
     QCOMPARE(textEdit.cornerRadius(), 5);
@@ -762,14 +762,14 @@ void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
 
     // Clearing overrides restores themeB values.
     lineEdit.clearCornerRadiusOverride();
-    lineEdit.clearGlassOverride();
+    lineEdit.effects()->clearGlassOverrides();
     plainEdit.clearCornerRadiusOverride();
-    plainEdit.clearGlassOverride();
+    plainEdit.effects()->clearGlassOverrides();
 
     QCOMPARE(lineEdit.cornerRadius(), 5);
-    QCOMPARE(lineEdit.glassBlurRadius(), 14.0);
+    QCOMPARE(lineEdit.effects()->glassStyle().blurRadius, 14.0);
     QCOMPARE(plainEdit.cornerRadius(), 5);
-    QCOMPARE(plainEdit.glassBlurRadius(), 14.0);
+    QCOMPARE(plainEdit.effects()->glassStyle().blurRadius, 14.0);
 }
 
 void TstStage4Theme::soleApplicationStyleSheetOwnerAndHandoff() {
@@ -1281,7 +1281,7 @@ void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
     hostGlass.enabled = true;
     hostGlass.blurRadius = 8.0;
     hostGlass.tint = QColor(10, 20, 30, 40);
-    combo.setGlassStyle(hostGlass);
+    combo.effects()->setGlass(hostGlass);
     showOffscreen(&combo);
 
     // S4-06: popup inherits host glass base (enabled=true, tint=(10,20,30,40)),
@@ -1289,29 +1289,31 @@ void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
     combo.showPopup();
     ComboListPopup* popup = combo.activePopup();
     QVERIFY(popup != nullptr);
-    QCOMPARE(popup->isGlassEnabled(), true);
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
-    QCOMPARE(popup->glassTint(), QColor(10, 20, 30, 40));
+    QCOMPARE(popup->effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(10, 20, 30, 40));
 
-    // S4-06 re-review: host single-field setters update inherited base without locking popup overrides.
+    // S4-06 re-review: host single-field glass edit updates inherited base without locking popup overrides.
     // blurRadius is declared by themeA (24.0) so it stays 24.0; tint is undeclared so it follows host.
-    combo.setGlassBlurRadius(12.0);
-    combo.setGlassTint(QColor(30, 40, 50, 60));
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
-    QCOMPARE(popup->glassTint(), QColor(30, 40, 50, 60));
+    combo.effects()->setGlass([](GlassStyle& g) {
+        g.blurRadius = 12.0;
+        g.tint = QColor(30, 40, 50, 60);
+    });
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(30, 40, 50, 60));
 
     // Switching to themeB updates popup blurRadius to 16.0 (not stuck at host's 12.0).
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(popup->glassBlurRadius(), 16.0);
-    QCOMPARE(popup->glassTint(), QColor(0, 255, 0, 50));
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 16.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(0, 255, 0, 50));
 
     // Locking ONLY tint directly on popup keeps tint fixed across host updates and theme switches.
-    popup->setGlassTint(QColor(255, 0, 0, 50));
-    combo.setGlassTint(QColor(0, 0, 255, 50));
-    QCOMPARE(popup->glassTint(), QColor(255, 0, 0, 50));
+    popup->effects()->setGlass([](GlassStyle& g) { g.tint = QColor(255, 0, 0, 50); });
+    combo.effects()->setGlass([](GlassStyle& g) { g.tint = QColor(0, 0, 255, 50); });
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(255, 0, 0, 50));
     ctx.themeManager().setTheme(themeA);
-    QCOMPARE(popup->glassTint(), QColor(255, 0, 0, 50));
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(255, 0, 0, 50));
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
 
     // Reopening popup matches live result after host single-field update.
     ctx.themeManager().setTheme(themeB);
@@ -1319,8 +1321,8 @@ void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
     combo.showPopup();
     ComboListPopup* reopenedGlassPopup = combo.activePopup();
     QVERIFY(reopenedGlassPopup != nullptr);
-    QCOMPARE(reopenedGlassPopup->glassBlurRadius(), 16.0);
-    QCOMPARE(reopenedGlassPopup->glassTint(), QColor(0, 255, 0, 50));
+    QCOMPARE(reopenedGlassPopup->effects()->glassStyle().blurRadius, 16.0);
+    QCOMPARE(reopenedGlassPopup->effects()->glassStyle().tint, QColor(0, 255, 0, 50));
     combo.hidePopup();
 
     // Submenu opened from a glass-enabled PopupMenu inherits glass base without locking popup blurRadius.
@@ -1328,7 +1330,7 @@ void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
     PopupMenu rootMenu;
     rootMenu.setAttribute(Qt::WA_DontShowOnScreen, true);
     rootMenu.setThemeContext(&ctx);
-    rootMenu.setGlassStyle(hostGlass);
+    rootMenu.effects()->setGlass(hostGlass);
 
     PopupMenuItem childItem;
     childItem.text = QStringLiteral("SubItem");
@@ -1345,10 +1347,10 @@ void TstStage4Theme::popupInheritedGlassBaseRespectsThemeAndSingleFieldLock() {
     QCoreApplication::sendEvent(rootMenu.view(), &rightKey);
     PopupMenu* submenu = rootMenu.activeSubmenu();
     QVERIFY(submenu != nullptr);
-    QCOMPARE(submenu->isGlassEnabled(), true);
-    QCOMPARE(submenu->glassBlurRadius(), 24.0);
+    QCOMPARE(submenu->effects()->isGlassEnabled(), true);
+    QCOMPARE(submenu->effects()->glassStyle().blurRadius, 24.0);
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(submenu->glassBlurRadius(), 16.0);
+    QCOMPARE(submenu->effects()->glassStyle().blurRadius, 16.0);
 }
 
 void TstStage4Theme::popupListItemBackgroundNoneClearsAndRejectsNonSolid() {
@@ -1451,7 +1453,7 @@ void TstStage4Theme::nativeQssBackgroundChangeRefreshesGlassBackdrop() {
     glass.tint = QColor(0, 0, 0, 0);
     glass.edgeHighlight = false;
     glass.realtime = false;
-    card->setGlassStyle(glass);
+    card->effects()->setGlass(glass);
 
     showOffscreen(&host);
     QCoreApplication::processEvents();
@@ -1489,7 +1491,7 @@ void TstStage4Theme::scopeConflictSlotDestroyingScopeIsSafe() {
 
     QWidget host;
     auto* card = new CardBox(&host);
-    card->setGlassEnabled(true);
+    card->effects()->setGlassEnabled(true);
     showOffscreen(&host);
 
     QPointer<ThemeScope> scope = ThemeScope::ensure(&host, ThemeScope::Mode::Inherit, &ctx);
@@ -1647,48 +1649,48 @@ void TstStage4Theme::themeDrivenHostGlassUpdatesActivePopupAndSubmenu() {
     combo.addItems({QStringLiteral("One"), QStringLiteral("Two")});
     showOffscreen(&combo);
 
-    QCOMPARE(combo.isGlassEnabled(), true);
-    QCOMPARE(combo.glassBlurRadius(), 8.0);
+    QCOMPARE(combo.effects()->isGlassEnabled(), true);
+    QCOMPARE(combo.effects()->glassStyle().blurRadius, 8.0);
 
     // S4-06: first open under themeA inherits radius=8, tint=(10,20,30,40).
     combo.showPopup();
     ComboListPopup* popup = combo.activePopup();
     QVERIFY(popup != nullptr);
-    QCOMPARE(popup->isGlassEnabled(), true);
-    QCOMPARE(popup->glassBlurRadius(), 8.0);
-    QCOMPARE(popup->glassTint(), QColor(10, 20, 30, 40));
+    QCOMPARE(popup->effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 8.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(10, 20, 30, 40));
 
     // Live switch to themeB updates active popup's inherited base to radius=24, tint=(40,50,60,70).
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(popup->isGlassEnabled(), true);
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
-    QCOMPARE(popup->glassTint(), QColor(40, 50, 60, 70));
+    QCOMPARE(popup->effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(40, 50, 60, 70));
 
     // Reopening under themeB yields identical values.
     combo.hidePopup();
     combo.showPopup();
     popup = combo.activePopup();
     QVERIFY(popup != nullptr);
-    QCOMPARE(popup->isGlassEnabled(), true);
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
-    QCOMPARE(popup->glassTint(), QColor(40, 50, 60, 70));
+    QCOMPARE(popup->effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(40, 50, 60, 70));
 
     // Enabled -> disabled transition on host theme turns off glass on active popup too.
     ctx.themeManager().setTheme(themeOff);
-    QCOMPARE(combo.isGlassEnabled(), false);
-    QCOMPARE(popup->isGlassEnabled(), false);
+    QCOMPARE(combo.effects()->isGlassEnabled(), false);
+    QCOMPARE(popup->effects()->isGlassEnabled(), false);
 
     // Disabled -> enabled transition restores glass on active popup.
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(combo.isGlassEnabled(), true);
-    QCOMPARE(popup->isGlassEnabled(), true);
-    QCOMPARE(popup->glassBlurRadius(), 24.0);
+    QCOMPARE(combo.effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->isGlassEnabled(), true);
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 24.0);
 
     // Popup explicit single-field tint lock + popup-rule blurRadius both win over host theme glass.
-    popup->setGlassTint(QColor(255, 0, 128, 60));
+    popup->effects()->setGlass([](GlassStyle& g) { g.tint = QColor(255, 0, 128, 60); });
     ctx.themeManager().setTheme(themePopupWins);
-    QCOMPARE(popup->glassBlurRadius(), 30.0);
-    QCOMPARE(popup->glassTint(), QColor(255, 0, 128, 60));
+    QCOMPARE(popup->effects()->glassStyle().blurRadius, 30.0);
+    QCOMPARE(popup->effects()->glassStyle().tint, QColor(255, 0, 128, 60));
     combo.hidePopup();
 
     // Open submenu also tracks theme-driven glass changes on its parent PopupMenu.
@@ -1723,15 +1725,15 @@ void TstStage4Theme::themeDrivenHostGlassUpdatesActivePopupAndSubmenu() {
     QCoreApplication::sendEvent(rootMenu.view(), &rightKey);
     PopupMenu* submenu = rootMenu.activeSubmenu();
     QVERIFY(submenu != nullptr);
-    QCOMPARE(submenu->isGlassEnabled(), true);
-    QCOMPARE(submenu->glassBlurRadius(), 9.0);
+    QCOMPARE(submenu->effects()->isGlassEnabled(), true);
+    QCOMPARE(submenu->effects()->glassStyle().blurRadius, 9.0);
 
     ctx.themeManager().setTheme(popupGlassB);
-    QCOMPARE(submenu->isGlassEnabled(), true);
-    QCOMPARE(submenu->glassBlurRadius(), 21.0);
+    QCOMPARE(submenu->effects()->isGlassEnabled(), true);
+    QCOMPARE(submenu->effects()->glassStyle().blurRadius, 21.0);
 
     ctx.themeManager().setTheme(popupGlassOff);
-    QCOMPARE(submenu->isGlassEnabled(), false);
+    QCOMPARE(submenu->effects()->isGlassEnabled(), false);
 }
 
 void TstStage4Theme::managerDestroyedDuringStyleSheetConflictAndTopologyCallback() {
@@ -2161,7 +2163,7 @@ void TstStage4Theme::popupStyleAndComboBoxForwardingDestructionSafety() {
         menu.show();
         QCoreApplication::processEvents();
         const int beforeCalls = factoryCalls;
-        QVERIFY(menu.isGlassEnabled());
+        QVERIFY(menu.effects()->isGlassEnabled());
 
         auto* nextPopupStyle = new DefaultPopupMenuStyle();
         nextPopupStyle->popupCornerRadius = 15;
@@ -2177,7 +2179,7 @@ void TstStage4Theme::popupStyleAndComboBoxForwardingDestructionSafety() {
         const auto* appliedList = dynamic_cast<const DefaultPopupMenuListStyle*>(menu.listStyle());
         QVERIFY(appliedList != nullptr);
         QCOMPARE(appliedList->itemText, QColor(QStringLiteral("#1d4ed8")));
-        QVERIFY(menu.isGlassEnabled());
+        QVERIFY(menu.effects()->isGlassEnabled());
     }
 
     // 2a. ComboBox::setPopupListStyle() when factory deletes only the active popup.

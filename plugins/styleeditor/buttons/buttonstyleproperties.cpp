@@ -1,11 +1,22 @@
 #include "buttonstyleproperties.h"
 
 #include "../utils/stylepluginproperties.h"
+#include "../utils/stylewidgetbindings.h"
+#include "animatedwidgets/buttons/animatedbuttonbase.h"
 
+using animatedwidgets::AnimatedButtonBase;
 using animatedwidgets::styleeditor::StylePropertyBuilder;
 using animatedwidgets::styleeditor::StylePropertyGroup;
 using animatedwidgets::styleeditor::StylePropertyOptions;
 using P = StylePluginProperties;
+
+namespace {
+
+void addButtonEffects(StylePropertyBuilder& builder) {
+    StyleWidgetBindings::effects<AnimatedButtonBase>(builder);
+}
+
+} // namespace
 
 void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
     builder.addGroups({
@@ -15,11 +26,9 @@ void ButtonStyleProperties::filled(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        textLayout()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::outline(StylePropertyBuilder& builder) {
@@ -31,11 +40,9 @@ void ButtonStyleProperties::outline(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        textLayout()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::bordered(StylePropertyBuilder& builder) {
@@ -47,11 +54,9 @@ void ButtonStyleProperties::bordered(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        textLayout()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::hover(StylePropertyBuilder& builder) {
@@ -62,11 +67,9 @@ void ButtonStyleProperties::hover(StylePropertyBuilder& builder) {
         contentColors(),
         cornerRadius(),
         animation(),
-        textLayout(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        textLayout()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::filledIcon(StylePropertyBuilder& builder) {
@@ -77,11 +80,9 @@ void ButtonStyleProperties::filledIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        iconShape()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::outlineIcon(StylePropertyBuilder& builder) {
@@ -93,11 +94,9 @@ void ButtonStyleProperties::outlineIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        iconShape()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::borderedIcon(StylePropertyBuilder& builder) {
@@ -109,11 +108,9 @@ void ButtonStyleProperties::borderedIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        iconShape()
     });
+    addButtonEffects(builder);
 }
 
 void ButtonStyleProperties::hoverIcon(StylePropertyBuilder& builder) {
@@ -124,11 +121,9 @@ void ButtonStyleProperties::hoverIcon(StylePropertyBuilder& builder) {
         contentColors(true),
         cornerRadius(),
         animation(true),
-        iconShape(),
-        P::glass(),
-        P::sheen(),
-        P::spotlight()
+        iconShape()
     });
+    addButtonEffects(builder);
 }
 
 StylePropertyGroup ButtonStyleProperties::buttonProperties() {

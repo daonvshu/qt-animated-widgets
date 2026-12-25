@@ -20,9 +20,6 @@ public:
     static animatedwidgets::styleeditor::StylePropertyGroup compositeLayout();
     static animatedwidgets::styleeditor::StylePropertyGroup animation();
     static animatedwidgets::styleeditor::StylePropertyGroup valueAnimation();
-    static animatedwidgets::styleeditor::StylePropertyGroup glass();
-    static animatedwidgets::styleeditor::StylePropertyGroup sheen();
-    static animatedwidgets::styleeditor::StylePropertyGroup spotlight();
     static animatedwidgets::styleeditor::StylePropertyGroup iconButtonColors(const QString& prefix, const QString& title,
                                                                             const QString& hintProperty = QStringLiteral("iconHint"));
 
