@@ -126,13 +126,28 @@ bool StyleCodeGenerator::parseScopedStyleBlock(const QString& statement, Stateme
         trimmed.chop(1);
 
     const QStringList lines = trimmed.split(QLatin1Char('\n'));
+    if (lines.size() >= 3
+        && lines.first() == QLatin1String("widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {")
+        && lines.last() == QLatin1String("});")) {
+        QStringList body;
+        body.reserve(lines.size() - 2);
+        for (int i = 1; i < lines.size() - 1; ++i)
+            body.append(lines.at(i));
+
+        entry.scopedStyle = true;
+        entry.wrappedInBraces = false;
+        entry.header = lines.first();
+        entry.body = body;
+        entry.footer = lines.last();
+        return true;
+    }
+
     if (lines.size() < 5 || lines.first() != QLatin1String("{") || lines.last() != QLatin1String("}"))
         return false;
 
     const QString& header = lines.at(1);
     const QString& footer = lines.at(lines.size() - 2);
-    const bool validHeader = (header.startsWith(QLatin1String("    auto style = "))
-                              || header.startsWith(QLatin1String("    animatedwidgets::GlassPatch ")))
+    const bool validHeader = header.startsWith(QLatin1String("    auto style = "))
         && header.endsWith(QLatin1Char(';'));
     if (!validHeader || !footer.startsWith(QLatin1String("    widget->")) || !footer.endsWith(QLatin1Char(';')))
         return false;
@@ -146,6 +161,7 @@ bool StyleCodeGenerator::parseScopedStyleBlock(const QString& statement, Stateme
     }
 
     entry.scopedStyle = true;
+    entry.wrappedInBraces = true;
     entry.header = header;
     entry.body = body;
     entry.footer = footer;
@@ -177,7 +193,13 @@ QString StyleCodeGenerator::renderStatements(const QList<StatementEntry>& entrie
             result += entry.raw;
             continue;
         }
-        result += QStringLiteral("{\n%1\n%2\n%3\n}\n").arg(entry.header, entry.body.join(QLatin1Char('\n')), entry.footer);
+        if (entry.wrappedInBraces) {
+            result += QStringLiteral("{\n%1\n%2\n%3\n}\n")
+                          .arg(entry.header, entry.body.join(QLatin1Char('\n')), entry.footer);
+        } else {
+            result += QStringLiteral("%1\n%2\n%3\n")
+                          .arg(entry.header, entry.body.join(QLatin1Char('\n')), entry.footer);
+        }
     }
     return result;
 }

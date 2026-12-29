@@ -5,7 +5,7 @@
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/style/glassstyle.h"
 
 #include <QColor>
 #include <QPointer>
@@ -31,35 +31,45 @@ public:
         const QString group = QStringLiteral("Effects/Glass");
         const QString enabled = QStringLiteral("glassEnabled");
         glassField<Widget, bool>(builder, group, enabled, QStringLiteral("Enabled"),
-                                 &animatedwidgets::GlassStyle::enabled, &animatedwidgets::GlassPatch::enabled,
-                                 QStringLiteral("enabled"));
+                                 &animatedwidgets::GlassStyle::enabled,
+                                 [](animatedwidgets::GlassStyle& style, bool value) { style.setEnabled(value); },
+                                 QStringLiteral("setEnabled"));
         glassField<Widget, qreal>(builder, group, QStringLiteral("glassBlurRadius"), QStringLiteral("Blur radius"),
-                                  &animatedwidgets::GlassStyle::blurRadius, &animatedwidgets::GlassPatch::blurRadius,
-                                  QStringLiteral("blurRadius"));
+                                  &animatedwidgets::GlassStyle::blurRadius,
+                                  [](animatedwidgets::GlassStyle& style, qreal value) { style.setBlurRadius(value); },
+                                  QStringLiteral("setBlurRadius"));
         glassField<Widget, qreal>(builder, group, QStringLiteral("glassDownsampleRatio"), QStringLiteral("Downsample ratio"),
-                                  &animatedwidgets::GlassStyle::downsampleRatio, &animatedwidgets::GlassPatch::downsampleRatio,
-                                  QStringLiteral("downsampleRatio"));
+                                  &animatedwidgets::GlassStyle::downsampleRatio,
+                                  [](animatedwidgets::GlassStyle& style, qreal value) { style.setDownsampleRatio(value); },
+                                  QStringLiteral("setDownsampleRatio"));
         glassField<Widget, QColor>(builder, group, QStringLiteral("glassTint"), QStringLiteral("Tint"),
-                                   &animatedwidgets::GlassStyle::tint, &animatedwidgets::GlassPatch::tint,
-                                   QStringLiteral("tint"));
+                                   &animatedwidgets::GlassStyle::tint,
+                                   [](animatedwidgets::GlassStyle& style, const QColor& value) { style.setTint(value); },
+                                   QStringLiteral("setTint"));
         glassField<Widget, qreal>(builder, group, QStringLiteral("glassSaturation"), QStringLiteral("Saturation"),
-                                  &animatedwidgets::GlassStyle::saturation, &animatedwidgets::GlassPatch::saturation,
-                                  QStringLiteral("saturation"));
+                                  &animatedwidgets::GlassStyle::saturation,
+                                  [](animatedwidgets::GlassStyle& style, qreal value) { style.setSaturation(value); },
+                                  QStringLiteral("setSaturation"));
         glassField<Widget, qreal>(builder, group, QStringLiteral("glassBrightness"), QStringLiteral("Brightness"),
-                                  &animatedwidgets::GlassStyle::brightness, &animatedwidgets::GlassPatch::brightness,
-                                  QStringLiteral("brightness"));
+                                  &animatedwidgets::GlassStyle::brightness,
+                                  [](animatedwidgets::GlassStyle& style, qreal value) { style.setBrightness(value); },
+                                  QStringLiteral("setBrightness"));
         glassField<Widget, qreal>(builder, group, QStringLiteral("glassHue"), QStringLiteral("Hue (°)"),
-                                  &animatedwidgets::GlassStyle::hueDegrees, &animatedwidgets::GlassPatch::hueDegrees,
-                                  QStringLiteral("hueDegrees"));
+                                  &animatedwidgets::GlassStyle::hueDegrees,
+                                  [](animatedwidgets::GlassStyle& style, qreal value) { style.setHueDegrees(value); },
+                                  QStringLiteral("setHueDegrees"));
         glassField<Widget, bool>(builder, group, QStringLiteral("glassEdgeHighlight"), QStringLiteral("Edge highlight"),
-                                 &animatedwidgets::GlassStyle::edgeHighlight, &animatedwidgets::GlassPatch::edgeHighlight,
-                                 QStringLiteral("edgeHighlight"));
+                                 &animatedwidgets::GlassStyle::edgeHighlight,
+                                 [](animatedwidgets::GlassStyle& style, bool value) { style.setEdgeHighlight(value); },
+                                 QStringLiteral("setEdgeHighlight"));
         glassField<Widget, QColor>(builder, group, QStringLiteral("glassEdgeHighlightColor"), QStringLiteral("Edge highlight color"),
-                                   &animatedwidgets::GlassStyle::edgeHighlightColor, &animatedwidgets::GlassPatch::edgeHighlightColor,
-                                   QStringLiteral("edgeHighlightColor"));
+                                   &animatedwidgets::GlassStyle::edgeHighlightColor,
+                                   [](animatedwidgets::GlassStyle& style, const QColor& value) { style.setEdgeHighlightColor(value); },
+                                   QStringLiteral("setEdgeHighlightColor"));
         glassField<Widget, bool>(builder, group, QStringLiteral("glassRealtime"), QStringLiteral("Realtime"),
-                                 &animatedwidgets::GlassStyle::realtime, &animatedwidgets::GlassPatch::realtime,
-                                 QStringLiteral("realtime"));
+                                 &animatedwidgets::GlassStyle::realtime,
+                                 [](animatedwidgets::GlassStyle& style, bool value) { style.setRealtime(value); },
+                                 QStringLiteral("setRealtime"));
 
         for (const QString& name : {QStringLiteral("glassBlurRadius"), QStringLiteral("glassDownsampleRatio"),
                                     QStringLiteral("glassTint"), QStringLiteral("glassSaturation"),
@@ -240,12 +250,12 @@ public:
     }
 
 private:
-    template <typename Widget, typename Value>
+    template <typename Widget, typename Value, typename Setter>
     static void glassField(animatedwidgets::styleeditor::StylePropertyBuilder& builder,
                            const QString& group, const QString& name, const QString& label,
                            Value animatedwidgets::GlassStyle::* styleMember,
-                           animatedwidgets::StylePatchValue<Value> animatedwidgets::GlassPatch::* patchMember,
-                           const QString& fieldName) {
+                           Setter setter,
+                           const QString& setterName) {
         auto* widget = qobject_cast<Widget*>(builder.object());
         auto* defaults = qobject_cast<Widget*>(builder.defaults());
         if (!widget || !defaults)
@@ -264,11 +274,11 @@ private:
 
         property.value = QVariant::fromValue(widget->effects()->glassStyle().*styleMember);
         property.defaultValue = QVariant::fromValue(defaults->effects()->glassStyle().*styleMember);
-        property.apply = [target = QPointer<Widget>(widget), patchMember](const QVariant& value) {
+        property.apply = [target = QPointer<Widget>(widget), setter](const QVariant& value) {
             if (!target)
                 return;
-            target->effects()->setGlass([patchMember, val = value.value<Value>()](animatedwidgets::GlassPatch& patch) {
-                patch.*patchMember = val;
+            target->effects()->setGlass([setter, val = value.value<Value>()](animatedwidgets::GlassStyle& style) {
+                setter(style, val);
             });
         };
         property.codeExpression = [](const QVariant& value) {
@@ -280,9 +290,12 @@ private:
             else
                 return StyleCodeExpressions::real(value.toDouble());
         };
-        property.codeStatement = [fieldName, expr = property.codeExpression](const QVariant& value) {
-            return QStringLiteral("{\n    animatedwidgets::GlassPatch patch;\n    patch.%1 = %2;\n    widget->effects()->setGlass(patch);\n}\n")
-                    .arg(fieldName, expr(value));
+        property.codeStatement = [setterName, expr = property.codeExpression](const QVariant& value) {
+            return QStringLiteral(
+                       "widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {\n"
+                       "    style.%1(%2);\n"
+                       "});\n")
+                .arg(setterName, expr(value));
         };
         builder.add(property);
     }

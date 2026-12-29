@@ -65,6 +65,12 @@ struct StyleResolveInputV2 {
     QVector<ScopeLayerV2> scopes;
     WidgetStyleData instanceOverrides;
     AutoDerivationConfig autoDerivation;
+    // Pure-data schema table for resolving effect defaults and validating properties; nullptr uses EffectSchemaTable::builtIn().
+    const EffectSchemaTable* effectSchemas = nullptr;
+    ResolvedGlass defaultGlass;
+    ResolvedShadowV2 defaultShadow;
+    // Hosts managing a built-in DropShadowEffect (such as ShadowWidget) consume ResolvedStyleV2::shadow directly.
+    bool handlesShadowBuiltIn = false;
     bool collectTrace = false;
 };
 
@@ -86,7 +92,8 @@ public:
 
     static QVector<StyleValidationError> validateSnapshot(
         const ThemeSnapshot& snapshot,
-        const CustomPropertyValidator& customValidator = {});
+        const CustomPropertyValidator& customValidator = {},
+        const EffectSchemaTable* effectSchemas = nullptr);
 
     static StateSet normalizeStates(StateSet rawStates, StateSet supportedStates = {});
 

@@ -3,6 +3,7 @@
 #include "animatedwidgets/effects/dropshadoweffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/style/glassstyle.h"
 
 #include <QMetaEnum>
 #include <QMetaObject>
@@ -251,6 +252,11 @@ bool EffectRegistry::registerEffect(const QString& effectId, EffectFactory facto
     if (effectId.trimmed().isEmpty()) {
         if (errorOut)
             *errorOut = QStringLiteral("Effect ID cannot be empty.");
+        return false;
+    }
+    if (effectId.trimmed() == GlassStyle::staticEffectId()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Effect ID 'glass' is reserved for GlassStyle.");
         return false;
     }
     if (!factory) {

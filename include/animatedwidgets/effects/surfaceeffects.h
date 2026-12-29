@@ -1,8 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/effects/visualeffect.h"
-#include "animatedwidgets/glass/glassstyle.h"
-#include "animatedwidgets/style/glasspatch.h"
+#include "animatedwidgets/style/glassstyle.h"
 
 #include <QObject>
 #include <QPointer>
@@ -200,29 +199,16 @@ public:
     // Replaces all glass fields as explicit overrides (blocking theme inheritance until clearGlassOverrides()).
     void setGlass(const GlassStyle& style);
 
-    // Applies only the specified fields in patch; Inherit fields keep following the active theme, Clear reverts
-    // to widget defaults, and TokenRef fields resolve immediately when a ThemeBinding is active (ignored on
-    // hosts without theme resolution).
-    void setGlass(const GlassPatch& patch);
-
-    // Convenience callback overload:
-    // - Invocable with GlassPatch&: records only assigned fields, including explicitly locking a field to its current value.
-    // - Invocable with GlassStyle&: computes and applies only the diff relative to the current glassStyle().
+    // Edits only the modified or explicitly assigned glass fields (including same-value locks via setXxx()
+    // and single-field theme inheritance resets via setXxx(Inherit)).
     template <typename Fn,
-              std::enable_if_t<!std::is_convertible_v<std::decay_t<Fn>, GlassStyle>
-                                   && !std::is_convertible_v<std::decay_t<Fn>, GlassPatch>,
-                               int> = 0>
+              std::enable_if_t<!std::is_convertible_v<std::decay_t<Fn>, GlassStyle>, int> = 0>
     void setGlass(Fn&& edit) {
-        if constexpr (std::is_invocable_v<Fn, GlassPatch&> && !std::is_invocable_v<Fn, GlassStyle&>) {
-            GlassPatch patch;
-            edit(patch);
-            setGlass(patch);
-        } else {
-            const GlassStyle before = glassStyle();
-            GlassStyle after = before;
-            edit(after);
-            applyGlassDiff(before, after);
-        }
+        const GlassStyle before = glassStyle();
+        GlassStyle after = before;
+        after.clearExplicitFields();
+        edit(after);
+        applyGlassDiff(before, after);
     }
 
     void clearGlassOverrides();

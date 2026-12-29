@@ -621,7 +621,7 @@ void TstStage4Theme::comboBoxThemePaletteAndPopupSync() {
 
     // Same-value locking on cornerRadius and single-field glass lock on blurRadius.
     combo.setCornerRadius(10);
-    combo.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 8.0; });
+    combo.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(8.0); });
 
     ctx.themeManager().setTheme(themeB);
     QCOMPARE(combo.cornerRadius(), 10);
@@ -742,9 +742,9 @@ void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
 
     // Same-value locking and single-field glass locking.
     lineEdit.setCornerRadius(12);
-    lineEdit.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 7.0; });
+    lineEdit.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(7.0); });
     plainEdit.setCornerRadius(15);
-    plainEdit.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 7.0; });
+    plainEdit.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(7.0); });
 
     ctx.themeManager().setTheme(themeB);
     QCOMPARE(lineEdit.cornerRadius(), 12);

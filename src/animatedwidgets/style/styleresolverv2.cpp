@@ -1,7 +1,9 @@
 #include "animatedwidgets/style/styleresolverv2.h"
 
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/internal/resolvedstateplan.h"
 #include "animatedwidgets/style/internal/stylesnapshotutils.h"
+#include "animatedwidgets/style/shadowstyle.h"
 
 #include <QColor>
 #include <QEasingCurve>
@@ -752,6 +754,171 @@ public:
         return merged;
     }
 
+    static void validateEffectsList(const QVector<EffectStyleData>& effects,
+                                    const QString& themeName,
+                                    const QString& selector,
+                                    const EffectSchemaTable& schemas,
+                                    QVector<StyleValidationError>& errors) {
+        for (const EffectStyleData& fx : effects) {
+            const QString id = fx.effectId.trimmed();
+            if (id.isEmpty()) {
+                StyleValidationError err;
+                err.themeId = themeName;
+                err.selector = selector;
+                err.field = QStringLiteral("effects");
+                err.message = QStringLiteral("Effect ID must be non-empty.");
+                errors.append(std::move(err));
+                continue;
+            }
+            if (fx.policy != EffectPolicy::Enable)
+                continue;
+
+            if (id == GlassStyle::staticEffectId()) {
+                GlassStyle::validateEffectData(fx, themeName, selector, errors);
+                continue;
+            }
+
+            if (const EffectSchema* schema = schemas.find(id)) {
+                for (auto it = fx.properties.constBegin(); it != fx.properties.constEnd(); ++it) {
+                    QString propErr;
+                    if (!schemas.validateProperty(id, it.key(), it.value(), nullptr, &propErr)) {
+                        StyleValidationError err;
+                        err.themeId = themeName;
+                        err.selector = selector;
+                        err.effectId = id;
+                        err.field = QStringLiteral("effects.%1.%2").arg(id, it.key());
+                        err.message = propErr;
+                        errors.append(std::move(err));
+                    }
+                }
+            } else {
+                for (auto it = fx.properties.constBegin(); it != fx.properties.constEnd(); ++it) {
+                    if (it.value().userType() == QMetaType::QColor && !it.value().value<QColor>().isValid()) {
+                        StyleValidationError err;
+                        err.themeId = themeName;
+                        err.selector = selector;
+                        err.effectId = id;
+                        err.field = QStringLiteral("effects.%1.%2").arg(id, it.key());
+                        err.message = QStringLiteral("Invalid QColor value on effect property.");
+                        errors.append(std::move(err));
+                    }
+                }
+            }
+        }
+    }
+
+    static QVariantMap buildNormalizedEffectProperties(const EffectStyleData& fx,
+                                                       const QString& id,
+                                                       const QString& themeName,
+                                                       const QString& selector,
+                                                       const EffectSchemaTable& schemas,
+                                                       const EffectSchema* schema,
+                                                       StyleResolveResultV2& resultOut) {
+        QVariantMap props = schema ? schema->defaultPropertyValues() : QVariantMap();
+        for (auto it = fx.properties.constBegin(); it != fx.properties.constEnd(); ++it) {
+            if (schema) {
+                QVariant normalized;
+                QString propErr;
+                if (!schemas.validateProperty(id, it.key(), it.value(), &normalized, &propErr)) {
+                    StyleValidationError err;
+                    err.themeId = themeName;
+                    err.selector = selector;
+                    err.effectId = id;
+                    err.field = QStringLiteral("effects.%1.%2").arg(id, it.key());
+                    err.message = propErr;
+                    resultOut.errors.append(std::move(err));
+                    resultOut.ok = false;
+                    continue;
+                }
+                props.insert(it.key(), StyleSnapshotUtils::detachedValue(normalized));
+            } else {
+                props.insert(it.key(), StyleSnapshotUtils::detachedValue(it.value()));
+            }
+        }
+        return props;
+    }
+
+    static void materializeResolvedEffects(const StyleResolveInputV2& input,
+                                           const QString& themeName,
+                                           const EffectSchemaTable& schemas,
+                                           const QVector<EffectStyleData>& mergedEffects,
+                                           ResolvedStyleV2& styleOut,
+                                           StyleResolveResultV2& resultOut) {
+        styleOut.glass = input.defaultGlass;
+        styleOut.shadow = input.defaultShadow;
+        styleOut.resolvedEffects.clear();
+
+        const QString glassId = GlassStyle::staticEffectId();
+        const QString shadowId = ShadowStyle::staticEffectId();
+        const QString selector = input.typeChain.isEmpty()
+            ? QString()
+            : StyleTargetKey::make(input.typeChain.first(), input.role).toKey();
+
+        for (const EffectStyleData& fx : mergedEffects) {
+            const QString id = fx.effectId.trimmed();
+            if (id.isEmpty())
+                continue;
+
+            if (id == glassId) {
+                if (fx.isDisabled()) {
+                    styleOut.glass = ResolvedGlass{};
+                } else if (fx.isEnabled()) {
+                    if (!GlassStyle::validateEffectData(fx, themeName, selector, resultOut.errors))
+                        resultOut.ok = false;
+                    styleOut.glass = GlassStyle::resolveFromEffectData(fx);
+                }
+                continue;
+            }
+
+            if (id == shadowId) {
+                if (fx.isDisabled()) {
+                    styleOut.shadow = ResolvedShadowV2{};
+                    continue;
+                }
+                if (!fx.isEnabled())
+                    continue;
+
+                const EffectSchema* schema = schemas.find(id);
+                const QVariantMap props =
+                    buildNormalizedEffectProperties(fx, id, themeName, selector, schemas, schema, resultOut);
+
+                const int allEdges = int(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge);
+                ResolvedShadowV2 resolvedShadow;
+                resolvedShadow.visible = true;
+                resolvedShadow.color =
+                    props.value(QStringLiteral("color"), QColor(QStringLiteral("#a9acb6"))).value<QColor>();
+                resolvedShadow.blurRadius = qMax<qreal>(0.0, props.value(QStringLiteral("blurRadius"), 12.0).toDouble());
+                resolvedShadow.offset = props.value(QStringLiteral("offset"), QPointF()).toPointF();
+                resolvedShadow.edges = Qt::Edges(props.value(QStringLiteral("edges"), allEdges).toInt());
+                styleOut.shadow = resolvedShadow;
+
+                if (!input.handlesShadowBuiltIn) {
+                    ResolvedEffect resolved;
+                    resolved.effectId = StyleSnapshotUtils::detachedString(id);
+                    resolved.enabled = true;
+                    resolved.zOrder = fx.zOrder.value_or(schema ? schema->defaultZOrder : -100);
+                    resolved.properties = StyleSnapshotUtils::detachedMap(props);
+                    styleOut.resolvedEffects.append(std::move(resolved));
+                }
+                continue;
+            }
+
+            if (!fx.isEnabled())
+                continue;
+
+            const EffectSchema* schema = schemas.find(id);
+            const QVariantMap props =
+                buildNormalizedEffectProperties(fx, id, themeName, selector, schemas, schema, resultOut);
+
+            ResolvedEffect resolved;
+            resolved.effectId = StyleSnapshotUtils::detachedString(id);
+            resolved.enabled = true;
+            resolved.zOrder = fx.zOrder.value_or(schema ? schema->defaultZOrder : 0);
+            resolved.properties = StyleSnapshotUtils::detachedMap(props);
+            styleOut.resolvedEffects.append(std::move(resolved));
+        }
+    }
+
     static void validatePropertyMap(const QVariantMap& props,
                                     const QString& themeName,
                                     const QString& selector,
@@ -1061,7 +1228,8 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardButtonBindings(const Q
 
 QVector<StyleValidationError> StyleResolverV2::validateSnapshot(
     const ThemeSnapshot& snapshot,
-    const CustomPropertyValidator& customValidator) {
+    const CustomPropertyValidator& customValidator,
+    const EffectSchemaTable* effectSchemas) {
     QVector<StyleValidationError> errors;
     if (!snapshot.isValid()) {
         StyleValidationError err;
@@ -1071,11 +1239,14 @@ QVector<StyleValidationError> StyleResolverV2::validateSnapshot(
         return errors;
     }
 
+    const EffectSchemaTable& activeSchemas = effectSchemas ? *effectSchemas : EffectSchemaTable::builtIn();
     const QString themeName = snapshot.name();
     ResolverV2Helpers::validatePropertyMap(
         snapshot.globalProperties(), themeName, QString(), QString(), customValidator, errors);
     ResolverV2Helpers::validateStateMap(
         snapshot.globalStateProperties(), themeName, QString(), customValidator, errors);
+    ResolverV2Helpers::validateEffectsList(
+        snapshot.themeEffects(), themeName, QString(), activeSchemas, errors);
 
     const auto& widgetStyles = snapshot.widgetStyles();
     for (auto it = widgetStyles.constBegin(); it != widgetStyles.constEnd(); ++it) {
@@ -1084,6 +1255,8 @@ QVector<StyleValidationError> StyleResolverV2::validateSnapshot(
             it.value().baseProperties(), themeName, selector, QString(), customValidator, errors);
         ResolverV2Helpers::validateStateMap(
             it.value().stateProperties(), themeName, selector, customValidator, errors);
+        ResolverV2Helpers::validateEffectsList(
+            it.value().effects(), themeName, selector, activeSchemas, errors);
     }
 
     return errors;
@@ -1208,7 +1381,11 @@ StyleResolveResultV2 StyleResolverV2::resolve(const StyleResolveInputV2& input) 
             break;
         }
     }
+    const EffectSchemaTable& activeSchemas =
+        input.effectSchemas ? *input.effectSchemas : EffectSchemaTable::builtIn();
     result.style.effects = ResolverV2Helpers::collectOrderedEffects(input, orderedEffectSnapshots);
+    ResolverV2Helpers::materializeResolvedEffects(
+        input, result.effectiveThemeName, activeSchemas, result.style.effects, result.style, result);
 
     return result;
 }

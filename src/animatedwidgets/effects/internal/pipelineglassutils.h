@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/glass/glasssurface.h"
 
 #include <QColor>

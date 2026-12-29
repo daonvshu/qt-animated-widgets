@@ -54,6 +54,8 @@ set(animatedwidgets_style_sources
     include/animatedwidgets/style/effectstyledata.h
     src/animatedwidgets/style/effectstyledata.cpp
     include/animatedwidgets/style/glasspatch.h
+    include/animatedwidgets/style/glassstyle.h
+    src/animatedwidgets/style/glassstyle.cpp
     include/animatedwidgets/style/patchvalue.h
     include/animatedwidgets/style/rendererref.h
     src/animatedwidgets/style/rendererref.cpp
@@ -280,7 +282,6 @@ set(animatedwidgets_effects_sources
 )
 
 set(animatedwidgets_glass_sources
-    include/animatedwidgets/glass/glassstyle.h
     include/animatedwidgets/glass/glasssurface.h
     src/animatedwidgets/glass/glasssurface.cpp
 
@@ -622,7 +623,7 @@ if(animatedwidgets_glass_avx2_option AND ANIMATEDWIDGETS_GLASS_CAN_COMPILE_AVX2)
     set_source_files_properties(src/animatedwidgets/glass/internal/gaussianavx2.cpp
         PROPERTIES COMPILE_OPTIONS ${animatedwidgets_glass_avx2_option}
     )
-    target_compile_definitions(AnimatedWidgetsWidgets PUBLIC ANIMATEDWIDGETS_GLASS_HAS_AVX2)
+    target_compile_definitions(AnimatedWidgetsWidgets PRIVATE ANIMATEDWIDGETS_GLASS_HAS_AVX2)
 endif()
 
 set(ANIMATEDWIDGETS_HAS_SMOOTHSCROLLBAR OFF)

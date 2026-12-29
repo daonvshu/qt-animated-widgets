@@ -78,6 +78,9 @@ struct StyleValidationError {
 // Pure-data registry of effect default snapshots and property validation constraints.
 class EffectSchemaTable {
 public:
+    // Built-in pure-data schemas for sheen, spotlight, and drop shadow without depending on Qt::Widgets.
+    static const EffectSchemaTable& builtIn();
+
     bool registerSchema(const EffectSchema& schema, QString* error = nullptr);
     bool contains(const QString& effectId) const;
     const EffectSchema* find(const QString& effectId) const;

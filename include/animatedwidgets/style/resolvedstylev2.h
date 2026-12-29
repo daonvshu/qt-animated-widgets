@@ -3,6 +3,7 @@
 #include "animatedwidgets/style/effectstyledata.h"
 #include "animatedwidgets/style/rendererref.h"
 #include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/shadowstyle.h"
 #include "animatedwidgets/style/stylederivation.h"
 #include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
@@ -93,6 +94,9 @@ struct ResolvedStyleV2 {
     DerivationCoefficients effectiveCoefficients;
     std::optional<RendererRef> renderer;
     QVector<EffectStyleData> effects;
+    ResolvedGlass glass;
+    ResolvedShadowV2 shadow;
+    QVector<ResolvedEffect> resolvedEffects;
     // Present for default (unrestricted) resolutions to evaluate arbitrary valid state combinations on demand.
     QSharedPointer<const ResolvedStatePlan> statePlan;
 
@@ -114,6 +118,9 @@ struct ResolvedStyleV2 {
     int cornerRadius(int fallback = 6) const;
     int animationDuration(int fallback = 300) const;
     QEasingCurve::Type easingCurve(QEasingCurve::Type fallback = QEasingCurve::OutCubic) const;
+
+    const ResolvedEffect* findResolvedEffect(const QString& effectId) const;
+    int indexOfResolvedEffect(const QString& effectId) const;
 
     bool operator==(const ResolvedStyleV2& other) const;
     bool operator!=(const ResolvedStyleV2& other) const;
@@ -142,6 +149,15 @@ struct StyleDiffV2 {
 
     bool effectsChanged = false;
     QVector<EffectStyleData> effects;
+
+    bool glassChanged = false;
+    ResolvedGlass glass;
+
+    bool shadowChanged = false;
+    ResolvedShadowV2 shadow;
+
+    bool resolvedEffectsChanged = false;
+    QVector<ResolvedEffect> resolvedEffects;
 
     bool statePlanChanged = false;
     QSharedPointer<const ResolvedStatePlan> statePlan;

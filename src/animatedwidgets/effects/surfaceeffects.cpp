@@ -36,6 +36,14 @@ public:
         out.saturation = clampPatchReal(patch.saturation, &PipelineEffectSync::clampGlassSaturation);
         out.brightness = clampPatchReal(patch.brightness, &PipelineEffectSync::clampGlassBrightness);
         out.hueDegrees = clampPatchReal(patch.hueDegrees, &PipelineEffectSync::clampGlassHueDegrees);
+        if (out.blurAlgorithm.isSet() && out.blurAlgorithm.value().isFixed()
+            && !GlassStyle::isValidBlurAlgorithm(out.blurAlgorithm.value().value())) {
+            out.blurAlgorithm = StylePatchValue<GlassStyle::BlurAlgorithm>::set(GlassStyle::defaultBlurAlgorithm());
+        }
+        if (out.blurOutput.isSet() && out.blurOutput.value().isFixed()
+            && !GlassStyle::isValidBlurOutput(out.blurOutput.value().value())) {
+            out.blurOutput = StylePatchValue<GlassStyle::BlurOutput>::set(GlassStyle::BlurOutput::FullResolution);
+        }
         return out;
     }
 
@@ -43,7 +51,8 @@ public:
         return patch.enabled.isClear() || patch.blurRadius.isClear() || patch.downsampleRatio.isClear()
             || patch.tint.isClear() || patch.saturation.isClear() || patch.brightness.isClear()
             || patch.hueDegrees.isClear() || patch.edgeHighlight.isClear()
-            || patch.edgeHighlightColor.isClear() || patch.realtime.isClear();
+            || patch.edgeHighlightColor.isClear() || patch.realtime.isClear()
+            || patch.blurAlgorithm.isClear() || patch.blurOutput.isClear();
     }
 
     static bool hasAnyTokenRef(const GlassPatch& patch) {
@@ -53,99 +62,123 @@ public:
         return isToken(patch.enabled) || isToken(patch.blurRadius) || isToken(patch.downsampleRatio)
             || isToken(patch.tint) || isToken(patch.saturation) || isToken(patch.brightness)
             || isToken(patch.hueDegrees) || isToken(patch.edgeHighlight)
-            || isToken(patch.edgeHighlightColor) || isToken(patch.realtime);
+            || isToken(patch.edgeHighlightColor) || isToken(patch.realtime)
+            || isToken(patch.blurAlgorithm) || isToken(patch.blurOutput);
     }
 
     static bool setsEnabledTrue(const GlassPatch& patch) {
         return patch.enabled.isSet() && patch.enabled.value().isFixed() && patch.enabled.value().value();
     }
 
-    static bool matchesDefaultFixedGlass(const GlassPatch& patch) {
+    static GlassStyle mergePatchIntoStyle(GlassStyle style, const GlassPatch& patch,
+                                          GlassStyle::Fields clearedToInherit = GlassStyle::Field::None) {
         const GlassStyle def;
-        const auto matchesBool = [](const StylePatchValue<bool>& v, bool defVal) {
-            if (!v.isSet() || !v.value().isFixed())
-                return true;
-            return v.value().value() == defVal;
-        };
-        const auto matchesReal = [](const StylePatchValue<qreal>& v, qreal defVal) {
-            if (!v.isSet() || !v.value().isFixed())
-                return true;
-            return qFuzzyCompare(v.value().value() + 1.0, defVal + 1.0);
-        };
-        const auto matchesColor = [](const StylePatchValue<QColor>& v, const QColor& defVal) {
-            if (!v.isSet() || !v.value().isFixed())
-                return true;
-            return v.value().value() == defVal;
-        };
-        return matchesBool(patch.enabled, def.enabled)
-            && matchesReal(patch.blurRadius, def.blurRadius)
-            && matchesReal(patch.downsampleRatio, def.downsampleRatio)
-            && matchesColor(patch.tint, def.tint)
-            && matchesReal(patch.saturation, def.saturation)
-            && matchesReal(patch.brightness, def.brightness)
-            && matchesReal(patch.hueDegrees, def.hueDegrees)
-            && matchesBool(patch.edgeHighlight, def.edgeHighlight)
-            && matchesColor(patch.edgeHighlightColor, def.edgeHighlightColor)
-            && matchesBool(patch.realtime, def.realtime);
-    }
-
-    static GlassStyle mergePatchIntoStyle(GlassStyle style, const GlassPatch& patch) {
-        const GlassStyle def;
-        const auto applyBool = [](bool& target, const StylePatchValue<bool>& v, bool defVal) {
-            if (v.isClear())
-                target = defVal;
-            else if (v.isSet() && v.value().isFixed())
-                target = v.value().value();
-        };
-        const auto applyReal = [](qreal& target, const StylePatchValue<qreal>& v, qreal defVal) {
-            if (v.isClear())
-                target = defVal;
-            else if (v.isSet() && v.value().isFixed())
-                target = v.value().value();
-        };
-        const auto applyColor = [](QColor& target, const StylePatchValue<QColor>& v, const QColor& defVal) {
-            if (v.isClear())
+        const auto applyValue = [](auto& target, const auto& v, const auto& defVal, bool inherited) {
+            if (v.isClear() || inherited)
                 target = defVal;
             else if (v.isSet() && v.value().isFixed())
                 target = v.value().value();
         };
 
-        applyBool(style.enabled, patch.enabled, def.enabled);
-        applyReal(style.blurRadius, patch.blurRadius, def.blurRadius);
-        applyReal(style.downsampleRatio, patch.downsampleRatio, def.downsampleRatio);
-        applyColor(style.tint, patch.tint, def.tint);
-        applyReal(style.saturation, patch.saturation, def.saturation);
-        applyReal(style.brightness, patch.brightness, def.brightness);
-        applyReal(style.hueDegrees, patch.hueDegrees, def.hueDegrees);
-        applyBool(style.edgeHighlight, patch.edgeHighlight, def.edgeHighlight);
-        applyColor(style.edgeHighlightColor, patch.edgeHighlightColor, def.edgeHighlightColor);
-        applyBool(style.realtime, patch.realtime, def.realtime);
+        applyValue(style.enabled, patch.enabled, def.enabled, clearedToInherit.testFlag(GlassStyle::Field::Enabled));
+        applyValue(style.blurRadius, patch.blurRadius, def.blurRadius, clearedToInherit.testFlag(GlassStyle::Field::BlurRadius));
+        applyValue(style.downsampleRatio, patch.downsampleRatio, def.downsampleRatio, clearedToInherit.testFlag(GlassStyle::Field::DownsampleRatio));
+        applyValue(style.tint, patch.tint, def.tint, clearedToInherit.testFlag(GlassStyle::Field::Tint));
+        applyValue(style.saturation, patch.saturation, def.saturation, clearedToInherit.testFlag(GlassStyle::Field::Saturation));
+        applyValue(style.brightness, patch.brightness, def.brightness, clearedToInherit.testFlag(GlassStyle::Field::Brightness));
+        applyValue(style.hueDegrees, patch.hueDegrees, def.hueDegrees, clearedToInherit.testFlag(GlassStyle::Field::HueDegrees));
+        applyValue(style.edgeHighlight, patch.edgeHighlight, def.edgeHighlight, clearedToInherit.testFlag(GlassStyle::Field::EdgeHighlight));
+        applyValue(style.edgeHighlightColor, patch.edgeHighlightColor, def.edgeHighlightColor, clearedToInherit.testFlag(GlassStyle::Field::EdgeHighlightColor));
+        applyValue(style.realtime, patch.realtime, def.realtime, clearedToInherit.testFlag(GlassStyle::Field::Realtime));
+        applyValue(style.blurAlgorithm, patch.blurAlgorithm, def.blurAlgorithm, clearedToInherit.testFlag(GlassStyle::Field::BlurAlgorithm));
+        applyValue(style.blurOutput, patch.blurOutput, def.blurOutput, clearedToInherit.testFlag(GlassStyle::Field::BlurOutput));
         return style;
     }
 
     static GlassPatch diffStyles(const GlassStyle& before, const GlassStyle& after) {
         GlassPatch patch;
-        if (before.enabled != after.enabled)
+        if (!after.hasClearedField(GlassStyle::Field::Enabled)
+            && (after.hasExplicitField(GlassStyle::Field::Enabled) || before.enabled != after.enabled)) {
             patch.enabled = after.enabled;
-        if (!qFuzzyCompare(before.blurRadius + 1.0, after.blurRadius + 1.0))
+        }
+        if (!after.hasClearedField(GlassStyle::Field::BlurRadius)
+            && (after.hasExplicitField(GlassStyle::Field::BlurRadius)
+                || !qFuzzyCompare(before.blurRadius + 1.0, after.blurRadius + 1.0))) {
             patch.blurRadius = after.blurRadius;
-        if (!qFuzzyCompare(before.downsampleRatio + 1.0, after.downsampleRatio + 1.0))
+        }
+        if (!after.hasClearedField(GlassStyle::Field::DownsampleRatio)
+            && (after.hasExplicitField(GlassStyle::Field::DownsampleRatio)
+                || !qFuzzyCompare(before.downsampleRatio + 1.0, after.downsampleRatio + 1.0))) {
             patch.downsampleRatio = after.downsampleRatio;
-        if (before.tint != after.tint)
+        }
+        if (!after.hasClearedField(GlassStyle::Field::Tint)
+            && (after.hasExplicitField(GlassStyle::Field::Tint) || before.tint != after.tint)) {
             patch.tint = after.tint;
-        if (!qFuzzyCompare(before.saturation + 1.0, after.saturation + 1.0))
+        }
+        if (!after.hasClearedField(GlassStyle::Field::Saturation)
+            && (after.hasExplicitField(GlassStyle::Field::Saturation)
+                || !qFuzzyCompare(before.saturation + 1.0, after.saturation + 1.0))) {
             patch.saturation = after.saturation;
-        if (!qFuzzyCompare(before.brightness + 1.0, after.brightness + 1.0))
+        }
+        if (!after.hasClearedField(GlassStyle::Field::Brightness)
+            && (after.hasExplicitField(GlassStyle::Field::Brightness)
+                || !qFuzzyCompare(before.brightness + 1.0, after.brightness + 1.0))) {
             patch.brightness = after.brightness;
-        if (!qFuzzyCompare(before.hueDegrees + 1.0, after.hueDegrees + 1.0))
+        }
+        if (!after.hasClearedField(GlassStyle::Field::HueDegrees)
+            && (after.hasExplicitField(GlassStyle::Field::HueDegrees)
+                || !qFuzzyCompare(before.hueDegrees + 1.0, after.hueDegrees + 1.0))) {
             patch.hueDegrees = after.hueDegrees;
-        if (before.edgeHighlight != after.edgeHighlight)
+        }
+        if (!after.hasClearedField(GlassStyle::Field::EdgeHighlight)
+            && (after.hasExplicitField(GlassStyle::Field::EdgeHighlight) || before.edgeHighlight != after.edgeHighlight)) {
             patch.edgeHighlight = after.edgeHighlight;
-        if (before.edgeHighlightColor != after.edgeHighlightColor)
+        }
+        if (!after.hasClearedField(GlassStyle::Field::EdgeHighlightColor)
+            && (after.hasExplicitField(GlassStyle::Field::EdgeHighlightColor)
+                || before.edgeHighlightColor != after.edgeHighlightColor)) {
             patch.edgeHighlightColor = after.edgeHighlightColor;
-        if (before.realtime != after.realtime)
+        }
+        if (!after.hasClearedField(GlassStyle::Field::Realtime)
+            && (after.hasExplicitField(GlassStyle::Field::Realtime) || before.realtime != after.realtime)) {
             patch.realtime = after.realtime;
+        }
+        if (!after.hasClearedField(GlassStyle::Field::BlurAlgorithm)
+            && (after.hasExplicitField(GlassStyle::Field::BlurAlgorithm) || before.blurAlgorithm != after.blurAlgorithm)) {
+            patch.blurAlgorithm = after.blurAlgorithm;
+        }
+        if (!after.hasClearedField(GlassStyle::Field::BlurOutput)
+            && (after.hasExplicitField(GlassStyle::Field::BlurOutput) || before.blurOutput != after.blurOutput)) {
+            patch.blurOutput = after.blurOutput;
+        }
         return patch;
+    }
+
+    static void clearInheritedFields(GlassPatch& target, GlassStyle::Fields fields) {
+        if (fields.testFlag(GlassStyle::Field::Enabled))
+            target.enabled = StylePatchValue<bool>::inherit();
+        if (fields.testFlag(GlassStyle::Field::BlurRadius))
+            target.blurRadius = StylePatchValue<qreal>::inherit();
+        if (fields.testFlag(GlassStyle::Field::DownsampleRatio))
+            target.downsampleRatio = StylePatchValue<qreal>::inherit();
+        if (fields.testFlag(GlassStyle::Field::Tint))
+            target.tint = StylePatchValue<QColor>::inherit();
+        if (fields.testFlag(GlassStyle::Field::Saturation))
+            target.saturation = StylePatchValue<qreal>::inherit();
+        if (fields.testFlag(GlassStyle::Field::Brightness))
+            target.brightness = StylePatchValue<qreal>::inherit();
+        if (fields.testFlag(GlassStyle::Field::HueDegrees))
+            target.hueDegrees = StylePatchValue<qreal>::inherit();
+        if (fields.testFlag(GlassStyle::Field::EdgeHighlight))
+            target.edgeHighlight = StylePatchValue<bool>::inherit();
+        if (fields.testFlag(GlassStyle::Field::EdgeHighlightColor))
+            target.edgeHighlightColor = StylePatchValue<QColor>::inherit();
+        if (fields.testFlag(GlassStyle::Field::Realtime))
+            target.realtime = StylePatchValue<bool>::inherit();
+        if (fields.testFlag(GlassStyle::Field::BlurAlgorithm))
+            target.blurAlgorithm = StylePatchValue<GlassStyle::BlurAlgorithm>::inherit();
+        if (fields.testFlag(GlassStyle::Field::BlurOutput))
+            target.blurOutput = StylePatchValue<GlassStyle::BlurOutput>::inherit();
     }
 };
 
@@ -180,7 +213,8 @@ struct SurfaceEffects::Private {
     }
 
     bool isProtected(const QString& id) const {
-        return !id.isEmpty() && m_protectedEffectIds.contains(id);
+        return !id.isEmpty()
+            && (m_protectedEffectIds.contains(id) || (m_pipeline && m_pipeline->isEffectProtected(id)));
     }
 
     void notifyGlassChanged() {
@@ -426,9 +460,9 @@ void SurfaceEffects::setGlassEnabled(bool enabled) {
     if (!d->m_glassSupported || !d->m_pipeline)
         return;
 
-    GlassPatch patch;
-    patch.enabled = enabled;
-    setGlass(patch);
+    setGlass([enabled](GlassStyle& style) {
+        style.setEnabled(enabled);
+    });
 }
 
 GlassStyle SurfaceEffects::glassStyle() const {
@@ -464,52 +498,6 @@ void SurfaceEffects::setGlass(const GlassStyle& style) {
     }
 
     if (glassStyle() != previousStyle || style.enabled)
-        d->notifyGlassChanged();
-}
-
-void SurfaceEffects::setGlass(const GlassPatch& patch) {
-    if (!d->m_glassSupported || !d->m_pipeline || patch.isEmpty())
-        return;
-
-    const GlassPatch sanitized = GlassPatchApplyUtils::sanitizePatch(patch);
-    const bool enablingFromNone = GlassPatchApplyUtils::setsEnabledTrue(sanitized) && !d->m_pipeline->hasGlass();
-    const bool hasClear = GlassPatchApplyUtils::hasAnyClear(sanitized);
-    const bool hasTokenRef = GlassPatchApplyUtils::hasAnyTokenRef(sanitized);
-    const bool needsThemeSync =
-        (enablingFromNone || hasClear || hasTokenRef)
-        && d->m_themeBinding && !d->m_themeBinding->isApplying()
-        && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
-
-    QPointer<SurfaceEffects> selfGuard(this);
-    QPointer<SurfacePipeline> pipelineGuard(d->m_pipeline);
-    const GlassStyle previousStyle = glassStyle();
-
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [sanitized](StyleRulePatch& rulePatch) { rulePatch.glass().mergeFrom(sanitized); },
-            needsThemeSync);
-        if (!selfGuard || !pipelineGuard)
-            return;
-    }
-
-    const bool syncedByTheme = needsThemeSync && d->m_themeBinding && d->m_themeBinding->hasAppliedStyle();
-    if (!syncedByTheme) {
-        // Preserve lazy GlassSurface allocation when glass does not exist and no fixed field deviates from defaults.
-        if (!d->m_pipeline->hasGlass() && !enablingFromNone && GlassPatchApplyUtils::matchesDefaultFixedGlass(sanitized))
-            return;
-
-        GlassSurface* glass = PipelineEffectSync::ensureGlassInitialized(d->m_pipeline, d->m_themeBinding);
-        if (!selfGuard || !pipelineGuard || !glass)
-            return;
-        const GlassStyle nextStyle = GlassPatchApplyUtils::mergePatchIntoStyle(glass->glassStyle(), sanitized);
-        if (nextStyle != glass->glassStyle()) {
-            glass->setGlassStyle(nextStyle);
-            if (!selfGuard || !pipelineGuard)
-                return;
-        }
-    }
-
-    if (glassStyle() != previousStyle)
         d->notifyGlassChanged();
 }
 
@@ -591,28 +579,58 @@ void SurfaceEffects::applyGlassDiff(const GlassStyle& before, const GlassStyle& 
 
     QPointer<SurfaceEffects> selfGuard(this);
     QPointer<SurfacePipeline> pipelineGuard(d->m_pipeline);
+    const GlassStyle previousStyle = glassStyle();
 
-    const GlassPatch patch = GlassPatchApplyUtils::diffStyles(before, after);
-    if (!patch.isEmpty()) {
-        setGlass(patch);
+    const GlassStyle::Fields clearedFields = after.clearedFields();
+    const GlassPatch patch = GlassPatchApplyUtils::sanitizePatch(GlassPatchApplyUtils::diffStyles(before, after));
+    const bool hasClearedFields = clearedFields != GlassStyle::Fields(GlassStyle::Field::None);
+    if (patch.isEmpty() && !hasClearedFields)
+        return;
+
+    const bool enablingFromNone = GlassPatchApplyUtils::setsEnabledTrue(patch) && !d->m_pipeline->hasGlass();
+    const bool hasClear = GlassPatchApplyUtils::hasAnyClear(patch) || hasClearedFields;
+    const bool hasTokenRef = GlassPatchApplyUtils::hasAnyTokenRef(patch);
+    const bool needsThemeSync =
+        (enablingFromNone || hasClear || hasTokenRef)
+        && d->m_themeBinding && !d->m_themeBinding->isApplying()
+        && (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty());
+
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [patch, clearedFields](StyleRulePatch& rulePatch) {
+                GlassPatchApplyUtils::clearInheritedFields(rulePatch.glass(), clearedFields);
+                rulePatch.glass().mergeFrom(patch);
+            },
+            needsThemeSync);
         if (!selfGuard || !pipelineGuard)
             return;
     }
 
-    if (before.blurAlgorithm != after.blurAlgorithm || before.blurOutput != after.blurOutput) {
-        GlassSurface* glass = PipelineEffectSync::ensureGlassInitialized(d->m_pipeline, d->m_themeBinding);
-        if (!selfGuard || !pipelineGuard || !glass)
-            return;
-        GlassStyle next = glass->glassStyle();
-        next.blurAlgorithm = after.blurAlgorithm;
-        next.blurOutput = after.blurOutput;
-        if (next != glass->glassStyle()) {
-            glass->setGlassStyle(next);
-            if (!selfGuard || !pipelineGuard)
+    const bool syncedByTheme = needsThemeSync && d->m_themeBinding && d->m_themeBinding->hasAppliedStyle();
+    if (!syncedByTheme) {
+        // Decide lazy GlassSurface allocation from the final effective style after applying clears and edits.
+        const GlassStyle currentStyle = d->m_pipeline->hasGlass()
+            ? d->m_pipeline->glass(false)->glassStyle()
+            : GlassStyle{};
+        const GlassStyle nextStyle =
+            GlassPatchApplyUtils::mergePatchIntoStyle(currentStyle, patch, clearedFields).sanitized();
+
+        if (d->m_pipeline->hasGlass() || nextStyle != GlassStyle{}) {
+            GlassSurface* glass = PipelineEffectSync::ensureGlassInitialized(d->m_pipeline, d->m_themeBinding);
+            if (!selfGuard || !pipelineGuard || !glass)
                 return;
-            d->notifyGlassChanged();
+            const GlassStyle mergedOnSurface =
+                GlassPatchApplyUtils::mergePatchIntoStyle(glass->glassStyle(), patch, clearedFields).sanitized();
+            if (mergedOnSurface != glass->glassStyle()) {
+                glass->setGlassStyle(mergedOnSurface);
+                if (!selfGuard || !pipelineGuard)
+                    return;
+            }
         }
     }
+
+    if (glassStyle() != previousStyle)
+        d->notifyGlassChanged();
 }
 
 std::unique_ptr<SurfaceEffects> SurfaceEffectsBridge::create(SurfacePipeline* pipeline, QObject* parent) {
@@ -627,6 +645,10 @@ void SurfaceEffectsBridge::configure(SurfaceEffects* effects, Options options) {
     effects->d->m_effectRegistry = std::move(options.effectRegistry);
     effects->d->m_onGlassChanged = std::move(options.onGlassChanged);
     effects->d->m_protectedEffectIds = std::move(options.protectedEffectIds);
+    if (effects->d->m_pipeline) {
+        for (const QString& protectedId : effects->d->m_protectedEffectIds)
+            effects->d->m_pipeline->setEffectProtected(protectedId, true);
+    }
     effects->d->m_glassSupported = options.glassSupported;
 }
 

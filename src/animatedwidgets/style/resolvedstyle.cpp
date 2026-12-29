@@ -59,6 +59,10 @@ public:
             diff.glass.edgeHighlightColor = next.edgeHighlightColor;
         if (previous.realtime != next.realtime)
             diff.glass.realtime = next.realtime;
+        if (previous.blurAlgorithm != next.blurAlgorithm)
+            diff.glass.blurAlgorithm = next.blurAlgorithm;
+        if (previous.blurOutput != next.blurOutput)
+            diff.glass.blurOutput = next.blurOutput;
 
         if (!diff.glass.isEmpty())
             diff.categories |= StyleChangeCategory::Glass;
@@ -292,7 +296,8 @@ bool GlassDiff::isEmpty() const {
     return !enabled.has_value() && !blurRadius.has_value() && !downsampleRatio.has_value()
         && !tint.has_value() && !saturation.has_value() && !brightness.has_value()
         && !hueDegrees.has_value() && !edgeHighlight.has_value()
-        && !edgeHighlightColor.has_value() && !realtime.has_value();
+        && !edgeHighlightColor.has_value() && !realtime.has_value()
+        && !blurAlgorithm.has_value() && !blurOutput.has_value();
 }
 
 void GlassDiff::applyTo(ResolvedGlass& target) const {
@@ -306,6 +311,8 @@ void GlassDiff::applyTo(ResolvedGlass& target) const {
     if (edgeHighlight.has_value()) target.edgeHighlight = *edgeHighlight;
     if (edgeHighlightColor.has_value()) target.edgeHighlightColor = *edgeHighlightColor;
     if (realtime.has_value()) target.realtime = *realtime;
+    if (blurAlgorithm.has_value()) target.blurAlgorithm = *blurAlgorithm;
+    if (blurOutput.has_value()) target.blurOutput = *blurOutput;
 }
 
 bool ShadowDiff::isEmpty() const {

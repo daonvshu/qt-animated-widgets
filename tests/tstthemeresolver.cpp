@@ -3,6 +3,7 @@
 #include "animatedwidgets/style/effectspec.h"
 #include "animatedwidgets/style/effectstyledata.h"
 #include "animatedwidgets/style/glasspatch.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/patchvalue.h"
 #include "animatedwidgets/style/rendererref.h"
 #include "animatedwidgets/style/rendererspec.h"
@@ -25,6 +26,7 @@
 
 #include <QColor>
 #include <QEasingCurve>
+#include <QMetaEnum>
 #include <QPoint>
 #include <QPointF>
 #include <QtTest>
@@ -144,6 +146,7 @@ private slots:
     void v2CoefficientChangeDiffTraceAndValidation();
     void v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictValidationAndTrace();
     void v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache();
+    void v2EffectsWholeReplacementDisableInheritStableOrderAndGlass();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -3173,6 +3176,511 @@ void TstThemeResolver::v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache() {
         // Querying one combination populates only that single cache entry.
         QCOMPARE(rB.style.borderColor(StyleState::Error | StyleState::Hover), QColor(QStringLiteral("#b91c1c")));
         QCOMPARE(rB.style.cachedStateCount(), 1);
+    }
+}
+
+void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlass() {
+    // --- 1. GlassStyle Q_GADGET enum completeness (D-017), fluent API, explicit fields & sanitization ---
+    {
+        const QMetaEnum algEnum = QMetaEnum::fromType<GlassStyle::BlurAlgorithm>();
+        QVERIFY(algEnum.isValid());
+        QVERIFY(algEnum.keyToValue("Auto") >= 0);
+        QVERIFY(algEnum.keyToValue("OriginalGaussian") >= 0);
+        QVERIFY(algEnum.keyToValue("OptimizedGaussian") >= 0);
+        QVERIFY(algEnum.keyToValue("BoxGaussian") >= 0);
+        QVERIFY(algEnum.keyToValue("SimdGaussian") >= 0);
+        QCOMPARE(GlassStyle::defaultBlurAlgorithm(), GlassStyle::BlurAlgorithm::Auto);
+        QCOMPARE(GlassStyle::staticEffectId(), QStringLiteral("glass"));
+
+        GlassStyle explicitDefault = GlassStyle().setBlurRadius(6.0);
+        QVERIFY(explicitDefault.hasExplicitField(GlassStyle::Field::BlurRadius));
+        QVERIFY(explicitDefault.styleData().hasProperty(QStringLiteral("blurRadius")));
+        QCOMPARE(explicitDefault.styleData().property(QStringLiteral("blurRadius")).toDouble(), 6.0);
+
+        explicitDefault.setBlurRadius(Inherit);
+        QVERIFY(!explicitDefault.hasExplicitField(GlassStyle::Field::BlurRadius));
+        QVERIFY(explicitDefault.hasClearedField(GlassStyle::Field::BlurRadius));
+        QVERIFY(!explicitDefault.styleData().hasProperty(QStringLiteral("blurRadius")));
+
+        GlassStyle invalidNumbers;
+        invalidNumbers.blurRadius = 200.0;
+        invalidNumbers.downsampleRatio = 0.01;
+        invalidNumbers.saturation = 9.0;
+        invalidNumbers.brightness = -2.0;
+        invalidNumbers.hueDegrees = std::numeric_limits<double>::quiet_NaN();
+        const GlassStyle clean = invalidNumbers.sanitized();
+        QCOMPARE(clean.blurRadius, GlassConstraints::maxBlurRadius);
+        QCOMPARE(clean.downsampleRatio, GlassConstraints::minDownsampleRatio);
+        QCOMPARE(clean.saturation, GlassConstraints::maxSaturation);
+        QCOMPARE(clean.brightness, GlassConstraints::minBrightness);
+        QCOMPARE(clean.hueDegrees, GlassStyle{}.hueDegrees);
+    }
+
+    // --- 2. Whole-replacement semantics & default parameter recovery across layers (D-010) ---
+    {
+        ThemeData theme = ThemeData::create(QStringLiteral("GlassAndEffects"));
+        theme.add(GlassStyle()
+                      .setBlurRadius(16.0)
+                      .setSaturation(1.45)
+                      .setEdgeHighlight(true)
+                      .setTint(QColor(10, 20, 30, 80)));
+        theme.add(SheenStyle().setColor(QColor(Qt::red)).setAngle(45.0).setDuration(400));
+        theme.add(SpotlightStyle().setRadius(180.0).setBorderHighlight(false));
+
+        // Higher-priority widget overrides ONLY GlassStyle blurRadius and adds empty SheenStyle().
+        // Omitted parameters MUST recover each effect's own defaults (zero cross-layer parameter merging).
+        // SpotlightStyle is untouched and resolves independently.
+        theme.add(FilledButtonStyle()
+                      .add(GlassStyle().setBlurRadius(24.0))
+                      .add(SheenStyle()));
+
+        StyleResolveInputV2 input;
+        input.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        input.globalTheme = theme.snapshot();
+
+        const StyleResolveResultV2 res = StyleResolverV2::resolve(input);
+        QVERIFY2(res.ok, qPrintable(TestThemeFixtures::formatErrors(res.errors)));
+
+        QVERIFY(res.style.glass.enabled);
+        QCOMPARE(res.style.glass.blurRadius, 24.0);
+        QCOMPARE(res.style.glass.saturation, GlassStyle{}.saturation);
+        QCOMPARE(res.style.glass.edgeHighlight, GlassStyle{}.edgeHighlight);
+        QCOMPARE(res.style.glass.tint, GlassStyle{}.tint);
+
+        // Glass is resolved into ResolvedStyleV2::glass, NOT resolvedEffects.
+        QVERIFY(res.style.findResolvedEffect(GlassStyle::staticEffectId()) == nullptr);
+        QCOMPARE(res.style.resolvedEffects.size(), 2);
+        QCOMPARE(res.style.resolvedEffects.at(0).effectId, SheenStyle::staticEffectId());
+        QCOMPARE(res.style.resolvedEffects.at(1).effectId, SpotlightStyle::staticEffectId());
+
+        const ResolvedEffect* sheen = res.style.findResolvedEffect(SheenStyle::staticEffectId());
+        QVERIFY(sheen != nullptr);
+        QCOMPARE(sheen->zOrder, 20);
+        QCOMPARE(sheen->properties.value(QStringLiteral("color")).value<QColor>(), QColor(255, 255, 255, 115));
+        QCOMPARE(sheen->properties.value(QStringLiteral("angle")).toDouble(), 25.0);
+        QCOMPARE(sheen->properties.value(QStringLiteral("duration")).toInt(), 750);
+        QCOMPARE(sheen->properties.value(QStringLiteral("trigger")).toString(), QStringLiteral("OnHover"));
+
+        const ResolvedEffect* spotlight = res.style.findResolvedEffect(SpotlightStyle::staticEffectId());
+        QVERIFY(spotlight != nullptr);
+        QCOMPARE(spotlight->zOrder, 10);
+        QCOMPARE(spotlight->properties.value(QStringLiteral("radius")).toDouble(), 180.0);
+        QCOMPARE(spotlight->properties.value(QStringLiteral("borderHighlight")).toBool(), false);
+        QCOMPARE(spotlight->properties.value(QStringLiteral("fadeDuration")).toInt(), 220);
+
+        // Same-layer duplicate add() keeps last complete config only.
+        FilledButtonStyle duplicateRule;
+        duplicateRule.add(SheenStyle().setColor(QColor(Qt::blue)).setDuration(300));
+        duplicateRule.add(SheenStyle().setDuration(900));
+        theme.add(duplicateRule);
+
+        input.globalTheme = theme.snapshot();
+        const StyleResolveResultV2 dupRes = StyleResolverV2::resolve(input);
+        QVERIFY(dupRes.ok);
+        const ResolvedEffect* dupSheen = dupRes.style.findResolvedEffect(SheenStyle::staticEffectId());
+        QVERIFY(dupSheen != nullptr);
+        QCOMPARE(dupSheen->properties.value(QStringLiteral("duration")).toInt(), 900);
+        QCOMPARE(dupSheen->properties.value(QStringLiteral("color")).value<QColor>(), QColor(255, 255, 255, 115));
+    }
+
+    // --- 3. Disable, remove/inherit restoration, role priority, and Replace scope truncation ---
+    {
+        ThemeData theme = ThemeData::create(QStringLiteral("Frosted"));
+        theme.add(GlassStyle().setBlurRadius(16.0));
+        theme.add(SheenStyle().setDuration(450));
+        theme.add(ButtonStyle().disable<GlassStyle>().disable<SheenStyle>());
+        theme.add(FilledButtonStyle().add(GlassStyle().setBlurRadius(24.0)));
+        theme.add(ButtonStyle(QStringLiteral("danger")).add(SheenStyle().setColor(QColor(Qt::red))));
+
+        StyleResolveInputV2 baseInput;
+        baseInput.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        baseInput.globalTheme = theme.snapshot();
+
+        // Unroled FilledButton: glass re-enabled at 24, sheen blocked by ButtonStyle disable.
+        const StyleResolveResultV2 filledRes = StyleResolverV2::resolve(baseInput);
+        QVERIFY(filledRes.ok);
+        QVERIFY(filledRes.style.glass.enabled);
+        QCOMPARE(filledRes.style.glass.blurRadius, 24.0);
+        QVERIFY(filledRes.style.findResolvedEffect(SheenStyle::staticEffectId()) == nullptr);
+
+        // Role "danger": ButtonStyle("danger") beats unroled ButtonStyle disable for sheen,
+        // while FilledButtonStyle glass (unroled) still applies because ButtonStyle("danger") does not touch glass.
+        StyleResolveInputV2 dangerInput = baseInput;
+        dangerInput.role = QStringLiteral("danger");
+        const StyleResolveResultV2 dangerRes = StyleResolverV2::resolve(dangerInput);
+        QVERIFY(dangerRes.ok);
+        QVERIFY(dangerRes.style.glass.enabled);
+        QCOMPARE(dangerRes.style.glass.blurRadius, 24.0);
+        const ResolvedEffect* dangerSheen = dangerRes.style.findResolvedEffect(SheenStyle::staticEffectId());
+        QVERIFY(dangerSheen != nullptr);
+        QCOMPARE(dangerSheen->properties.value(QStringLiteral("color")).value<QColor>(), QColor(Qt::red));
+        QCOMPARE(dangerSheen->properties.value(QStringLiteral("duration")).toInt(), 750);
+
+        // Remove FilledButtonStyle glass -> falls back to ButtonStyle disable.
+        FilledButtonStyle filledCleared;
+        filledCleared.add(GlassStyle().setBlurRadius(24.0));
+        filledCleared.remove<GlassStyle>();
+        theme.add(filledCleared);
+        baseInput.globalTheme = theme.snapshot();
+        const StyleResolveResultV2 disabledAgain = StyleResolverV2::resolve(baseInput);
+        QVERIFY(!disabledAgain.style.glass.enabled);
+
+        // Remove ButtonStyle disable -> restores Theme glass (16.0) and sheen (450).
+        theme.remove<ButtonStyle>();
+        baseInput.globalTheme = theme.snapshot();
+        const StyleResolveResultV2 restored = StyleResolverV2::resolve(baseInput);
+        QVERIFY(restored.style.glass.enabled);
+        QCOMPARE(restored.style.glass.blurRadius, 16.0);
+        QCOMPARE(restored.style.findResolvedEffect(SheenStyle::staticEffectId())->properties.value(QStringLiteral("duration")).toInt(), 450);
+
+        // Replace scope truncates outer theme effects completely.
+        ThemeData replacement = ThemeData::create(QStringLiteral("CleanPanel"));
+        ScopeLayerV2 replaceScope;
+        replaceScope.mode = ScopeMode::Replace;
+        replaceScope.replaceTheme = replacement.snapshot();
+        baseInput.scopes = {replaceScope};
+        const StyleResolveResultV2 replaced = StyleResolverV2::resolve(baseInput);
+        QVERIFY(!replaced.style.glass.enabled);
+        QVERIFY(replaced.style.resolvedEffects.isEmpty());
+    }
+
+    // --- 4. Stable declaration order: in-place replace, disable slot preservation, remove+re-add append (D-009, D-023) ---
+    {
+        EffectSchemaTable customSchemas;
+        EffectSchema schemaA;
+        schemaA.effectId = QStringLiteral("custom.a");
+        schemaA.defaultZOrder = 15;
+        schemaA.properties = {EffectPropertySchema::integer(QStringLiteral("level"), 1, 0, 10)};
+        QVERIFY(customSchemas.registerSchema(schemaA));
+
+        EffectSchema schemaB;
+        schemaB.effectId = QStringLiteral("custom.b");
+        schemaB.defaultZOrder = 15;
+        schemaB.properties = {EffectPropertySchema::integer(QStringLiteral("level"), 2, 0, 10)};
+        QVERIFY(customSchemas.registerSchema(schemaB));
+
+        ThemeData theme = ThemeData::create(QStringLiteral("OrderTheme"));
+        EffectStyleData fxA = EffectStyleData::enabled(QStringLiteral("custom.a"));
+        fxA.setProperty(QStringLiteral("level"), 3);
+        EffectStyleData fxB = EffectStyleData::enabled(QStringLiteral("custom.b"));
+        fxB.setProperty(QStringLiteral("level"), 4);
+        theme.addEffect(fxA).addEffect(fxB);
+
+        // ButtonStyle disables A (keeping slot 0), FilledButtonStyle re-enables A with empty config (restores default level=1, stays at slot 0!).
+        theme.add(ButtonStyle().disableEffect(QStringLiteral("custom.a")));
+        theme.add(FilledButtonStyle().addEffect(EffectStyleData::enabled(QStringLiteral("custom.a"))));
+
+        StyleResolveInputV2 input;
+        input.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        input.effectSchemas = &customSchemas;
+        input.globalTheme = theme.snapshot();
+
+        const StyleResolveResultV2 res = StyleResolverV2::resolve(input);
+        QVERIFY(res.ok);
+        QCOMPARE(res.style.resolvedEffects.size(), 2);
+        QCOMPARE(res.style.resolvedEffects.at(0).effectId, QStringLiteral("custom.a"));
+        QCOMPARE(res.style.resolvedEffects.at(0).properties.value(QStringLiteral("level")).toInt(), 1);
+        QCOMPARE(res.style.resolvedEffects.at(1).effectId, QStringLiteral("custom.b"));
+        QCOMPARE(res.style.resolvedEffects.at(1).properties.value(QStringLiteral("level")).toInt(), 4);
+
+        // Remove A from theme (and clear widget overrides), then re-add A -> appends after B -> [B, A].
+        theme.remove<ButtonStyle>();
+        theme.remove<FilledButtonStyle>();
+        QVERIFY(theme.removeEffect(QStringLiteral("custom.a")));
+        theme.addEffect(fxA);
+        input.globalTheme = theme.snapshot();
+
+        const StyleResolveResultV2 readded = StyleResolverV2::resolve(input);
+        QCOMPARE(readded.style.resolvedEffects.size(), 2);
+        QCOMPARE(readded.style.resolvedEffects.at(0).effectId, QStringLiteral("custom.b"));
+        QCOMPARE(readded.style.resolvedEffects.at(1).effectId, QStringLiteral("custom.a"));
+    }
+
+    // --- 5. Shadow unification, handlesShadowBuiltIn, StyleDiffV2 category isolation, and validation ---
+    {
+        ThemeData themeA = ThemeData::create(QStringLiteral("ShadowA"));
+        themeA.add(ShadowStyle().setColor(QColor(Qt::blue)).setBlurRadius(18.0).setOffset(QPoint(2, 4)));
+        themeA.add(GlassStyle().setBlurRadius(12.0));
+
+        ThemeData themeB = ThemeData::create(QStringLiteral("ShadowB"));
+        themeB.add(ShadowStyle().setColor(QColor(Qt::blue)).setBlurRadius(18.0).setOffset(QPoint(2, 4)));
+        themeB.add(GlassStyle().setBlurRadius(24.0));
+
+        StyleResolveInputV2 regularWidgetInput;
+        regularWidgetInput.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        regularWidgetInput.handlesShadowBuiltIn = false;
+        regularWidgetInput.globalTheme = themeA.snapshot();
+        const StyleResolveResultV2 regularRes = StyleResolverV2::resolve(regularWidgetInput);
+        QVERIFY(regularRes.ok);
+        QVERIFY(regularRes.style.shadow.visible);
+        QCOMPARE(regularRes.style.shadow.blurRadius, 18.0);
+        QCOMPARE(regularRes.style.shadow.offset, QPointF(2.0, 4.0));
+        QVERIFY(regularRes.style.findResolvedEffect(ShadowStyle::staticEffectId()) != nullptr);
+
+        // ShadowWidget host handles built-in protected DropShadowEffect via ResolvedStyleV2::shadow only.
+        StyleResolveInputV2 shadowHostInput = regularWidgetInput;
+        shadowHostInput.handlesShadowBuiltIn = true;
+        shadowHostInput.defaultShadow.visible = true;
+        shadowHostInput.defaultShadow.blurRadius = 14.0;
+        const StyleResolveResultV2 hostResA = StyleResolverV2::resolve(shadowHostInput);
+        QVERIFY(hostResA.ok);
+        QVERIFY(hostResA.style.shadow.visible);
+        QCOMPARE(hostResA.style.shadow.blurRadius, 18.0);
+        QVERIFY(hostResA.style.findResolvedEffect(ShadowStyle::staticEffectId()) == nullptr);
+
+        // Changing ONLY GlassStyle sets Glass category without polluting Effects or Shadow categories.
+        shadowHostInput.globalTheme = themeB.snapshot();
+        const StyleResolveResultV2 hostResB = StyleResolverV2::resolve(shadowHostInput);
+        const StyleDiffV2 glassOnlyDiff = StyleDiffV2::compute(hostResA.style, hostResB.style);
+        QVERIFY(!glassOnlyDiff.isEmpty());
+        QVERIFY(glassOnlyDiff.categories.testFlag(StyleChangeCategory::Glass));
+        QVERIFY(!glassOnlyDiff.categories.testFlag(StyleChangeCategory::Effects));
+        QVERIFY(!glassOnlyDiff.categories.testFlag(StyleChangeCategory::Shadow));
+
+        ResolvedStyleV2 replay = hostResA.style;
+        glassOnlyDiff.applyTo(replay);
+        QCOMPARE(replay, hostResB.style);
+
+        // Disabling ShadowStyle overrides enabled defaultShadow and marks Shadow | Geometry categories.
+        ThemeData themeNoShadow = themeB;
+        themeNoShadow.disable<ShadowStyle>();
+        shadowHostInput.globalTheme = themeNoShadow.snapshot();
+        const StyleResolveResultV2 hostDisabledShadow = StyleResolverV2::resolve(shadowHostInput);
+        QVERIFY(!hostDisabledShadow.style.shadow.visible);
+        const StyleDiffV2 shadowDiff = StyleDiffV2::compute(hostResB.style, hostDisabledShadow.style);
+        QVERIFY(shadowDiff.categories.testFlag(StyleChangeCategory::Shadow));
+        QVERIFY(shadowDiff.categories.testFlag(StyleChangeCategory::Geometry));
+        QVERIFY(!shadowDiff.categories.testFlag(StyleChangeCategory::Effects));
+
+        // Interactive state queries never alter static resolved effects.
+        const auto effectsBeforeQuery = hostResA.style.resolvedEffects;
+        const auto glassBeforeQuery = hostResA.style.glass;
+        Q_UNUSED(hostResA.style.backgroundFill(StyleState::Hover));
+        Q_UNUSED(hostResA.style.backgroundFill(StyleState::Checked | StyleState::Pressed));
+        Q_UNUSED(hostResA.style.backgroundFill(StyleState::Disabled));
+        QCOMPARE(hostResA.style.resolvedEffects, effectsBeforeQuery);
+        QCOMPARE(hostResA.style.glass, glassBeforeQuery);
+
+        // Snapshot validation catches out-of-range glass and visual effect properties.
+        ThemeData invalidTheme = ThemeData::create(QStringLiteral("InvalidEffects"));
+        invalidTheme.add(GlassStyle().setBlurRadius(999.0).setDownsampleRatio(0.01));
+        invalidTheme.add(SheenStyle().setDuration(10));
+        invalidTheme.add(FilledButtonStyle().add(SpotlightStyle().setRadius(2.0)));
+        const QVector<StyleValidationError> validationErrors =
+            StyleResolverV2::validateSnapshot(*invalidTheme.snapshot());
+        QVERIFY(validationErrors.size() >= 4);
+    }
+
+    // --- 6. D-034: Built-in shadow preserves Qt::Edges, fractional blurRadius and QPointF offset ---
+    {
+        const Qt::Edges leftBottom = Qt::LeftEdge | Qt::BottomEdge;
+        const Qt::Edges rightTop = Qt::RightEdge | Qt::TopEdge;
+
+        ThemeData shadowFrac = ThemeData::create(QStringLiteral("ShadowFrac"));
+        shadowFrac.add(ShadowStyle()
+                           .setColor(QColor(12, 24, 36, 180))
+                           .setBlurRadius(12.2)
+                           .setOffset(QPointF(1.5, 2.5))
+                           .setEdges(leftBottom));
+
+        StyleResolveInputV2 genericIn;
+        genericIn.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        genericIn.handlesShadowBuiltIn = false;
+        genericIn.globalTheme = shadowFrac.snapshot();
+        const StyleResolveResultV2 genericRes = StyleResolverV2::resolve(genericIn);
+        QVERIFY(genericRes.ok);
+
+        StyleResolveInputV2 hostIn = genericIn;
+        hostIn.handlesShadowBuiltIn = true;
+        const StyleResolveResultV2 hostRes = StyleResolverV2::resolve(hostIn);
+        QVERIFY(hostRes.ok);
+
+        // Built-in shadow and generic VisualEffect carry identical full-fidelity parameters.
+        const ResolvedEffect* genericShadow = genericRes.style.findResolvedEffect(ShadowStyle::staticEffectId());
+        QVERIFY(genericShadow != nullptr);
+        QVERIFY(hostRes.style.findResolvedEffect(ShadowStyle::staticEffectId()) == nullptr);
+        QVERIFY(hostRes.style.shadow.visible);
+        QCOMPARE(hostRes.style.shadow.color, genericShadow->properties.value(QStringLiteral("color")).value<QColor>());
+        QVERIFY(qFuzzyCompare(hostRes.style.shadow.blurRadius, 12.2));
+        QVERIFY(qFuzzyCompare(genericShadow->properties.value(QStringLiteral("blurRadius")).toDouble(), 12.2));
+        QCOMPARE(hostRes.style.shadow.offset, QPointF(1.5, 2.5));
+        QCOMPARE(genericShadow->properties.value(QStringLiteral("offset")).toPointF(), QPointF(1.5, 2.5));
+        QCOMPARE(hostRes.style.shadow.edges, leftBottom);
+        QCOMPARE(Qt::Edges(genericShadow->properties.value(QStringLiteral("edges")).toInt()), leftBottom);
+
+        // Edge-only change invalidates both Shadow and Geometry and replays losslessly.
+        ThemeData shadowEdgesChanged = ThemeData::create(QStringLiteral("ShadowEdges"));
+        shadowEdgesChanged.add(ShadowStyle()
+                                   .setColor(QColor(12, 24, 36, 180))
+                                   .setBlurRadius(12.2)
+                                   .setOffset(QPointF(1.5, 2.5))
+                                   .setEdges(rightTop));
+        hostIn.globalTheme = shadowEdgesChanged.snapshot();
+        const StyleResolveResultV2 edgeRes = StyleResolverV2::resolve(hostIn);
+        QVERIFY(hostRes.style != edgeRes.style);
+        const StyleDiffV2 edgeDiff = StyleDiffV2::compute(hostRes.style, edgeRes.style);
+        QVERIFY(!edgeDiff.isEmpty());
+        QVERIFY(edgeDiff.shadowChanged);
+        QVERIFY(edgeDiff.categories.testFlag(StyleChangeCategory::Shadow));
+        QVERIFY(edgeDiff.categories.testFlag(StyleChangeCategory::Geometry));
+        ResolvedStyleV2 replay = hostRes.style;
+        edgeDiff.applyTo(replay);
+        QCOMPARE(replay, edgeRes.style);
+        QCOMPARE(replay.shadow.edges, rightTop);
+
+        // Fractional blurRadius-only change (12.2 -> 12.6) marks Shadow | Geometry.
+        ThemeData shadowRadiusChanged = ThemeData::create(QStringLiteral("ShadowRadius"));
+        shadowRadiusChanged.add(ShadowStyle()
+                                    .setColor(QColor(12, 24, 36, 180))
+                                    .setBlurRadius(12.6)
+                                    .setOffset(QPointF(1.5, 2.5))
+                                    .setEdges(leftBottom));
+        hostIn.globalTheme = shadowRadiusChanged.snapshot();
+        const StyleResolveResultV2 radiusRes = StyleResolverV2::resolve(hostIn);
+        const StyleDiffV2 radiusDiff = StyleDiffV2::compute(hostRes.style, radiusRes.style);
+        QVERIFY(radiusDiff.shadowChanged);
+        QVERIFY(radiusDiff.categories.testFlag(StyleChangeCategory::Shadow));
+        QVERIFY(radiusDiff.categories.testFlag(StyleChangeCategory::Geometry));
+
+        // Fractional offset-only change (1.5 -> 1.75) marks Shadow | Geometry.
+        ThemeData shadowOffsetChanged = ThemeData::create(QStringLiteral("ShadowOffset"));
+        shadowOffsetChanged.add(ShadowStyle()
+                                    .setColor(QColor(12, 24, 36, 180))
+                                    .setBlurRadius(12.2)
+                                    .setOffset(QPointF(1.75, 2.5))
+                                    .setEdges(leftBottom));
+        hostIn.globalTheme = shadowOffsetChanged.snapshot();
+        const StyleResolveResultV2 offsetRes = StyleResolverV2::resolve(hostIn);
+        const StyleDiffV2 offsetDiff = StyleDiffV2::compute(hostRes.style, offsetRes.style);
+        QVERIFY(offsetDiff.shadowChanged);
+        QVERIFY(offsetDiff.categories.testFlag(StyleChangeCategory::Shadow));
+        QVERIFY(offsetDiff.categories.testFlag(StyleChangeCategory::Geometry));
+
+        // Color-only change marks Shadow WITHOUT Geometry.
+        ThemeData shadowColorChanged = ThemeData::create(QStringLiteral("ShadowColor"));
+        shadowColorChanged.add(ShadowStyle()
+                                   .setColor(QColor(Qt::red))
+                                   .setBlurRadius(12.2)
+                                   .setOffset(QPointF(1.5, 2.5))
+                                   .setEdges(leftBottom));
+        hostIn.globalTheme = shadowColorChanged.snapshot();
+        const StyleResolveResultV2 colorRes = StyleResolverV2::resolve(hostIn);
+        const StyleDiffV2 colorDiff = StyleDiffV2::compute(hostRes.style, colorRes.style);
+        QVERIFY(colorDiff.shadowChanged);
+        QVERIFY(colorDiff.categories.testFlag(StyleChangeCategory::Shadow));
+        QVERIFY(!colorDiff.categories.testFlag(StyleChangeCategory::Geometry));
+    }
+
+    // --- 7. D-035: GlassPatch & V1 StyleResolver preserve blurAlgorithm/blurOutput instance overrides ---
+    {
+        ThemePtr themeAlgA = Theme::lightBuilder()
+            .setId(QStringLiteral("glass-alg-a"))
+            .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
+                r.glass().enabled = true;
+                r.glass().blurRadius = 12.0;
+                r.glass().blurAlgorithm = GlassStyle::BlurAlgorithm::OptimizedGaussian;
+                r.glass().blurOutput = GlassStyle::BlurOutput::FullResolution;
+            })
+            .build();
+        ThemePtr themeAlgB = Theme::darkBuilder()
+            .setId(QStringLiteral("glass-alg-b"))
+            .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
+                r.glass().enabled = true;
+                r.glass().blurRadius = 24.0;
+                r.glass().blurAlgorithm = GlassStyle::BlurAlgorithm::OriginalGaussian;
+                r.glass().blurOutput = GlassStyle::BlurOutput::FullResolution;
+            })
+            .build();
+        QVERIFY(themeAlgA != nullptr);
+        QVERIFY(themeAlgB != nullptr);
+
+        StyleResolveInput in;
+        in.target = StyleSelector::make(QStringLiteral("button"));
+        in.globalTheme = themeAlgA;
+        in.explicitOverrides.glass().blurAlgorithm = GlassStyle::BlurAlgorithm::BoxGaussian;
+        in.explicitOverrides.glass().blurOutput = GlassStyle::BlurOutput::SampledResolution;
+
+        const StyleResolveResult resA = StyleResolver::resolve(in);
+        QVERIFY(resA.ok);
+        QCOMPARE(resA.style.glass.blurRadius, 12.0);
+        QCOMPARE(resA.style.glass.blurAlgorithm, GlassStyle::BlurAlgorithm::BoxGaussian);
+        QCOMPARE(resA.style.glass.blurOutput, GlassStyle::BlurOutput::SampledResolution);
+
+        // Switching themes keeps explicit blurAlgorithm/blurOutput overrides while inheriting blurRadius.
+        in.globalTheme = themeAlgB;
+        const StyleResolveResult resB = StyleResolver::resolve(in);
+        QVERIFY(resB.ok);
+        QCOMPARE(resB.style.glass.blurRadius, 24.0);
+        QCOMPARE(resB.style.glass.blurAlgorithm, GlassStyle::BlurAlgorithm::BoxGaussian);
+        QCOMPARE(resB.style.glass.blurOutput, GlassStyle::BlurOutput::SampledResolution);
+
+        // Clearing overrides back to Inherit restores theme B's algorithm and output.
+        in.explicitOverrides.glass().blurAlgorithm = StylePatchValue<GlassStyle::BlurAlgorithm>::inherit();
+        in.explicitOverrides.glass().blurOutput = StylePatchValue<GlassStyle::BlurOutput>::inherit();
+        const StyleResolveResult resRestored = StyleResolver::resolve(in);
+        QVERIFY(resRestored.ok);
+        QCOMPARE(resRestored.style.glass.blurAlgorithm, GlassStyle::BlurAlgorithm::OriginalGaussian);
+        QCOMPARE(resRestored.style.glass.blurOutput, GlassStyle::BlurOutput::FullResolution);
+    }
+
+    // --- 8. D-038: Unified typed/int/string enum validation for BlurAlgorithm & BlurOutput ---
+    {
+        const auto badAlg = static_cast<GlassStyle::BlurAlgorithm>(99);
+        const auto badOut = static_cast<GlassStyle::BlurOutput>(7);
+
+        GlassStyle::BlurAlgorithm parsedAlg = GlassStyle::BlurAlgorithm::BoxGaussian;
+        GlassStyle::BlurOutput parsedOut = GlassStyle::BlurOutput::SampledResolution;
+
+        // Invalid values rejected consistently across typed enum, integer, string, bool, and double inputs.
+        QVERIFY(!GlassStyle::isValidBlurAlgorithm(badAlg));
+        QVERIFY(!GlassStyle::isValidBlurOutput(badOut));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QVariant::fromValue(badAlg), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QVariant(99), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QVariant(-1), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QStringLiteral("UnknownAlg"), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QVariant(true), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurAlgorithm(QVariant(1.5), parsedAlg));
+        QVERIFY(!GlassStyle::parseBlurOutput(QVariant::fromValue(badOut), parsedOut));
+        QVERIFY(!GlassStyle::parseBlurOutput(QVariant(7), parsedOut));
+        QVERIFY(!GlassStyle::parseBlurOutput(QVariant(-1), parsedOut));
+        QVERIFY(!GlassStyle::parseBlurOutput(QStringLiteral("HalfResolution"), parsedOut));
+
+        // Valid Auto and SimdGaussian values succeed across all three representations.
+        QVERIFY(GlassStyle::parseBlurAlgorithm(QVariant::fromValue(GlassStyle::BlurAlgorithm::Auto), parsedAlg));
+        QCOMPARE(parsedAlg, GlassStyle::BlurAlgorithm::Auto);
+        QVERIFY(GlassStyle::parseBlurAlgorithm(QVariant::fromValue(GlassStyle::BlurAlgorithm::SimdGaussian), parsedAlg));
+        QCOMPARE(parsedAlg, GlassStyle::BlurAlgorithm::SimdGaussian);
+        QVERIFY(GlassStyle::parseBlurAlgorithm(QStringLiteral("SimdGaussian"), parsedAlg));
+        QCOMPARE(parsedAlg, GlassStyle::BlurAlgorithm::SimdGaussian);
+        QVERIFY(GlassStyle::parseBlurAlgorithm(static_cast<int>(GlassStyle::BlurAlgorithm::SimdGaussian), parsedAlg));
+        QCOMPARE(parsedAlg, GlassStyle::BlurAlgorithm::SimdGaussian);
+        QVERIFY(GlassStyle::parseBlurOutput(QVariant::fromValue(GlassStyle::BlurOutput::SampledResolution), parsedOut));
+        QCOMPARE(parsedOut, GlassStyle::BlurOutput::SampledResolution);
+        QVERIFY(GlassStyle::parseBlurOutput(QStringLiteral("FullResolution"), parsedOut));
+        QCOMPARE(parsedOut, GlassStyle::BlurOutput::FullResolution);
+
+        // Fluent styleData() preserves out-of-range typed enum so validateSnapshot() & resolve() report diagnostics.
+        const GlassStyle invalidGlass = GlassStyle().setBlurAlgorithm(badAlg).setBlurOutput(badOut);
+        const EffectStyleData encoded = invalidGlass.styleData();
+        QVERIFY(encoded.hasProperty(QStringLiteral("blurAlgorithm")));
+        QVERIFY(encoded.hasProperty(QStringLiteral("blurOutput")));
+        QVERIFY(encoded.property(QStringLiteral("blurAlgorithm")).toString() != QLatin1String("Auto"));
+        QVERIFY(encoded.property(QStringLiteral("blurOutput")).toString() != QLatin1String("FullResolution"));
+
+        ThemeData badEnumTheme = ThemeData::create(QStringLiteral("BadGlassEnum"));
+        badEnumTheme.add(invalidGlass);
+        const QVector<StyleValidationError> enumErrors =
+            StyleResolverV2::validateSnapshot(*badEnumTheme.snapshot());
+        QCOMPARE(enumErrors.size(), 2);
+        QCOMPARE(enumErrors.at(0).field, QStringLiteral("effects.glass.blurAlgorithm"));
+        QCOMPARE(enumErrors.at(1).field, QStringLiteral("effects.glass.blurOutput"));
+
+        StyleResolveInputV2 badIn;
+        badIn.typeChain = QStringList{QStringLiteral("Button")};
+        badIn.globalTheme = badEnumTheme.snapshot();
+        const StyleResolveResultV2 badRes = StyleResolverV2::resolve(badIn);
+        QVERIFY(!badRes.ok);
+        QCOMPARE(badRes.errors.size(), 2);
     }
 }
 

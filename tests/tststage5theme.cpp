@@ -716,7 +716,7 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
 
         const auto lockDefaultGlass = [](SurfaceEffects* fx) {
             fx->setGlassEnabled(false);
-            fx->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+            fx->setGlass([](GlassStyle& g) { g.setBlurRadius(6.0); });
         };
         lockDefaultGlass(lazyTag.effects());
         lockDefaultGlass(lazySw.effects());
@@ -756,7 +756,7 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
     showOffscreen(&hiddenTag);
     hiddenTag.hide();
     ctx.themeManager().setTheme(theme2);
-    hiddenTag.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    hiddenTag.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(6.0); });
     QVERIFY(!hiddenTag.effects()->hasGlass());
     hiddenTag.effects()->setGlassEnabled(true);
     QVERIFY(hiddenTag.effects()->hasGlass());
@@ -2000,7 +2000,7 @@ void Stage5ThemeTest::previewWorkerEffectDefaultsAndResetPreserveThemeInheritanc
     QCOMPARE(btn->effects()->glassStyle().tint, tintA);
 
     // 2. Edit ONLY sheenColor (red) and glassBlurRadius (22), then switch to Theme B.
-    //    Preview keeps red & 22 while inheriting duration=900 & tint=tintB; exported C++ uses setProperty + GlassPatch.
+    //    Preview keeps red & 22 while inheriting duration=900 & tint=tintB; exported C++ uses setProperty + GlassStyle callback.
     QJsonObject editedProps;
     editedProps.insert(QStringLiteral("sheenColor"), QColor(Qt::red).name(QColor::HexArgb));
     editedProps.insert(QStringLiteral("glassBlurRadius"), 22.0);
@@ -2009,9 +2009,9 @@ void Stage5ThemeTest::previewWorkerEffectDefaultsAndResetPreserveThemeInheritanc
     const QString exportedCpp = reply.value(QStringLiteral("code")).toObject().value(QStringLiteral("cpp")).toString();
     QVERIFY(exportedCpp.contains(QStringLiteral("effects()->setProperty<animatedwidgets::SheenEffect>(QStringLiteral(\"color\")")));
     QVERIFY(!exportedCpp.contains(QStringLiteral("add<animatedwidgets::SheenEffect>")));
-    QVERIFY(exportedCpp.contains(QStringLiteral("animatedwidgets::GlassPatch patch;")));
-    QVERIFY(exportedCpp.contains(QStringLiteral("patch.blurRadius = 22;")));
-    QVERIFY(!exportedCpp.contains(QStringLiteral("patch.tint")));
+    QVERIFY(exportedCpp.contains(QStringLiteral("widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {")));
+    QVERIFY(exportedCpp.contains(QStringLiteral("style.setBlurRadius(22);")));
+    QVERIFY(!exportedCpp.contains(QStringLiteral("setTint")));
 
     reply = worker.processPreviewRequest(makeRequest(QStringLiteral("4"), editedProps, themeBJson));
     QCOMPARE(reply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));

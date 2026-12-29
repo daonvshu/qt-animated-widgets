@@ -89,6 +89,8 @@ public:
     void unsuppressThemeEffect(const QString& id);
     void clearSuppressedThemeEffects();
     bool isThemeEffectSuppressed(const QString& id) const;
+    void setEffectProtected(const QString& id, bool isProtected = true);
+    bool isEffectProtected(const QString& id) const;
     bool reorderEffects(const QStringList& themeEffectOrder);
     quint64 effectTopologyVersion() const;
 

@@ -291,7 +291,7 @@ private slots:
     void suppressUpdatesTopologyBeforeSignalAndSurvivesHostDestruction();
     void protectedDropShadowRejectsTemplateAdd();
     void deferredSetPropertyAndSchemaValidationConsistentAcrossWidgets();
-    void glassPatchTokenRefResolvesImmediatelyWhenAlreadyEnabled();
+    void glassSingleFieldLockAndInheritResetWhenAlreadyEnabled();
 };
 
 void TstEffectTheme::effectRegistryBuiltInAndCustom() {
@@ -740,7 +740,7 @@ void TstEffectTheme::glassThemeIntegrationSameValueLockingAndDeferredRefresh() {
     QVERIFY(!button.effects()->isGlassEnabled());
 
     // Same-value locking on default blurRadius (6.0) without allocating GlassSurface before theme enables glass.
-    button.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    button.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(6.0); });
     QVERIFY(!button.effects()->hasGlass());
 
     ctx.themeManager().setTheme(themeGlass1);
@@ -1292,9 +1292,9 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
     showOffscreen(btnGlassLocked);
     QVERIFY(!btnGlassLocked.effects()->hasGlass());
 
-    btnGlassLocked.effects()->setGlass([](GlassPatch& g) { g.blurRadius = 6.0; });
+    btnGlassLocked.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(6.0); });
     QVERIFY(!btnGlassLocked.effects()->hasGlass());
-    btnGlassLocked.effects()->setGlass([](GlassStyle& g) { g.tint = QColor(Qt::red); });
+    btnGlassLocked.effects()->setGlass([](GlassStyle& g) { g.setTint(QColor(Qt::red)); });
     btnGlassLocked.effects()->setGlassEnabled(true);
     QVERIFY(btnGlassLocked.effects()->isGlassEnabled());
     QCOMPARE(btnGlassLocked.effects()->glassStyle().blurRadius, 6.0);
@@ -1968,29 +1968,27 @@ void TstEffectTheme::deferredSetPropertyAndSchemaValidationConsistentAcrossWidge
     }
 }
 
-void TstEffectTheme::glassPatchTokenRefResolvesImmediatelyWhenAlreadyEnabled() {
-    // FX-06: Submitting a GlassPatch containing a TokenRef on an already-enabled glass surface resolves immediately
-    // and stays dynamically bound across subsequent theme switches, while fixed edits remain local.
+void TstEffectTheme::glassSingleFieldLockAndInheritResetWhenAlreadyEnabled() {
+    // S03: Single-field GlassStyle callback edits lock only the touched field, allow other fields to inherit
+    // across theme switches, and restore theme inheritance per field via setXxx(Inherit).
     ThemeContext ctx;
-    const QColor accentA(0x11, 0x22, 0x33, 0xaa);
-    const QColor accentB(0x77, 0x88, 0x99, 0xcc);
-    const QColor initialTint(0x44, 0x55, 0x66, 0x80);
+    const QColor tintA(0x44, 0x55, 0x66, 0x80);
+    const QColor tintB(0x77, 0x88, 0x99, 0xcc);
+    const QColor customTint(0x11, 0x22, 0x33, 0xaa);
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("fx06-a"));
-    builderA.tokens().accent = accentA;
+    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("s03-glass-a"));
     builderA.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
         r.glass().enabled = true;
         r.glass().blurRadius = 12.0;
-        r.glass().tint = initialTint;
+        r.glass().tint = tintA;
     });
     ThemePtr themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::lightBuilder().setId(QStringLiteral("fx06-b"));
-    builderB.tokens().accent = accentB;
+    ThemeBuilder builderB = Theme::lightBuilder().setId(QStringLiteral("s03-glass-b"));
     builderB.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
         r.glass().enabled = true;
-        r.glass().blurRadius = 12.0;
-        r.glass().tint = initialTint;
+        r.glass().blurRadius = 22.0;
+        r.glass().tint = tintB;
     });
     ThemePtr themeB = builderB.build(&ctx.effectSchemas());
 
@@ -2000,24 +1998,25 @@ void TstEffectTheme::glassPatchTokenRefResolvesImmediatelyWhenAlreadyEnabled() {
     showOffscreen(btn);
 
     QVERIFY(btn.effects()->isGlassEnabled());
-    QCOMPARE(btn.effects()->glassStyle().tint, initialTint);
+    QCOMPARE(btn.effects()->glassStyle().blurRadius, 12.0);
+    QCOMPARE(btn.effects()->glassStyle().tint, tintA);
 
-    // Override tint with TokenId::Accent on an already-enabled glass surface -> must resolve immediately!
-    btn.effects()->setGlass([](GlassPatch& g) {
-        g.tint = TokenId::Accent;
+    // Override tint via GlassStyle fluent setter -> blurRadius continues inheriting across theme switches.
+    btn.effects()->setGlass([&](GlassStyle& g) {
+        g.setTint(customTint);
     });
-    QCOMPARE(btn.effects()->glassStyle().tint, accentA);
+    QCOMPARE(btn.effects()->glassStyle().tint, customTint);
 
-    // Switch theme -> token reference follows Theme B.
     ctx.themeManager().setTheme(themeB);
-    QCOMPARE(btn.effects()->glassStyle().tint, accentB);
+    QCOMPARE(btn.effects()->glassStyle().blurRadius, 22.0);
+    QCOMPARE(btn.effects()->glassStyle().tint, customTint);
 
-    // Fixed-value edit still merges locally without losing token-bound tint.
-    btn.effects()->setGlass([](GlassPatch& g) {
-        g.blurRadius = 20.0;
+    // Clearing tint back to Inherit restores Theme B's tint immediately while keeping blurRadius locked if set.
+    btn.effects()->setGlass([](GlassStyle& g) {
+        g.setTint(Inherit).setBlurRadius(18.0);
     });
-    QCOMPARE(btn.effects()->glassStyle().blurRadius, 20.0);
-    QCOMPARE(btn.effects()->glassStyle().tint, accentB);
+    QCOMPARE(btn.effects()->glassStyle().tint, tintB);
+    QCOMPARE(btn.effects()->glassStyle().blurRadius, 18.0);
 }
 
 QTEST_MAIN(TstEffectTheme)

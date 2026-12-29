@@ -19,6 +19,7 @@ struct SurfacePipeline::Private {
         std::unique_ptr<VisualEffect> effect;
         EffectOwnership ownership = EffectOwnership::ExplicitOwned;
         ThemeEffectOrigin origin;
+        bool attached = false;
     };
 
     struct DispatchGuard {
@@ -46,6 +47,16 @@ struct SurfacePipeline::Private {
         : m_owner(owner)
         , m_host(host)
     {
+    }
+
+    Entry* findEntryByPointer(const VisualEffect* effect) {
+        if (!effect)
+            return nullptr;
+        for (Entry& item : m_effects) {
+            if (item.effect.get() == effect)
+                return &item;
+        }
+        return nullptr;
     }
 
     bool isRegistered(const VisualEffect* effect) const {
@@ -78,26 +89,27 @@ struct SurfacePipeline::Private {
         return nullptr;
     }
 
-    void retireEffect(std::unique_ptr<VisualEffect> effect) {
+    void retireEffect(std::unique_ptr<VisualEffect> effect, bool wasAttached) {
         if (!effect)
             return;
 
+        QPointer<SurfacePipeline> self(m_owner);
         effect->disconnect(m_owner);
-        if (m_host)
+        if (wasAttached && m_host)
             effect->detachHost(m_host);
 
-        if (m_dispatchDepth > 0)
+        if (self && m_dispatchDepth > 0)
             m_retiredEffects.push_back(std::move(effect));
     }
 
     void syncHostHooks() {
-        if (!m_host)
+        if (!m_host || m_destroying)
             return;
 
         bool anyEnabled = false;
         bool anyWantsHover = false;
         for (const Entry& item : m_effects) {
-            if (!item.effect || !item.effect->isEnabled())
+            if (!item.effect || !item.attached || !item.effect->isEnabled())
                 continue;
             anyEnabled = true;
             if (item.effect->wantsHoverEvents())
@@ -123,6 +135,8 @@ struct SurfacePipeline::Private {
     }
 
     void emitEffectsChangedDeferred(bool notifySurface) {
+        if (m_destroying)
+            return;
         if (m_batchDepth > 0) {
             m_batchEffectsChanged = true;
             if (notifySurface)
@@ -138,6 +152,8 @@ struct SurfacePipeline::Private {
     }
 
     GlassSurface* resolveGlass(bool createIfMissing) const {
+        if (m_destroying)
+            return nullptr;
         if (!m_ownedGlass && createIfMissing && m_host) {
             m_ownedGlass = std::make_unique<GlassSurface>(m_host, m_owner);
             if (m_glassInitializer)
@@ -148,38 +164,62 @@ struct SurfacePipeline::Private {
 
     VisualEffect* insertEffect(std::unique_ptr<VisualEffect> effect, EffectOwnership ownership,
                                bool bumpTopology, ThemeEffectOrigin origin = {}) {
-        if (!effect)
+        if (!effect || m_destroying)
             return nullptr;
 
+        const QString id = effect->effectId();
+        if (ownership == EffectOwnership::ThemeManaged && !id.isEmpty() && m_protectedEffects.contains(id))
+            return nullptr;
+
+        QPointer<SurfacePipeline> self(m_owner);
         DispatchGuard guard(this);
 
         effect->setParent(nullptr);
+        VisualEffect* raw = effect.get();
+        QPointer<VisualEffect> added(raw);
         bool replaced = false;
-        const QString id = effect->effectId();
+        std::unique_ptr<VisualEffect> previous;
+        bool previousAttached = false;
         if (!id.isEmpty()) {
-            for (auto it = m_effects.begin(); it != m_effects.end(); ++it) {
-                if (it->effect && it->effect->effectId() == id) {
+            for (Entry& existing : m_effects) {
+                if (existing.effect && existing.effect->effectId() == id) {
                     if (ownership == EffectOwnership::ThemeManaged
-                        && it->ownership == EffectOwnership::ExplicitOwned) {
+                        && existing.ownership == EffectOwnership::ExplicitOwned) {
                         return nullptr;
                     }
-                    std::unique_ptr<VisualEffect> previous = std::move(it->effect);
-                    m_effects.erase(it);
-                    retireEffect(std::move(previous));
+                    previous = std::move(existing.effect);
+                    previousAttached = existing.attached;
+                    existing.effect = std::move(effect);
+                    existing.ownership = ownership;
+                    existing.origin = origin;
+                    existing.attached = false;
                     replaced = true;
                     break;
                 }
             }
         }
 
-        VisualEffect* raw = effect.get();
-        QPointer<VisualEffect> added(raw);
-        const bool shouldRepaint = replaced || raw->isEnabled();
-        m_effects.push_back(Entry{std::move(effect), ownership, origin});
+        if (!replaced)
+            m_effects.push_back(Entry{std::move(effect), ownership, origin, false});
         if (bumpTopology)
             ++m_effectTopologyVersion;
 
+        if (previous) {
+            retireEffect(std::move(previous), previousAttached);
+            if (!self)
+                return nullptr;
+        }
+
+        // Stop if a reentrant detachHost callback removed, replaced, or destroyed the newly inserted effect.
+        Entry* currentEntry = findEntryByPointer(added.data());
+        if (!added || !currentEntry)
+            return nullptr;
+
+        const bool shouldRepaint = replaced || raw->isEnabled();
+
         QObject::connect(raw, &VisualEffect::changed, m_owner, [this] {
+            if (m_destroying)
+                return;
             if (m_batchDepth > 0) {
                 m_batchEffectsChanged = true;
                 return;
@@ -189,6 +229,8 @@ struct SurfacePipeline::Private {
             emit m_owner->effectsChanged();
         });
         QObject::connect(raw, &VisualEffect::updated, m_owner, [this] {
+            if (m_destroying)
+                return;
             if (m_batchDepth > 0) {
                 m_batchSurfaceChanged = true;
                 return;
@@ -196,10 +238,13 @@ struct SurfacePipeline::Private {
             emit m_owner->updated();
         });
 
-        if (m_host)
+        if (m_host) {
+            currentEntry->attached = true;
             raw->attachHost(m_host);
+            if (!self || !added || !isRegistered(added.data()))
+                return nullptr;
+        }
 
-        QPointer<SurfacePipeline> self(m_owner);
         emitEffectsChangedDeferred(shouldRepaint);
         if (!self)
             return nullptr;
@@ -215,6 +260,7 @@ struct SurfacePipeline::Private {
     GlassInitializer m_glassInitializer;
     std::vector<Entry> m_effects;
     QSet<QString> m_suppressedThemeEffects;
+    QSet<QString> m_protectedEffects;
     quint64 m_effectTopologyVersion = 1;
     mutable std::vector<std::unique_ptr<VisualEffect>> m_retiredEffects;
     mutable int m_dispatchDepth = 0;
@@ -222,6 +268,7 @@ struct SurfacePipeline::Private {
     bool m_batchEffectsChanged = false;
     bool m_batchSurfaceChanged = false;
     bool m_filterInstalled = false;
+    bool m_destroying = false;
 };
 
 SurfacePipeline::BatchGuard::BatchGuard(SurfacePipeline* pipeline)
@@ -270,19 +317,28 @@ SurfacePipeline::~SurfacePipeline() {
     if (!d)
         return;
 
+    d->m_destroying = true;
+
     if (d->m_host && d->m_filterInstalled) {
         d->m_host->removeEventFilter(this);
         d->m_filterInstalled = false;
     }
 
-    for (auto& item : d->m_effects) {
-        if (item.effect) {
+    // Move active entries out before invoking virtual detachHost() callbacks so reentrant
+    // removeEffect(), clearEffects(), or addEffect() cannot invalidate iteration or double-detach.
+    std::vector<Private::Entry> active;
+    active.swap(d->m_effects);
+
+    for (auto& item : active) {
+        if (item.effect)
             item.effect->disconnect(this);
-            if (d->m_host)
-                item.effect->detachHost(d->m_host);
-        }
     }
-    d->m_effects.clear();
+
+    for (auto& item : active) {
+        if (item.effect && item.attached && d->m_host)
+            item.effect->detachHost(d->m_host);
+    }
+    active.clear();
     d->m_retiredEffects.clear();
 }
 
@@ -324,12 +380,15 @@ bool SurfacePipeline::removeEffect(const QString& id) {
 
     for (auto it = d->m_effects.begin(); it != d->m_effects.end(); ++it) {
         if (it->effect && it->effect->effectId() == id) {
+            QPointer<SurfacePipeline> self(this);
             Private::DispatchGuard guard(d.data());
             std::unique_ptr<VisualEffect> removed = std::move(it->effect);
+            const bool wasAttached = it->attached;
             d->m_effects.erase(it);
             ++d->m_effectTopologyVersion;
-            d->retireEffect(std::move(removed));
-            d->emitEffectsChangedDeferred(true);
+            d->retireEffect(std::move(removed), wasAttached);
+            if (self)
+                d->emitEffectsChangedDeferred(true);
             return true;
         }
     }
@@ -337,7 +396,7 @@ bool SurfacePipeline::removeEffect(const QString& id) {
 }
 
 bool SurfacePipeline::removeThemeManagedEffect(const QString& id) {
-    if (id.isEmpty())
+    if (id.isEmpty() || d->m_protectedEffects.contains(id))
         return false;
 
     for (auto it = d->m_effects.begin(); it != d->m_effects.end(); ++it) {
@@ -345,11 +404,14 @@ bool SurfacePipeline::removeThemeManagedEffect(const QString& id) {
             if (it->ownership != EffectOwnership::ThemeManaged)
                 return false;
 
+            QPointer<SurfacePipeline> self(this);
             Private::DispatchGuard guard(d.data());
             std::unique_ptr<VisualEffect> removed = std::move(it->effect);
+            const bool wasAttached = it->attached;
             d->m_effects.erase(it);
-            d->retireEffect(std::move(removed));
-            d->emitEffectsChangedDeferred(true);
+            d->retireEffect(std::move(removed), wasAttached);
+            if (self)
+                d->emitEffectsChangedDeferred(true);
             return true;
         }
     }
@@ -359,7 +421,8 @@ bool SurfacePipeline::removeThemeManagedEffect(const QString& id) {
 bool SurfacePipeline::clearThemeManagedEffects() {
     bool hasThemeManaged = false;
     for (const Private::Entry& item : d->m_effects) {
-        if (item.effect && item.ownership == EffectOwnership::ThemeManaged) {
+        if (item.effect && item.ownership == EffectOwnership::ThemeManaged
+            && !d->m_protectedEffects.contains(item.effect->effectId())) {
             hasThemeManaged = true;
             break;
         }
@@ -367,24 +430,31 @@ bool SurfacePipeline::clearThemeManagedEffects() {
     if (!hasThemeManaged)
         return false;
 
+    QPointer<SurfacePipeline> self(this);
     Private::DispatchGuard guard(d.data());
-    std::vector<std::unique_ptr<VisualEffect>> removed;
+    std::vector<Private::Entry> removed;
     std::vector<Private::Entry> kept;
     kept.reserve(d->m_effects.size());
 
     for (Private::Entry& item : d->m_effects) {
-        if (item.effect && item.ownership == EffectOwnership::ThemeManaged)
-            removed.push_back(std::move(item.effect));
-        else
+        if (item.effect && item.ownership == EffectOwnership::ThemeManaged
+            && !d->m_protectedEffects.contains(item.effect->effectId())) {
+            removed.push_back(std::move(item));
+        } else {
             kept.push_back(std::move(item));
+        }
     }
 
     d->m_effects.swap(kept);
     ++d->m_effectTopologyVersion;
-    for (auto& effect : removed)
-        d->retireEffect(std::move(effect));
+    for (auto& item : removed) {
+        if (!self)
+            return true;
+        d->retireEffect(std::move(item.effect), item.attached);
+    }
 
-    d->emitEffectsChangedDeferred(true);
+    if (self)
+        d->emitEffectsChangedDeferred(true);
     return true;
 }
 
@@ -392,14 +462,19 @@ void SurfacePipeline::clearEffects() {
     if (d->m_effects.empty())
         return;
 
+    QPointer<SurfacePipeline> self(this);
     Private::DispatchGuard guard(d.data());
     std::vector<Private::Entry> removed;
     removed.swap(d->m_effects);
     ++d->m_effectTopologyVersion;
-    for (auto& item : removed)
-        d->retireEffect(std::move(item.effect));
+    for (auto& item : removed) {
+        if (!self)
+            return;
+        d->retireEffect(std::move(item.effect), item.attached);
+    }
 
-    d->emitEffectsChangedDeferred(true);
+    if (self)
+        d->emitEffectsChangedDeferred(true);
 }
 
 VisualEffect* SurfacePipeline::effect(const QString& id) const {
@@ -468,7 +543,7 @@ bool SurfacePipeline::takeEffectOwnership(const QString& id) {
 }
 
 void SurfacePipeline::suppressThemeEffect(const QString& id) {
-    if (id.isEmpty())
+    if (id.isEmpty() || d->m_protectedEffects.contains(id))
         return;
     BatchGuard batch(this);
     const bool newlyAdded = !d->m_suppressedThemeEffects.contains(id);
@@ -492,6 +567,20 @@ void SurfacePipeline::clearSuppressedThemeEffects() {
 
 bool SurfacePipeline::isThemeEffectSuppressed(const QString& id) const {
     return d->m_suppressedThemeEffects.contains(id);
+}
+
+void SurfacePipeline::setEffectProtected(const QString& id, bool isProtected) {
+    const QString trimmed = id.trimmed();
+    if (trimmed.isEmpty())
+        return;
+    if (isProtected)
+        d->m_protectedEffects.insert(trimmed);
+    else
+        d->m_protectedEffects.remove(trimmed);
+}
+
+bool SurfacePipeline::isEffectProtected(const QString& id) const {
+    return !id.isEmpty() && d->m_protectedEffects.contains(id);
 }
 
 bool SurfacePipeline::reorderEffects(const QStringList& themeEffectOrder) {
@@ -560,7 +649,7 @@ void SurfacePipeline::paintPass(QPainter& painter, VisualEffect::RenderPass pass
     QVector<QPointer<VisualEffect>> active;
     active.reserve(static_cast<int>(d->m_effects.size()));
     for (const Private::Entry& item : d->m_effects) {
-        if (item.effect && item.effect->isEnabled() && item.effect->isActive()
+        if (item.effect && (!d->m_host || item.attached) && item.effect->isEnabled() && item.effect->isActive()
             && item.effect->renderPasses().testFlag(pass)) {
             active.push_back(item.effect.get());
         }
@@ -648,7 +737,7 @@ bool SurfacePipeline::eventFilter(QObject* watched, QEvent* event) {
     QVector<QPointer<VisualEffect>> active;
     active.reserve(static_cast<int>(d->m_effects.size()));
     for (const Private::Entry& item : d->m_effects) {
-        if (item.effect && item.effect->isEnabled())
+        if (item.effect && item.attached && item.effect->isEnabled())
             active.push_back(item.effect.get());
     }
 

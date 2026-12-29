@@ -1066,7 +1066,7 @@ void SurfaceFillTest::surfacePipelineArchitecture() {
     QVERIFY(button.effects()->all().isEmpty());
 
     // Setting default values does not eagerly allocate GlassSurface; enabling glass does.
-    button.effects()->setGlass([](GlassPatch& g) { g.blurRadius = GlassStyle{}.blurRadius; });
+    button.effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(GlassStyle{}.blurRadius); });
     QVERIFY(!button.effects()->hasGlass());
     button.effects()->setGlassEnabled(true);
     QVERIFY(button.effects()->hasGlass());

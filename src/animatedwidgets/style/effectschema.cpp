@@ -456,6 +456,56 @@ bool EffectSchemaTable::registerSchema(const EffectSchema& schema, QString* erro
     return true;
 }
 
+const EffectSchemaTable& EffectSchemaTable::builtIn() {
+    static const EffectSchemaTable table = [] {
+        EffectSchemaTable built;
+
+        EffectSchema sheen;
+        sheen.effectId = QStringLiteral("sheen");
+        sheen.defaultZOrder = 20;
+        sheen.properties = {
+            EffectPropertySchema::enumeration(
+                QStringLiteral("trigger"),
+                QStringLiteral("OnHover"),
+                QStringList{QStringLiteral("Manual"), QStringLiteral("OnHover"), QStringLiteral("Loop")},
+                QVector<int>{0, 1, 2}),
+            EffectPropertySchema::color(QStringLiteral("color"), QColor(255, 255, 255, 115)),
+            EffectPropertySchema::real(QStringLiteral("angle"), 25.0, -75.0, 75.0),
+            EffectPropertySchema::real(QStringLiteral("width"), 0.35, 0.05, 1.0),
+            EffectPropertySchema::integer(QStringLiteral("duration"), 750, 50, 10000),
+            EffectPropertySchema::integer(QStringLiteral("interval"), 2200, 0, 60000),
+        };
+        built.registerSchema(sheen);
+
+        EffectSchema spotlight;
+        spotlight.effectId = QStringLiteral("spotlight");
+        spotlight.defaultZOrder = 10;
+        spotlight.properties = {
+            EffectPropertySchema::color(QStringLiteral("color"), QColor(147, 197, 253, 105)),
+            EffectPropertySchema::real(QStringLiteral("radius"), 120.0, 12.0, 600.0),
+            EffectPropertySchema::boolean(QStringLiteral("borderHighlight"), true),
+            EffectPropertySchema::color(QStringLiteral("borderColor"), QColor(191, 219, 254, 185)),
+            EffectPropertySchema::integer(QStringLiteral("fadeDuration"), 220, 0, 3000),
+        };
+        built.registerSchema(spotlight);
+
+        const int allEdges = int(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge);
+        EffectSchema shadow;
+        shadow.effectId = QStringLiteral("animatedwidgets.dropshadow");
+        shadow.defaultZOrder = -100;
+        shadow.properties = {
+            EffectPropertySchema::color(QStringLiteral("color"), QColor(QStringLiteral("#a9acb6"))),
+            EffectPropertySchema::real(QStringLiteral("blurRadius"), 12.0, 0.0, 128.0),
+            EffectPropertySchema::pointF(QStringLiteral("offset"), QPointF()),
+            EffectPropertySchema::flags(QStringLiteral("edges"), allEdges, allEdges),
+        };
+        built.registerSchema(shadow);
+
+        return built;
+    }();
+    return table;
+}
+
 bool EffectSchemaTable::contains(const QString& effectId) const {
     return m_schemas.contains(effectId);
 }

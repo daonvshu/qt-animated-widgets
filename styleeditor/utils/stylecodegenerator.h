@@ -15,6 +15,7 @@ public:
 private:
     struct StatementEntry {
         bool scopedStyle = false;
+        bool wrappedInBraces = true;
         QString header;
         QStringList body;
         QString footer;

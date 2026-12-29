@@ -5,10 +5,10 @@
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/containers/cardbox.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/glass/internal/backdrop.h"
 #include "animatedwidgets/glass/internal/blurprocessor.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/inputs/lineedit.h"
 #include "animatedwidgets/inputs/plaintextedit.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
@@ -111,11 +111,17 @@ void GlassTest::blurAlgorithmsAndColorAdjustment() {
     QCOMPARE(optimized, reference);
     QCOMPARE(optimized.devicePixelRatio(), 1.5);
 
-#ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2
-    const QImage simd = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::SimdGaussian});
+    BlurTimings autoTimings;
+    const QImage autoImg = blur.processProfiled(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::Auto}, autoTimings);
+    QCOMPARE(autoImg, optimized);
+    QCOMPARE(autoImg.devicePixelRatio(), optimized.devicePixelRatio());
+    QCOMPARE(autoTimings.usedAvx2, BlurProcessor::hasSimdGaussianSupport());
+
+    BlurTimings simdTimings;
+    const QImage simd = blur.processProfiled(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::SimdGaussian}, simdTimings);
     QCOMPARE(simd, optimized);
     QCOMPARE(simd.devicePixelRatio(), optimized.devicePixelRatio());
-#endif
+    QCOMPARE(simdTimings.usedAvx2, BlurProcessor::hasSimdGaussianSupport());
 
     const QImage boxed = blur.process(input, {12.0, 0.5, GlassStyle::BlurAlgorithm::BoxGaussian});
     QCOMPARE(boxed.size(), input.size());

@@ -93,6 +93,8 @@ ResolvedGlass PipelineEffectSync::glassToResolved(const GlassStyle& style) {
     resolved.edgeHighlight = style.edgeHighlight;
     resolved.edgeHighlightColor = style.edgeHighlightColor;
     resolved.realtime = style.realtime;
+    resolved.blurAlgorithm = style.blurAlgorithm;
+    resolved.blurOutput = style.blurOutput;
     return resolved;
 }
 
@@ -115,7 +117,15 @@ ResolvedGlass PipelineEffectSync::mergeGlassPatch(ResolvedGlass base, const Glas
     PipelineEffectSyncDetail::applyGlassField(base.edgeHighlightColor, patch.edgeHighlightColor,
                                               defaults.edgeHighlightColor);
     PipelineEffectSyncDetail::applyGlassField(base.realtime, patch.realtime, defaults.realtime);
+    PipelineEffectSyncDetail::applyGlassField(base.blurAlgorithm, patch.blurAlgorithm, defaults.blurAlgorithm);
+    PipelineEffectSyncDetail::applyGlassField(base.blurOutput, patch.blurOutput, defaults.blurOutput);
     return base;
+}
+
+ResolvedGlass PipelineEffectSync::resolveInheritedGlass(const ResolvedGlass& base, const ThemeBinding* binding) {
+    if (!binding)
+        return base;
+    return mergeGlassPatch(base, binding->explicitOverrides().glass());
 }
 
 qreal PipelineEffectSync::clampGlassBlurRadius(double value) {
@@ -149,13 +159,7 @@ qreal PipelineEffectSync::clampGlassHueDegrees(double value) {
 }
 
 ResolvedGlass PipelineEffectSync::sanitizedResolvedGlass(const GlassStyle& style) {
-    ResolvedGlass resolved = glassToResolved(style);
-    resolved.blurRadius = clampGlassBlurRadius(resolved.blurRadius);
-    resolved.downsampleRatio = clampGlassDownsampleRatio(resolved.downsampleRatio);
-    resolved.saturation = clampGlassSaturation(resolved.saturation);
-    resolved.brightness = clampGlassBrightness(resolved.brightness);
-    resolved.hueDegrees = clampGlassHueDegrees(resolved.hueDegrees);
-    return resolved;
+    return style.toResolved();
 }
 
 GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeline, ThemeBinding* binding) {
@@ -241,6 +245,8 @@ bool PipelineEffectSync::applyGlass(SurfacePipeline* pipeline, const ResolvedGla
     nextStyle.edgeHighlight = target.edgeHighlight;
     nextStyle.edgeHighlightColor = target.edgeHighlightColor;
     nextStyle.realtime = target.realtime;
+    nextStyle.blurAlgorithm = target.blurAlgorithm;
+    nextStyle.blurOutput = target.blurOutput;
 
     if (!forceSync && nextStyle == previousStyle)
         return false;
@@ -276,7 +282,7 @@ void PipelineEffectSync::restoreEnabledOverride(const QString& effectId, std::op
 
 void PipelineEffectSync::setEnabledOverride(SurfacePipeline* pipeline, const QString& effectId,
                                             bool enabled, const EffectRegistry& registry) {
-    if (!pipeline || effectId.isEmpty())
+    if (!pipeline || effectId.isEmpty() || pipeline->isEffectProtected(effectId))
         return;
     if (enabled && pipeline->isThemeEffectSuppressed(effectId))
         return;
@@ -311,7 +317,7 @@ void PipelineEffectSync::setEnabledOverride(SurfacePipeline* pipeline, const QSt
 bool PipelineEffectSync::setPropertyOverride(SurfacePipeline* pipeline, const QString& effectId,
                                              const QString& propertyName, const QVariant& value,
                                              const EffectRegistry& registry) {
-    if (!pipeline || effectId.isEmpty() || propertyName.isEmpty())
+    if (!pipeline || effectId.isEmpty() || propertyName.isEmpty() || pipeline->isEffectProtected(effectId))
         return false;
 
     const EffectSchema* schema = registry.schemaTable().find(effectId);
@@ -457,7 +463,7 @@ bool PipelineEffectSync::prepareDeclaredEffects(const SurfacePipeline* pipeline,
     planOut.desiredOrder.reserve(targetEffects.size());
 
     for (const ResolvedEffect& target : targetEffects) {
-        if (pipeline->isThemeEffectSuppressed(target.effectId))
+        if (pipeline->isEffectProtected(target.effectId) || pipeline->isThemeEffectSuppressed(target.effectId))
             continue;
         if (pipeline->effect(target.effectId) && !pipeline->isThemeManagedEffect(target.effectId))
             continue;
@@ -552,7 +558,7 @@ bool PipelineEffectSync::prepareOmittedExistingEffects(const SurfacePipeline* pi
         if (!existing)
             continue;
         const QString id = existing->effectId();
-        if (!pipeline->isThemeManagedEffect(id) || desiredIds.contains(id))
+        if (pipeline->isEffectProtected(id) || !pipeline->isThemeManagedEffect(id) || desiredIds.contains(id))
             continue;
 
         handledExistingIds.insert(id);
@@ -617,7 +623,7 @@ bool PipelineEffectSync::prepareExplicitOnlyEffects(const SurfacePipeline* pipel
             continue;
         if (desiredIds.contains(id) || handledExistingIds.contains(id))
             continue;
-        if (pipeline->isThemeEffectSuppressed(id) || pipeline->effect(id))
+        if (pipeline->isEffectProtected(id) || pipeline->isThemeEffectSuppressed(id) || pipeline->effect(id))
             continue;
 
         const EffectSchema* schema = registry.schemaTable().find(id);

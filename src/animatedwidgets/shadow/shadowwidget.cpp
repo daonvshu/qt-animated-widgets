@@ -5,7 +5,6 @@
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/shadow/internal/shadowsurfacestylepainter.h"
-#include "animatedwidgets/style/glasspatch.h"
 #include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/shadowpatch.h"
 #include "animatedwidgets/theme/effectregistry.h"
@@ -530,8 +529,7 @@ void ShadowWidget::setInheritedGlassBase(const GlassStyle& style) {
                 d->m_themeBinding->scheduleDeferredGlassRefresh();
             return;
         }
-        const ResolvedGlass merged = PipelineEffectSync::mergeGlassPatch(
-            sanitized, d->m_themeBinding->explicitOverrides().glass());
+        const ResolvedGlass merged = PipelineEffectSync::resolveInheritedGlass(sanitized, d->m_themeBinding);
         if (PipelineEffectSync::applyGlass(d->m_pipeline.get(), merged, true) || d->m_effects->glassStyle() != previousGlass)
             onThemeGlassChanged();
         return;

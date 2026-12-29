@@ -204,6 +204,28 @@ public:
         return true;
     }
 
+    static bool convert(const QVariant& raw, GlassStyle::BlurAlgorithm* out, QString* error) {
+        GlassStyle::BlurAlgorithm parsed = GlassStyle::defaultBlurAlgorithm();
+        if (!GlassStyle::parseBlurAlgorithm(raw, parsed)) {
+            if (error)
+                *error = QStringLiteral("Expected valid GlassStyle::BlurAlgorithm token");
+            return false;
+        }
+        *out = parsed;
+        return true;
+    }
+
+    static bool convert(const QVariant& raw, GlassStyle::BlurOutput* out, QString* error) {
+        GlassStyle::BlurOutput parsed = GlassStyle::BlurOutput::FullResolution;
+        if (!GlassStyle::parseBlurOutput(raw, parsed)) {
+            if (error)
+                *error = QStringLiteral("Expected valid GlassStyle::BlurOutput token");
+            return false;
+        }
+        *out = parsed;
+        return true;
+    }
+
     static bool convert(const QVariant& raw, QVariant* out, QString* error) {
         if (!raw.isValid()) {
             if (error)
@@ -281,6 +303,24 @@ public:
             || !std::isfinite(fill.center().y())) {
             if (error)
                 *error = QStringLiteral("SurfaceFill numeric parameters must be finite");
+            return false;
+        }
+        return true;
+    }
+
+    static bool checkConstraint(GlassStyle::BlurAlgorithm value, FieldConstraint, QString* error) {
+        if (!GlassStyle::isValidBlurAlgorithm(value)) {
+            if (error)
+                *error = QStringLiteral("Invalid GlassStyle::BlurAlgorithm enum value");
+            return false;
+        }
+        return true;
+    }
+
+    static bool checkConstraint(GlassStyle::BlurOutput value, FieldConstraint, QString* error) {
+        if (!GlassStyle::isValidBlurOutput(value)) {
+            if (error)
+                *error = QStringLiteral("Invalid GlassStyle::BlurOutput enum value");
             return false;
         }
         return true;
@@ -592,6 +632,16 @@ public:
             defaults ? &defaults->glass.realtime : nullptr,
             current ? &current->glass.realtime : nullptr,
             FieldConstraint::None, ctx, selector, QStringLiteral("glass.realtime"), requireTokens);
+        FieldProcessor::processField(
+            glass.blurAlgorithm,
+            defaults ? &defaults->glass.blurAlgorithm : nullptr,
+            current ? &current->glass.blurAlgorithm : nullptr,
+            FieldConstraint::None, ctx, selector, QStringLiteral("glass.blurAlgorithm"), requireTokens);
+        FieldProcessor::processField(
+            glass.blurOutput,
+            defaults ? &defaults->glass.blurOutput : nullptr,
+            current ? &current->glass.blurOutput : nullptr,
+            FieldConstraint::None, ctx, selector, QStringLiteral("glass.blurOutput"), requireTokens);
 
         const ShadowPatch& shadow = rule.shadow();
         FieldProcessor::processField(

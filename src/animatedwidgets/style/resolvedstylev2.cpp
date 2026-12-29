@@ -315,12 +315,28 @@ QEasingCurve::Type ResolvedStyleV2::easingCurve(QEasingCurve::Type fallback) con
         : fallback;
 }
 
+const ResolvedEffect* ResolvedStyleV2::findResolvedEffect(const QString& effectId) const {
+    const int idx = indexOfResolvedEffect(effectId);
+    return idx >= 0 ? &resolvedEffects.at(idx) : nullptr;
+}
+
+int ResolvedStyleV2::indexOfResolvedEffect(const QString& effectId) const {
+    for (int i = 0; i < resolvedEffects.size(); ++i) {
+        if (resolvedEffects.at(i).effectId == effectId)
+            return i;
+    }
+    return -1;
+}
+
 bool ResolvedStyleV2::operator==(const ResolvedStyleV2& other) const {
     if (supportedStates != other.supportedStates
         || !StyleSnapshotUtils::mapsEqual(baseProperties, other.baseProperties)
         || effectiveCoefficients != other.effectiveCoefficients
         || renderer != other.renderer
-        || effects != other.effects) {
+        || effects != other.effects
+        || glass != other.glass
+        || shadow != other.shadow
+        || resolvedEffects != other.resolvedEffects) {
         return false;
     }
 
@@ -348,6 +364,9 @@ bool StyleDiffV2::isEmpty() const {
         && !coefficientsChanged
         && !rendererChanged
         && !effectsChanged
+        && !glassChanged
+        && !shadowChanged
+        && !resolvedEffectsChanged
         && !statePlanChanged;
 }
 
@@ -382,6 +401,33 @@ StyleDiffV2 StyleDiffV2::compute(const ResolvedStyleV2& previous, const Resolved
         diff.effects.reserve(next.effects.size());
         for (const EffectStyleData& effect : next.effects)
             diff.effects.append(effect.detachedCopy());
+    }
+
+    if (previous.glass != next.glass) {
+        diff.glassChanged = true;
+        diff.glass = next.glass;
+        diff.categories |= StyleChangeCategory::Glass;
+    }
+
+    if (previous.shadow != next.shadow) {
+        diff.shadowChanged = true;
+        diff.shadow = next.shadow;
+        diff.categories |= StyleChangeCategory::Shadow;
+        if (previous.shadow.affectsGeometryComparedTo(next.shadow))
+            diff.categories |= StyleChangeCategory::Geometry;
+    }
+
+    if (previous.resolvedEffects != next.resolvedEffects) {
+        diff.resolvedEffectsChanged = true;
+        diff.resolvedEffects.reserve(next.resolvedEffects.size());
+        for (const ResolvedEffect& effect : next.resolvedEffects) {
+            ResolvedEffect copy;
+            copy.effectId = StyleSnapshotUtils::detachedString(effect.effectId);
+            copy.enabled = effect.enabled;
+            copy.zOrder = effect.zOrder;
+            copy.properties = StyleSnapshotUtils::detachedMap(effect.properties);
+            diff.resolvedEffects.append(std::move(copy));
+        }
         diff.categories |= StyleChangeCategory::Effects;
     }
 
@@ -513,6 +559,25 @@ void StyleDiffV2::applyTo(ResolvedStyleV2& target) const {
         target.effects.reserve(effects.size());
         for (const EffectStyleData& effect : effects)
             target.effects.append(effect.detachedCopy());
+    }
+
+    if (glassChanged)
+        target.glass = glass;
+
+    if (shadowChanged)
+        target.shadow = shadow;
+
+    if (resolvedEffectsChanged) {
+        target.resolvedEffects.clear();
+        target.resolvedEffects.reserve(resolvedEffects.size());
+        for (const ResolvedEffect& effect : resolvedEffects) {
+            ResolvedEffect copy;
+            copy.effectId = StyleSnapshotUtils::detachedString(effect.effectId);
+            copy.enabled = effect.enabled;
+            copy.zOrder = effect.zOrder;
+            copy.properties = StyleSnapshotUtils::detachedMap(effect.properties);
+            target.resolvedEffects.append(std::move(copy));
+        }
     }
 }
 

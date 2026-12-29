@@ -257,6 +257,14 @@ void allocateImage(QImage& image, const QSize& size, BlurTimings& timings) {
 
 } // namespace
 
+bool BlurProcessor::hasSimdGaussianSupport() {
+#ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2
+    return supportsAvx2();
+#else
+    return false;
+#endif
+}
+
 QImage BlurProcessor::processProfiled(const QImage& source, const BlurOptions& options, BlurTimings& timings) {
     timings = {};
     QElapsedTimer timer;
@@ -308,8 +316,15 @@ QImage CpuGaussianBlur::processProfiled(const QImage& source, const BlurOptions&
 
     const qreal pixelRadius = options.radius * source.devicePixelRatio() * ratio;
     const int radius = qRound(qBound(1.0, pixelRadius, 256.0));
+    const GlassStyle::BlurAlgorithm effectiveAlgorithm =
+        options.algorithm == GlassStyle::BlurAlgorithm::Auto
+            ? (BlurProcessor::hasSimdGaussianSupport()
+                   ? GlassStyle::BlurAlgorithm::SimdGaussian
+                   : GlassStyle::BlurAlgorithm::OptimizedGaussian)
+            : options.algorithm;
+
     QImage output;
-    if (options.algorithm == GlassStyle::BlurAlgorithm::OriginalGaussian) {
+    if (effectiveAlgorithm == GlassStyle::BlurAlgorithm::OriginalGaussian) {
         const auto kernel = gaussianKernel(radius);
         mark(timings.kernelNs);
         const QImage horizontal = referenceConvolve<true>(input, kernel);
@@ -323,7 +338,7 @@ QImage CpuGaussianBlur::processProfiled(const QImage& source, const BlurOptions&
         timings.scratchBytes = horizontal.sizeInBytes();
     } else {
         thread_local Workspace workspace;
-        if (options.algorithm == GlassStyle::BlurAlgorithm::BoxGaussian) {
+        if (effectiveAlgorithm == GlassStyle::BlurAlgorithm::BoxGaussian) {
             const auto widths = boxWidths(qMax(0.5, radius / 3.0));
             mark(timings.kernelNs);
             const QImage* passes = &input;
@@ -348,7 +363,7 @@ QImage CpuGaussianBlur::processProfiled(const QImage& source, const BlurOptions&
                 output = input;
         } else {
 #ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2
-            const bool useAvx2 = options.algorithm == GlassStyle::BlurAlgorithm::SimdGaussian
+            const bool useAvx2 = effectiveAlgorithm == GlassStyle::BlurAlgorithm::SimdGaussian
                 && sampleSize.width() >= 8 && supportsAvx2();
 #else
             constexpr bool useAvx2 = false;

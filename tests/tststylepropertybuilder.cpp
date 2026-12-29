@@ -786,7 +786,10 @@ void StylePropertyBuilderTest::glassPatchBlocksAreMerged() {
     enabled.defaultValue = false;
     enabled.apply = [](const QVariant&) {};
     enabled.codeStatement = [](const QVariant& value) {
-        return QStringLiteral("{\n    animatedwidgets::GlassPatch patch;\n    patch.enabled = %1;\n    widget->effects()->setGlass(patch);\n}\n")
+        return QStringLiteral(
+                   "widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {\n"
+                   "    style.setEnabled(%1);\n"
+                   "});\n")
             .arg(value.toBool() ? QStringLiteral("true") : QStringLiteral("false"));
     };
 
@@ -797,7 +800,10 @@ void StylePropertyBuilderTest::glassPatchBlocksAreMerged() {
     blur.defaultValue = 6.0;
     blur.apply = [](const QVariant&) {};
     blur.codeStatement = [](const QVariant& value) {
-        return QStringLiteral("{\n    animatedwidgets::GlassPatch patch;\n    patch.blurRadius = %1;\n    widget->effects()->setGlass(patch);\n}\n")
+        return QStringLiteral(
+                   "widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {\n"
+                   "    style.setBlurRadius(%1);\n"
+                   "});\n")
             .arg(animatedwidgets::styleeditor::StyleCodeExpressions::real(value.toDouble()));
     };
 
@@ -810,12 +816,10 @@ void StylePropertyBuilderTest::glassPatchBlocksAreMerged() {
     const QString expected = QStringLiteral(
         "// Glass button\n"
         "auto* widget = new animatedwidgets::FilledButton(parent);\n"
-        "{\n"
-        "    animatedwidgets::GlassPatch patch;\n"
-        "    patch.enabled = true;\n"
-        "    patch.blurRadius = 18;\n"
-        "    widget->effects()->setGlass(patch);\n"
-        "}\n");
+        "widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) {\n"
+        "    style.setEnabled(true);\n"
+        "    style.setBlurRadius(18);\n"
+        "});\n");
     QCOMPARE(preview.cpp, expected);
     QCOMPARE(preview.mixedCpp, expected);
 }

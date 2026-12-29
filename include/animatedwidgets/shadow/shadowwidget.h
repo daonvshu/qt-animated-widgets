@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/shadow/shadowsurfacerenderer.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 

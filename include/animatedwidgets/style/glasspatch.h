@@ -1,55 +1,12 @@
 #pragma once
 
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/patchvalue.h"
 
 #include <QColor>
 #include <QtGlobal>
 
 namespace animatedwidgets {
-
-// Shared numeric bounds enforced by both theme resolution and GlassSurface sanitization.
-struct GlassConstraints {
-    static constexpr qreal minBlurRadius = 0.0;
-    static constexpr qreal maxBlurRadius = 48.0;
-    static constexpr qreal minDownsampleRatio = 0.125;
-    static constexpr qreal maxDownsampleRatio = 1.0;
-    static constexpr qreal minSaturation = 0.0;
-    static constexpr qreal maxSaturation = 3.0;
-    static constexpr qreal minBrightness = 0.0;
-    static constexpr qreal maxBrightness = 3.0;
-    static constexpr qreal minHueDegrees = -360.0;
-    static constexpr qreal maxHueDegrees = 360.0;
-};
-
-struct ResolvedGlass {
-    bool enabled = false;
-    qreal blurRadius = 6.0;
-    qreal downsampleRatio = 0.5;
-    QColor tint = Qt::transparent;
-    qreal saturation = 1.15;
-    qreal brightness = 1.0;
-    qreal hueDegrees = 0.0;
-    bool edgeHighlight = false;
-    QColor edgeHighlightColor = QColor(255, 255, 255, 84);
-    bool realtime = true;
-
-    bool operator==(const ResolvedGlass& other) const {
-        return enabled == other.enabled
-            && qFuzzyCompare(blurRadius + 1.0, other.blurRadius + 1.0)
-            && qFuzzyCompare(downsampleRatio + 1.0, other.downsampleRatio + 1.0)
-            && tint == other.tint
-            && qFuzzyCompare(saturation + 1.0, other.saturation + 1.0)
-            && qFuzzyCompare(brightness + 1.0, other.brightness + 1.0)
-            && qFuzzyCompare(hueDegrees + 1.0, other.hueDegrees + 1.0)
-            && edgeHighlight == other.edgeHighlight
-            && edgeHighlightColor == other.edgeHighlightColor
-            && realtime == other.realtime;
-    }
-
-    bool operator!=(const ResolvedGlass& other) const {
-        return !(*this == other);
-    }
-};
 
 struct GlassPatch {
     StylePatchValue<bool> enabled;
@@ -62,6 +19,8 @@ struct GlassPatch {
     StylePatchValue<bool> edgeHighlight;
     StylePatchValue<QColor> edgeHighlightColor;
     StylePatchValue<bool> realtime;
+    StylePatchValue<GlassStyle::BlurAlgorithm> blurAlgorithm;
+    StylePatchValue<GlassStyle::BlurOutput> blurOutput;
 
     static GlassPatch replace(const ResolvedGlass& glass) {
         GlassPatch patch;
@@ -75,6 +34,8 @@ struct GlassPatch {
         patch.edgeHighlight = StylePatchValue<bool>::set(glass.edgeHighlight);
         patch.edgeHighlightColor = StylePatchValue<QColor>::set(glass.edgeHighlightColor);
         patch.realtime = StylePatchValue<bool>::set(glass.realtime);
+        patch.blurAlgorithm = StylePatchValue<GlassStyle::BlurAlgorithm>::set(glass.blurAlgorithm);
+        patch.blurOutput = StylePatchValue<GlassStyle::BlurOutput>::set(glass.blurOutput);
         return patch;
     }
 
@@ -82,7 +43,8 @@ struct GlassPatch {
         return enabled.isInherit() && blurRadius.isInherit() && downsampleRatio.isInherit()
             && tint.isInherit() && saturation.isInherit() && brightness.isInherit()
             && hueDegrees.isInherit() && edgeHighlight.isInherit()
-            && edgeHighlightColor.isInherit() && realtime.isInherit();
+            && edgeHighlightColor.isInherit() && realtime.isInherit()
+            && blurAlgorithm.isInherit() && blurOutput.isInherit();
     }
 
     void mergeFrom(const GlassPatch& other) {
@@ -98,6 +60,8 @@ struct GlassPatch {
         if (!other.edgeHighlight.isInherit()) edgeHighlight = other.edgeHighlight;
         if (!other.edgeHighlightColor.isInherit()) edgeHighlightColor = other.edgeHighlightColor;
         if (!other.realtime.isInherit()) realtime = other.realtime;
+        if (!other.blurAlgorithm.isInherit()) blurAlgorithm = other.blurAlgorithm;
+        if (!other.blurOutput.isInherit()) blurOutput = other.blurOutput;
     }
 
     bool operator==(const GlassPatch& other) const {
@@ -105,7 +69,8 @@ struct GlassPatch {
             && downsampleRatio == other.downsampleRatio && tint == other.tint
             && saturation == other.saturation && brightness == other.brightness
             && hueDegrees == other.hueDegrees && edgeHighlight == other.edgeHighlight
-            && edgeHighlightColor == other.edgeHighlightColor && realtime == other.realtime;
+            && edgeHighlightColor == other.edgeHighlightColor && realtime == other.realtime
+            && blurAlgorithm == other.blurAlgorithm && blurOutput == other.blurOutput;
     }
 
     bool operator!=(const GlassPatch& other) const {

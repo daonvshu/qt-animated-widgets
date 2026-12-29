@@ -9,6 +9,36 @@
 
 namespace animatedwidgets {
 
+// Full-fidelity resolved drop shadow preserving fractional geometry and enabled edges for V2 hosts.
+struct ResolvedShadowV2 {
+    bool visible = false;
+    QColor color = QColor(QStringLiteral("#a9acb6"));
+    qreal blurRadius = 12.0;
+    QPointF offset = QPointF(0.0, 0.0);
+    Qt::Edges edges = Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge;
+
+    bool affectsGeometryComparedTo(const ResolvedShadowV2& other) const {
+        return visible != other.visible
+            || !qFuzzyCompare(blurRadius + 1.0, other.blurRadius + 1.0)
+            || !qFuzzyCompare(offset.x() + 1.0, other.offset.x() + 1.0)
+            || !qFuzzyCompare(offset.y() + 1.0, other.offset.y() + 1.0)
+            || edges != other.edges;
+    }
+
+    bool operator==(const ResolvedShadowV2& other) const {
+        return visible == other.visible
+            && color == other.color
+            && qFuzzyCompare(blurRadius + 1.0, other.blurRadius + 1.0)
+            && qFuzzyCompare(offset.x() + 1.0, other.offset.x() + 1.0)
+            && qFuzzyCompare(offset.y() + 1.0, other.offset.y() + 1.0)
+            && edges == other.edges;
+    }
+
+    bool operator!=(const ResolvedShadowV2& other) const {
+        return !(*this == other);
+    }
+};
+
 class ShadowStyle : public EffectStyleBase<ShadowStyle> {
 public:
     ShadowStyle();

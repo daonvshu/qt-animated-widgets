@@ -1,8 +1,8 @@
 #pragma once
 
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/glass/glassstyle.h"
 #include "animatedwidgets/style/glasspatch.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -125,6 +125,7 @@ public:
     static ResolvedGlass glassToResolved(const GlassStyle& style);
     static ResolvedGlass captureGlassDefaults(const SurfacePipeline* pipeline);
     static ResolvedGlass mergeGlassPatch(ResolvedGlass base, const GlassPatch& patch);
+    static ResolvedGlass resolveInheritedGlass(const ResolvedGlass& base, const ThemeBinding* binding);
     static qreal clampGlassBlurRadius(double value);
     static qreal clampGlassDownsampleRatio(double value);
     static qreal clampGlassSaturation(double value);

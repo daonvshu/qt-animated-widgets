@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/glass/glassstyle.h"
+#include "animatedwidgets/style/glassstyle.h"
 
 #include <QImage>
 
@@ -28,6 +28,8 @@ struct BlurTimings {
 
 class BlurProcessor {
 public:
+    static bool hasSimdGaussianSupport();
+
     virtual ~BlurProcessor() = default;
     virtual QImage process(const QImage& source, const BlurOptions& options) = 0;
     virtual QImage processProfiled(const QImage& source, const BlurOptions& options, BlurTimings& timings);

@@ -88,6 +88,8 @@ struct GlassDiff {
     std::optional<bool> edgeHighlight;
     std::optional<QColor> edgeHighlightColor;
     std::optional<bool> realtime;
+    std::optional<GlassStyle::BlurAlgorithm> blurAlgorithm;
+    std::optional<GlassStyle::BlurOutput> blurOutput;
 
     bool isEmpty() const;
     void applyTo(ResolvedGlass& target) const;
