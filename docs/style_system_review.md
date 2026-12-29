@@ -1,0 +1,600 @@
+# 样式系统易用性审查
+
+源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
+
+## S02 复审
+
+### S02 第三轮结论
+
+**S02 已通过，S03 待开始。** 源码基线 `bf543af`，工作区 S01/S02 相关 32 个文件内容指纹 `d5f829b3`。D-030 至 D-032 本轮核销，沿用第二轮 D-025 至 D-029 的结论。当前阶段无未关闭的阻塞项。
+
+| 编号 | 复核证据 |
+| --- | --- |
+| D-030 | `src/animatedwidgets/style/resolvedstylev2.cpp:318` 比较计划结构，第 340 行起将 statePlanChanged 纳入空差异判断。第 389 行起按声明标记类别并替换变化的计划。`tests/tstthemeresolver.cpp:2970` 起覆盖单态相同而组合边框不同、空差异短路、冷热缓存及等价计划重建。 |
+| D-031 | `resolvedstylev2.cpp:419` 起按需转显式时传递完整目标状态表，反向挂载计划时清除旧表。第 465 行起回放差异。测试第 3046 行起验证同值字段、部分修改、空状态包和移除，结合前一组覆盖四种模式转换。 |
+| D-032 | 已移除相关状态交叉生成及枚举比较路径。结构相等和冷缓存比较均不触发状态求值。测试第 3125 行起验证比较后两侧缓存为零，首次查询后仅增加一个条目。 |
+
+性能口径：热缓存下的 K 为旧计划生命周期内访问过的不同规范状态数，包含历史访问。计划变化时读取 K 个键并重求对应状态，临时键列表占 O(K)，复制属性及新缓存另计。交付记录中的量级估算还受映射查找、语义绑定数量及属性载荷复制成本影响。
+
+验证范围为源码、回归断言、静态扫描和差异格式核对。复用第三轮交付记录中的 Qt 5.15.2、Qt 6.8.3 MSVC Debug 构建与 tstthemeresolver 各 1/1 通过结果。forButton 默认步长已对齐为 15。后续 S03 验证特效管线，S05–S08 验证真实绑定及控件接入。
+
+### S02 第二轮结论
+
+**待修正。** 源码基线 `bf543af`，工作区 S01/S02 相关 32 个文件内容指纹 `ffa3ea0b`。原五项复现路径已修正。新增 D-030、D-031 两项 P1 和 D-032 一项 P2。S03 待复审通过后开始。
+
+本轮静态追踪解析计划、缓存、差异回放、校验与新增非 GUI 断言，执行静态扫描和差异格式检查。按项目约定复用第二轮交付记录中的 Qt 5.15.2 和 Qt 6.8.3 下 tstthemeresolver 各 1/1 通过及 tstsurfacefill 编译结果。以下新增反例为源码推演。
+
+| 原编号 | 核销证据 |
+| --- | --- |
+| D-025 | 默认查询通过 ResolvedStatePlan 按规范化掩码求值，显式请求可用 isStateResolved 区分。测试第 2607–2730 行覆盖默认组合与扩展状态。差异回放另见 D-030、D-031 |
+| D-026 | ButtonLegacy 支持同层兄弟状态回退、显式零和跨层隔离。测试第 2737 行显式传入 15。接入时注意 forButton() 默认步长 8 与现有按钮 15 的差异，建议对齐默认值或显式要求调用方传入实际步长 |
+| D-027 | surfacefill.cpp 第 443、446、528 行共用遮罩合成，测试第 2805 行起覆盖选中后 Auto 交互 |
+| D-028 | styleresolverv2.cpp 第 104、126、671、841 行按字段严格校验并跳过无效系数，测试第 2843 行起覆盖非法类型与合法零值 |
+| D-029 | resolvedstylev2.cpp 第 120 行与属性读取共用状态规范化和基础回退，测试第 2907 行起核对来源 |
+
+### D-030 · P1 · 组合结果改变时相等比较和空差异判断漏报
+
+设置支持 Focus、Checked，保留默认按需模式。A 在 ButtonStyle 同层声明 focus 红边框和 checked 蓝边框。B 保留按钮族 focus 红边框，将 checked 蓝边框移至 FilledButtonStyle。单独聚焦均红，单独选中均蓝。聚焦且选中时 A 由同层优先级得到红色，B 由更具体的控件层得到蓝色。
+
+`src/animatedwidgets/style/styleresolverv2.cpp:726` 生成的相关键遗漏这组隐式并集。`src/animatedwidgets/style/resolvedstylev2.cpp:313` 仅比较采样键，误判 A 等于 B。第 417 行附近已识别计划改变，但第 339 行 isEmpty 忽略 statePlanChanged。按空差异短路的调用方继续使用旧计划，边框类别也未标记。
+
+修正与验收：将影响可观察结果的计划变更纳入相等、空差异和类别失效判定。可按规则结构保守失效并重求当前活跃状态。避免靠追加特定组合或枚举幂集修补。覆盖冷缓存、已查询组合、等价计划重建和跳过空差异的真实调用路径。
+
+### D-031 · P1 · 从按需模式切到显式状态时丢失相同字段
+
+同一份样式设置红色基础背景、蓝色 hover。A 默认按需解析，B 仅请求 Hover。两者的 Hover 结果一致，compute 按解析值比较，未写入蓝色。A 的实际 states 容器为空。applyTo 清除旧计划后仅回放增量，导致 Hover 未求解，背景回退为红色。即使无条件调用 applyTo 也会复现。
+
+证据见 `src/animatedwidgets/style/resolvedstylev2.cpp:351`、425 行及 `src/animatedwidgets/style/styleresolverv2.cpp:1205` 附近。切换至显式模式时完整传递目标状态表，或在释放旧计划前物化目标所需状态。验收按需 → 显式 → 按需，覆盖相同状态值、仅修改一个字段和空状态包，逐项核对 isStateResolved、属性值及与目标快照相等。
+
+### D-032 · P2 · 差异比较预生成交叉组合，复杂度报告偏低
+
+`src/animatedwidgets/style/styleresolverv2.cpp:790` 附近对持续态包与多状态交互包做双层循环。两组各有 P、M 项时，即使去重后结果很小，也执行 P × M 次组合尝试。随后相等比较和差异计算对并集逐项调用 findState，触发两边的缓存填充。交付记录第 263–266 行按原稿行号给出的线性规模未计入该成本。普通查询按需生效，比较两份计划时仍会求解从未查询的组合。
+
+建议与 D-030 一并采用结构比较和按需失效，等价计划优先短路。更新复杂度说明，区分构建、首次查询、命中及差异计算，核对多条声明下未访问组合的缓存增长。保持控件侧无需枚举组合。
+
+### S02 第一轮结论
+
+**待修正。** 源码基线 `bf543af`，工作区 S01/S02 相关 31 个文件（CMake、style 头文件与实现、解析器测试）内容指纹 `32703243`。D-025、D-026 为 P1，D-027 至 D-029 为 P2。S03 待 S02 复审通过后启动。
+
+已核对角色优先、局部 Replace 截断、同层与跨层悬停色、显式零与 Inherit、正负强度和禁用倍率，以及差异应用的往返断言。D-002、D-007、D-013、D-018 的本阶段用例符合预期。D-004、D-006 仍需以下状态路径验证。执行静态扫描和差异检查，复用交付记录中 Qt 5.15.2、Qt 6.8.3 下 tstthemeresolver 各 1/1 通过及 tstsurfacefill 仅编译通过的结果。以下反例为源码推演，本轮未重复运行测试。
+
+### D-025 · P1 · 默认解析遗漏组合状态和扩展状态
+
+给 FilledButton 配置红色基础背景和绿色 checked:hover，指定支持 Checked、Hover，保留默认空 requestedStates。查询 checked | hover 会返回红色。即使设置了单独的 checked 背景，组合查询也会跳过该持续态。Error、ReadOnly、Selected 的单态同样缺失。
+
+`src/animatedwidgets/style/styleresolverv2.cpp:762` 仅预生成五个单态，`src/animatedwidgets/style/resolvedstylev2.cpp:182` 精确查找失败后直接返回基础值。现有 `tests/tstthemeresolver.cpp:2414`、第 2464、2482 行都显式指定请求集合。
+
+修正与验收：定义空请求的完整语义。默认路径按支持能力覆盖可达组合，或按需解析并缓存。既要命中显式组合，也要覆盖只声明 checked 时的 checked:hover 推导。显式限定请求时应能区分未求解与真正回退基础值。验收空请求下的组合、扩展单态，以及只改变组合颜色时的差异。
+
+### D-026 · P1 · 缺省 Auto 丢失按钮已有的回退来源
+
+同层常态红、显式悬停蓝，省略按下、选中及所有系数。现有按钮按下会将蓝色再调整一级，选中优先取显式按下，其次从悬停推导。V2 对单独的按下和选中均从红色基础值推导。即使传入按钮系数 115、130、130，颜色来源仍有差异。
+
+对照 `src/animatedwidgets/buttons/animatedbuttonbase.cpp:288` 至第 300 行、`src/animatedwidgets/style/styleresolverv2.cpp:275` 和第 368–395 行。`tests/tstthemeresolver.cpp:2172` 只核对单个悬停因子的数学结果。设计稿第 86 行要求保留控件原有 Auto 行为。
+
+修正与验收：给 Auto 提供可按控件指定的同层回退来源策略，在显式目标及持续态专用规则之后执行。覆盖显式 Hover、显式 Pressed、仅 Normal 和显式零强度，避免跨层借用低优先级状态色。
+
+### D-027 · P2 · 图片的 Auto 交互推导覆盖已有选中遮罩
+
+图片基础背景设置 checkedIntensity = -0.5，悬停系数缺省。显式请求 checked:hover 时先生成白色遮罩，随后 Auto 直接改写为黑色遮罩，选中反馈消失，结果与普通 hover 相同。
+
+`src/animatedwidgets/style/styleresolverv2.cpp:382` 串联推导，`src/animatedwidgets/style/stylederivation.cpp:66` 调用 adjusted，`src/animatedwidgets/style/surfacefill.cpp:421` 直接赋值。第 513 行附近的显式强度路径已有 source-over 合成。
+
+修正与验收：保留原 Auto 的遮罩强度，在 V2 路径上与既有遮罩合成。覆盖显式选中加 Auto 悬停、按下和原图已有遮罩的情况，比较合成颜色及 Alpha。保持无前置遮罩的 Auto 结果。
+
+### D-028 · P2 · 内置数值字段可绕过校验并变成显式零
+
+通过 `ThemeData::setGlobalProperty()` 给 hoverIntensity 写入有效红色 QColor，validateSnapshot 返回无错误。读取系数时转换失败返回 0，覆盖原本的继承或 Auto 行为。cornerRadius 写入 1.6 也可因整数转换舍入而通过。
+
+`src/animatedwidgets/style/styleresolverv2.cpp:570` 按输入类型提前 continue，第 592 行只检查 toInt 转换结果，第 476 行读取系数未检查转换成功标志。
+
+修正与验收：先按内置字段约束校验类型、有限性、整数精度和范围，转换失败不得作为有效系数。加入错类型、小数、溢出及合法零值对照，并核对返回字段路径。自定义字段保留扩展校验入口。
+
+### D-029 · P2 · 属性读取与来源追踪使用不同的状态键
+
+启用 collectTrace，查询 Disabled | Hover 的背景。属性读取按 Disabled 返回，trace.find 却按原始组合查找并返回空。查询悬停时继承的基础圆角也会得到值却没有对应来源。
+
+`src/animatedwidgets/style/styleresolverv2.cpp:792` 按有效状态保存，`src/animatedwidgets/style/resolvedstylev2.cpp:88` 直接查原键，属性读取在第 182–189 行执行归一化和基础回退。
+
+修正与验收：查询与追踪复用同一套支持状态过滤、归一化和基础回退语义。覆盖 Disabled | Hover、Pressed | Hover、被过滤的状态及静态属性，核对 trace.resolvedValue 与实际读取值一致。
+
+## S01 复审
+
+### S01 第三轮复审结论
+
+**S01 已通过，S02 待开始。** 源码基线 `bf543af`，工作区 S01 相关 25 个文件的内容指纹 `ac360e2f`。D-022、D-024 本轮核销，沿用第二轮 D-021、D-023 的通过结论。本阶段无未关闭的阻塞项。
+
+| 编号 | 修正与证据 |
+| --- | --- |
+| D-022 | 通过。`stylesnapshotutils.cpp:36` 独立复制字符串。主题名、类型与角色、特效及渲染器 ID、属性键在存储边界分离。图片路径直接写入副本成员。`tests/tstthemeresolver.cpp:1817` 起的用例在发布后改写预先取得的缓冲，核对原主题、派生主题和已发布快照的名称、路径及按原键查找结果。 |
+| D-024 | 通过。`surfacefill.cpp:450` 的 detachedCopy 直接分离路径、渐变色标、网格点和光带，保留填充类型。`stylesnapshotutils.cpp:50` 复用该入口。`tests/tstthemeresolver.cpp:1875` 起验证图片转纯色及空填充后，写入、派生和快照往返均保留类型与有效值。 |
+
+本轮完成源码路径、回归断言、静态扫描和差异格式核对。复用第三轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 的 MSVC Debug 构建及 tstthemeresolver 各 1/1 通过结果。D-004 与 D-013 的实际解析效果继续按阶段验证。空白渲染器标识的诊断语义留待 S02/S04 处理。
+
+### 第二轮结论
+
+**待修正。** 源码基线 `bf543af`，23 个 S01 文件的工作区内容指纹 `c9fe0379`。D-021、D-023 通过。D-022 已修正原始载荷指针案例，仍需隔离共享字符串。新增 D-024 记录复制改变填充类型的回归。S02 待复审通过后开始。
+
+| 编号 | 核对结果 |
+| --- | --- |
+| D-021 | 通过。按钮及主题所有者的链式操作保留值类别，临时代理 setter 按值返回重新绑定的视图。见 `buttonstyles.h:79`、第 204、428 行及 `tests/tstthemeresolver.cpp:1578` 起的编译期断言和第 1665 行合法链式调用 |
+| D-022 | 部分通过。第 1760 行起已覆盖顶层和嵌套 SurfaceFill 指针、大型自定义类型及原生 QSS。图片路径和配置标识仍有共享写入路径 |
+| D-023 | 通过。`effectstyledata.cpp:75` 将 Inherit 归一为移除。测试第 1915 行起在主题和按钮两层验证移除、重加顺延及禁用保留位置 |
+
+本轮核对源码、测试断言和交付记录，执行静态扫描及差异格式检查。复用实施者记录的 Qt 5.15.2、Qt 6.8.3 下 tstthemeresolver 通过和 AnimatedWidgetsWidgets 构建结果。以下案例为静态推演，尚待回归验证。
+
+### D-022 · P1 · 图片路径与标识仍可能共享外部可写缓冲
+
+```cpp
+QString path = QStringLiteral("a.png");
+QChar* writable = path.data();
+auto theme = ThemeData::create(QStringLiteral("Ocean"));
+theme.setBackgroundColor(SurfaceFill::fromImage(path));
+auto snap = theme.snapshot();
+writable[0] = QLatin1Char('b');
+```
+
+`src/animatedwidgets/style/internal/stylesnapshotutils.cpp:44` 将等值的新字符串交给 `setImageSource()`。该方法在 `surfacefill.cpp:310` 仅当内容不同才赋值，因此原路径缓冲仍可共享。未含首尾空白的主题名也可通过 `themedata.cpp:378`、第 1009 行从 trimmed() 共享到快照。类似路径包括 `styleprimitives.cpp:89` 的类型与角色、`effectstyledata.cpp:63` 的特效 ID 及 `rendererref.cpp:67` 的渲染器 ID。外部改写角色还可能改变已插入的映射键。
+
+修正与验收：在写入边界取得独立的字符串存储，包括标识和键。为 SurfaceFill 提供保持值语义的内部分离操作。用预先取得的可写缓冲修改原始路径、主题名及角色，验证原主题、派生主题和已发布快照仍保留原值并按原键查找。
+
+### D-024 · P1 · 快照分离会把纯色背景改回图片
+
+```cpp
+auto fill = SurfaceFill::fromImage(QStringLiteral("a.png"));
+fill.setSolidColor(QColor(Qt::red));
+auto theme = ThemeData::create(QStringLiteral("Ocean"));
+theme.setBackgroundColor(fill);
+```
+
+`surfacefill.cpp:225` 的 setSolidColor 切换类型但保留路径。写入主题经过 `themedata.cpp:494` 和 `stylesnapshotutils.cpp:41`，复制函数看到非空路径就调用 setImageSource。该方法在 `surfacefill.cpp:309` 无条件设置 Image，导致存储值偏离传入的 Solid。传入无效颜色切换到 None 时也会发生同样的类型变化。
+
+修正与验收：复制时直接分离底层数据，避免调用会改变类型的公开 setter。分别验证 Image 转 Solid、Image 转 None 后经过写入、派生和快照往返，类型与有效内容均保持一致。两项修正可共用同一分离实现。
+
+### 第一轮结论
+
+**待修正。** 源码基线 `bf543af`，S01 工作区 23 个文件（CMake、style 头文件与实现、快照工具及解析器测试），按 Git 文件列表顺序汇总的内容指纹 `fb62c39b`。D-021、D-022 为阻塞项，D-023 需同步修正。S02 待复审通过后开始。
+
+静态复核了新增公开类型、CMake 依赖、代理引用、稀疏写入、复制与快照、声明顺序及五项新增用例。当前 Style 层保持 Core / Gui 依赖。显式零值、透明色、单字段清除和同键替换已有对应验收。D-004 的颜色推导及 D-013 的实际继承结果仍需后续阶段验证。交付记录报告 Qt 5.15.2、Qt 6.8.3 下 tstthemeresolver 均通过且 AnimatedWidgetsWidgets 编译成功。本轮复用交付记录，以下新增案例为静态推演。
+
+### D-021 · P1 · 临时所有者经过链式操作后可生成悬垂状态代理
+
+```cpp
+auto proxy = FilledButtonStyle().setCornerRadius(12).hover();
+proxy.setBorderWidth(2);
+```
+
+`buttonstyles.h:144` 的 setter 返回 `Derived&`，临时量经此调用成为左值表达式，选中第 69 行的左值 hover。C++17 可直接构造局部代理，复制和移动禁用仍允许这条路径。第一句结束时按钮样式销毁，第二句经 `stateproxy.h:44` 的借用引用向已销毁的存储写入。`themedata.h:140`、第 183 行的全局状态代理同样可达。另需检查 `auto& p = button.hover().setBorderWidth(2)`，临时代理的 setter 返回自身左值引用，分号后代理本身失效。
+
+修正与验收：所有返回所有者的链式操作（包括 add、disable 和清除）保留调用方值类别。右值代理 setter 可按值返回新视图，避免泄露临时代理的左值引用。扩展 `tests/tstthemeresolver.cpp:1494` 的编译期检查，覆盖经过 setter 和 add 的右值路径，同时保留左值组合调用与临时样式传给 add 的合法写法。
+
+### D-022 · P1 · 共享 QVariant 叶子可绕过快照隔离
+
+```cpp
+auto theme = ThemeData::create(QStringLiteral("Ocean"));
+QVariant value = QVariant::fromValue(SurfaceFill::solid(Qt::red));
+auto* fill = static_cast<SurfaceFill*>(value.data());
+theme.setGlobalProperty(QStringLiteral("backgroundColor"), value);
+auto snapshot = theme.snapshot();
+*fill = SurfaceFill::solid(Qt::blue);
+```
+
+`src/animatedwidgets/style/internal/stylesnapshotutils.cpp:16` 递归重建 Map、Hash 和 List，其他类型直接复制 QVariant。SurfaceFill 使用共享的堆存储，写入前获取的可写地址可直接改变共享对象，绕过后续写时复制。`themedata.cpp:575` 和第 705 行写入、快照都经过相同路径。已有第 1574 行测试覆盖容器元素引用，缺少共享叶子地址案例。
+
+修正与验收：在值进入样式存储时为共享叶子建立独立载荷，覆盖顶层和嵌套属性。保留调用方可写地址并修改原值，确认样式、派生副本及已发布快照仍为红色。核对 Qt 5 与 Qt 6 的分离行为。
+
+### D-023 · P2 · 显式 Inherit 特效仍占用声明顺序
+
+`EffectStyleData` 公开 `EffectPolicy::Inherit`。将有效 ID 的策略改为 Inherit，再通过 `ThemeData::addEffect()` 或 `WidgetStyleData::setEffect()` 写入，`src/animatedwidgets/style/effectstyledata.cpp:68` 仍将其插入列表。contains 返回真，快照残留条目，重新启用时沿用旧位置。与 remove 恢复未指定状态的语义冲突。
+
+修正与验收：在共享写入入口把 Inherit 归一为删除，或仅用条目缺席表达继承。主题与控件两层都验证 A、B 两项中清除 A 后仅剩 B，再次添加 A 得到 B、A。禁用标记继续保留原位置。
+
+### 非阻塞接口说明
+
+`RendererRef::byId()` 将空白名称转换为 None，`WidgetStyleData::setRenderer()` 继而清除原配置。建议在发布校验接口定稿时明确空白 ID 的诊断或清除语义，避免输入错误与显式 Inherit 混淆。
+
+## S00 复审
+
+### 第三轮复审结论
+
+**S00 已通过，S01 待开始。** 源码基线 `bf543af`，第三轮交付稿 Git blob `8c8c9666`（状态回写前）。本轮核销 D-014、D-020，沿用第二轮 D-015 至 D-019 的通过结论。D-001 至 D-013 仍按责任阶段验证实现。
+
+| 编号 | 核对结果 | 交付稿与源码依据 |
+| --- | --- | --- |
+| D-014 | 通过。S03 仅切换玻璃配置消费者，完整 GlassPatch 随按值持有它的 StyleRulePatch 保留至 S10 | 设计稿第 845、857、904 行，`include/animatedwidgets/style/stylerule.h:97` |
+| D-014 | 通过。S10 同步切换公开补丁编解码签名和往返用例，再删除 ThemePatch、ThemeTokens 等旧类型 | 设计稿第 866、868、887、912 行，`include/animatedwidgets/style/themecodec.h:33` 和 `tests/tstthemecodec.cpp:199` |
+| D-014 | 通过。独立 demo 中 12 个源文件直接使用 ThemePtr 或 ThemeBuilder。S04 同步替换，S05、S08、S10 跟随其余接口切换，S11 完成演示升级 | 设计稿第 859、862、866、868、893 行，`demo/01_buttons.cpp:64` 和第 189 行 |
+| D-020 | 通过。S11、S12 按直接影响选择最小非 GUI 用例，复用仍有效的已有结果。GUI 目标按需编译 | 设计稿第 869–870、986 行 |
+
+本轮静态核对阶段表、公开头文件、测试与示例引用。各阶段的真实构建结果和运行行为由实施阶段验证。S01 以 S00.1 第 3 项的首次公开清单为边界，公开 Theme 值接口在 S04 切换。
+
+### 第二轮复审结论
+
+第二轮结论为待修正。源码基线 `bf543af`，修订交付稿 Git blob `125a81a2`（状态回写前）。5 项设计通过，D-014 仍阻塞，D-020 需统一验证范围。S01 待复审通过后启动。本轮按纯文档阶段核对公开头、源码引用、测试入口、阶段表与交接记录，未编译或运行测试。
+
+### 第二轮逐项核销
+
+| 编号 | 结果 | 修订稿证据与剩余工作 |
+| --- | --- | --- |
+| D-014 | P1 待修正 | 第 843–866、904、912 行已补 S04 根目标值类型切换。S03、S08 仍有公开接口引用待退出类型，详见下方 |
+| D-015 | 设计通过 | 第 745–759 行已限定 S01 无冲突类型，七种同名类型分配到 S03、S07、S08 原位处理。S07 的 31 项为新增数，另有 2 项同名切换 |
+| D-016 | 设计通过 | 第 605–612、731–743 行采用独立内置目录及显式 codecContext()，首次加载无需等待 Widgets 初始化 |
+| D-017 | 设计通过 | 第 761–765 行固定公开枚举和唯一 moc 目标，AVX2 私有化。S03 实现须保留 blurprocessor.cpp:352 的运行时 CPU 能力检查 |
+| D-018 | 设计通过 | 第 685、775、1006 行统一一次倍率，纯色与渐变期望有效 Alpha 均为 0.18 |
+| D-019 | 设计通过 | 第 769–829 行补齐公共属性、提交结果、批量跳过项及同根显式上下文切换 |
+| D-020 | P2 待修正 | 第 927–938 行已补原遗漏类型。测试入口统计为 16 个 APPLESS、6 个 GUILESS、8 个 MAIN。第 869–870 行与第 986 行的运行范围冲突 |
+
+### 第二轮待修正范围
+
+- **D-014，S03**。`include/animatedwidgets/style/stylerule.h:62` 暴露 GlassPatch 引用，第 97 行按值持有该类型。`src/animatedwidgets/style/stylerule.cpp:203` 和 `tests/tstthemeresolver.cpp:462` 也直接使用旧接口。仅将编解码器依赖下沉无法满足 S03 退出公开的要求。明确同阶段替换成员、访问器和调用方，或保留其完整定义到最后一个公开消费者退出。
+- **D-014，S08**。`include/animatedwidgets/style/themecodec.h:33` 至第 46 行公开的 patch 编解码签名仍涉及 ThemePatch 和 ThemeTokens。`tests/tstthemecodec.cpp:199` 按值创建并往返 ThemePatch。将这些签名及用例明确分配到 S08 同步切换，或把相关类型和接口一起留到 S10 切换。同步 S00.3 中 tstthemecodec 的责任阶段。独立 demo 的 12 个文件在 S04 删除 ThemePtr 后到 S11 之间也有构建空档，需将其直接依赖的最小改造前移，S11 保留完整演示升级。
+- **D-020**。将 S11 的全部九项和 S12 的全量非 GUI 回归改为候选范围。按直接影响选择最小用例，未失效的通过结果继续复用。保留 GUI 目标按需编译约定。交接记录中“无提前删除缺口”的结论待上述逐项核对后更新。
+
+### 第一轮记录（交付稿 `fb50a3be`）
+
+静态核对设计稿第 680–865 行、根目录与子目录 CMake、公开声明、旧类型引用、作用域绑定、填充绘制和 Qt Test 入口。按 S00 文档阶段约定未编译或运行程序。以下为计划的可实施性审查，构建风险来自依赖追踪。
+
+### D-014 · P1 · 删除旧类型的阶段早于最后一个消费者
+
+S00.2 第 779–783 行在 S04 移除 ThemePtr、ThemeBuilder，S08 清零 ThemePatch、ThemeTokens，S10 才切换 ThemeCodec。根 CMake 第 70–71、91 行始终将编解码器编入 AnimatedWidgetsStyle。`src/animatedwidgets/style/themecodec.cpp:1994` 返回 ThemePtr，第 2031、2040、2066 行仍构造其余三个类型。`include/animatedwidgets/style/styleresolver.h:24`、`include/animatedwidgets/theme/themescope.h:46` 和 `include/animatedwidgets/theme/themebinding.h:119` 也直接使用 ThemePtr。编辑器预览同时依赖这些接口。独立 demo 的 12 个源文件仍引用旧类型，计划到 S11 才接入。
+
+修正要求：按符号列出最后消费者、首次可用替代和删除阶段。把编解码器所需的最小值模型、作用域签名、测试及示例直接调用点与删除操作放在同一阶段，或延后删除至调用点切换。区分基础签名切换和后续完整功能，避免引入长期兼容层。复审逐个检查 S04、S05、S08 的目标依赖闭包。
+
+### D-015 · P1 · S01 新样式与现存同名公开类型的首次共存时间冲突
+
+第 735–736、775 行要求 S01 落地强类型样式，现有同名类型到 S03、S07 或 S08 才处理。例见 `include/animatedwidgets/glass/glassstyle.h:11`、`include/animatedwidgets/sliders/sliderstyle.h:415` 和 `include/animatedwidgets/progressbars/progressbarstyle.h:250`。同一命名空间的两份定义不能同时进入控件翻译单元。
+
+修正要求：固定 S01 实际公开的类型清单。冲突类型可先完成内部数据模型，待对应阶段原位重设或同步改名所有调用方。明确 GlassStyle 在 S01 和 S03 各自的归属及唯一 moc 目标。
+
+### D-016 · P1 · 默认编解码上下文存在首次调用顺序依赖
+
+第 729–733 行将默认提供者安装放在 defaultContext 初始化时，却要求仅链接 Widgets 即可让无参 load 自动使用它。`src/animatedwidgets/theme/themecontext.cpp:101` 按首次调用构造局部静态对象。若应用首先调用 Theme::load，提供者尚未安装，静态链接也无法单靠链接关系保证初始化。显式转换同样无法直接满足接收 codecContext 引用的隐式调用。
+
+修正要求：确定唯一的初始化契约和可编译签名。说明纯 Style、首次调用即加载、默认上下文已就绪及显式上下文四条路径的注册表来源，明确提供者寿命和卸载处理。可采用独立内置类型表与显式 context.codecContext()，同步修订正文示例和严格模式规则。
+
+### D-017 · P2 · GlassStyle 跨目标条件编译定义不一致
+
+`include/animatedwidgets/glass/glassstyle.h:19` 和第 41 行按 AVX2 宏改变公开枚举和内联默认算法。根 CMake 第 599 行只向 AnimatedWidgetsWidgets 及其消费者提供该宏。按原定义上移后，启用 AVX2 时 Style 与 Widgets 可看到不同的类型和元对象枚举。
+
+修正要求：让公开类型与编译特性解耦，将具体算法选择放到运行层，或在类型归属目标统一导出特性并保证 moc 和消费者一致。核对开关两种配置的声明与依赖。
+
+### D-018 · P2 · 禁用透明度倍率可能应用两次
+
+第 685 行要求同时乘到填充和色标，正文约定为基础不透明度的单次倍率。`src/animatedwidgets/style/surfacefillpainter.cpp:166` 叠加整体 opacity，色标另有自身 Alpha。两处都乘 0.45，原本不透明的渐变有效值会降至 0.2025。现有 `src/animatedwidgets/style/surfacefill.cpp:387` 只缩放整体透明度。
+
+修正要求：约定有效 Alpha 为原始有效 Alpha 乘一次倍率。加入整体 0.8、色标 0.5、倍率 0.45 得 0.18 的验收例，覆盖纯色与渐变。
+
+### D-019 · P2 · 核心签名和结果类型仍有互斥选项
+
+第 744–765 行同时给出 addTheme 返回 bool 与 ThemeCommitReport 两种选择，loadTheme 缺少返回类型。第 682 行约定批量报告含跳过项，报告字段未覆盖。第 755–756 行 create 的默认空指针也未说明同根复用时显式上下文冲突如何处理，可能重现 D-005。
+
+修正要求：定下唯一签名，写清校验失败、已入队、提交后部分失败的返回含义和批量跳过项；同根传入不同上下文时明确切换或拒绝。对照公共属性讨论补记表面色、成功色、警告色、错误色及动画缓动的归属或移除决策。
+
+### D-020 · P2 · 控件责任清单与验证范围需要校准
+
+S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。公开可构造类型 `HierarchicalComboBox`、`ComboListPopup` 和 `CascaderColumnView` 未说明独立接入或随宿主处理。见 `include/animatedwidgets/comboboxes/hierarchicalcombobox.h:17`、`include/animatedwidgets/comboboxes/combolistpopup.h:20`、`include/animatedwidgets/popups/cascadercolumnview.h:15`。第 776–777 行验证说明还需区分编译与运行，`tstsurfacefill`、`tstglass`、`tsteffecttheme` 均有 GUI 依赖。
+
+修正要求：标注上述类型的责任阶段、继承来源或排除理由，统一统计口径。将 GUI 目标明确标为仅按需编译，列出可运行的最小非 GUI 验证范围。复审以更新后的清单和静态证据为准。
+
+## 设计决议复核
+
+本轮直接重设主题接口与文件格式。下表为当前决议，后文保留原审查证据。
+
+| 编号 | 设计稿依据 | 验证重点 |
+| --- | --- | --- |
+| D-006、D-007 | 状态色推导与优先级、同层匹配规则 | 组合背景使用专用顺序，分层解析保留来源 |
+| D-008 | 合并刷新与立即应用 | 隐藏控件同步、重入延迟及提交报告 |
+| D-009、D-010 | 状态、角色和特效，特效按类型整体覆盖 | 有序数组往返、同类型覆盖保留位置、缺省参数取自身默认值 |
+| D-011 | 编解码上下文 | 显式上下文与按类型引用的稳定标识 |
+| D-012 | 发布事务与重入 | 通知批次结束后按序处理独立预览 |
+| D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
+
+## 分阶段交付与复审记录
+
+### S02 · 分层解析、组合状态与颜色推导（第三轮待复审交付）
+
+- **阶段与状态**：S02 · [已通过](#s02-第三轮结论)。以下保留第三轮交付记录。
+- **本轮差异范围**：
+  - `src/animatedwidgets/style/internal/resolvedstateplan.h`：移除 `relevantStateKeys`，新增线程安全的 `cachedStateCount()`、`cachedStateKeys()`、`copyCachedState()` 与结构属性收集 `collectDeclaredStateProperties()`。
+  - `include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`：
+    - 移除 `relevantStates()` 及基于采样键的相等与差异计算；新增只读 `cachedStateCount()`；
+    - `ResolvedStyleV2::operator==` 按解析模式直接比较：双按需模式比较 `ResolvedStatePlan::structurallyEquals()`，双显式模式比较 `states`，跨模式返回 `false`；全程不触发未访问状态求值或缓存填充；
+    - `StyleDiffV2` 新增 `replaceStates` 与 `replacementStates`，并将 `!statePlanChanged` 与 `!replaceStates` 纳入 `isEmpty()`；按四种模式切换（按需→按需、按需→显式、显式→按需、显式→显式）分别处理，确保 `applyTo()` 严格闭环还原目标快照。
+  - `src/animatedwidgets/style/styleresolverv2.cpp`：彻底删除 `computeRelevantStates()` 交叉组合生成逻辑；实现 `ResolvedStatePlan` 缓存查询与结构属性收集。
+  - `include/animatedwidgets/style/stylederivation.h`：将 `AutoDerivationConfig::forButton()` 默认步长由 `8` 对齐为现有按钮默认值 `15`（S06 仍按实例 `darkerStep()` 显式传入）。
+  - `tests/tstthemeresolver.cpp`：新增 `v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache`，覆盖 D-030、D-031、D-032 全部回归场景及 `forButton()` 默认步长校验。
+  - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：更新 S02 状态为“待复审”并更新复杂度与交接记录。
+- **针对第二轮问题的逐项修正结果**：
+  - **D-030（P1 · 组合结果变化时的相等、空差异与类别失效）**：`ResolvedStyleV2::operator==` 在按需模式下直接比较解析计划结构（涵盖候选层序列、每层属性/状态包、语义绑定、支持状态与推导参数），同层与跨层 `Focus`/`Checked` 规则分属不同结构，立即判不等；`StyleDiffV2::isEmpty()` 纳入 `statePlanChanged`，结构变化时按变更计划中声明的状态属性及推导字段标记 `StyleChangeCategories`（如 `borderColor` 标 `Color`），仅对 `previous` 已缓存的活跃状态重算增量，`applyTo()` 原子替换 `statePlan` 并失效旧缓存。覆盖冷缓存、已缓存组合、等价计划重建及跳过空差异的真实调用路径。
+  - **D-031（P1 · 四种解析模式切换闭环）**：
+    - 按需 → 显式：置 `statePlanChanged = true`、`statePlan = nullptr`、`replaceStates = true` 并深拷贝完整 `next.states` 到 `replacementStates`，`applyTo()` 整体替换 `target.states`，彻底杜绝同值字段在切至显式表时丢失；
+    - 显式 → 按需：置 `statePlanChanged = true`、`statePlan = next.statePlan`，`applyTo()` 挂载新计划并清空 `target.states`，且 `compute()` 过程不预热新计划缓存；
+    - 显式 → 显式：保持精确增量差异（含同值、部分修改、空状态包与状态移除）；
+    - 按需 → 按需：等价结构快速短路，结构变化时替换计划并按需重算已缓存活跃状态。
+  - **D-032（P2 · 彻底移除交叉组合预生成）**：完全删除 `computeRelevantStates()` 及其 `P × M` / `P × I` 交叉组合尝试循环；`resolve()`、`operator==` 与冷缓存下的 `StyleDiffV2::compute()` 均执行 **0 次**未访问状态求值，双方 `cachedStateCount()` 保持为 `0`。
+  - **非阻塞对齐**：`AutoDerivationConfig::forButton()` 默认 `darkerStep` 统一为 `15`（与现有 `AnimatedButtonBase::m_darkerStep` 一致）。
+- **更新后的精确算法复杂度说明**：
+  设活跃候选层数为 $L$、活跃层声明的总属性与状态包条目规模为 $M$（单层均值 $S_L$ 个状态包）、基础属性数为 $P_b$、状态属性数为 $P_s$、缓存中已访问的不同规范状态数为 $K$（冷缓存时 $K = 0$）、显式模式下的请求状态数为 $R$：
+  - **计划构建（`StyleResolverV2::resolve()`）**：时间 $O(L + P_b \cdot L + M)$（按需模式零组合预生成；显式模式另加 $O(R \cdot L \cdot S_L \cdot P_s)$），空间 $O(L + P_b + M)$（不随状态数 $N$ 指数增长）。
+  - **首次查询某规范状态（冷命中）**：时间 $O(L \cdot S_L \cdot P_s)$，额外缓存空间 $O(P_s)$。
+  - **缓存命中查询**：时间 $O(\log K)$（`std::map` 指针稳定查找），额外空间 $O(1)$。
+  - **结构比较（`operator==` / `structurallyEquals`）**：按需模式时间 $O(L + M)$、额外空间 $O(1)$，不访问或填充任何状态缓存；显式模式时间 $O(R \cdot P_s)$。
+  - **差异计算（`StyleDiffV2::compute()`）**：
+    - 按需 → 按需（结构等价短路）：时间 $O(P_b + L + M)$，额外空间 $O(1)$，缓存增长 $0$；
+    - 按需 → 按需（结构变化）：结构属性分类 $O(M)$ + 仅重算 `previous` 已缓存活跃状态 $O(K \cdot L \cdot S_L \cdot P_s)$，冷缓存下 $K = 0$ 时缓存增长 $0$；
+    - 按需 → 显式：时间 $O(P_b + M + R \cdot P_s)$，空间 $O(R \cdot P_s)$；
+    - 显式 → 按需：时间 $O(P_b + M + R \cdot P_s)$，新计划缓存增长 $0$；
+    - 显式 → 显式：时间 $O(P_b + R \cdot P_s)$，空间 $O(R \cdot P_s)$。
+- **Qt 5 / Qt 6 最小构建与非 GUI 测试结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**。
+  - 注：本轮未改动 `surfacefill.*` 或 `AnimatedWidgetsWidgets`，复用上一轮已通过的 `tstsurfacefill` 编译校验结果。
+- **待验证项与下一阶段依赖**：
+  - 待复审项：独立复审者复核 D-030、D-031、D-032 修正、复杂度说明与回归验证。S03 待 S02 复审通过后启动。
+
+### S02 · 分层解析、组合状态与颜色推导（第二轮待复审交付）
+
+- **阶段与状态**：S02 · [待修正](#s02-第二轮结论)。以下保留第二轮交付记录。
+- **本轮差异范围**：
+  - 新增内部头（1）：`src/animatedwidgets/style/internal/resolvedstateplan.h`（定义不可变按需解析计划 `ResolvedStatePlan`、`CompiledCandidateLayer`、`CachedStateEntry`，以 `std::map` + `QMutex` 提供线程安全且指针稳定的按需状态缓存）。
+  - 修改文件（7）：
+    - `include/animatedwidgets/style/stylederivation.h`、`src/animatedwidgets/style/stylederivation.cpp`：新增 `AutoFallbackPolicy { BaseOnly, ButtonLegacy }`、`AutoDerivationConfig::forButton()` 及 `StyleDerivationUtils::deriveAutoFactor()`。
+    - `src/animatedwidgets/style/surfacefill.cpp`：提取共享 `compositeImageOverlay()`（Porter-Duff source-over），由 `SurfaceFill::adjusted()` 与 `SurfaceFill::withIntensity()` 共用，保留无前置遮罩时的原 Auto 结果并在已有遮罩上正确合成。
+    - `include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`：`ResolvedStyleV2` 与 `StyleResolveTrace` 挂载不可变 `QSharedPointer<const ResolvedStatePlan>`；新增 `isStateResolved()`、`relevantStates()`；`StyleResolveTrace::find()` 与 `ResolvedStyleV2::property()` 共用同一套支持状态过滤、互斥归一化与基础属性回退逻辑；`StyleDiffV2` 基于 `relevantStates()` 集合计算状态差异并在 `applyTo()` 时原子切换 `statePlan`。
+    - `include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`：空 `requestedStates` 默认挂载 `ResolvedStatePlan`（非空 `requestedStates` 保留为显式预计算与限定范围入口）；实现同层 `ButtonLegacy` Auto 回退策略；按内置属性目标类型重写 `validateSnapshot()` 并支持 `CustomPropertyValidator` 扩展钩子；`resolveCoefficient()` 改用严格数值解析，拒绝错类型静默归零。
+    - `CMakeLists.txt`：将 `src/animatedwidgets/style/internal/resolvedstateplan.h` 注册至 `animatedwidgets_style_sources`。
+    - `tests/tstthemeresolver.cpp`：新增 `v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictValidationAndTrace` 回归测试槽，逐项覆盖 D-025 至 D-029。
+    - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：将 S02 更新为“待复审”并补充本轮架构说明与验证结果。
+- **D-025 架构设计与复杂度说明**：
+  - **通用组合状态解析算法**：`StyleResolverV2::resolve()` 在一次解析中先完成候选层构建（截断最近 `Replace`、按角色优先与类型链排序、对局部 `defaults`/`instanceOverrides` 做深隔离拷贝、对主题与作用域快照仅持不可变 `ThemeSnapshotPtr`）与系数求解，生成不可变的 `ResolvedStatePlan`。任意组合状态 `S` 经统一的 `normalizeStates(S, supportedStates)`（过滤不支持位、`Disabled` 屏蔽 `Hover`/`Pressed`/`Focus`、`Pressed` 取代 `Hover`）后，按位掩码子集匹配（`effectiveStates.containsAll(bagStates)`）、冲突序比较（状态数多者优先，同数按 `disabled > pressed > focus > error > readonly > checked > selected > hover`）及 4 步可推导交互背景规则（含交互态多状态 → 匹配持续态推导 → 单一交互态 → 基础背景推导）按需逐层求解，全程无硬编码控件分支、无枚举组合表。
+  - **是否需要预生成状态组合**：**否**。默认空 `requestedStates` 不预生成任何状态幂集（零 2^N 展开）。`requestedStates` 保留为显式预计算/范围限定优化入口，且非空时可通过 `isStateResolved()` 明确区分“未请求求解”与“已求解并回退基础值”。
+  - **时间与空间复杂度**：设候选层数为 $L$、活跃层显式声明的状态包总数为 $E$（单层均值 $S_L$）、状态属性数为 $P_s$、支持的基础状态数为 $N$、已查询的不同规范组合数为 $K$：
+    - `resolve()` 构建计划：$O(L + P_b + N + E)$ 时间与空间（$P_b$ 为基础属性数）；不生成 $2^N$ 幂集。
+    - 首次按需查询某一规范组合状态：$O(L \cdot S_L \cdot P_s)$ 时间；写入缓存占 $O(P_s)$ 空间。
+    - 命中缓存的后续查询：$O(\log K)$ 查找（`std::map` 节点容器），避免在绘制或 getter 中反复执行完整分层解析。
+    - `StyleDiffV2::compute()` 与 `operator==`：仅对 `relevantStateKeys`（由支持单态、活跃层显式声明状态包、持续态×交互态推导集及跨层持续态×多态交互并集构成，规模 $O(N + E)$）求并对比，时间 $O((N + E) \cdot L \cdot S_L \cdot P_s)$、空间 $O(N + E)$，杜绝指数级爆炸。
+  - **缓存设计、生命周期、失效策略与线程安全边界**：
+    - 缓存（`std::map<quint16, CachedStateEntry>`）内嵌于不可变 `ResolvedStatePlan` 中，由 `QSharedPointer<const ResolvedStatePlan>` 共享管理；因计划构建后永不修改，缓存条目在计划生命周期内始终有效，无需手动清理单条缓存。
+    - 主题、作用域、覆盖或推导系数任一变化均通过重新 `resolve()` 生成新 `ResolvedStatePlan` 并在 `StyleDiffV2::applyTo()` 中整体替换指针，旧计划及其缓存随最后一个引用自动释放，杜绝陈旧缓存。
+    - `ResolvedStatePlan::resolveState()` 使用 `QMutex` 保护缓存读写；`std::map` 节点稳定性保证插入新状态时不会令已返回的 `const ResolvedStateStyle*` 与 `const PropertyResolveTrace*` 指针失效，且已有键按需补填 trace 时原地填充不移动 `ResolvedStateStyle`。
+  - **新增状态或新控件的接入成本**：
+    - 新增控件：仅需声明 `typeChain`、支持的单态集合 `supportedStates`、`semanticBindings` 及 `autoDerivation`（如按钮选用 `AutoDerivationConfig::forButton()`），无需维护任何组合状态表。
+    - 新增 `StyleState` 枚举位：仅需在 `styleprimitives.cpp` 键表、`kConflictPriorityOrder`（及 `kPersistentMask`/`kInteractiveMask` 分类）各追加一项，所有组合匹配、规范化、缓存与 `StyleDiffV2` 自动生效。
+- **D-025 至 D-029 回归验证结果**：
+  - **D-025**：空 `requestedStates` 下验证 `checked:hover` 显式命中、仅设 `checked` 时 `checked:hover`/`checked:pressed`/`checked:disabled` 按需推导、`focus:hover` 与 `checked:focus:hover` 冲突裁决、`error`/`readonly`/`selected` 及 `error:hover`/`readonly:focus`/`selected:disabled`、不支持状态过滤、仅改组合状态色产出非空 `Fill` `StyleDiffV2` 及 `applyTo()` 闭环、等价计划产出空 `StyleDiffV2`，以及非空 `requestedStates` 下 `isStateResolved()` 区分未求解状态（Qt 6 & Qt 5 均通过）。
+  - **D-026**：`AutoDerivationConfig::forButton(15)` 下验证同层 `Normal=red + Hover=blue` 时 `Pressed`/`Checked` 均从 `Hover` 推导一级（115）；同层新增 `Pressed=purple` 时 `Checked` 直接复用 `Pressed`；仅 `Normal` 时按两级（130）推导；显式设置 `pressedIntensity(0.0)`/`checkedIntensity(0.0)` 时跳过同层兄弟回退保持 `Normal`；跨层时高优先级 Scope 仅设 `Normal=red` 绝不借用下层 Theme 的 `Hover=blue`（Qt 6 & Qt 5 均通过）。
+  - **D-027**：验证无前置遮罩图片 `adjusted(108)` 保持原 `QColor(0, 0, 0, 12)`；显式 `checkedIntensity = -0.5`（白色遮罩 Alpha 128）叠加 Auto `Hover` / Auto `Pressed` 后经 source-over 保留白色选中反馈且与普通 `Hover`/`Pressed` 区分；原图自带彩色遮罩叠加 Auto `Hover` 时正确保留原色调并叠加 Alpha（Qt 6 & Qt 5 均通过）。
+  - **D-028**：验证合法零值（`0` / `0.0`）零报错；`hoverIntensity`/`borderWidth` 写入 `QColor`、`pressedIntensity` 写入字符串、`disabledOpacity` 写入 `NaN`、`cornerRadius` 写入小数 `1.6`、`animationDuration` 写入 `uint64` 溢出、`accentColor` 写入整数、`iconHint` 写入整数、自定义属性经 `CustomPropertyValidator` 校验失败均精确返回对应字段路径；且运行期遇到错类型 `QColor` 系数时保持 `std::nullopt` 回退 Auto 而非归零（Qt 6 & Qt 5 均通过）。
+  - **D-029**：验证 `trace.find()` 对 `Disabled | Hover`、`Pressed | Hover`、被 `supportedStates` 过滤的状态（如不支持的 `Checked`）及静态基础属性（`Hover` 下查 `cornerRadius`）与 `ResolvedStyleV2::property()` / `backgroundFill()` 返回值完全一致（Qt 6 & Qt 5 均通过）。
+- **Qt 5 / Qt 6 最小构建与测试结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `tstsurfacefill`（GUI 测试仅编译）通过（exitCode 0）。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `tstsurfacefill`（GUI 测试仅编译）通过（exitCode 0）。
+- **待验证项与下一阶段依赖**：
+  - 待复审项：独立复审者复核 D-025 至 D-029 修正与回归验证。S03 待 S02 复审通过后启动。
+
+### S02 · 分层解析、组合状态与颜色推导（待复审交付）
+
+- **阶段与状态**：S02 · [待修正](#s02-复审)。以下保留首次交付记录。
+- **起始基线及本阶段差异范围**：
+  - 起始基线：S01 第三轮已通过工作区（源码基线 `bf543af`）。
+  - 新增文件（6，全部位于 `AnimatedWidgetsStyle` 纯数据层）：
+    - `include/animatedwidgets/style/stylederivation.h`、`src/animatedwidgets/style/stylederivation.cpp`：`AutoDerivationConfig`、`DerivationCoefficients`、`StyleDerivationUtils`（双向显式强度 / 单次禁用透明度 / 未设系数回退 Auto 行为）。
+    - `include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`：`StyleSourceLayer`、`ResolveValueOrigin`、`PropertyResolveTrace`、`StyleResolveTrace`、`ResolvedStateStyle`、`ResolvedStyleV2`（含规范化状态查找）与闭环 `StyleDiffV2`。
+    - `include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`：`SemanticPropertyBinding`、`ScopeLayerV2`、`StyleResolveInputV2`、`StyleResolveResultV2`、`StyleResolverV2`（`resolve()`、`validateSnapshot()`、`normalizeStates()`、`isHigherStatePriority()`、`standardButtonBindings()`）。
+  - 修改文件（5）：
+    - `include/animatedwidgets/style/surfacefill.h`、`src/animatedwidgets/style/surfacefill.cpp`：新增 `SurfaceFill::deriveColor()`、`applyDisabledOpacity()`、`withIntensity()`（显式有符号双向曲线，支持纯色/线性/径向/锥形/网格/Aurora/图片遮罩合成，纯黑可稳定提亮、完全透明保持透明）与 `withDisabledOpacity()`（仅缩放整体 `m_opacity` 一次，不重复缩放色标 Alpha）。
+    - `CMakeLists.txt`：将上述 6 个文件注册至 `animatedwidgets_style_sources`（保持 `AnimatedWidgetsStyle` 仅依赖 `AnimatedWidgetsCore` 与 `Qt::Gui`）。
+    - `tests/tstthemeresolver.cpp`：新增 4 组 S02 纯数据非 GUI 单元测试槽函数，覆盖 D-002、D-004、D-006、D-007、D-013、D-018 及 `StyleDiffV2` / `StyleResolveTrace` / `validateSnapshot()`。
+    - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：更新 S02 状态为“待复审”并登记本交付记录。
+- **关键设计决策**：
+  - **保留来源层的逐属性解析（D-002、D-007）**：按 `InstanceOverride > ScopePatch（内→外，每层先显式控件规则后作用域全局语义映射，在最近 Replace 处截断外层与全局主题）> ThemeRule（角色优先、变体→具体类型→控件族，独立于 add() 顺序）> SemanticGlobal（支持主/备全局属性回落如 `surfaceColor -> backgroundColor`）> WidgetDefault` 逐候选层匹配，禁止提前扁平化。
+  - **两阶段系数与状态求解（D-004、D-013）**：Pass 1 先跨层解析四个推导系数（显式 `0.0` 覆盖继承、`Inherit` 清除并回落外层、全缺省保留 Auto），Pass 2/3 再用最终系数解析基础属性与组合状态；仅改系数时相关派生状态重算并在 `StyleDiffV2` 中标记 `StyleChangeCategory::Fill`。
+  - **组合状态规范化、冲突裁决与 4 步背景专用顺序（D-006）**：`Disabled` 屏蔽 `Hover`/`Pressed`/`Focus` 并保留持续态，`Pressed` 取代 `Hover`，`ReadOnly` 保留 `Focus`；等状态数冲突按 `disabled > pressed > focus > error > readonly > checked > selected > hover` 裁决；可推导交互背景严格执行“含当前交互态的显式多状态 → 匹配持续态推导 → 显式单一交互态 → 本层基础背景推导（含 `Checked` 先推导再叠交互态）”。
+  - **双向颜色曲线与 D-018 单次禁用倍率**：`intensity ∈ [-1, 1]` 显式正值恒向黑混合、负值恒向白混合（纯黑 `#000000` 可提亮、完全透明保持透明、图片叠黑/白半透明遮罩并支持叠加合成）；`disabledOpacity ∈ [0, 1]` 对 `SurfaceFill` 仅缩放 `m_opacity` 一次（整体 `0.8` × 色标 `0.5` × 倍率 `0.45` = 有效 Alpha `0.18`），对独立 `QColor` 仅缩放自身 Alpha 一次。
+  - **兼容性与模块边界**：保持 V1 `StyleResolver` / `ResolvedStyle` / `StyleDiff` / `Theme` 等现有实现零破坏，S01 值语义/快照隔离/特效顺序完全保留；静态扫描确认 `style/` 无 `Qt::Widgets` / `QWidget` / `VisualEffect` 依赖。
+- **验收场景 → 实现入口 → 静态或运行证据**：
+  - 双向曲线、纯黑/透明/多类型填充、Auto 回退与 D-018 单次倍率（`0.8 × 0.5 × 0.45 = 0.18`） → `SurfaceFill::{deriveColor,applyDisabledOpacity,withIntensity,withDisabledOpacity}` / `StyleDerivationUtils` → `tstthemeresolver::v2BidirectionalColorAndFillDerivation`（Qt 6 & Qt 5 均通过）
+  - D-002 规则优先于语义映射、角色优先与 `add()` 顺序无关、D-007 五行红底蓝悬停表、跨层 Scope/Replace 截断、透明 vs `Inherit` 与 `surfaceColor` 回退 → `StyleResolverV2::resolve()` → `tstthemeresolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence`（Qt 6 & Qt 5 均通过）
+  - 状态规范化、D-006 四行冲突表（`checked+disabled`、`checked+pressed`、`checked+focus+hover` 背景与边框）、`checked+hover` 级联推导与 `error+hover` → `StyleResolverV2::{normalizeStates,isHigherStatePriority,resolve}` → `tstthemeresolver::v2CombinedStatesConflictResolutionAndBackgroundRule`（Qt 6 & Qt 5 均通过）
+  - 仅改系数触发重算与差异、D-013 显式零覆盖与 `Inherit` 恢复、闭环 `StyleDiffV2`、`StyleResolveTrace` 与 `validateSnapshot()` → `StyleDiffV2` / `StyleResolveTrace` / `StyleResolverV2::validateSnapshot()` → `tstthemeresolver::v2CoefficientChangeDiffTraceAndValidation`（Qt 6 & Qt 5 均通过）
+- **Qt 5 / Qt 6 最小构建与测试结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `tstsurfacefill`（含 `AnimatedWidgetsWidgets`，GUI 测试仅编译）通过（exitCode 0）。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `tstsurfacefill`（含 `AnimatedWidgetsWidgets`，GUI 测试仅编译）通过（exitCode 0）。
+- **待验证项、已知限制和下一阶段依赖**：
+  - 待复审项：独立复审者按 S02 范围及 D-002、D-004、D-006、D-007、D-013、D-018 核对实现、单测与交接记录。
+  - 待后续阶段验证项：统一特效启用/禁用/默认参数展开、`GlassStyle` 上移及 `SurfacePipeline` 接入属 S03；公开值类型 `Theme` 切换、`ThemeManager` 事务发布及空白渲染器标识发布校验语义属 S04；控件绑定接入与实际绘制验证属 S05–S08；`tstsurfacefill` 属 GUI 测试，按约定本阶段仅完成编译验证。
+
+### S01 · 稀疏样式数据与公共 API（第三轮待复审交付）
+
+- **阶段与状态**：S01 · [已通过](#s01-第三轮复审结论)。以下保留第三轮交付记录。
+- **本轮差异范围**：
+  - `include/animatedwidgets/style/surfacefill.h`、`src/animatedwidgets/style/surfacefill.cpp`：新增 `SurfaceFill::detachedCopy() const`，直接分离 `m_imageSource`（经 `StyleSnapshotUtils::detachedString`）与内部容器（`m_stops` / `m_meshPoints` / `m_auroraRibbons` 的 `.detach()`），不调用有副作用的公开 `setImageSource()`，保留原始 `m_type`、`m_image`（及其 `cacheKey`）及全部有效字段。
+  - `src/animatedwidgets/style/internal/stylesnapshotutils.h`、`src/animatedwidgets/style/internal/stylesnapshotutils.cpp`：公开内部静态方法 `StyleSnapshotUtils::detachedString()` 供 style 层复用；移除原 `detachedSurfaceFill` 迂回实现，在 `detachedValue()` 中直接委托 `SurfaceFill::detachedCopy()`。
+  - `src/animatedwidgets/style/styleprimitives.cpp`：`StyleTargetKey::make()` 对 `widgetType` 与 `role` 在写入边界做字符串独立拷贝。
+  - `src/animatedwidgets/style/rendererref.cpp`：`RendererRef::byId()` 与 `detachedCopy()` 对 `m_rendererId` 做字符串独立拷贝。
+  - `src/animatedwidgets/style/effectstyledata.cpp`：`EffectStyleData::enabled()`、`disabled()`、`setProperty()`（键）、`detachedCopy()` 与 `upsertInOrder()` 对 `effectId` 及属性键做字符串独立拷贝。
+  - `src/animatedwidgets/style/widgetstyledata.cpp`：`StatePropertyBag::setProperty()`（键）、`WidgetStyleData::setProperty()`（键）与 `WidgetStyleData::detachedCopy()`（`StyleTargetKey::make()`）在写入与复制边界完成字符串分离。
+  - `src/animatedwidgets/style/themedata.cpp`：`ThemeData::create(name)`、`ThemeData::create(name, base)`、`setNativeStyleSheet()`（改为复用 `StyleSnapshotUtils::detachedString`）与 `setGlobalProperty()`（键）在入口处分离字符串。
+  - `tests/tstthemeresolver.cpp`：补充 4 组最小回归验证（图片路径缓冲修改隔离；主题名/派生名/角色名/特效 ID/渲染器 ID/属性键缓冲修改隔离与原键查找；`Image -> Solid` 与 `Image -> None` 经写入、派生与快照往返保持类型与有效内容）。
+  - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：更新 S01 状态为“待复审”并登记本轮交付记录。
+- **针对第二轮问题的逐项修正结果**：
+  - **D-022（剩余项 · P1）**：通过共享 `StyleSnapshotUtils::detachedString()` 与 `SurfaceFill::detachedCopy()` 彻底消除图片路径（不再经 `setImageSource` 的等值跳过分支）以及主题名、`StyleTargetKey` 类型/角色、`EffectStyleData::effectId`、`RendererRef::rendererId` 和属性映射键的外部 `QString::data()` 共享缓冲污染；且仅在入口与快照复制边界分离，无冗余深拷贝。
+  - **D-024（P1）**：`SurfaceFill::detachedCopy()` 直接分离内部数据而不修改 `m_type`，`Image -> Solid` 与 `Image -> None` 写入主题、派生及 `fromSnapshot()` 往返均保持精确类型与有效值。
+- **Qt 5 / Qt 6 最小构建与测试结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**。
+- **待验证项与下一阶段依赖**：
+  - 待复审项：独立复审者复核 D-022 剩余项与 D-024 修正及回归测试。S02 待 S01 复审通过后启动。
+
+### S01 · 稀疏样式数据与公共 API（第二轮待复审交付）
+
+- **阶段与状态**：S01 · [待修正](#第二轮结论)。以下保留第二轮交付记录。
+- **本轮差异范围**：
+  - `include/animatedwidgets/style/stateproxy.h`：为 `StateStyleProxy` 新增 `rebind()` 辅助以返回同存储、同 `StateSet` 的新 prvalue 视图。
+  - `include/animatedwidgets/style/buttonstyles.h`、`src/animatedwidgets/style/buttonstyles.cpp`：`ButtonStyleBase` 全部链式 setter / `setRenderer` / `add` / `disable` / `remove` 区分 `&`（返回 `Derived&`）与 `&&`（返回 `Derived&&`）；`ButtonStateProxy` 全部 setter 区分 `&`（返回 `ButtonStateProxy&`）与 `&&`（按值返回新 prvalue）。
+  - `include/animatedwidgets/style/themedata.h`、`src/animatedwidgets/style/themedata.cpp`：`ThemeData` 全部顶层 setter / `add` / `disable` / `clear` 区分 `&` 与 `&&` 保留值类别；`ThemeGlobalStateProxy` 全部 setter 区分 `&`（返回左值引用）与 `&&`（按值返回新 prvalue）；`setNativeStyleSheet()` 对输入 `QString` 独立拷贝防底层共享缓冲改写。
+  - `include/animatedwidgets/style/effectstyledata.h`、`src/animatedwidgets/style/effectstyledata.cpp`、`include/animatedwidgets/style/shadowstyle.h`、`src/animatedwidgets/style/shadowstyle.cpp`、`include/animatedwidgets/style/sheenstyle.h`、`src/animatedwidgets/style/sheenstyle.cpp`、`include/animatedwidgets/style/spotlightstyle.h`、`src/animatedwidgets/style/spotlightstyle.cpp`：`EffectStyleBase` 及三个内置特效样式的所有链式 setter 同步保留值类别（`&` / `&&`）；`EffectStyleData::upsertInOrder()` 入口将 `EffectPolicy::Inherit` 统一归一为移除（`removeFromList`）。
+  - `src/animatedwidgets/style/internal/stylesnapshotutils.cpp`：`detachedValue()` 对 `SurfaceFill`（深拷贝含 `imageSource` / `stops` / `meshPoints` / `auroraRibbons`）、`QString`、`QByteArray`、`QStringList`、`QImage` 建立独立载荷，其余有效 `QVariant` 叶子通过 `QVariant(value.metaType(), raw)`（Qt 6）/ `QVariant(type, raw)`（Qt 5）重建独立载荷，隔离调用方先前经 `QVariant::data()` 持有的堆地址；`detachedMap()` / `detachedHash()` 同步分离键字符串。
+  - `tests/tstthemeresolver.cpp`：扩充 D-021（覆盖 setter / `add` / `disable` / `remove` / `setRenderer` / `clear` 右值拦截及右值代理 setter 返回 prvalue 的 `static_assert`，同时验证合法右值入 `add()` 与左值组合）、D-022（覆盖顶层与嵌套 `SurfaceFill`、大自定义 metatype、`QString` 保留可写地址改写后的原主题/派生主题/快照隔离）、D-023（主题层与按钮样式层均验证 `Inherit` 归一移除、重加顺延至末尾及 `disable` 保留原位）。
+  - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：更新 S01 状态为“待复审”并登记本轮交付记录。
+- **针对第一轮问题的逐项修正结果**：
+  - **D-021（P1）**：所有返回所有者的链式方法均保留调用方值类别，临时对象经 `setCornerRadius` / `add` / `disable` / `remove` / `setRenderer` / `clear` 后仍为右值，后续调用 `.hover()` 等状态选择器直接命中 `&& = delete` 在编译期拦截；右值代理上的 setter 按值返回新 prvalue，禁止 `auto& p = button.hover().setBorderWidth(2);` 绑定悬垂左值引用；同时完整保留左值组合与 `theme.add(FilledButtonStyle(...).setCornerRadius(12).add(...))` 合法用法。
+  - **D-022（P1）**：在 `StyleSnapshotUtils::detachedValue()` 及 `setNativeStyleSheet()` 为共享叶子与 `QVariant` 堆载荷建立独立副本，覆盖顶层与嵌套属性。调用方保留 `static_cast<SurfaceFill*>(value.data())`、自定义大结构体指针或 `QString::data()` 并改写原值后，原主题、派生副本和已发布快照均保持原值，Qt 5 与 Qt 6 行为一致。
+  - **D-023（P2）**：`EffectStyleData::upsertInOrder()` 遇到 `EffectPolicy::Inherit` 直接执行移除，不再在列表或快照中残留条目；主题与控件两层均已验证 `[A, B]` 清除 `A` 后仅剩 `[B]`、重新添加 `A` 得到 `[B, A]`，且 `disable` 继续保留原声明槽位。
+  - **非阻塞说明备忘**：`RendererRef::byId("")` 空白 ID 的诊断与显式 `Inherit` 区分保留至 S02/S04 发布校验接口定稿时统一明确。
+- **Qt 5 / Qt 6 构建目标、最小测试用例及结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `AnimatedWidgetsWidgets` 通过（up-to-date，exitCode 0）。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `AnimatedWidgetsWidgets` 通过（up-to-date，exitCode 0）。
+- **待验证项与下一阶段依赖**：
+  - 待复审项：独立复审者复核 D-021、D-022、D-023 修正与单测。S02 待 S01 复审通过后启动。
+
+### S01 · 稀疏样式数据与公共 API（待复审交付）
+
+- **阶段与状态**：S01 · [待修正](#s01-复审)。以下保留首次交付记录。
+- **起始基线及本阶段差异范围**：
+  - 起始提交：`bf543af`（沿用 S00 已通过基线及工作区既有未提交项）。
+  - 新增文件（19）：
+    - `include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`：`InheritTag` / `Inherit`、`ColorScheme`、`StyleState`、`StateSet`（含 `operator|`、规范化键 `toKey()`/`fromKey()`）、`StyleTargetKey`、`StylePropertyNames`、`WidgetStyleTag`、`EffectStyleTag`。
+    - `include/animatedwidgets/style/rendererref.h`、`src/animatedwidgets/style/rendererref.cpp`：`RendererRef`（支持 `None` / `RegisteredId` / `TypeLookup` / `RuntimeHandle`、深拷贝隔离与值相等比较）。
+    - `include/animatedwidgets/style/effectstyledata.h`、`src/animatedwidgets/style/effectstyledata.cpp`：`EffectPolicy`、`EffectStyleData`（含有序原位替换与移除辅助）、`EffectStyleBase<Derived>`。
+    - `include/animatedwidgets/style/shadowstyle.h`、`src/animatedwidgets/style/shadowstyle.cpp`：`ShadowStyle`（无冲突特效样式，ID `animatedwidgets.dropshadow`）。
+    - `include/animatedwidgets/style/sheenstyle.h`、`src/animatedwidgets/style/sheenstyle.cpp`：`SheenStyle`（无冲突特效样式，ID `sheen`，纯数据 `Trigger` 枚举）。
+    - `include/animatedwidgets/style/spotlightstyle.h`、`src/animatedwidgets/style/spotlightstyle.cpp`：`SpotlightStyle`（无冲突特效样式，ID `spotlight`）。
+    - `include/animatedwidgets/style/widgetstyledata.h`、`src/animatedwidgets/style/widgetstyledata.cpp`：`StatePropertyBag`、`WidgetStyleData`（基础/状态稀疏映射、空状态包自动清理、有序特效原位替换、`RendererRef` 槽与 `encodeFillColor`）。
+    - `include/animatedwidgets/style/stateproxy.h`：`StateStyleProxy<Derived, StorageT>`（非拥有轻量状态代理基类，禁用拷贝/移动/赋值，链式组合返回新 prvalue）。
+    - `include/animatedwidgets/style/buttonstyles.h`、`src/animatedwidgets/style/buttonstyles.cpp`：`ButtonStateProxy`、`ButtonStyleBase<Derived>` 与 9 个按钮族样式类（`ButtonStyle`、`FilledButtonStyle`、`OutlineButtonStyle`、`BorderedButtonStyle`、`HoverButtonStyle`、`FilledIconButtonStyle`、`OutlineIconButtonStyle`、`BorderedIconButtonStyle`、`HoverIconButtonStyle`）。
+    - `include/animatedwidgets/style/themedata.h`、`src/animatedwidgets/style/themedata.cpp`：`ThemeGlobalStateProxy`、`ThemeSnapshot` / `ThemeSnapshotPtr`、`ThemeData`（`QSharedDataPointer` 值语义、`create(name)` / `create(name, base)` / `fromSnapshot()`、全套顶层可继承 setter、`clear()`、同键整条替换、不可变深隔离快照）。
+  - 修改文件（5）：
+    - `src/animatedwidgets/style/internal/stylesnapshotutils.h`、`src/animatedwidgets/style/internal/stylesnapshotutils.cpp`：补充 Qt 5 / Qt 6 一致的 `variantsEqual()` 与 `mapsEqual()`（处理 `SurfaceFill`、`TokenRef`、浮点、`QColor` 及嵌套 `QVariantMap`/`QVariantHash`/`QVariantList`）。
+    - `CMakeLists.txt`：将全部 S01 新增头文件与源文件注册至 `animatedwidgets_style_sources`（保持 `AnimatedWidgetsStyle` 仅依赖 `AnimatedWidgetsCore` 与 `Qt::Gui`）。
+    - `tests/tstthemeresolver.cpp`：新增 5 组 S01 纯数据非 GUI 单元测试槽函数。
+    - `docs/theme_public_api_design.md`、`docs/style_system_review.md`：更新 S01 状态为“待复审”并登记本交付记录。
+- **关键设计决策**：
+  - **严格遵守 S00.1 第 3 项无冲突清单**：仅公开基础稀疏类型、9 个按钮样式和 3 个无冲突特效样式（`ShadowStyle`、`SheenStyle`、`SpotlightStyle`）；不在公开头文件声明与现存类型冲突的 `GlassStyle`、`PopupMenuStyle`、`CalendarStyle`、`TagStyle`、`ProgressBarStyle`、`SliderStyle`、`ScrollBarStyle`；保留现有 `Theme` / `ThemeBuilder` / `ThemePtr` / `ThemePatch` / `ThemeTokens` / `ThemeCodec` 直至 S04 / S10 切点。
+  - **稀疏存储区分未设置、显式零、透明色、无效色与 `Inherit` 清除**：显式零值（`0` / `0.0` / `false`）与空 `nativeStyleSheet` 写入稀疏映射；有效透明色 `QColor(Qt::transparent)` 编码为 `SurfaceFill::solid(...)`；无效 `QColor()` 保留为原始 `QColor` 以便后续校验诊断；`setXxx(Inherit)` 仅移除目标单字段并在 `StatePropertyBag` 为空时自动清理该状态键。
+  - **状态代理生命周期与顺序无关性**：`ButtonStyleBase` 与 `ThemeData` 上的状态选择器均采用 `&` 左值限定并显式 `&& = delete`，编译期阻止 `FilledButtonStyle().hover()` 等临时对象悬垂引用；`StateStyleProxy` 禁用拷贝/移动/赋值并持有不可变 `StateSet`，子状态链式调用通过 C++17 强制拷贝消除返回新 prvalue，避免串联复用时污染既有代理的状态集合；`StateSet` 以位掩码为键，保证 `checked().hover()` 与 `hover().checked()` 完全等价。
+  - **值语义复制、派生与嵌套容器快照隔离**：`ThemeData` 使用 `QSharedDataPointer` 并在 COW 复制、写入、`fromSnapshot()` 与 `snapshot()` 边界统一通过 `StyleSnapshotUtils` 递归分离嵌套 `QVariantMap` / `QVariantHash` / `QVariantList`，确保调用方持有内部引用修改时无法污染已写入样式或已发布快照；`add(WidgetStyle)` 对相同 `(widgetType, role)` 执行整条替换，`add(EffectStyle)` / `disable<Effect>()` 按声明顺序原位替换。
+  - **纯数据依赖边界**：静态扫描确认 `include/animatedwidgets/style/` 与 `src/animatedwidgets/style/` 零 `QWidget` / `Qt::Widgets` / `VisualEffect` / `ThemeContext` / `ThemeManager` / `ThemeScope` / `ThemeBinding` 依赖。
+- **验收场景 → 实现入口 → 静态或运行证据**：
+  - 命名空白主题、名称规范化与 `clear()` → `ThemeData::create()` / `clear()` → `tstthemeresolver::sparseNamedBlankThemeAndValidation`（Qt 6 & Qt 5 均通过）
+  - 未设置 / 显式零 / 透明色 / 无效色 / 空 QSS 与 `Inherit` 单项清除（D-013） → `ThemeData` / `ButtonStyleBase` / `ButtonStateProxy` / `WidgetStyleData` → `tstthemeresolver::sparseExplicitZeroTransparentAndInheritRestore`（Qt 6 & Qt 5 均通过）
+  - 状态集合顺序无关、右值状态代理编译期拦截与链式不污染 → `StateSet` / `StateStyleProxy` / `ButtonStateProxy` / `ThemeGlobalStateProxy` → `tstthemeresolver::stateSetOrderIndependenceAndProxyLifetimeContracts`（含 `static_assert`，Qt 6 & Qt 5 均通过）
+  - 值复制、派生、嵌套容器隔离与不可变快照独立性 → `ThemeData` / `ThemeSnapshot` / `StyleSnapshotUtils` → `tstthemeresolver::sparseThemeCopyDerivationAndSnapshotIsolation`（Qt 6 & Qt 5 均通过）
+  - 同 `(widgetType, role)` 整条替换、9 个按钮样式、有序特效原位替换与 `RendererRef` → `buttonstyles.{h,cpp}` / `shadowstyle` / `sheenstyle` / `spotlightstyle` / `rendererref` → `tstthemeresolver::sparseWholeReplacementButtonStylesEffectsAndRendererRef`（Qt 6 & Qt 5 均通过）
+- **Qt 5 / Qt 6 构建目标、最小测试用例及结果**：
+  - Qt 6.8.3（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `AnimatedWidgetsWidgets` 通过（exitCode 0，无命名冲突或回归）。
+  - Qt 5.15.2（MSVC Debug）：构建 `tstthemeresolver`（含 `AnimatedWidgetsStyle`）通过（exitCode 0）；运行 CTest `^tstthemeresolver$` **1/1 Passed**；编译校验 `AnimatedWidgetsWidgets` 通过（exitCode 0）。
+- **待验证项、已知限制和下一阶段依赖**：
+  - 待复审项：独立复审者按 S01 范围与 D-004、D-013 核对实现、单测与交接记录。
+  - 待后续阶段验证项：分层解析、状态色双向推导、状态冲突裁决与 `disabledOpacity` 单次倍率属 S02；特效解析管线与 `GlassStyle` 上移属 S03；公开值类型 `Theme` 切换与 `ThemeManager` 事务发布属 S04。
+
+### S00 · 接口定稿、依赖与调用方清单（第三轮待复审交付）
+
+- **阶段与状态**：S00 · [已通过](#第三轮复审结论)。以下保留第三轮提交时的交接记录。
+- **起始基线及本阶段差异范围**：
+  - 起始提交：`bf543af`（已有工作区未提交项：`AGENTS.md` 修改，以及未跟踪的 `demo/`、`docs/AGENT_GUIDE.md`、`docs/api/`、`docs/style_system_review.md`、`docs/surface_effects_review.md`、`docs/theme_public_api_design.md`、`docs/todo.md`）
+  - 本轮差异范围（纯文档变更，无功能代码修改）：`docs/theme_public_api_design.md`（更新 S00 状态为“待复审”，仅修订 S00.2、S00.3、S00.4 对应 D-014 与 D-020 条款）、`docs/style_system_review.md`（保留全部既有审查历史与 D-001 至 D-020，更新本 S00 交接记录）
+- **本轮针对 D-014 与 D-020 的修正结果**：
+  - **D-014（1 · `GlassPatch` 消费者与最终删除阶段）**：在 S00.2 与 S00.4 补齐 `StyleRulePatch`（`stylerule.h` 按值持有 `m_glass` 并暴露 `glass()`）、`stylerule.cpp` 与 `tstthemeresolver.cpp` 为 `GlassPatch` 的直接公开消费者；明确 S03 仅将 `SurfaceEffects` / `ShadowWidget` / 编辑器与插件切离 `GlassPatch`，`GlassPatch` 完整定义随 `StyleRulePatch` 与 V1 `ThemeCodec` 保留至 **S10** 统一删除（保留 `GlassConstraints` 与 `ResolvedGlass`）。
+  - **D-014（2 · `ThemeTokens` / `ThemePatch` 等旧类型统一延至 S10 删除）**：因 `themecodec.h` 公开的 `patchToJson*`/`patchFromJson*` 签名与 `tstthemecodec` 仍直接消费 `ThemePatch` 和 `ThemeTokens`（且 `StyleRulePatch` 间接持有 `GlassPatch` / `ShadowPatch` / `EffectSpec` / `RendererSpec`），将这组旧类型的删除阶段从 S08 统一调整至 **S10**（S06–S08 仅完成控件迁离；S08 仅删除无 `ThemeCodec` 依赖的 `effectbuilders.h`），并同步更新 S00.2、S00.3（`tstthemeresolver` 增加 S10 阶段，`tstthemecodec` 保持 `S04、S10`）与 S00.4。
+  - **D-014（3 · 独立 `demo/` 最小切点前移）**：将独立 `demo/`（12 文件）中 `ThemePtr`/`ThemeBuilder` 的最小接口切换前移至 **S04**（消除 S04 删除 `ThemePtr` 后至 S11 的构建空档），S05/S08/S10 随对应切点同步最小调用（`ThemeScope`、`effectbuilders.h`、V1 类型），S11 保留完整演示升级；同步更新 S00.2、S00.3 与 S00.4。
+  - **D-020（4 · S11 与 S12 测试范围收敛为最小影响集合与结果复用）**：将 S00.2 与 S00.3 中 S11 的 9 个 StyleEditor 测试与 S12 的 22 个非 GUI 测试（16 `QTEST_APPLESS_MAIN` + 6 `QTEST_GUILESS_MAIN`）统一标为**候选非 GUI 范围**，明确按直接影响选择最小用例并复用未失效的前序通过结果，默认不执行全量非 GUI 回归；保留 8 个 `QTEST_MAIN` GUI 目标与插件按需编译的约定。
+- **验收场景 → 实现入口 → 静态或运行证据**：
+  - 旧符号消费者与删除阶段闭包核对 → `docs/theme_public_api_design.md` S00.2、S00.4 → 静态确认 S03 不提前删除 `GlassPatch`、S08 不提前删除 `ThemePatch`/`ThemeTokens`/`StyleRulePatch`、S04 覆盖根目标与 `demo/` 全部 `ThemePtr`/`ThemeBuilder` 调用点，S10 随 V2 `ThemeCodec` 统一删除全部 V1 补丁与令牌类型
+  - 测试范围一致性与口径核对 → `docs/theme_public_api_design.md` S00.2、S00.3 → 静态确认无“全部 9 个”或“全量非 GUI 回归”措辞，与第 986 行“最小非 GUI 用例 + 复用前序结果”完全一致，54/54 目标与 65/65 控件/基类全覆盖且无敏感路径
+- **Qt 5 / Qt 6 构建目标、最小测试用例及结果**：纯文档阶段，按约定仅执行静态核对，未改动代码、未触发编译或测试
+- **待验证项、已知限制和下一阶段依赖**：
+  - 待复审项：独立复审者复核 D-014（S03/S04/S08/S10 依赖闭包与 `demo/` 切点）与 D-020（S11/S12 验证口径）
+  - 下一阶段依赖（S01）：待 S00 复审通过后按 S00.1.3 启动（保持 S03 实施 D-017 时保留 `blurprocessor.cpp` 的运行时 CPU 能力检查）
+
+## 对外 API 方案复审（原设计基线 `e422339f`）
+
+草案已给出 D-001 的发布失败语义、D-002 的默认映射优先级、D-003 的即时恢复要求、D-004 的状态色推导和 D-005 的作用域复用约定。D-007 和 D-008 会直接影响这些约定能否落地。以下行号对应本轮设计基线。
+
+### D-006 · P1 · 选中与禁用同时命中时，背景有两个合法结果
+
+同层显式设置绿色 checked 和灰色 disabled，省略组合背景。草案第 147 行按单状态优先级选灰色，第 148 行要求从绿色推导禁用色。checked 与 pressed 也有同样冲突。建议明确背景专用顺序优先于通用排序，沿用已讨论的“显式组合、持续态推导、显式交互态、基础色推导”。增加 checked + focus + hover 的同字段冲突表，覆盖两条等长组合同时匹配的情形。
+
+现有 `include/animatedwidgets/style/patchvalue.h:232` 只有五个互斥槽，`src/animatedwidgets/buttons/animatedbuttonbase.cpp:540` 提前返回 Disabled。实现需将有效状态集合传到逐属性解析阶段。
+
+### D-007 · P1 · 扁平化会丢失状态色来源
+
+草案第 52–62 行要求同层红色基础背景加显式蓝色 hover 得到蓝色。若蓝色来自主题、红色来自局部覆盖，结果应由红色推导。现有解析器逐层写入同一组槽，两种输入都变成红色 normal 加蓝色 hover，按钮优先读取蓝色。
+
+建议按目标属性保留各层候选，先确定推导系数和当前层的有效背景，再决定是否向下查找。把上述两组输入列为成对验收场景，另覆盖仅改系数时的重新推导。证据见 `src/animatedwidgets/style/styleresolver.cpp:512`、第 718–742 行和 `src/animatedwidgets/buttons/animatedbuttonbase.cpp:271`。
+
+### D-008 · P1 · 显式 apply 后隐藏控件仍可能读到旧值
+
+草案第 370 行允许调用后同步读取。窗口显示前设置圆角 12 并调用 apply，当前提交路径跳过隐藏绑定，圆角 getter 直接读取成员。重入同步还会返回 Deferred。建议显式 apply 同步覆盖隐藏绑定，自动批处理继续延迟隐藏控件。返回报告区分完成、延迟和失败，明确只有完成的绑定保证可读。
+
+证据见 `src/animatedwidgets/theme/thememanager.cpp:517`、`src/animatedwidgets/theme/themebinding.cpp:449`、`src/animatedwidgets/buttons/filledbutton.cpp:183`。
+
+### D-009 · P1 · JSON 对象无法保存同序特效的叠加顺序
+
+草案第 549 行按 ID 保存特效对象。同一绘制阶段、同一 zOrder 下，先加 zGlow 再加 aTint，JSON 工具重排键后可能反转透明层的顺序。现有 V1 使用数组，绘制管线保留同序项的相对位置。
+
+建议沿用有序数组，或保留对象并增加显式顺序字段。明确同 ID 覆盖是否保留原位置，并比较 C++ 配置与 JSON 往返后的实际绘制序列。证据见 `src/animatedwidgets/style/themecodec.cpp:1404` 和 `src/animatedwidgets/effects/surfacepipeline.cpp:497`、第 572 行。
+
+### D-010 · P2 · 毛玻璃默认值与整体覆盖语义冲突
+
+草案第 217–237 行规定空配置启用、整份替换。现有公开 `GlassStyle` 默认关闭，解析器逐字段写入玻璃参数。主题设置饱和度 1.2，按钮只设置半径 24，直接套用现有补丁会保留 1.2，预期为自身默认值 1.15。
+
+建议在主题层分别表示继承、禁用、启用并携带配置。命中启用配置时从特效默认值构造完整目标，再应用显式字段。保留现有实例接口的默认行为。证据见 `include/animatedwidgets/glass/glassstyle.h:48` 和 `src/animatedwidgets/style/styleresolver.cpp:544`。
+
+### D-011 · P2 · 独立编解码缺少上下文选择规则
+
+草案第 267、471、529、566、601 行允许不同上下文为同一类型注册不同标识。发布前调用 setRenderer<T>() 和 toJson() 时，类型本身不能决定写入哪个标识。严格加载也需要选择注册表。建议显式标识随样式值保存，为需要类型查找的编解码提供上下文参数。无参入口使用默认上下文，管理器入口使用所属上下文。验收同一类型在两个上下文分别注册不同名称的往返结果。
+
+证据见 `include/animatedwidgets/theme/themecontext.h:30` 和 `include/animatedwidgets/style/themecodec.h:18`。
+
+### D-012 · P2 · 同名更新重入时可能覆盖独立预览
+
+草案第 287、313 行允许在注册项更新后通知界面。若 themeUpdated 的直连槽切换到同名独立预览，外层继续发布旧请求可能覆盖预览。现有重入队列仅记录 ThemePtr，缺少按名关联与独立应用的区分。
+
+建议在 GUI 线程先提交注册表、当前快照及关联，再发出同批通知。对重入操作记录来源与目标，通知结束后处理。验收在更新槽中切换到预览，再次替换注册项时预览继续独立。证据见 `src/animatedwidgets/theme/thememanager.cpp:178`、第 192、239、290 行。
+
+### D-013 · P2 · 公共属性缺少单项恢复继承的入口
+
+草案第 82、163–176、370 行要求区分显式零与缺省值。作用域设置 hoverIntensity 为 0 后想恢复外层强度，同时保留局部圆角，重新添加控件样式只能替换某条控件规则，删除作用域会连带清除其他配置。
+
+建议给公共 setter 增加统一的恢复继承参数，或提供按属性清除的单一入口。验收清除后外层强度变化能传入，局部圆角保留，导出时省略已清除字段。现有逐状态解除覆盖可参考 `src/animatedwidgets/buttons/animatedbuttonbase.cpp:674`。
+
+## 原有易用性问题
+
+## D-001 · P1 · 构建失败可能清空当前主题
+
+在已有主题时，若将 `builder.build()` 直接传给 `setTheme()`，非法选择器或错误的令牌引用会让构建返回空指针。管理器接受空指针作为切回默认外观的请求。调用方若只检查提交报告，就拿不到构建阶段的字段错误。示例的品牌主题与 Default 分支也可能因此传入同一个空值。
+
+建议提供接收 builder 的发布入口，校验失败时返回字段诊断并保留当前主题和版本。现有调用可先传入错误容器，确认构建成功再提交。
+
+证据见 `src/animatedwidgets/style/theme.cpp:371`、`src/animatedwidgets/theme/thememanager.cpp:201`、`examples/main.cpp:67` 和第 86、89 行。
+
+## D-002 · P2 · 内置 primary 规则遮住品牌色
+
+在 `Theme::lightBuilder()` 上设置 `button.primary` 的常态背景，对角色为 primary 的 FilledButton 无效。解析顺序为族、变体、角色、变体加角色。最后命中的 `button:filled.primary` 再次写入 Accent。图标版有独立的同类规则。普通 filled 与 primary 的三种背景绑定原本相同。
+
+当前可分别改写 `button:filled.primary` 和 `button:filled-icon.primary`。建议评估移除重复的内置 primary 背景声明，保留组合选择器优先级。兼容性检查需覆盖依赖 primary 独立于普通 filled 配色的主题。
+
+证据见 `src/animatedwidgets/style/theme.cpp:76`、第 109 行和 `src/animatedwidgets/style/styleresolver.cpp:657`。
+
+## D-003 · P2 · 首次应用主题前清除覆盖只解除锁定
+
+新按钮没有主题和作用域补丁时，设置红色常态背景后调用 `clearBackgroundOverride(ButtonState::Normal)` 或 `resetThemeOverrides()`，背景仍为红色。setter 同时写入控件及补丁，清除只修改补丁。首次应用样式前，同步逻辑有意保留直接赋值。由此，同一个重置操作的可见效果取决于之前是否应用过主题。
+
+建议明确区分解除覆盖和恢复默认外观。需要即时恢复时，仅恢复被清除的字段，并保留其他直接赋值。仅强制调用 syncNow 仍会进入无主题分支。
+
+证据见 `src/animatedwidgets/buttons/animatedbuttonbase.cpp:405`、第 652、674 行和 `src/animatedwidgets/theme/themebinding.cpp:272`、第 473 行。
+
+## D-004 · P2 · 主色与交互状态需分开维护
+
+仅将浅色主题的 accent 改为紫色，填充按钮悬停和按下时仍使用蓝色。描边按钮也分别读取 accentHover 和 accentPressed。示例手动写了三个值。建议增加成组设置入口，支持从主色派生状态色并允许逐项指定。
+
+证据见 `include/animatedwidgets/style/themetokens.h:21`、`src/animatedwidgets/style/theme.cpp:77` 和 `examples/main.cpp:63`。
+
+## D-005 · P2 · 重复获取作用域时配置参数仅首次生效
+
+先调用 `ThemeScope::ensure(panel)`，再调用 `ensure(panel, Mode::Replace, &context)`，已有作用域会直接返回，仍沿用原模式和上下文。两个模块的初始化顺序会影响结果。
+
+建议在声明处标明创建参数的生效条件，提供显式配置入口。当前调用方可取回作用域后调用 `setExplicitContext()` 和 `setMode()`。
+
+证据见 `include/animatedwidgets/theme/themescope.h:34` 和 `src/animatedwidgets/theme/themescope.cpp:76`。
