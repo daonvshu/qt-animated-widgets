@@ -14,6 +14,7 @@
 #include <QVector>
 
 #include <functional>
+#include <optional>
 
 namespace animatedwidgets {
 
@@ -43,8 +44,10 @@ public:
     Mode mode() const;
     void setMode(Mode mode);
 
-    ThemePtr theme() const;
-    void setTheme(const ThemePtr& theme);
+    std::optional<Theme> theme() const;
+    ThemeSnapshotPtr themeSnapshot() const;
+    void setTheme(const Theme& theme);
+    void clearTheme();
 
     NativeStyleSheetPolicy nativeStyleSheetPolicy() const;
     void setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy);
@@ -69,8 +72,9 @@ public:
     quintptr scopeIdentity() const;
     ScopeLayer toLayer() const;
 
-    // Resolves the effective Theme active at this scope node by walking up to the nearest Replace boundary.
-    ThemePtr effectiveTheme() const;
+    // Resolves the effective Theme snapshot active at this scope node by walking up to the nearest Replace boundary.
+    ThemeSnapshotPtr effectiveThemeSnapshot() const;
+    std::optional<Theme> effectiveTheme() const;
 
     void handleContextDestroyed(ThemeContext* dyingContext);
 
@@ -101,7 +105,7 @@ private:
     bool m_rootDestroyed = false;
     QPointer<ThemeManager> m_explicitManager;
     Mode m_mode = Mode::Inherit;
-    ThemePtr m_theme;
+    ThemeSnapshotPtr m_theme;
     NativeStyleSheetPolicy m_nativeStyleSheetPolicy = NativeStyleSheetPolicy::Preserve;
     QScopedPointer<NativeStyleSheetController> m_nativeStyleSheetController;
     ThemePatch m_fixedPatch;

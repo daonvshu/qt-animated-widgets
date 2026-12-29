@@ -486,7 +486,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         StyleResolveInput input;
         input.target = m_selector;
         input.defaults = m_defaults;
-        input.globalTheme = snapshot.context ? snapshot.context->themeManager().theme() : ThemePtr{};
+        input.globalTheme = snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
         input.scopes = snapshot.layers;
         input.explicitOverrides = m_explicitOverrides;
         input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
@@ -691,12 +691,12 @@ ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
 
     int activeStart = 0;
     snapshot.dependsOnGlobalTheme = true;
-    snapshot.effectiveTheme = resolvedContext->themeManager().theme();
+    snapshot.effectiveTheme = resolvedContext->themeManager().currentSnapshot();
     for (int i = chain.size() - 1; i >= 0; --i) {
         if (chain.at(i)->mode() == ScopeMode::Replace) {
             activeStart = i;
             snapshot.dependsOnGlobalTheme = false;
-            snapshot.effectiveTheme = chain.at(i)->theme();
+            snapshot.effectiveTheme = chain.at(i)->themeSnapshot();
             break;
         }
     }

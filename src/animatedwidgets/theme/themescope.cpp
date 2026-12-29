@@ -182,15 +182,29 @@ void ThemeScope::setMode(Mode mode) {
     bumpRevisionAndNotify();
 }
 
-ThemePtr ThemeScope::theme() const {
+std::optional<Theme> ThemeScope::theme() const {
+    if (!m_theme || !m_theme->isValid())
+        return std::nullopt;
+    return Theme::fromSnapshot(m_theme);
+}
+
+ThemeSnapshotPtr ThemeScope::themeSnapshot() const {
     return m_theme;
 }
 
-void ThemeScope::setTheme(const ThemePtr& theme) {
-    if (!isGuiThread() || m_rootDestroyed || m_theme == theme)
+void ThemeScope::setTheme(const Theme& theme) {
+    if (!isGuiThread() || m_rootDestroyed)
         return;
+
+    const ThemeSnapshotPtr nextSnapshot = theme.isValid() ? theme.snapshot() : ThemeSnapshotPtr{};
+    const bool unchanged =
+        (!m_theme && !nextSnapshot)
+        || (m_theme && nextSnapshot && (*m_theme == *nextSnapshot));
+    if (unchanged)
+        return;
+
     QPointer<ThemeScope> selfGuard(this);
-    m_theme = theme;
+    m_theme = nextSnapshot;
     syncNativeStyleSheet();
     if (!selfGuard || m_rootDestroyed)
         return;
@@ -198,6 +212,10 @@ void ThemeScope::setTheme(const ThemePtr& theme) {
     if (!selfGuard || m_rootDestroyed)
         return;
     bumpRevisionAndNotify();
+}
+
+void ThemeScope::clearTheme() {
+    setTheme(Theme{});
 }
 
 NativeStyleSheetPolicy ThemeScope::nativeStyleSheetPolicy() const {
@@ -234,7 +252,7 @@ void ThemeScope::syncNativeStyleSheet() {
         return;
     }
 
-    const ThemePtr active = effectiveTheme();
+    const ThemeSnapshotPtr active = effectiveThemeSnapshot();
     const QString managed = active ? active->nativeStyleSheet() : QString();
     QWidget* root = m_root.data();
     QString conflict;
@@ -339,9 +357,9 @@ bool ThemeScope::updatePatch(const std::function<void(ThemePatch&)>& editor,
     if (!selfGuard || !rootGuard || m_rootDestroyed)
         return false;
 
-    const ThemePtr activeTheme = effectiveTheme();
-    const ThemeTokens* activeTokens = activeTheme ? &activeTheme->tokens() : nullptr;
-    const QString activeThemeId = activeTheme ? activeTheme->id() : QString();
+    const ThemeSnapshotPtr activeTheme = effectiveThemeSnapshot();
+    const ThemeTokens* activeTokens = activeTheme ? LegacyThemeBridge::tokens(*activeTheme) : nullptr;
+    const QString activeThemeId = activeTheme ? activeTheme->name() : QString();
     ThemeContext* activeCtx = context();
     const EffectSchemaTable* schemas = activeCtx ? &activeCtx->effectSchemas() : nullptr;
 
@@ -386,9 +404,9 @@ bool ThemeScope::updatePatchFor(const QString& themeId, const std::function<void
     if (!selfGuard || !rootGuard || m_rootDestroyed)
         return false;
 
-    const ThemePtr activeTheme = effectiveTheme();
-    const bool isActiveTarget = activeTheme && activeTheme->id() == themeId;
-    const ThemeTokens* tokens = isActiveTarget ? &activeTheme->tokens() : nullptr;
+    const ThemeSnapshotPtr activeTheme = effectiveThemeSnapshot();
+    const bool isActiveTarget = activeTheme && activeTheme->name() == themeId;
+    const ThemeTokens* tokens = isActiveTarget ? LegacyThemeBridge::tokens(*activeTheme) : nullptr;
     ThemeContext* activeCtx = context();
     const EffectSchemaTable* schemas = activeCtx ? &activeCtx->effectSchemas() : nullptr;
 
@@ -459,17 +477,24 @@ ScopeLayer ThemeScope::toLayer() const {
     return layer;
 }
 
-ThemePtr ThemeScope::effectiveTheme() const {
+ThemeSnapshotPtr ThemeScope::effectiveThemeSnapshot() const {
     ThemeContext* targetCtx = context();
     for (const QWidget* cursor = m_root; cursor; cursor = cursor->parentWidget()) {
         if (const ThemeScope* scope = find(cursor)) {
             if (scope->context() != targetCtx)
                 break;
             if (scope->mode() == Mode::Replace)
-                return scope->theme();
+                return scope->themeSnapshot();
         }
     }
-    return targetCtx ? targetCtx->themeManager().theme() : ThemePtr{};
+    return targetCtx ? targetCtx->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
+}
+
+std::optional<Theme> ThemeScope::effectiveTheme() const {
+    const ThemeSnapshotPtr snap = effectiveThemeSnapshot();
+    if (!snap || !snap->isValid())
+        return std::nullopt;
+    return Theme::fromSnapshot(snap);
 }
 
 void ThemeScope::handleContextDestroyed(ThemeContext* dyingContext) {

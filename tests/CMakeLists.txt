@@ -21,6 +21,10 @@ add_executable(tstthemecodec tstthemecodec.cpp)
 target_link_libraries(tstthemecodec PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstthemecodec COMMAND tstthemecodec)
 
+add_executable(tstthememanager tstthememanager.cpp)
+target_link_libraries(tstthememanager PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME tstthememanager COMMAND tstthememanager)
+
 add_executable(tstsliders tstsliders.cpp)
 target_link_libraries(tstsliders PRIVATE AnimatedWidgets::Widgets Qt${QT_VERSION_MAJOR}::Test)
 target_include_directories(tstsliders PRIVATE "${PROJECT_SOURCE_DIR}/src")

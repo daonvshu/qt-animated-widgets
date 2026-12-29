@@ -23,12 +23,12 @@ public:
                                   QJsonDocument::JsonFormat format = QJsonDocument::Indented,
                                   QVector<StyleValidationError>* errors = nullptr);
 
-    static ThemePtr themeFromJsonObject(const QJsonObject& object,
-                                        const EffectSchemaTable* effectSchemas = nullptr,
-                                        QVector<StyleValidationError>* errors = nullptr);
-    static ThemePtr themeFromJson(const QByteArray& json,
-                                  const EffectSchemaTable* effectSchemas = nullptr,
-                                  QVector<StyleValidationError>* errors = nullptr);
+    static Theme themeFromJsonObject(const QJsonObject& object,
+                                     const EffectSchemaTable* effectSchemas = nullptr,
+                                     QVector<StyleValidationError>* errors = nullptr);
+    static Theme themeFromJson(const QByteArray& json,
+                               const EffectSchemaTable* effectSchemas = nullptr,
+                               QVector<StyleValidationError>* errors = nullptr);
 
     static QJsonObject patchToJsonObject(const ThemePatch& patch,
                                          QVector<StyleValidationError>* errors = nullptr);

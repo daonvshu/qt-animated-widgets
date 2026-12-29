@@ -21,7 +21,7 @@ enum class ScopeMode {
 
 struct ScopeLayer {
     ScopeMode mode = ScopeMode::Inherit;
-    ThemePtr theme;
+    ThemeSnapshotPtr theme;
     ThemePatch fixedPatch;
     QHash<QString, ThemePatch> themePatches;
     std::function<void(const Theme&, ThemePatch&)> customizer;
@@ -30,7 +30,7 @@ struct ScopeLayer {
 struct StyleResolveInput {
     StyleSelector target;
     ResolvedStyle defaults;
-    ThemePtr globalTheme;
+    ThemeSnapshotPtr globalTheme;
     QVector<ScopeLayer> scopes;
     StyleRulePatch explicitOverrides;
     const EffectSchemaTable* effectSchemas = nullptr;

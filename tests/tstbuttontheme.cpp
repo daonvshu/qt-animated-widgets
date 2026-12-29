@@ -11,6 +11,7 @@
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/style/theme.h"
+#include "testlegacythemehelper.h"
 #include "animatedwidgets/theme/effectbuilders.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -26,6 +27,7 @@
 #include <QtTest>
 
 using namespace animatedwidgets;
+using namespace animatedwidgets::testsupport;
 
 namespace {
 
@@ -135,44 +137,44 @@ void TstButtonTheme::globalThemeSwitchBrandCloneAndIndependentIconVariants() {
     }
     HostWindowHelper::showOffscreen(host);
 
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
-    QVERIFY(light && dark);
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
+    QVERIFY(light.isValid() && dark.isValid());
 
     const ThemeCommitReport lightReport = ctx.themeManager().setTheme(light);
     QVERIFY(!lightReport.partialFailure);
     QCOMPARE(lightReport.syncedCount, 8);
-    QCOMPARE(bordered->backgroundColor(ButtonState::Normal), light->tokens().surface);
-    QCOMPARE(borderedIcon->borderNormal(), light->tokens().border);
-    QCOMPARE(filled->backgroundColor(ButtonState::Normal), light->tokens().accent);
-    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), light->tokens().accent);
-    QCOMPARE(outline->borderNormal(), light->tokens().accent);
-    QCOMPARE(outlineIcon->contentNormal(), light->tokens().accent);
-    QCOMPARE(hover->backgroundColor(ButtonState::Hover), light->tokens().surfaceHover);
-    QCOMPARE(hoverIcon->contentNormal(), light->tokens().textPrimary);
+    QCOMPARE(bordered->backgroundColor(ButtonState::Normal), legacyTokens(light).surface);
+    QCOMPARE(borderedIcon->borderNormal(), legacyTokens(light).border);
+    QCOMPARE(filled->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
+    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
+    QCOMPARE(outline->borderNormal(), legacyTokens(light).accent);
+    QCOMPARE(outlineIcon->contentNormal(), legacyTokens(light).accent);
+    QCOMPARE(hover->backgroundColor(ButtonState::Hover), legacyTokens(light).surfaceHover);
+    QCOMPARE(hoverIcon->contentNormal(), legacyTokens(light).textPrimary);
 
     const ThemeCommitReport darkReport = ctx.themeManager().setTheme(dark);
     QVERIFY(!darkReport.partialFailure);
     QCOMPARE(darkReport.syncedCount, 8);
-    QCOMPARE(bordered->backgroundColor(ButtonState::Normal), dark->tokens().surface);
-    QCOMPARE(borderedIcon->borderNormal(), dark->tokens().border);
-    QCOMPARE(filled->backgroundColor(ButtonState::Normal), dark->tokens().accent);
-    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), dark->tokens().accent);
-    QCOMPARE(outline->borderNormal(), dark->tokens().accent);
-    QCOMPARE(outlineIcon->contentNormal(), dark->tokens().accent);
-    QCOMPARE(hover->backgroundColor(ButtonState::Hover), dark->tokens().surfaceHover);
-    QCOMPARE(hoverIcon->contentNormal(), dark->tokens().textPrimary);
+    QCOMPARE(bordered->backgroundColor(ButtonState::Normal), legacyTokens(dark).surface);
+    QCOMPARE(borderedIcon->borderNormal(), legacyTokens(dark).border);
+    QCOMPARE(filled->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
+    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
+    QCOMPARE(outline->borderNormal(), legacyTokens(dark).accent);
+    QCOMPARE(outlineIcon->contentNormal(), legacyTokens(dark).accent);
+    QCOMPARE(hover->backgroundColor(ButtonState::Hover), legacyTokens(dark).surfaceHover);
+    QCOMPARE(hoverIcon->contentNormal(), legacyTokens(dark).textPrimary);
 
     // Clone and differentiate text vs icon variants independently.
-    ThemeBuilder brandBuilder = light->clone(QStringLiteral("brand"));
+    LegacyThemeDraft brandBuilder = LegacyThemeDraft::from(light, QStringLiteral("brand"));
     brandBuilder.tokens().accent = QColor(QStringLiteral("#9333ea"));
     brandBuilder.tokens().cornerRadius = 14;
     brandBuilder.rule(QStringLiteral("button:filled-icon"), [](StyleRulePatch& r) {
         r.surface().cornerRadius = 4;
         r.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#0ea5e9")));
     });
-    const ThemePtr brand = brandBuilder.build();
-    QVERIFY(brand);
+    const Theme brand = brandBuilder.build();
+    QVERIFY(brand.isValid());
 
     ctx.themeManager().setTheme(brand);
     QCOMPARE(filled->backgroundColor(ButtonState::Normal), QColor(QStringLiteral("#9333ea")));
@@ -184,29 +186,29 @@ void TstButtonTheme::globalThemeSwitchBrandCloneAndIndependentIconVariants() {
 
     // Switch back to original light snapshot: verifies A -> B -> A restores exact light values.
     ctx.themeManager().setTheme(light);
-    QCOMPARE(filled->backgroundColor(ButtonState::Normal), light->tokens().accent);
-    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), light->tokens().accent);
-    QCOMPARE(filledIcon->cornerRadius(), light->tokens().cornerRadius);
+    QCOMPARE(filled->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
+    QCOMPARE(filledIcon->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
+    QCOMPARE(filledIcon->cornerRadius(), legacyTokens(light).cornerRadius);
 }
 
 void TstButtonTheme::sameValueLockingAndImmediateUnlock() {
     ThemeContext ctx;
 
-    ThemePtr themeA = Theme::lightBuilder()
+    Theme themeA = LegacyThemeDraft::light()
         .setId(QStringLiteral("a"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 8;
             r.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#f8fafc")));
         })
         .build();
-    ThemePtr themeB = Theme::darkBuilder()
+    Theme themeB = LegacyThemeDraft::dark()
         .setId(QStringLiteral("b"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 18;
             r.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#1e293b")));
         })
         .build();
-    QVERIFY(themeA && themeB);
+    QVERIFY(themeA.isValid() && themeB.isValid());
 
     QWidget host;
     auto* btn = new BorderedButton(&host);
@@ -239,8 +241,8 @@ void TstButtonTheme::sameValueLockingAndImmediateUnlock() {
 
 void TstButtonTheme::rolesNestedScopesReparentingAndReplaceIsolation() {
     ThemeContext ctx;
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
     ctx.themeManager().setTheme(dark);
 
     QWidget root;
@@ -279,24 +281,24 @@ void TstButtonTheme::rolesNestedScopesReparentingAndReplaceIsolation() {
 
     QCOMPARE(btn->cornerRadius(), 16);
     QCOMPARE(btn->animationDuration(), 420);
-    QCOMPARE(btn->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
 
     btn->setStyleRole(QStringLiteral("danger"));
-    QCOMPARE(btn->backgroundColor(ButtonState::Normal), dark->tokens().error);
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), legacyTokens(dark).error);
     btn->setStyleRole(QString());
-    QCOMPARE(btn->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QCOMPARE(btn->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
 
-    QCOMPARE(previewBtn->backgroundColor(ButtonState::Normal), light->tokens().accent);
+    QCOMPARE(previewBtn->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
     QCOMPARE(previewBtn->cornerRadius(), 22);
-    QCOMPARE(previewBtn->animationDuration(), light->tokens().animationDuration);
+    QCOMPARE(previewBtn->animationDuration(), legacyTokens(light).animationDuration);
 
     btn->setParent(pageB);
     btn->show();
     QCOMPARE(btn->cornerRadius(), 2);
-    QCOMPARE(btn->animationDuration(), dark->tokens().animationDuration);
+    QCOMPARE(btn->animationDuration(), legacyTokens(dark).animationDuration);
 
     delete scopeB;
-    QCOMPARE(btn->cornerRadius(), dark->tokens().cornerRadius);
+    QCOMPARE(btn->cornerRadius(), legacyTokens(dark).cornerRadius);
 }
 
 void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
@@ -310,7 +312,7 @@ void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
     ThemeScope* scope = nullptr;
     {
         ThemeContext preview;
-        preview.themeManager().setTheme(Theme::dark());
+        preview.themeManager().setTheme(makeDarkTheme());
         standalone.setThemeContext(&preview);
         scope = ThemeScope::ensure(&container, ScopeMode::Inherit, &preview);
         QVERIFY(scope != nullptr);
@@ -319,7 +321,7 @@ void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
         }));
         HostWindowHelper::showOffscreen(container);
         HostWindowHelper::showOffscreen(standalone);
-        QCOMPARE(standalone.backgroundColor(ButtonState::Normal), Theme::dark()->tokens().accent);
+        QCOMPARE(standalone.backgroundColor(ButtonState::Normal), legacyTokens(makeDarkTheme()).accent);
         QCOMPARE(scopedChild->cornerRadius(), 19);
     }
 
@@ -331,7 +333,7 @@ void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
     QVERIFY(scopedChild->sizeHint().isValid());
 
     ThemeContext fresh;
-    ThemePtr freshTheme = Theme::lightBuilder()
+    Theme freshTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("fresh"))
         .rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 11;
@@ -346,8 +348,8 @@ void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
 void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() {
     // S2-02: Synchronous deletion of button/scope inside customizer, renderer factory, and scope changed() signal.
     ThemeContext ctx;
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
 
     // Case 1: customizer deletes current button during resolve().
     {
@@ -359,7 +361,7 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
 
         bool deletedOnce = false;
         scope->setCustomizer([&](const Theme& base, ThemePatch& out) {
-            if (base.isDark() && !deletedOnce && doomed) {
+            if ((base.colorScheme() == ColorScheme::Dark) && !deletedOnce && doomed) {
                 deletedOnce = true;
                 delete doomed.data();
                 return;
@@ -393,7 +395,7 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
                 return QSharedPointer<PaddedTestButtonRenderer>::create(4.0);
             });
 
-        ThemePtr killerTheme = Theme::darkBuilder()
+        Theme killerTheme = LegacyThemeDraft::dark()
             .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
                 r.surface().cornerRadius = 13;
             })
@@ -401,7 +403,7 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
                 r.setRenderer(RendererSpec::registered(QStringLiteral("killer")));
             })
             .build();
-        QVERIFY(killerTheme);
+        QVERIFY(killerTheme.isValid());
 
         const ThemeCommitReport report = factoryCtx.themeManager().setTheme(killerTheme);
         QVERIFY(doomed.isNull());
@@ -428,7 +430,7 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
             p.rule(QStringLiteral("button")).surface().cornerRadius = 21;
         }));
         QVERIFY(scope.isNull());
-        QCOMPARE(btn->cornerRadius(), light->tokens().cornerRadius);
+        QCOMPARE(btn->cornerRadius(), legacyTokens(light).cornerRadius);
     }
 }
 
@@ -453,12 +455,12 @@ void TstButtonTheme::reentrantSizeHintInFactoryAndMidResolveRoleMutation() {
                 return padded;
             });
 
-        ThemePtr t = Theme::lightBuilder()
+        Theme t = LegacyThemeDraft::light()
             .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
                 r.setRenderer(RendererSpec::registered(QStringLiteral("measuring")));
             })
             .build();
-        QVERIFY(t);
+        QVERIFY(t.isValid());
 
         const ThemeCommitReport report = ctx.themeManager().setTheme(t);
         QVERIFY(!report.partialFailure);
@@ -476,18 +478,18 @@ void TstButtonTheme::reentrantSizeHintInFactoryAndMidResolveRoleMutation() {
 
         bool switchedRole = false;
         scope->setCustomizer([&](const Theme& base, ThemePatch&) {
-            if (base.isDark() && !switchedRole) {
+            if ((base.colorScheme() == ColorScheme::Dark) && !switchedRole) {
                 switchedRole = true;
                 btn->setStyleRole(QStringLiteral("danger"));
             }
         });
 
-        const ThemePtr dark = Theme::dark();
+        const Theme dark = makeDarkTheme();
         const ThemeCommitReport report = ctx.themeManager().setTheme(dark);
         QVERIFY(!report.partialFailure);
         QCOMPARE(report.syncedCount, 1);
         QCOMPARE(btn->styleRole(), QStringLiteral("danger"));
-        QCOMPARE(btn->backgroundColor(ButtonState::Normal), dark->tokens().error);
+        QCOMPARE(btn->backgroundColor(ButtonState::Normal), legacyTokens(dark).error);
     }
 }
 
@@ -495,8 +497,8 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     // S2-04 Case 1: Context B child inside Context A page must NOT inherit Context A's scope.
     ThemeContext ctxA;
     ThemeContext ctxB;
-    ctxA.themeManager().setTheme(Theme::light());
-    ctxB.themeManager().setTheme(Theme::dark());
+    ctxA.themeManager().setTheme(makeLightTheme());
+    ctxB.themeManager().setTheme(makeDarkTheme());
 
     QWidget root;
     auto* pageA = new QWidget(&root);
@@ -517,14 +519,14 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     HostWindowHelper::showOffscreen(root);
 
     // foreignChild uses ctxB's dark theme and ignores scopeA's cornerRadius (12).
-    QCOMPARE(foreignChild->backgroundColor(ButtonState::Normal), Theme::dark()->tokens().accent);
-    QCOMPARE(foreignChild->cornerRadius(), Theme::dark()->tokens().cornerRadius);
+    QCOMPARE(foreignChild->backgroundColor(ButtonState::Normal), legacyTokens(makeDarkTheme()).accent);
+    QCOMPARE(foreignChild->cornerRadius(), legacyTokens(makeDarkTheme()).cornerRadius);
 
     // Updating scopeA must still have zero effect on foreignChild.
     QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
         p.rule(QStringLiteral("button")).surface().cornerRadius = 18;
     }));
-    QCOMPARE(foreignChild->cornerRadius(), Theme::dark()->tokens().cornerRadius);
+    QCOMPARE(foreignChild->cornerRadius(), legacyTokens(makeDarkTheme()).cornerRadius);
 
     // S2-04 Case 2: Moving a panel with an Inherit scope (no explicit context) from pageA to pageB
     // automatically migrates the entire subtree from ctxA to ctxB.
@@ -548,7 +550,7 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     QCOMPARE(movableScope->context(), &ctxB);
     QCOMPARE(panelBtn->themeContext(), &ctxB);
     QCOMPARE(panelBtn->cornerRadius(), 20); // Now from scopeB!
-    QCOMPARE(panelBtn->backgroundColor(ButtonState::Normal), Theme::dark()->tokens().accent);
+    QCOMPARE(panelBtn->backgroundColor(ButtonState::Normal), legacyTokens(makeDarkTheme()).accent);
 
     // Further updates to ctxA / scopeA no longer affect the moved panel; updates to scopeB do.
     QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
@@ -577,13 +579,13 @@ void TstButtonTheme::sameNameRendererRebindAcrossContextsAndFactoryReplacement()
     QVERIFY(ctxB.rendererRegistry().registerButtonRenderer(
         QStringLiteral("padded"), [rendererB1](const QVariantMap&) { return rendererB1; }));
 
-    ThemePtr sharedTheme = Theme::lightBuilder()
+    Theme sharedTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("shared-renderer"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.setRenderer(RendererSpec::registered(QStringLiteral("padded")));
         })
         .build();
-    QVERIFY(sharedTheme);
+    QVERIFY(sharedTheme.isValid());
 
     ctxA.themeManager().setTheme(sharedTheme);
     ctxB.themeManager().setTheme(sharedTheme);
@@ -631,21 +633,21 @@ void TstButtonTheme::precheckFailurePreservesUnsyncedBusinessSetterAndRendererIn
             return QSharedPointer<PaddedTestButtonRenderer>::create(6.0);
         });
 
-    ThemePtr themeA = Theme::lightBuilder()
+    Theme themeA = LegacyThemeDraft::light()
         .setId(QStringLiteral("a"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 8;
             r.setRenderer(RendererSpec::registered(QStringLiteral("fresh-each-time")));
         })
         .build();
-    ThemePtr themeB = Theme::darkBuilder()
+    Theme themeB = LegacyThemeDraft::dark()
         .setId(QStringLiteral("b"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 14;
             r.setRenderer(RendererSpec::registered(QStringLiteral("missing.renderer")));
         })
         .build();
-    QVERIFY(themeA && themeB);
+    QVERIFY(themeA.isValid() && themeB.isValid());
 
     QWidget host;
     auto* btn = new BorderedButton(&host);
@@ -699,7 +701,7 @@ void TstButtonTheme::backgroundThreadWriteCallsRejectedBeforeWidgetAccess() {
     QVector<StyleValidationError> patchForErrors;
 
     WorkerRunner worker([&] {
-        setThemeReport = ctx.themeManager().setTheme(Theme::dark());
+        setThemeReport = ctx.themeManager().setTheme(makeDarkTheme());
         retryReport = ctx.themeManager().retryFailedBindings();
         workerEnsure = ThemeScope::ensure(&host, ScopeMode::Replace, &ctx);
         updatePatchOk = scope->updatePatch(
@@ -710,8 +712,8 @@ void TstButtonTheme::backgroundThreadWriteCallsRejectedBeforeWidgetAccess() {
     worker.start();
     QVERIFY(worker.wait(5000));
 
-    QVERIFY(setThemeReport.partialFailure);
-    QVERIFY(retryReport.partialFailure);
+    QVERIFY(!setThemeReport.ok);
+    QVERIFY(!retryReport.ok);
     QVERIFY(workerEnsure == nullptr);
     QVERIFY(!updatePatchOk);
     QVERIFY(!updatePatchForOk);
@@ -726,8 +728,8 @@ void TstButtonTheme::backgroundThreadWriteCallsRejectedBeforeWidgetAccess() {
 void TstButtonTheme::replaceBoundaryIsolatesInvalidationAndCustomizerCalls() {
     // S2-08: Changes above a Replace scope must NOT re-evaluate the preview's customizer.
     ThemeContext ctx;
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
     ctx.themeManager().setTheme(light);
 
     QWidget root;
@@ -764,7 +766,7 @@ void TstButtonTheme::replaceBoundaryIsolatesInvalidationAndCustomizerCalls() {
     // Updating previewScope itself DOES re-run customizer and updates previewBtn.
     previewScope->setTheme(dark);
     QCOMPARE(previewCustomizerCalls, baselineCalls + 1);
-    QCOMPARE(previewBtn->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QCOMPARE(previewBtn->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
 }
 
 void TstButtonTheme::sameSnapshotConvergenceHiddenDeferralAndPreMeasure() {
@@ -774,7 +776,7 @@ void TstButtonTheme::sameSnapshotConvergenceHiddenDeferralAndPreMeasure() {
         QStringLiteral("wide"),
         [wideRenderer](const QVariantMap&) { return wideRenderer; }));
 
-    ThemePtr themeWithBadRole = Theme::darkBuilder()
+    Theme themeWithBadRole = LegacyThemeDraft::dark()
         .setId(QStringLiteral("dark-mixed"))
         .rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 15;
@@ -784,7 +786,7 @@ void TstButtonTheme::sameSnapshotConvergenceHiddenDeferralAndPreMeasure() {
             r.setRenderer(RendererSpec::registered(QStringLiteral("never.exists")));
         })
         .build();
-    QVERIFY(themeWithBadRole);
+    QVERIFY(themeWithBadRole.isValid());
 
     QWidget visibleHost;
     auto* failingVisible = new BorderedButton(&visibleHost);
@@ -800,10 +802,10 @@ void TstButtonTheme::sameSnapshotConvergenceHiddenDeferralAndPreMeasure() {
 
     int themeChangedCalls = 0;
     QObject::connect(&ctx.themeManager(), &ThemeManager::themeChanged, this,
-                     [&](const ThemePtr& t) {
+                     [&](const QString&) {
                          ++themeChangedCalls;
                          if (themeChangedCalls == 1)
-                             ctx.themeManager().setTheme(t);
+                             ctx.themeManager().setTheme(themeWithBadRole);
                      });
 
     const ThemeCommitReport report1 = ctx.themeManager().setTheme(themeWithBadRole);
@@ -826,8 +828,8 @@ void TstButtonTheme::sameSnapshotConvergenceHiddenDeferralAndPreMeasure() {
 
 void TstButtonTheme::reentrancyUpdatesEnabledPreservationAndDestructionSafety() {
     ThemeContext ctx;
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
 
     QWidget enabledWindow;
     auto* btn1 = new FilledButton(&enabledWindow);
@@ -844,8 +846,8 @@ void TstButtonTheme::reentrancyUpdatesEnabledPreservationAndDestructionSafety() 
 
     bool triggered = false;
     QObject::connect(&ctx.themeManager(), &ThemeManager::themeChanged, this,
-                     [&](const ThemePtr& active) {
-                         if (!triggered && active == light) {
+                     [&](const QString& activeName) {
+                         if (!triggered && activeName == light.name()) {
                              triggered = true;
                              delete ephemeralBtn;
                              ephemeralBtn = nullptr;
@@ -855,9 +857,10 @@ void TstButtonTheme::reentrancyUpdatesEnabledPreservationAndDestructionSafety() 
 
     ctx.themeManager().setTheme(light);
 
-    QCOMPARE(ctx.themeManager().theme(), dark);
-    QCOMPARE(btn1->backgroundColor(ButtonState::Normal), dark->tokens().accent);
-    QCOMPARE(btn2->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QVERIFY(ctx.themeManager().currentTheme().has_value());
+    QCOMPARE(*ctx.themeManager().currentTheme(), dark);
+    QCOMPARE(btn1->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
+    QCOMPARE(btn2->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
     QVERIFY(enabledWindow.updatesEnabled());
     QVERIFY(!disabledUpdatesWindow.updatesEnabled());
 }
@@ -876,16 +879,16 @@ void TstButtonTheme::dualThemeContextStrictIsolation() {
     btnB->setThemeContext(&ctxB);
     HostWindowHelper::showOffscreen(hostB);
 
-    const ThemePtr light = Theme::light();
-    const ThemePtr dark = Theme::dark();
+    const Theme light = makeLightTheme();
+    const Theme dark = makeDarkTheme();
 
     ctxA.themeManager().setTheme(dark);
-    QCOMPARE(btnA->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QCOMPARE(btnA->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
     QCOMPARE(btnB->backgroundColor(ButtonState::Normal), QColor(QStringLiteral("#3478f6")));
 
     ctxB.themeManager().setTheme(light);
-    QCOMPARE(btnB->backgroundColor(ButtonState::Normal), light->tokens().accent);
-    QCOMPARE(btnA->backgroundColor(ButtonState::Normal), dark->tokens().accent);
+    QCOMPARE(btnB->backgroundColor(ButtonState::Normal), legacyTokens(light).accent);
+    QCOMPARE(btnA->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
 }
 
 void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
@@ -913,15 +916,15 @@ void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
             return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(6.0));
         }));
 
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr03-theme"));
+    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr03-theme"));
     builder.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.guard")));
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::white)).build());
         r.glass().enabled = true;
         r.glass().blurRadius = 10.0;
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
-    QVERIFY(theme);
+    const Theme theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme.isValid());
     ctx.themeManager().setTheme(theme);
 
     // 1. Destruction during hidden sizeHint() returns empty QSize safely.
@@ -987,7 +990,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     const QColor blueBg(QStringLiteral("#1d4ed8"));
     const QColor redBg(QStringLiteral("#dc2626"));
 
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr06-theme"));
+    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr06-theme"));
     builder.rule(QStringLiteral("button:filled.roleA"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(blueBg);
         r.surface().cornerRadius = 6;
@@ -1001,8 +1004,8 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
         r.surface().background.normal = SurfaceFill::solid(blueBg);
         r.surface().cornerRadius = 18;
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
-    QVERIFY(theme);
+    const Theme theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme.isValid());
     ctx.themeManager().setTheme(theme);
 
     QWidget host;
@@ -1068,7 +1071,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
             return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(4.0));
         }));
 
-    ThemeBuilder builderFailC = Theme::lightBuilder().setId(QStringLiteral("lr06-failc"));
+    LegacyThemeDraft builderFailC = LegacyThemeDraft::light().setId(QStringLiteral("lr06-failc"));
     builderFailC.rule(QStringLiteral("button:filled.roleA"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(blueBg);
         r.surface().cornerRadius = 6;
@@ -1083,8 +1086,8 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
         r.surface().cornerRadius = 20;
         r.setRenderer(RendererSpec::registered(QStringLiteral("lr06.failC")));
     });
-    const ThemePtr themeFailC = builderFailC.build(&ctx.effectSchemas());
-    QVERIFY(themeFailC);
+    const Theme themeFailC = builderFailC.build(&ctx.effectSchemas());
+    QVERIFY(themeFailC.isValid());
 
     btn->setStyleRole(QStringLiteral("roleA"));
     ctx.themeManager().setTheme(themeFailC);
@@ -1140,12 +1143,12 @@ void TstButtonTheme::retryFailedBindingsBoundedRecursionOnCommitCompleted() {
             return QSharedPointer<const ButtonRenderer>(new PaddedTestButtonRenderer(5.0));
         }));
 
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lr08-theme"));
+    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr08-theme"));
     builder.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.setRenderer(RendererSpec::registered(QStringLiteral("lr08.flaky")));
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
-    QVERIFY(theme);
+    const Theme theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme.isValid());
 
     QWidget host;
     auto* btn = new FilledButton(&host);

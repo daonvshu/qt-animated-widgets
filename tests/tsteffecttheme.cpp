@@ -10,6 +10,7 @@
 #include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/styleresolver.h"
 #include "animatedwidgets/style/theme.h"
+#include "testlegacythemehelper.h"
 #include "animatedwidgets/theme/effectbuilders.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -27,6 +28,7 @@
 namespace {
 
 using namespace animatedwidgets;
+using namespace animatedwidgets::testsupport;
 
 class RecordingOrderEffect : public VisualEffect {
     Q_OBJECT
@@ -369,7 +371,7 @@ void TstEffectTheme::effectRegistryBuiltInAndCustom() {
 void TstEffectTheme::themeEffectLifecycleAndAnimationContinuity() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("theme-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("theme-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SpotlightSpecBuilder()
                         .color(QColor(Qt::red))
@@ -382,22 +384,22 @@ void TstEffectTheme::themeEffectLifecycleAndAnimationContinuity() {
                         .duration(600)
                         .build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
-    QVERIFY(themeA != nullptr);
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
+    QVERIFY(themeA.isValid());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("theme-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("theme-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SpotlightSpecBuilder().radius(80.0).build());
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
-    QVERIFY(themeB != nullptr);
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeB.isValid());
 
-    ThemeBuilder builderC = Theme::lightBuilder().setId(QStringLiteral("theme-c"));
+    LegacyThemeDraft builderC = LegacyThemeDraft::light().setId(QStringLiteral("theme-c"));
     builderC.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::cyan)).enabled(false).build());
     });
-    const ThemePtr themeC = builderC.build(&ctx.effectSchemas());
-    QVERIFY(themeC != nullptr);
+    const Theme themeC = builderC.build(&ctx.effectSchemas());
+    QVERIFY(themeC.isValid());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -454,21 +456,21 @@ void TstEffectTheme::effectOrderingAndSameZOrderDrawOrder() {
         QStringLiteral("test.orderB"),
         [&paintLog] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.orderB"), &paintLog); }));
 
-    ThemeBuilder builderAB = Theme::lightBuilder().setId(QStringLiteral("order-ab"));
+    LegacyThemeDraft builderAB = LegacyThemeDraft::light().setId(QStringLiteral("order-ab"));
     builderAB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(EffectSpec::add(QStringLiteral("test.orderA")));
         r.addEffect(EffectSpec::add(QStringLiteral("test.orderB")));
     });
-    const ThemePtr themeAB = builderAB.build(&ctx.effectSchemas());
-    QVERIFY(themeAB != nullptr);
+    const Theme themeAB = builderAB.build(&ctx.effectSchemas());
+    QVERIFY(themeAB.isValid());
 
-    ThemeBuilder builderBA = Theme::lightBuilder().setId(QStringLiteral("order-ba"));
+    LegacyThemeDraft builderBA = LegacyThemeDraft::light().setId(QStringLiteral("order-ba"));
     builderBA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(EffectSpec::add(QStringLiteral("test.orderB")));
         r.addEffect(EffectSpec::add(QStringLiteral("test.orderA")));
     });
-    const ThemePtr themeBA = builderBA.build(&ctx.effectSchemas());
-    QVERIFY(themeBA != nullptr);
+    const Theme themeBA = builderBA.build(&ctx.effectSchemas());
+    QVERIFY(themeBA.isValid());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -502,19 +504,19 @@ void TstEffectTheme::effectOrderingAndSameZOrderDrawOrder() {
 void TstEffectTheme::ownershipSeparationThemeFirstAndBusinessFirst() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("own-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("own-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::blue)).duration(500).build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("own-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("own-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::green)).duration(900).build());
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
 
-    const ThemePtr themeEmpty = Theme::lightBuilder().setId(QStringLiteral("own-empty")).build();
+    const Theme themeEmpty = LegacyThemeDraft::light().setId(QStringLiteral("own-empty")).build();
 
     // Case 1: Theme-first -> borrow via effect() preserves ThemeManaged; takeOwnership() promotes.
     FilledButton btnThemeFirst;
@@ -563,7 +565,7 @@ void TstEffectTheme::ownershipSeparationThemeFirstAndBusinessFirst() {
 void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("fwd-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("fwd-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder()
                         .color(QColor(Qt::blue))
@@ -571,9 +573,9 @@ void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
                         .angle(10.0)
                         .build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("fwd-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("fwd-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder()
                         .color(QColor(Qt::green))
@@ -581,9 +583,9 @@ void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
                         .angle(45.0)
                         .build());
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
 
-    const ThemePtr themeNone = Theme::lightBuilder().setId(QStringLiteral("fwd-none")).build();
+    const Theme themeNone = LegacyThemeDraft::light().setId(QStringLiteral("fwd-none")).build();
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -629,11 +631,11 @@ void TstEffectTheme::forwardingSetterFieldOverrideSeparation() {
 void TstEffectTheme::explicitDisableDefersCreation() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("defer-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("defer-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::magenta)).build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -658,17 +660,17 @@ void TstEffectTheme::explicitDisableDefersCreation() {
 void TstEffectTheme::oneShotRemoveVsPersistentSuppression() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("sup-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("sup-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::blue)).build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("sup-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("sup-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::green)).build());
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -707,28 +709,28 @@ void TstEffectTheme::oneShotRemoveVsPersistentSuppression() {
 void TstEffectTheme::glassThemeIntegrationSameValueLockingAndDeferredRefresh() {
     ThemeContext ctx;
 
-    ThemeBuilder builderOff = Theme::lightBuilder().setId(QStringLiteral("glass-off"));
+    LegacyThemeDraft builderOff = LegacyThemeDraft::light().setId(QStringLiteral("glass-off"));
     builderOff.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.glass().enabled = false;
         r.glass().blurRadius = 10.0;
     });
-    const ThemePtr themeOff = builderOff.build();
+    const Theme themeOff = builderOff.build();
 
-    ThemeBuilder builderGlass1 = Theme::darkBuilder().setId(QStringLiteral("glass-1"));
+    LegacyThemeDraft builderGlass1 = LegacyThemeDraft::dark().setId(QStringLiteral("glass-1"));
     builderGlass1.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.glass().enabled = true;
         r.glass().blurRadius = 14.0;
         r.glass().tint = QColor(10, 20, 30, 80);
     });
-    const ThemePtr themeGlass1 = builderGlass1.build();
+    const Theme themeGlass1 = builderGlass1.build();
 
-    ThemeBuilder builderGlass2 = Theme::darkBuilder().setId(QStringLiteral("glass-2"));
+    LegacyThemeDraft builderGlass2 = LegacyThemeDraft::dark().setId(QStringLiteral("glass-2"));
     builderGlass2.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.glass().enabled = true;
         r.glass().blurRadius = 22.0;
         r.glass().tint = QColor(40, 50, 60, 96);
     });
-    const ThemePtr themeGlass2 = builderGlass2.build();
+    const Theme themeGlass2 = builderGlass2.build();
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -783,7 +785,7 @@ void TstEffectTheme::glassThemeIntegrationSameValueLockingAndDeferredRefresh() {
 void TstEffectTheme::dropShadowConflictAndSupportedTarget() {
     ThemeContext ctx;
 
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("shadow-test"));
+    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("shadow-test"));
     builder.rule(QStringLiteral("card"), [](StyleRulePatch& r) {
         r.addEffect(DropShadowSpecBuilder()
                         .blurRadius(18.0)
@@ -792,13 +794,13 @@ void TstEffectTheme::dropShadowConflictAndSupportedTarget() {
                         .color(QColor(12, 24, 36, 140))
                         .build());
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
-    QVERIFY(theme != nullptr);
+    const Theme theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme.isValid());
 
     // Host supporting ShadowPatch rejects duplicate animatedwidgets.dropshadow in generic effect stack.
     StyleResolveInput conflictInput;
     conflictInput.target = StyleSelector::make(QStringLiteral("card"));
-    conflictInput.globalTheme = theme;
+    conflictInput.globalTheme = theme.snapshot();
     conflictInput.effectSchemas = &ctx.effectSchemas();
     conflictInput.supportsShadowPatch = true;
     const StyleResolveResult conflictRes = StyleResolver::resolve(conflictInput);
@@ -863,12 +865,12 @@ void TstEffectTheme::builderAddAndPatchEnabledMatrix() {
 
     // End-to-end resolver check: patching color on a disabled sheen preserves enabled == false.
     ThemeContext ctx;
-    ThemeBuilder baseBuilder = Theme::lightBuilder().setId(QStringLiteral("patch-base"));
+    LegacyThemeDraft baseBuilder = LegacyThemeDraft::light().setId(QStringLiteral("patch-base"));
     baseBuilder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().enabled(false).color(QColor(Qt::blue)).build());
     });
-    const ThemePtr baseTheme = baseBuilder.build(&ctx.effectSchemas());
-    QVERIFY(baseTheme != nullptr);
+    const Theme baseTheme = baseBuilder.build(&ctx.effectSchemas());
+    QVERIFY(baseTheme.isValid());
 
     ThemePatch scopePatch;
     scopePatch.rule(QStringLiteral("button")).patchEffect(
@@ -876,7 +878,7 @@ void TstEffectTheme::builderAddAndPatchEnabledMatrix() {
 
     StyleResolveInput input;
     input.target = StyleSelector::make(QStringLiteral("button"));
-    input.globalTheme = baseTheme;
+    input.globalTheme = baseTheme.snapshot();
     input.effectSchemas = &ctx.effectSchemas();
     ScopeLayer layer;
     layer.mode = ScopeMode::Inherit;
@@ -904,16 +906,16 @@ void TstEffectTheme::atomicCommitRollbackOnFactoryFailure() {
             return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.flaky"));
         }));
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("atomic-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("atomic-a"));
     builderA.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.surface().cornerRadius = 8;
         r.surface().background.normal = SurfaceFill::solid(QColor(Qt::blue));
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
-    QVERIFY(themeA != nullptr);
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
+    QVERIFY(themeA.isValid());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("atomic-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("atomic-b"));
     builderB.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.surface().cornerRadius = 20;
         r.surface().background.normal = SurfaceFill::solid(QColor(Qt::red));
@@ -923,8 +925,8 @@ void TstEffectTheme::atomicCommitRollbackOnFactoryFailure() {
         r.removeEffect(SpotlightEffect::staticEffectId());
         r.addEffect(EffectSpec::add(QStringLiteral("test.flaky")));
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
-    QVERIFY(themeB != nullptr);
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeB.isValid());
 
     FilledButton faultyBtn;
     faultyBtn.setStyleRole(QStringLiteral("faulty"));
@@ -987,7 +989,7 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
         RejectingWriteEffect::staticEffectId(),
         [&] { return std::make_unique<RejectingWriteEffect>(&rejectBeta); }));
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("rb-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("rb-a"));
     builderA.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.surface().cornerRadius = 8;
         r.surface().background.normal = SurfaceFill::solid(QColor(Qt::blue));
@@ -1001,10 +1003,10 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
                         .setProperty(QStringLiteral("beta"), 2));
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
-    QVERIFY(themeA != nullptr);
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
+    QVERIFY(themeA.isValid());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("rb-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("rb-b"));
     builderB.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.surface().cornerRadius = 20;
         r.surface().background.normal = SurfaceFill::solid(QColor(Qt::red));
@@ -1022,8 +1024,8 @@ void TstEffectTheme::commitStageTwoLayerRollbackOnWriteFailure() {
                         .setProperty(QStringLiteral("alpha"), 50)
                         .setProperty(QStringLiteral("beta"), 60));
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
-    QVERIFY(themeB != nullptr);
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
+    QVERIFY(themeB.isValid());
 
     FilledButton failBtn;
     failBtn.setStyleRole(QStringLiteral("writefail"));
@@ -1098,19 +1100,19 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
         QStringLiteral("test.notify"),
         [] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.notify")); }));
 
-    ThemeBuilder builderBoth = Theme::lightBuilder().setId(QStringLiteral("slot-both"));
+    LegacyThemeDraft builderBoth = LegacyThemeDraft::light().setId(QStringLiteral("slot-both"));
     builderBoth.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::blue)).duration(400).angle(15.0).build());
         r.addEffect(SpotlightSpecBuilder().radius(100.0).color(QColor(Qt::green)).build());
     });
-    const ThemePtr themeBoth = builderBoth.build(&ctx.effectSchemas());
+    const Theme themeBoth = builderBoth.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderKeepSpot = Theme::darkBuilder().setId(QStringLiteral("slot-keepspot"));
+    LegacyThemeDraft builderKeepSpot = LegacyThemeDraft::dark().setId(QStringLiteral("slot-keepspot"));
     builderKeepSpot.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::red)).duration(600).build());
         r.addEffect(SpotlightSpecBuilder().radius(100.0).color(QColor(Qt::green)).build());
     });
-    const ThemePtr themeKeepSpot = builderKeepSpot.build(&ctx.effectSchemas());
+    const Theme themeKeepSpot = builderKeepSpot.build(&ctx.effectSchemas());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -1139,7 +1141,7 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
     QVERIFY(button.effects()->effect<SpotlightEffect>() != nullptr);
 
     // Direct VisualEffect::changed slot taking ownership during strength write must stop tint, zOrder, and enabled writes.
-    ThemeBuilder builderNotify1 = Theme::lightBuilder().setId(QStringLiteral("slot-n1"));
+    LegacyThemeDraft builderNotify1 = LegacyThemeDraft::light().setId(QStringLiteral("slot-n1"));
     builderNotify1.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         EffectSpec spec = EffectSpec::add(QStringLiteral("test.notify"));
         spec.setZOrder(15);
@@ -1147,9 +1149,9 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
         spec.setProperty(QStringLiteral("strength"), 20);
         r.addEffect(spec);
     });
-    const ThemePtr themeN1 = builderNotify1.build(&ctx.effectSchemas());
+    const Theme themeN1 = builderNotify1.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderNotify2 = Theme::darkBuilder().setId(QStringLiteral("slot-n2"));
+    LegacyThemeDraft builderNotify2 = LegacyThemeDraft::dark().setId(QStringLiteral("slot-n2"));
     builderNotify2.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         EffectSpec spec = EffectSpec::add(QStringLiteral("test.notify"));
         spec.setZOrder(99);
@@ -1158,7 +1160,7 @@ void TstEffectTheme::synchronousSlotRemovalTakeoverAndCoalescing() {
         spec.setProperty(QStringLiteral("strength"), 80);
         r.addEffect(spec);
     });
-    const ThemePtr themeN2 = builderNotify2.build(&ctx.effectSchemas());
+    const Theme themeN2 = builderNotify2.build(&ctx.effectSchemas());
 
     // Passive takeover: business takes ownership on first property write (strength=80); tint stays Theme 1's blue.
     FilledButton takeoverBtn;
@@ -1212,7 +1214,7 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
     // S3-04 & S3-05: Direct manual enable after deferred creation merges active theme parameters & zOrder immediately.
     ThemeContext ctx;
 
-    ThemeBuilder builder = Theme::darkBuilder().setId(QStringLiteral("deferred-merge"));
+    LegacyThemeDraft builder = LegacyThemeDraft::dark().setId(QStringLiteral("deferred-merge"));
     builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.glass().enabled = false;
         r.glass().blurRadius = 22.0;
@@ -1229,8 +1231,8 @@ void TstEffectTheme::deferredCreationDirectEnableRestoresThemeAndGlass() {
                         .zOrder(25)
                         .build());
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
-    QVERIFY(theme != nullptr);
+    const Theme theme = builder.build(&ctx.effectSchemas());
+    QVERIFY(theme.isValid());
 
     // S3-04: Explicit disable before theme -> deferred -> direct enable restores full theme params & zOrder.
     FilledButton btnEffects;
@@ -1313,19 +1315,19 @@ void TstEffectTheme::suppressedAndFailedEnableBlocksDefaultCreation() {
             return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.gatefail"));
         }));
 
-    ThemeBuilder builderNormal = Theme::lightBuilder().setId(QStringLiteral("gate-normal"));
+    LegacyThemeDraft builderNormal = LegacyThemeDraft::light().setId(QStringLiteral("gate-normal"));
     builderNormal.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::magenta)).duration(1500).build());
         r.addEffect(SpotlightSpecBuilder().color(QColor(Qt::cyan)).radius(180.0).build());
     });
-    const ThemePtr themeNormal = builderNormal.build(&ctx.effectSchemas());
+    const Theme themeNormal = builderNormal.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderWithFlaky = Theme::darkBuilder().setId(QStringLiteral("gate-flaky"));
+    LegacyThemeDraft builderWithFlaky = LegacyThemeDraft::dark().setId(QStringLiteral("gate-flaky"));
     builderWithFlaky.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).duration(900).build());
         r.addEffect(EffectSpec::add(QStringLiteral("test.gatefail")));
     });
-    const ThemePtr themeWithFlaky = builderWithFlaky.build(&ctx.effectSchemas());
+    const Theme themeWithFlaky = builderWithFlaky.build(&ctx.effectSchemas());
 
     // Case 1: Persistent suppression blocks setEnabled(true) until resetOverride().
     FilledButton supBtn;
@@ -1408,18 +1410,18 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
             return std::make_unique<TaggedOriginEffect>(QStringLiteral("test.origin"), QStringLiteral("ctxB"));
         }));
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("orig-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("orig-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(EffectSpec::add(QStringLiteral("test.origin")).setProperty(QStringLiteral("level"), 5));
     });
-    const ThemePtr themeA = builderA.build(&ctxA.effectSchemas());
+    const Theme themeA = builderA.build(&ctxA.effectSchemas());
     ctxA.themeManager().setTheme(themeA);
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("orig-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("orig-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(EffectSpec::add(QStringLiteral("test.origin")).setProperty(QStringLiteral("level"), 5));
     });
-    const ThemePtr themeB = builderB.build(&ctxB.effectSchemas());
+    const Theme themeB = builderB.build(&ctxB.effectSchemas());
     ctxB.themeManager().setTheme(themeB);
 
     FilledButton button;
@@ -1465,11 +1467,11 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
 void TstEffectTheme::invalidSetterAndRegistryValidationRejected() {
     // S3-07: Invalid property override value (invalid QColor) is rejected without poisoning overrides or future themes.
     ThemeContext ctx;
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("valid-sheen"));
+    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("valid-sheen"));
     builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder().color(QColor(Qt::blue)).build());
     });
-    const ThemePtr theme = builder.build(&ctx.effectSchemas());
+    const Theme theme = builder.build(&ctx.effectSchemas());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -1520,7 +1522,7 @@ void TstEffectTheme::invalidSetterAndRegistryValidationRejected() {
 void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
     ThemeContext ctx;
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("anim-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("anim-a"));
     builderA.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder()
                         .trigger(SheenEffect::Trigger::Manual)
@@ -1529,9 +1531,9 @@ void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
                         .duration(1200)
                         .build());
     });
-    const ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    const Theme themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::darkBuilder().setId(QStringLiteral("anim-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::dark().setId(QStringLiteral("anim-b"));
     builderB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
         r.addEffect(SheenSpecBuilder()
                         .trigger(SheenEffect::Trigger::Manual)
@@ -1540,7 +1542,7 @@ void TstEffectTheme::runningAnimationContinuesAcrossAppearanceChange() {
                         .duration(1200)
                         .build());
     });
-    const ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    const Theme themeB = builderB.build(&ctx.effectSchemas());
 
     FilledButton button;
     button.setThemeContext(&ctx);
@@ -1569,7 +1571,7 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
     ThemeContext ctx;
 
     auto makeSheenTheme = [&](const QString& id, const QColor& color, qreal width) {
-        ThemeBuilder builder = Theme::lightBuilder().setId(id);
+        LegacyThemeDraft builder = LegacyThemeDraft::light().setId(id);
         builder.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
             r.addEffect(SheenSpecBuilder()
                             .trigger(SheenEffect::Trigger::Manual)
@@ -1581,9 +1583,9 @@ void TstEffectTheme::effectChangedDestroyingOrMutatingHostDuringCommitAndSetter(
         return builder.build(&ctx.effectSchemas());
     };
 
-    const ThemePtr themeA = makeSheenTheme(QStringLiteral("lr02-a"), QColor(Qt::blue), 0.25);
-    const ThemePtr themeB = makeSheenTheme(QStringLiteral("lr02-b"), QColor(Qt::red), 0.50);
-    QVERIFY(themeA && themeB);
+    const Theme themeA = makeSheenTheme(QStringLiteral("lr02-a"), QColor(Qt::blue), 0.25);
+    const Theme themeB = makeSheenTheme(QStringLiteral("lr02-b"), QColor(Qt::red), 0.50);
+    QVERIFY(themeA.isValid() && themeB.isValid());
     ctx.themeManager().setTheme(themeA);
 
     // 1. Direct VisualEffect::changed slot destroys host during theme commit in-place update.
@@ -1664,7 +1666,7 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
     ThemeContext ctx;
 
     auto makeSheenTheme = [&](const QString& id, const QColor& color) {
-        ThemeBuilder builder = Theme::lightBuilder().setId(id);
+        LegacyThemeDraft builder = LegacyThemeDraft::light().setId(id);
         builder.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
             r.addEffect(SheenSpecBuilder()
                             .trigger(SheenEffect::Trigger::Manual)
@@ -1675,9 +1677,9 @@ void TstEffectTheme::nestedSamePropertySetterPreservesInnermostOverrideAndRollba
         return builder.build(&ctx.effectSchemas());
     };
 
-    const ThemePtr themeA = makeSheenTheme(QStringLiteral("lr07-a"), QColor(Qt::blue));
-    const ThemePtr themeB = makeSheenTheme(QStringLiteral("lr07-b"), QColor(Qt::magenta));
-    QVERIFY(themeA && themeB);
+    const Theme themeA = makeSheenTheme(QStringLiteral("lr07-a"), QColor(Qt::blue));
+    const Theme themeB = makeSheenTheme(QStringLiteral("lr07-b"), QColor(Qt::magenta));
+    QVERIFY(themeA.isValid() && themeB.isValid());
     ctx.themeManager().setTheme(themeA);
 
     // 1. Nested same-property setter: outer setProperty(red) triggers slot calling setProperty(green).
@@ -1861,7 +1863,7 @@ void TstEffectTheme::suppressUpdatesTopologyBeforeSignalAndSurvivesHostDestructi
     // FX-02 Path A: direct slot on effectsChanged destroys host during suppress<T>().
     {
         ThemeContext ctx;
-        ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("fx02-a"));
+        LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("fx02-a"));
         builder.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(SheenSpecBuilder().color(QColor(Qt::white)).duration(400).build());
         });
@@ -1976,21 +1978,21 @@ void TstEffectTheme::glassSingleFieldLockAndInheritResetWhenAlreadyEnabled() {
     const QColor tintB(0x77, 0x88, 0x99, 0xcc);
     const QColor customTint(0x11, 0x22, 0x33, 0xaa);
 
-    ThemeBuilder builderA = Theme::lightBuilder().setId(QStringLiteral("s03-glass-a"));
+    LegacyThemeDraft builderA = LegacyThemeDraft::light().setId(QStringLiteral("s03-glass-a"));
     builderA.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
         r.glass().enabled = true;
         r.glass().blurRadius = 12.0;
         r.glass().tint = tintA;
     });
-    ThemePtr themeA = builderA.build(&ctx.effectSchemas());
+    Theme themeA = builderA.build(&ctx.effectSchemas());
 
-    ThemeBuilder builderB = Theme::lightBuilder().setId(QStringLiteral("s03-glass-b"));
+    LegacyThemeDraft builderB = LegacyThemeDraft::light().setId(QStringLiteral("s03-glass-b"));
     builderB.rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
         r.glass().enabled = true;
         r.glass().blurRadius = 22.0;
         r.glass().tint = tintB;
     });
-    ThemePtr themeB = builderB.build(&ctx.effectSchemas());
+    Theme themeB = builderB.build(&ctx.effectSchemas());
 
     ctx.themeManager().setTheme(themeA);
     FilledButton btn;

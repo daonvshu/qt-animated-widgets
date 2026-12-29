@@ -1,4 +1,6 @@
+#include "animatedwidgets/style/buttonstyles.h"
 #include "animatedwidgets/style/effectschema.h"
+#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/styleresolver.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/themecodec.h"
@@ -56,36 +58,37 @@ private slots:
     void losslessNumericTypesAndReservedKeyMaps();
     void validationErrorsLocateExactFields();
     void rejectsNonSerializableRuntimeEntities();
+    void rejectsV2SparseAndMixedThemesInV1Codec();
 };
 
 void ThemeCodecTest::roundTripBuiltInThemes() {
-    for (const ThemePtr& original : {Theme::light(), Theme::dark()}) {
-        QVERIFY(original);
+    for (const Theme& original : {LegacyThemeBridge::makeLight(), LegacyThemeBridge::makeDark()}) {
+        QVERIFY(original.isValid());
         QVector<StyleValidationError> encodeErrors;
-        const QByteArray json = ThemeCodec::themeToJson(*original, QJsonDocument::Indented, &encodeErrors);
+        const QByteArray json = ThemeCodec::themeToJson(original, QJsonDocument::Indented, &encodeErrors);
         QVERIFY2(!json.isEmpty(), "Encoded JSON should not be empty");
         QVERIFY(encodeErrors.isEmpty());
 
         QVector<StyleValidationError> decodeErrors;
-        const ThemePtr decoded = ThemeCodec::themeFromJson(json, nullptr, &decodeErrors);
-        QVERIFY2(decoded, decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
+        const Theme decoded = ThemeCodec::themeFromJson(json, nullptr, &decodeErrors);
+        QVERIFY2(decoded.isValid(), decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
         QVERIFY(decodeErrors.isEmpty());
-        QCOMPARE(*decoded, *original);
+        QCOMPARE(decoded, original);
     }
 }
 
 void ThemeCodecTest::roundTripRichCustomThemeAndResolveMatch() {
     const EffectSchemaTable schemas = makeTestEffectSchemas();
 
-    ThemeBuilder builder = Theme::darkBuilder().setId(QStringLiteral("custom-aurora"));
-    builder.tokens().shadowOffset = QPoint(2, 6);
-    builder.tokens().easingCurve = QEasingCurve::InOutQuad;
-    builder.setCustomToken(QStringLiteral("brandTint"), QColor(56, 189, 248, 180));
-    builder.setCustomToken(QStringLiteral("cardPadding"), 12);
-    builder.setCustomToken(QStringLiteral("blurFactor"), 2.0);
-    builder.setCustomToken(QStringLiteral("anchorPt"), QPointF(0.25, 0.75));
-    builder.setCustomToken(QStringLiteral("offsetPt"), QPoint(3, -4));
-    builder.setCustomToken(QStringLiteral("tags"), QStringList{QStringLiteral("alpha"), QStringLiteral("beta")});
+    Theme original = LegacyThemeBridge::makeDark(QStringLiteral("custom-aurora"));
+    LegacyThemeBridge::editTokens(original).shadowOffset = QPoint(2, 6);
+    LegacyThemeBridge::editTokens(original).easingCurve = QEasingCurve::InOutQuad;
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("brandTint"), QColor(56, 189, 248, 180));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("cardPadding"), 12);
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("blurFactor"), 2.0);
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("anchorPt"), QPointF(0.25, 0.75));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("offsetPt"), QPoint(3, -4));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("tags"), QStringList{QStringLiteral("alpha"), QStringLiteral("beta")});
 
     SurfaceFill imgFill = SurfaceFill::fromImage(QStringLiteral(":/textures/card.png"),
                                                  SurfaceFill::ImageFillMode::NinePatch,
@@ -93,11 +96,11 @@ void ThemeCodecTest::roundTripRichCustomThemeAndResolveMatch() {
     imgFill.setImageOverlay(QColor(15, 23, 42, 64));
     imgFill.setGrainStrength(0.15);
     imgFill.setGrainScale(1.5);
-    builder.setCustomToken(QStringLiteral("heroTexture"), QVariant::fromValue(imgFill));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("heroTexture"), QVariant::fromValue(imgFill));
 
-    builder.nativeStyleSheet(QStringLiteral("QLabel { color: #f8fafc; }"));
+    original.setNativeStyleSheet(QStringLiteral("QLabel { color: #f8fafc; }"));
 
-    builder.rule(QStringLiteral("button:filled.primary"), [&](StyleRulePatch& r) {
+    LegacyThemeBridge::editRule(original, QStringLiteral("button:filled.primary"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::linearGradient(
             45.0, QColor(QStringLiteral("#3b82f6")), QColor(QStringLiteral("#8b5cf6")), 0.92,
             QGradient::ReflectSpread);
@@ -165,29 +168,29 @@ void ThemeCodecTest::roundTripRichCustomThemeAndResolveMatch() {
         r.clearExtra(QStringLiteral("clearedKey"));
     });
 
-    QVector<StyleValidationError> buildErrors;
-    const ThemePtr original = builder.build(&schemas, &buildErrors);
-    QVERIFY2(original, buildErrors.isEmpty() ? "Build failed" : qPrintable(buildErrors.first().message));
+    const ThemeSnapshotPtr originalSnap = original.snapshot();
+    QVERIFY(originalSnap);
+    QVERIFY(LegacyThemeBridge::validate(*originalSnap, &schemas).isEmpty());
 
     QVector<StyleValidationError> encodeErrors;
-    const QByteArray json = ThemeCodec::themeToJson(*original, QJsonDocument::Compact, &encodeErrors);
+    const QByteArray json = ThemeCodec::themeToJson(original, QJsonDocument::Compact, &encodeErrors);
     QVERIFY(!json.isEmpty());
     QVERIFY(encodeErrors.isEmpty());
 
     QVector<StyleValidationError> decodeErrors;
-    const ThemePtr decoded = ThemeCodec::themeFromJson(json, &schemas, &decodeErrors);
-    QVERIFY2(decoded, decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
+    const Theme decoded = ThemeCodec::themeFromJson(json, &schemas, &decodeErrors);
+    QVERIFY2(decoded.isValid(), decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
     QVERIFY(decodeErrors.isEmpty());
-    QCOMPARE(*decoded, *original);
+    QCOMPARE(decoded, original);
 
     StyleResolveInput origInput;
     origInput.target = StyleSelector::parse(QStringLiteral("button:filled.primary"));
-    origInput.globalTheme = original;
+    origInput.globalTheme = originalSnap;
     origInput.effectSchemas = &schemas;
     origInput.supportsShadowPatch = true;
 
     StyleResolveInput decInput = origInput;
-    decInput.globalTheme = decoded;
+    decInput.globalTheme = decoded.snapshot();
 
     const StyleResolveResult origRes = StyleResolver::resolve(origInput);
     const StyleResolveResult decRes = StyleResolver::resolve(decInput);
@@ -249,22 +252,22 @@ void ThemeCodecTest::losslessNumericTypesAndReservedKeyMaps() {
     nestedMap.insert(QStringLiteral("typeTagMap"), typeTagLookalike);
     nestedMap.insert(QStringLiteral("bigSigned"), QVariant::fromValue(kBigSigned));
 
-    ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("lossless-variants"));
-    builder.setCustomToken(QStringLiteral("i64"), QVariant::fromValue(kBigSigned));
-    builder.setCustomToken(QStringLiteral("u64"), QVariant::fromValue(kBigUnsigned));
-    builder.setCustomToken(QStringLiteral("u32"), QVariant::fromValue(kMaxUInt));
-    builder.setCustomToken(QStringLiteral("i16"), QVariant::fromValue(kShortVal));
-    builder.setCustomToken(QStringLiteral("u16"), QVariant::fromValue(kUShortVal));
-    builder.setCustomToken(QStringLiteral("f32"), QVariant::fromValue(kFloatVal));
-    builder.setCustomToken(QStringLiteral("f32Max"), QVariant::fromValue(kFloatMax));
-    builder.setCustomToken(QStringLiteral("f32Lowest"), QVariant::fromValue(kFloatLowest));
-    builder.setCustomToken(QStringLiteral("f64"), QVariant::fromValue(kDoubleVal));
-    builder.setCustomToken(QStringLiteral("literalTokenMap"), tokenLookalike);
-    builder.setCustomToken(QStringLiteral("literalCustomTokenMap"), customTokenLookalike);
-    builder.setCustomToken(QStringLiteral("literalTypeTagMap"), typeTagLookalike);
-    builder.setCustomToken(QStringLiteral("nested"), nestedMap);
+    Theme original = LegacyThemeBridge::makeLight(QStringLiteral("lossless-variants"));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("i64"), QVariant::fromValue(kBigSigned));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("u64"), QVariant::fromValue(kBigUnsigned));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("u32"), QVariant::fromValue(kMaxUInt));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("i16"), QVariant::fromValue(kShortVal));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("u16"), QVariant::fromValue(kUShortVal));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("f32"), QVariant::fromValue(kFloatVal));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("f32Max"), QVariant::fromValue(kFloatMax));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("f32Lowest"), QVariant::fromValue(kFloatLowest));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("f64"), QVariant::fromValue(kDoubleVal));
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("literalTokenMap"), tokenLookalike);
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("literalCustomTokenMap"), customTokenLookalike);
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("literalTypeTagMap"), typeTagLookalike);
+    LegacyThemeBridge::setCustomToken(original, QStringLiteral("nested"), nestedMap);
 
-    builder.rule(QStringLiteral("button:filled"), [&](StyleRulePatch& r) {
+    LegacyThemeBridge::editRule(original, QStringLiteral("button:filled"), [&](StyleRulePatch& r) {
         QVariantMap rendererProps;
         rendererProps.insert(QStringLiteral("id64"), QVariant::fromValue(kBigSigned));
         rendererProps.insert(QStringLiteral("u64"), QVariant::fromValue(kBigUnsigned));
@@ -282,22 +285,24 @@ void ThemeCodecTest::losslessNumericTypesAndReservedKeyMaps() {
                         .setTokenProperty(QStringLiteral("color"), TokenRef::of(TokenId::Accent)));
     });
 
-    QVector<StyleValidationError> buildErrors;
-    const ThemePtr original = builder.build(&schemas, &buildErrors);
-    QVERIFY2(original, buildErrors.isEmpty() ? "Build failed" : qPrintable(buildErrors.first().message));
+    const ThemeSnapshotPtr originalSnap = original.snapshot();
+    QVERIFY(originalSnap);
+    QVERIFY(LegacyThemeBridge::validate(*originalSnap, &schemas).isEmpty());
 
     QVector<StyleValidationError> encodeErrors;
-    const QByteArray json = ThemeCodec::themeToJson(*original, QJsonDocument::Compact, &encodeErrors);
+    const QByteArray json = ThemeCodec::themeToJson(original, QJsonDocument::Compact, &encodeErrors);
     QVERIFY(!json.isEmpty());
     QVERIFY(encodeErrors.isEmpty());
 
     QVector<StyleValidationError> decodeErrors;
-    const ThemePtr decoded = ThemeCodec::themeFromJson(json, &schemas, &decodeErrors);
-    QVERIFY2(decoded, decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
+    const Theme decoded = ThemeCodec::themeFromJson(json, &schemas, &decodeErrors);
+    QVERIFY2(decoded.isValid(), decodeErrors.isEmpty() ? "Decode failed" : qPrintable(decodeErrors.first().message));
     QVERIFY(decodeErrors.isEmpty());
-    QCOMPARE(*decoded, *original);
+    QCOMPARE(decoded, original);
 
-    const auto& custom = decoded->tokens().customTokens;
+    const ThemeTokens* decodedTokens = LegacyThemeBridge::tokens(decoded);
+    QVERIFY(decodedTokens);
+    const auto& custom = decodedTokens->customTokens;
     QCOMPARE(custom.value(QStringLiteral("i64")).userType(), int(QMetaType::LongLong));
     QCOMPARE(custom.value(QStringLiteral("i64")).toLongLong(), kBigSigned);
     QCOMPARE(custom.value(QStringLiteral("u64")).userType(), int(QMetaType::ULongLong));
@@ -330,7 +335,9 @@ void ThemeCodecTest::losslessNumericTypesAndReservedKeyMaps() {
     QCOMPARE(decodedNested.value(QStringLiteral("bigSigned")).userType(), int(QMetaType::LongLong));
     QCOMPARE(decodedNested.value(QStringLiteral("bigSigned")).toLongLong(), kBigSigned);
 
-    const StyleRulePatch* buttonRule = decoded->rules().findRule(StyleSelector::parse(QStringLiteral("button:filled")));
+    const ThemePatch* decodedRules = LegacyThemeBridge::rules(decoded);
+    QVERIFY(decodedRules);
+    const StyleRulePatch* buttonRule = decodedRules->findRule(StyleSelector::parse(QStringLiteral("button:filled")));
     QVERIFY(buttonRule);
     QVERIFY(buttonRule->renderer().isSet());
     const QVariantMap decodedRendererProps = buttonRule->renderer().value().properties;
@@ -373,7 +380,7 @@ void ThemeCodecTest::losslessNumericTypesAndReservedKeyMaps() {
         }
     })";
     QVector<StyleValidationError> numErrors;
-    QVERIFY(!ThemeCodec::themeFromJson(invalidNumJson, &schemas, &numErrors));
+    QVERIFY(!ThemeCodec::themeFromJson(invalidNumJson, &schemas, &numErrors).isValid());
     bool sawI64Err = false;
     bool sawUIntErr = false;
     bool sawOverflowFloat = false;
@@ -400,8 +407,8 @@ void ThemeCodecTest::validationErrorsLocateExactFields() {
     // 1. Malformed JSON
     {
         QVector<StyleValidationError> errors;
-        const ThemePtr result = ThemeCodec::themeFromJson(QByteArrayLiteral("{not json"), &schemas, &errors);
-        QVERIFY(!result);
+        const Theme result = ThemeCodec::themeFromJson(QByteArrayLiteral("{not json"), &schemas, &errors);
+        QVERIFY(!result.isValid());
         QVERIFY(!errors.isEmpty());
         QCOMPARE(errors.first().field, QStringLiteral("$"));
     }
@@ -414,8 +421,8 @@ void ThemeCodecTest::validationErrorsLocateExactFields() {
             "extraTopLevel": true
         })";
         QVector<StyleValidationError> errors;
-        const ThemePtr result = ThemeCodec::themeFromJson(json, &schemas, &errors);
-        QVERIFY(!result);
+        const Theme result = ThemeCodec::themeFromJson(json, &schemas, &errors);
+        QVERIFY(!result.isValid());
         bool sawVersion = false;
         bool sawExtra = false;
         for (const StyleValidationError& err : errors) {
@@ -457,8 +464,8 @@ void ThemeCodecTest::validationErrorsLocateExactFields() {
             }
         })";
         QVector<StyleValidationError> errors;
-        const ThemePtr result = ThemeCodec::themeFromJson(json, &schemas, &errors);
-        QVERIFY(!result);
+        const Theme result = ThemeCodec::themeFromJson(json, &schemas, &errors);
+        QVERIFY(!result.isValid());
 
         bool sawMissingToken = false;
         bool sawUnknownEffect = false;
@@ -489,13 +496,13 @@ void ThemeCodecTest::validationErrorsLocateExactFields() {
 void ThemeCodecTest::rejectsNonSerializableRuntimeEntities() {
     // 1. Runtime-only renderer handle cannot be serialized
     {
-        ThemeBuilder builder = Theme::lightBuilder().setId(QStringLiteral("runtime-renderer"));
-        builder.rule(QStringLiteral("button:filled")).setRenderer(RendererSpec::runtimeHandle(0x1234));
-        const ThemePtr theme = builder.build();
-        QVERIFY(theme);
+        Theme theme = LegacyThemeBridge::makeLight(QStringLiteral("runtime-renderer"));
+        LegacyThemeBridge::editRule(theme, QStringLiteral("button:filled"))
+            .setRenderer(RendererSpec::runtimeHandle(0x1234));
+        QVERIFY(theme.isValid());
 
         QVector<StyleValidationError> errors;
-        const QByteArray json = ThemeCodec::themeToJson(*theme, QJsonDocument::Compact, &errors);
+        const QByteArray json = ThemeCodec::themeToJson(theme, QJsonDocument::Compact, &errors);
         QVERIFY(json.isEmpty());
         QVERIFY(!errors.isEmpty());
         QCOMPARE(errors.first().field, QStringLiteral("renderer"));
@@ -516,6 +523,133 @@ void ThemeCodecTest::rejectsNonSerializableRuntimeEntities() {
         QVERIFY(json.isEmpty());
         QVERIFY(!errors.isEmpty());
         QCOMPARE(errors.first().field, QStringLiteral("surface.background.normal"));
+    }
+}
+
+void ThemeCodecTest::rejectsV2SparseAndMixedThemesInV1Codec() {
+    // D-045: V1 ThemeCodec must reject pure V2 and mixed themes instead of silently dropping V2 fields.
+    {
+        const Theme blankV2 = Theme::create(QStringLiteral("BlankOcean"));
+        QVector<StyleValidationError> errors;
+        QVERIFY(ThemeCodec::themeToJsonObject(blankV2, &errors).isEmpty());
+        QVERIFY(!errors.isEmpty());
+        QCOMPARE(errors.first().field, QStringLiteral("version"));
+        QVERIFY(ThemeCodec::themeToJson(blankV2, QJsonDocument::Compact, &errors).isEmpty());
+        QVERIFY(!errors.isEmpty());
+    }
+
+    {
+        Theme pureV2 = Theme::create(QStringLiteral("Ocean")).setCornerRadius(17);
+        pureV2.add(GlassStyle().setBlurRadius(12.0));
+        QVector<StyleValidationError> errors;
+        QVERIFY(ThemeCodec::themeToJson(pureV2, QJsonDocument::Compact, &errors).isEmpty());
+        bool sawGlobal = false;
+        bool sawEffects = false;
+        bool sawVersion = false;
+        for (const StyleValidationError& err : errors) {
+            if (err.field == QLatin1String("globalProperties"))
+                sawGlobal = true;
+            if (err.field == QLatin1String("effects"))
+                sawEffects = true;
+            if (err.field == QLatin1String("version"))
+                sawVersion = true;
+        }
+        QVERIFY(sawGlobal);
+        QVERIFY(sawEffects);
+        QVERIFY(sawVersion);
+    }
+
+    {
+        Theme mixed = LegacyThemeBridge::makeLight(QStringLiteral("MixedV1V2"));
+        mixed.setCornerRadius(17);
+        mixed.hover().setAccentColor(QColor(QStringLiteral("#38bdf8")));
+        mixed.add(FilledButtonStyle().setCornerRadius(14));
+        mixed.add(GlassStyle().setBlurRadius(10.0));
+
+        QVector<StyleValidationError> errors;
+        QVERIFY(ThemeCodec::themeToJsonObject(mixed, &errors).isEmpty());
+        bool sawGlobal = false;
+        bool sawGlobalStates = false;
+        bool sawWidgets = false;
+        bool sawEffects = false;
+        for (const StyleValidationError& err : errors) {
+            if (err.field == QLatin1String("globalProperties"))
+                sawGlobal = true;
+            if (err.field == QLatin1String("globalStateProperties"))
+                sawGlobalStates = true;
+            if (err.field == QLatin1String("widgets"))
+                sawWidgets = true;
+            if (err.field == QLatin1String("effects"))
+                sawEffects = true;
+        }
+        QVERIFY(sawGlobal);
+        QVERIFY(sawGlobalStates);
+        QVERIFY(sawWidgets);
+        QVERIFY(sawEffects);
+    }
+
+    // Legacy payload with ColorScheme::Unspecified cannot be represented losslessly by V1 boolean isDark.
+    {
+        Theme unspecifiedScheme = LegacyThemeBridge::makeLight(QStringLiteral("LegacyUnspecifiedScheme"));
+        unspecifiedScheme.setColorScheme(Inherit);
+        QCOMPARE(unspecifiedScheme.colorScheme(), ColorScheme::Unspecified);
+
+        QVector<StyleValidationError> objErrors;
+        QVERIFY(ThemeCodec::themeToJsonObject(unspecifiedScheme, &objErrors).isEmpty());
+        QVERIFY(!objErrors.isEmpty());
+        QCOMPARE(objErrors.first().field, QStringLiteral("colorScheme"));
+
+        QVector<StyleValidationError> jsonErrors;
+        QVERIFY(ThemeCodec::themeToJson(unspecifiedScheme, QJsonDocument::Compact, &jsonErrors).isEmpty());
+        QVERIFY(!jsonErrors.isEmpty());
+        QCOMPARE(jsonErrors.first().field, QStringLiteral("colorScheme"));
+    }
+
+    // Legacy payload with explicit empty nativeStyleSheet must preserve field presence across both entry points.
+    {
+        Theme explicitEmptyQss = LegacyThemeBridge::makeLight(QStringLiteral("LegacyExplicitEmptyQss"));
+        explicitEmptyQss.setNativeStyleSheet(QString());
+        QVERIFY(explicitEmptyQss.hasNativeStyleSheet());
+        QVERIFY(explicitEmptyQss.nativeStyleSheet().isEmpty());
+
+        QVector<StyleValidationError> objErrors;
+        const QJsonObject encodedObj = ThemeCodec::themeToJsonObject(explicitEmptyQss, &objErrors);
+        QVERIFY(!encodedObj.isEmpty());
+        QVERIFY(objErrors.isEmpty());
+        QVERIFY(encodedObj.contains(QStringLiteral("nativeStyleSheet")));
+        QCOMPARE(encodedObj.value(QStringLiteral("nativeStyleSheet")).toString(), QString());
+
+        QVector<StyleValidationError> decodeObjErrors;
+        const Theme decodedFromObj = ThemeCodec::themeFromJsonObject(encodedObj, nullptr, &decodeObjErrors);
+        QVERIFY(decodedFromObj.isValid());
+        QVERIFY(decodeObjErrors.isEmpty());
+        QVERIFY(decodedFromObj.hasNativeStyleSheet());
+        QVERIFY(decodedFromObj.nativeStyleSheet().isEmpty());
+        QCOMPARE(decodedFromObj, explicitEmptyQss);
+
+        QVector<StyleValidationError> jsonErrors;
+        const QByteArray encodedJson = ThemeCodec::themeToJson(explicitEmptyQss, QJsonDocument::Compact, &jsonErrors);
+        QVERIFY(!encodedJson.isEmpty());
+        QVERIFY(jsonErrors.isEmpty());
+
+        QVector<StyleValidationError> decodeJsonErrors;
+        const Theme decodedFromJson = ThemeCodec::themeFromJson(encodedJson, nullptr, &decodeJsonErrors);
+        QVERIFY(decodedFromJson.isValid());
+        QVERIFY(decodeJsonErrors.isEmpty());
+        QVERIFY(decodedFromJson.hasNativeStyleSheet());
+        QVERIFY(decodedFromJson.nativeStyleSheet().isEmpty());
+        QCOMPARE(decodedFromJson, explicitEmptyQss);
+
+        // Unset nativeStyleSheet remains omitted and decodes with hasNativeStyleSheet() == false.
+        const Theme unsetQss = LegacyThemeBridge::makeLight(QStringLiteral("LegacyUnsetQss"));
+        QVERIFY(!unsetQss.hasNativeStyleSheet());
+        const QJsonObject unsetObj = ThemeCodec::themeToJsonObject(unsetQss, &objErrors);
+        QVERIFY(!unsetObj.isEmpty());
+        QVERIFY(!unsetObj.contains(QStringLiteral("nativeStyleSheet")));
+        const Theme decodedUnset = ThemeCodec::themeFromJsonObject(unsetObj, nullptr, &decodeObjErrors);
+        QVERIFY(decodedUnset.isValid());
+        QVERIFY(!decodedUnset.hasNativeStyleSheet());
+        QCOMPARE(decodedUnset, unsetQss);
     }
 }
 

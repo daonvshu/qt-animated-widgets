@@ -14,6 +14,8 @@
 #include <QString>
 #include <QWidget>
 
+#include <optional>
+
 class QVBoxLayout;
 
 namespace animatedwidgets {
@@ -27,7 +29,7 @@ public:
 
     animatedwidgets::ThemeContext& previewThemeContext();
     animatedwidgets::ThemeScope* previewThemeScope() const;
-    bool setPreviewTheme(const animatedwidgets::ThemePtr& theme, QString* errorOut = nullptr);
+    bool setPreviewTheme(const std::optional<animatedwidgets::Theme>& theme, QString* errorOut = nullptr);
     bool applyThemeValue(const QJsonValue& themeValue, QString* errorOut = nullptr);
     bool syncPreviewBindings(QString* errorOut = nullptr);
 
@@ -45,6 +47,12 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    enum class ScopeSyncState {
+        Synced,
+        Superseded,
+        Destroyed,
+    };
+
     class BoundsOverlay;
 
     void createLayout();
@@ -52,9 +60,12 @@ private:
     void addPreviewToLayout();
     void updateBoundsOverlay();
     void updateScaledBackgroundPixmap();
+    ScopeSyncState syncScopeToCommittedTheme(quint64* syncedSerialOut = nullptr,
+                                             quint64* syncedRevisionOut = nullptr);
 
     animatedwidgets::ThemeContext m_previewThemeContext;
     QPointer<animatedwidgets::ThemeScope> m_previewThemeScope;
+    quint64 m_previewThemeSyncSerial = 0;
     QVBoxLayout* m_layout = nullptr;
     BoundsOverlay* m_boundsOverlay = nullptr;
     QPointer<QWidget> m_preview;

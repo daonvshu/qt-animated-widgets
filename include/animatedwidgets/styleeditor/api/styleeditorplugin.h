@@ -41,7 +41,7 @@ public:
     virtual ~StyleEditorThemePlugin() = default;
 
     virtual void attachThemeContext(animatedwidgets::ThemeContext* context) = 0;
-    // Must unregister factories/callbacks and drop ThemePtr snapshots before unloading.
+    // Must unregister factories/callbacks and drop Theme snapshots before unloading.
     virtual void detachThemeContext() = 0;
     // Return false while plugin-created widgets, renderers, or effects are still alive to defer unload.
     virtual bool canUnload() const = 0;

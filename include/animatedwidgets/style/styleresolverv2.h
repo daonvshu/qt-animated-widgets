@@ -5,7 +5,7 @@
 #include "animatedwidgets/style/stylederivation.h"
 #include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/styleresolver.h"
-#include "animatedwidgets/style/themedata.h"
+#include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/widgetstyledata.h"
 
 #include <QString>

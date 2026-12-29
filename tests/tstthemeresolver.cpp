@@ -19,7 +19,7 @@
 #include "animatedwidgets/style/styleresolverv2.h"
 #include "animatedwidgets/style/stylerule.h"
 #include "animatedwidgets/style/theme.h"
-#include "animatedwidgets/style/themedata.h"
+#include "testlegacythemehelper.h"
 #include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/style/themetokens.h"
 #include "animatedwidgets/style/widgetstyledata.h"
@@ -36,6 +36,7 @@
 #include <utility>
 
 using namespace animatedwidgets;
+using namespace animatedwidgets::testsupport;
 
 namespace {
 
@@ -162,20 +163,20 @@ void TstThemeResolver::noThemeFixedAndSameValueOverride() {
     QCOMPARE(noThemeResult.style, defaults);
     QVERIFY(StyleDiff::compute(noThemeResult.style, noThemeResult.style).isEmpty());
 
-    ThemePtr themeA = Theme::lightBuilder()
+    ThemeSnapshotPtr themeA = LegacyThemeDraft::light()
         .setId(QStringLiteral("theme-a"))
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.shadow().radius = 14;
             r.surface().cornerRadius = 8;
         })
-        .build();
-    ThemePtr themeB = Theme::darkBuilder()
+        .buildSnapshot();
+    ThemeSnapshotPtr themeB = LegacyThemeDraft::dark()
         .setId(QStringLiteral("theme-b"))
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.shadow().radius = 22;
             r.surface().cornerRadius = 16;
         })
-        .build();
+        .buildSnapshot();
     QVERIFY(themeA);
     QVERIFY(themeB);
 
@@ -214,7 +215,7 @@ void TstThemeResolver::noThemeFixedAndSameValueOverride() {
 }
 
 void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
-    auto builder = Theme::lightBuilder();
+    auto builder = LegacyThemeDraft::light();
     builder.setId(QStringLiteral("snap-v1"));
     QVariant& customRef = builder.tokens().customTokens[QStringLiteral("brandBorder")];
     customRef = QColor(QStringLiteral("#0ea5e9"));
@@ -223,22 +224,22 @@ void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
     ruleRef.surface().cornerRadius = 8;
     ruleRef.surface().border.normal = TokenRef::custom(QStringLiteral("brandBorder"));
 
-    const ThemePtr first = builder.build();
+    const ThemeSnapshotPtr first = builder.buildSnapshot();
     QVERIFY(first);
 
     // Mutate previously captured mutable references after publishing first snapshot.
     ruleRef.surface().cornerRadius = 24;
     customRef = QColor(QStringLiteral("#ef4444"));
-    const ThemePtr second = builder.build();
+    const ThemeSnapshotPtr second = builder.buildSnapshot();
     QVERIFY(second);
 
     // Also mutate the old rule reference to an invalid token after both snapshots are built.
     ruleRef.surface().border.normal = TokenRef::custom(QStringLiteral("missingAfterBuild"));
     QVector<StyleValidationError> thirdErrors;
-    QVERIFY(!builder.build(nullptr, &thirdErrors));
+    QVERIFY(!builder.buildSnapshot(nullptr, &thirdErrors));
     QCOMPARE(thirdErrors.size(), 1);
 
-    const StyleRulePatch* firstRule = first->rules().findRule(QStringLiteral("button"));
+    const StyleRulePatch* firstRule = legacyRules(first).findRule(QStringLiteral("button"));
     QVERIFY(firstRule);
     QCOMPARE(firstRule->surface().cornerRadius.value().value(), 8);
 
@@ -259,10 +260,10 @@ void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
     QCOMPARE(secondRes.style.surface.border.normal, QColor(QStringLiteral("#ef4444")));
 
     // Clone isolation: mutating a cloned builder must not alter the source snapshot.
-    ThemeBuilder cloned = first->clone(QStringLiteral("snap-clone"));
+    LegacyThemeDraft cloned = LegacyThemeDraft::from(first, QStringLiteral("snap-clone"));
     cloned.rule(QStringLiteral("button")).surface().cornerRadius = 18;
     cloned.tokens().customTokens[QStringLiteral("brandBorder")] = QColor(QStringLiteral("#22c55e"));
-    const ThemePtr clonedTheme = cloned.build();
+    const ThemeSnapshotPtr clonedTheme = cloned.buildSnapshot();
     QVERIFY(clonedTheme);
 
     input.globalTheme = first;
@@ -287,7 +288,7 @@ void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
     QVariant& extraFlagRef = nestedExtra[QStringLiteral("compact")];
     extraFlagRef = false;
 
-    ThemeBuilder nestedBuilder = Theme::lightBuilder();
+    LegacyThemeDraft nestedBuilder = LegacyThemeDraft::light();
     nestedBuilder.setId(QStringLiteral("nested-snap"));
     nestedBuilder.setCustomToken(QStringLiteral("glassPreset"), nestedTokenMap);
     nestedBuilder.setCustomToken(QStringLiteral("tags"), nestedList);
@@ -297,7 +298,7 @@ void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
         .setExtraToken(QStringLiteral("tags"), TokenRef::custom(QStringLiteral("tags")))
         .setExtraValue(QStringLiteral("meta"), nestedExtra);
 
-    const ThemePtr nestedTheme = nestedBuilder.build();
+    const ThemeSnapshotPtr nestedTheme = nestedBuilder.buildSnapshot();
     QVERIFY(nestedTheme);
 
     // Mutate all captured nested container references after publication.
@@ -316,10 +317,41 @@ void TstThemeResolver::snapshotIsolationAcrossBuilderMutations() {
              QStringLiteral("initial"));
     QCOMPARE(nestedRes.style.extras.value(QStringLiteral("meta")).toMap().value(QStringLiteral("compact")).toBool(),
              false);
+
+    // D-046: Writable references from LegacyThemeBridge::editTokens/editRules/editRule must not mutate copies.
+    Theme refSource = LegacyThemeBridge::makeLight(QStringLiteral("RefSource"));
+    ThemeTokens& exposedTokens = LegacyThemeBridge::editTokens(refSource);
+    exposedTokens.cornerRadius = 6;
+    QVariant& exposedCustom = exposedTokens.customTokens[QStringLiteral("nestedKey")];
+    exposedCustom = 11;
+    StyleRulePatch& exposedRule = LegacyThemeBridge::editRule(refSource, QStringLiteral("button"));
+    exposedRule.surface().cornerRadius = 8;
+
+    Theme copyConstructed(refSource);
+    Theme copyAssigned;
+    copyAssigned = refSource;
+    Theme derivedFromSource = Theme::create(QStringLiteral("RefDerived"), refSource);
+
+    // Mutate all previously captured writable references after copying and assigning.
+    exposedTokens.cornerRadius = 99;
+    exposedCustom = 42;
+    exposedRule.surface().cornerRadius = 77;
+
+    QCOMPARE(legacyTokens(refSource).cornerRadius, 99);
+    QCOMPARE(legacyTokens(refSource).customTokens.value(QStringLiteral("nestedKey")).toInt(), 42);
+    QCOMPARE(legacyRules(refSource).findRule(QStringLiteral("button"))->surface().cornerRadius.value().value(), 77);
+
+    for (const Theme& isolated : {copyConstructed, copyAssigned, derivedFromSource}) {
+        QCOMPARE(legacyTokens(isolated).cornerRadius, 6);
+        QCOMPARE(legacyTokens(isolated).customTokens.value(QStringLiteral("nestedKey")).toInt(), 11);
+        const StyleRulePatch* isolatedRule = legacyRules(isolated).findRule(QStringLiteral("button"));
+        QVERIFY(isolatedRule);
+        QCOMPARE(isolatedRule->surface().cornerRadius.value().value(), 8);
+    }
 }
 
 void TstThemeResolver::cloneAndModifyBuiltInAndCustomTokens() {
-    ThemeBuilder baseBuilder = Theme::lightBuilder();
+    LegacyThemeDraft baseBuilder = LegacyThemeDraft::light();
     baseBuilder.setId(QStringLiteral("brand-v1"));
     baseBuilder.tokens().accent = QColor(QStringLiteral("#3478f6"));
     baseBuilder.setCustomToken(QStringLiteral("brandHighlight"), QColor(QStringLiteral("#38bdf8")));
@@ -329,13 +361,13 @@ void TstThemeResolver::cloneAndModifyBuiltInAndCustomTokens() {
         r.surface().cornerRadius = 9;
     });
 
-    ThemePtr v1 = baseBuilder.build();
+    ThemeSnapshotPtr v1 = baseBuilder.buildSnapshot();
     QVERIFY(v1);
 
-    ThemeBuilder cloned = v1->clone(QStringLiteral("brand-v2"));
+    LegacyThemeDraft cloned = LegacyThemeDraft::from(v1, QStringLiteral("brand-v2"));
     cloned.tokens().accent = QColor(QStringLiteral("#ec4899"));
     cloned.setCustomToken(QStringLiteral("brandHighlight"), QColor(QStringLiteral("#f59e0b")));
-    ThemePtr v2 = cloned.build();
+    ThemeSnapshotPtr v2 = cloned.buildSnapshot();
     QVERIFY(v2);
 
     StyleResolveInput input;
@@ -364,12 +396,12 @@ void TstThemeResolver::cloneAndModifyBuiltInAndCustomTokens() {
 
 void TstThemeResolver::validationMissingKeyTypeMismatchColorToFillAndBaseSwitch() {
     QVector<StyleValidationError> errors;
-    ThemePtr missingKeyTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr missingKeyTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-missing"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().border.normal = TokenRef::custom(QStringLiteral("nonexistentKey"));
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!missingKeyTheme);
     QCOMPARE(errors.size(), 1);
     QCOMPARE(errors.first().themeId, QStringLiteral("bad-missing"));
@@ -378,14 +410,14 @@ void TstThemeResolver::validationMissingKeyTypeMismatchColorToFillAndBaseSwitch(
     QCOMPARE(errors.first().tokenKey, QStringLiteral("nonexistentKey"));
 
     errors.clear();
-    ThemePtr badTypeTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr badTypeTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-type"))
         .setCustomToken(QStringLiteral("labelText"), QStringLiteral("not-a-color"))
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = TokenRef::custom(QStringLiteral("labelText"));
             r.surface().background.normal = TokenRef::custom(QStringLiteral("labelText"));
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badTypeTheme);
     QCOMPARE(errors.size(), 2);
     QCOMPARE(errors.at(0).selector, QStringLiteral("button"));
@@ -394,12 +426,12 @@ void TstThemeResolver::validationMissingKeyTypeMismatchColorToFillAndBaseSwitch(
 
     // Invalid selector rejected in build(), validatePatch(), and resolve().
     errors.clear();
-    ThemePtr badSelectorTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr badSelectorTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-selector"))
         .rule(QStringLiteral("button.primary:filled"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 8;
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badSelectorTheme);
     QCOMPARE(errors.size(), 1);
     QCOMPARE(errors.first().selector, QStringLiteral("button.primary:filled"));
@@ -412,29 +444,29 @@ void TstThemeResolver::validationMissingKeyTypeMismatchColorToFillAndBaseSwitch(
     QCOMPARE(patchSelectorErrors.size(), 1);
     QCOMPARE(patchSelectorErrors.first().selector, QStringLiteral("button::filled"));
 
-    ThemePtr darkTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr darkTheme = LegacyThemeDraft::dark()
         .setId(QStringLiteral("dark"))
         .setCustomToken(QStringLiteral("brandAccent"), QColor(QStringLiteral("#7c3aed")))
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.surface().background.normal = TokenId::Accent;
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY2(darkTheme != nullptr, qPrintable(TestThemeFixtures::formatErrors(errors)));
     QVERIFY(errors.isEmpty());
 
-    ThemePtr lightTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr lightTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("light"))
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 12;
         })
-        .build();
+        .buildSnapshot();
     QVERIFY(lightTheme);
 
     ThemePatch badActiveEdit;
     badActiveEdit.rule(QStringLiteral("button")).surface().background.normal =
         TokenRef::custom(QStringLiteral("brandAccent"));
     const QVector<StyleValidationError> lightCheck = StyleResolver::validatePatch(
-        badActiveEdit, &lightTheme->tokens(), nullptr, lightTheme->id());
+        badActiveEdit, &legacyTokens(lightTheme), nullptr, lightTheme->name());
     QCOMPARE(lightCheck.size(), 1);
     QCOMPARE(lightCheck.first().tokenKey, QStringLiteral("brandAccent"));
 
@@ -485,7 +517,7 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
 
     // Fixed invalid values rejected at build time (same constraints as tokens).
     QVector<StyleValidationError> errors;
-    ThemePtr badFixedTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr badFixedTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-fixed"))
         .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
             r.surface().cornerRadius = -2;
@@ -498,7 +530,7 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
             r.glass().hueDegrees = nanVal;
             r.shadow().radius = -4;
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badFixedTheme);
     QCOMPARE(errors.size(), 9);
 
@@ -519,7 +551,7 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
     const quint64 maxU64 = std::numeric_limits<quint64>::max();
 
     errors.clear();
-    ThemePtr badNarrowTokens = Theme::lightBuilder()
+    ThemeSnapshotPtr badNarrowTokens = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-narrow"))
         .setCustomToken(QStringLiteral("over"), QVariant::fromValue(overIntMax))
         .setCustomToken(QStringLiteral("under"), QVariant::fromValue(underIntMin))
@@ -533,13 +565,13 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = TokenRef::custom(QStringLiteral("under"));
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badNarrowTokens);
     QCOMPARE(errors.size(), 4);
 
     // GlassConstraints upper/lower bounds enforced identically for fixed values and tokens.
     errors.clear();
-    ThemePtr badGlassFixed = Theme::lightBuilder()
+    ThemeSnapshotPtr badGlassFixed = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-glass-fixed"))
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.glass().blurRadius = 100.0;
@@ -548,12 +580,12 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
             r.glass().brightness = 5.0;
             r.glass().hueDegrees = 361.0;
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badGlassFixed);
     QCOMPARE(errors.size(), 5);
 
     errors.clear();
-    ThemePtr badGlassTokens = Theme::lightBuilder()
+    ThemeSnapshotPtr badGlassTokens = LegacyThemeDraft::light()
         .setId(QStringLiteral("bad-glass-tokens"))
         .setCustomToken(QStringLiteral("blurTooHigh"), 48.1)
         .setCustomToken(QStringLiteral("dsTooLow"), 0.124)
@@ -567,13 +599,13 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
             r.glass().brightness = TokenRef::custom(QStringLiteral("briTooHigh"));
             r.glass().hueDegrees = TokenRef::custom(QStringLiteral("hueTooLow"));
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!badGlassTokens);
     QCOMPARE(errors.size(), 5);
 
     // Valid int boundary values, GlassConstraints exact bounds, and fallback sentinels pass.
     errors.clear();
-    ThemePtr boundaryTheme = Theme::lightBuilder()
+    ThemeSnapshotPtr boundaryTheme = LegacyThemeDraft::light()
         .setId(QStringLiteral("boundary-ok"))
         .setCustomToken(QStringLiteral("maxRadius"), QVariant::fromValue(qint64(std::numeric_limits<int>::max())))
         .setCustomToken(QStringLiteral("zeroDur"), QVariant::fromValue(quint64(0)))
@@ -589,7 +621,7 @@ void TstThemeResolver::fixedAndTokenFieldConstraintsAndNarrowing() {
             r.glass().brightness = GlassConstraints::maxBrightness;
             r.glass().hueDegrees = GlassConstraints::minHueDegrees;
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY2(boundaryTheme != nullptr, qPrintable(TestThemeFixtures::formatErrors(errors)));
 
     StyleResolveInput okInput;
@@ -615,7 +647,7 @@ void TstThemeResolver::threeStateCornerRadiusAndFiveStateHoverMatrix() {
     QVERIFY(defaults.surface.background.hover.isEmpty());
 
     const QColor themeHoverColor(QStringLiteral("#eef2ff"));
-    ThemePtr theme = Theme::lightBuilder()
+    ThemeSnapshotPtr theme = LegacyThemeDraft::light()
         .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
             r.surface().cornerRadius = 12;
             r.surface().background.hover = SurfaceFill::solid(themeHoverColor);
@@ -624,7 +656,7 @@ void TstThemeResolver::threeStateCornerRadiusAndFiveStateHoverMatrix() {
             r.surface().background.checked = SurfaceFill::solid(QColor(QStringLiteral("#dbeafe")));
             r.surface().background.disabled = SurfaceFill::solid(QColor(QStringLiteral("#f1f5f9")));
         })
-        .build();
+        .buildSnapshot();
     QVERIFY(theme);
 
     auto resolveRadius = [&](StylePatchValue<int> scopeRadius, StylePatchValue<int> explicitRadius) {
@@ -719,7 +751,7 @@ void TstThemeResolver::selectorCascadeRolesAndNestedScopes() {
     QCOMPARE(full.toString(), QStringLiteral("button:filled.primary"));
     QCOMPARE(full.specificity(), 3);
 
-    ThemePtr globalDark = Theme::darkBuilder()
+    ThemeSnapshotPtr globalDark = LegacyThemeDraft::dark()
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 4;
             r.surface().borderWidth = 1.0;
@@ -734,19 +766,19 @@ void TstThemeResolver::selectorCascadeRolesAndNestedScopes() {
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 20;
         })
-        .build();
-    ThemePtr previewLight = Theme::lightBuilder()
+        .buildSnapshot();
+    ThemeSnapshotPtr previewLight = LegacyThemeDraft::light()
         .setId(QStringLiteral("preview-light"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 14;
         })
-        .build();
-    ThemePtr innerContrast = Theme::darkBuilder()
+        .buildSnapshot();
+    ThemeSnapshotPtr innerContrast = LegacyThemeDraft::dark()
         .setId(QStringLiteral("inner-contrast"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().cornerRadius = 2;
         })
-        .build();
+        .buildSnapshot();
     QVERIFY(globalDark && previewLight && innerContrast);
 
     StyleResolveInput input;
@@ -792,7 +824,7 @@ void TstThemeResolver::selectorCascadeRolesAndNestedScopes() {
     input.target = full;
     pageScope.themePatches[QStringLiteral("dark")].rule(QStringLiteral("button")).surface().animationDuration = 450;
     pageScope.customizer = [](const Theme& base, ThemePatch& out) {
-        if (base.isDark())
+        if (base.colorScheme() == ColorScheme::Dark)
             out.rule(QStringLiteral("button")).glass().blurRadius = 11.0;
     };
 
@@ -901,13 +933,13 @@ void TstThemeResolver::effectSchemaRegistrationAndMissingSchemaGate() {
 
     // S1-02: Effects without EffectSchemaTable MUST fail in build(), validatePatch(), and resolve().
     QVector<StyleValidationError> errors;
-    ThemePtr noSchemaTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr noSchemaTheme = LegacyThemeDraft::dark()
         .setId(QStringLiteral("no-schema"))
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("unknown.fx"))
                             .setProperty(QStringLiteral("raduis"), -100));
         })
-        .build(nullptr, &errors);
+        .buildSnapshot(nullptr, &errors);
     QVERIFY(!noSchemaTheme);
     QCOMPARE(errors.size(), 1);
     QCOMPARE(errors.first().selector, QStringLiteral("button"));
@@ -945,11 +977,11 @@ void TstThemeResolver::effectSchemaRegistrationAndMissingSchemaGate() {
     QCOMPARE(StyleResolver::validatePatch(dormantBadProp, nullptr, &schemas, QStringLiteral("dark")).size(), 1);
 
     // Theme built WITH schema but resolved WITHOUT schema fails cleanly instead of dropping defaults.
-    ThemePtr validFxTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr validFxTheme = LegacyThemeDraft::dark()
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("sheen")));
         })
-        .build(&schemas, &errors);
+        .buildSnapshot(&schemas, &errors);
     QVERIFY2(validFxTheme != nullptr, qPrintable(TestThemeFixtures::formatErrors(errors)));
 
     StyleResolveInput missingSchemaResolve;
@@ -970,7 +1002,7 @@ void TstThemeResolver::effectDefaultsOperationsAndOrdering() {
     QVERIFY2(TestThemeFixtures::buildEffectSchemas(&schemas, &schemaErr), qPrintable(schemaErr));
 
     QVector<StyleValidationError> errors;
-    ThemePtr badEffectsTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr badEffectsTheme = LegacyThemeDraft::dark()
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("unknown.fx")));
             r.addEffect(EffectSpec::add(QStringLiteral("sheen"))
@@ -979,15 +1011,15 @@ void TstThemeResolver::effectDefaultsOperationsAndOrdering() {
                             .setProperty(QStringLiteral("duration"), 99999)
                             .setProperty(QStringLiteral("trigger"), QStringLiteral("InvalidTrigger")));
         })
-        .build(&schemas, &errors);
+        .buildSnapshot(&schemas, &errors);
     QVERIFY(!badEffectsTheme);
     QVERIFY(errors.size() >= 5);
 
-    ThemePtr shadowConflictTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr shadowConflictTheme = LegacyThemeDraft::dark()
         .rule(QStringLiteral("card"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("animatedwidgets.dropshadow")));
         })
-        .build(&schemas, &errors);
+        .buildSnapshot(&schemas, &errors);
     QVERIFY2(shadowConflictTheme != nullptr, qPrintable(TestThemeFixtures::formatErrors(errors)));
 
     StyleResolveInput cardInput;
@@ -1005,21 +1037,21 @@ void TstThemeResolver::effectDefaultsOperationsAndOrdering() {
     QVERIFY2(allowedShadow.ok, qPrintable(TestThemeFixtures::formatErrors(allowedShadow.errors)));
 
     // Missing-field fallback: Theme A sets red + 800ms; Theme B sets only radius 80.0.
-    ThemePtr themeA = Theme::darkBuilder()
+    ThemeSnapshotPtr themeA = LegacyThemeDraft::dark()
         .setId(QStringLiteral("theme-a"))
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("spotlight"))
                             .setProperty(QStringLiteral("color"), QColor(QStringLiteral("#ef4444")))
                             .setProperty(QStringLiteral("fadeDuration"), 800));
         })
-        .build(&schemas);
-    ThemePtr themeB = Theme::lightBuilder()
+        .buildSnapshot(&schemas);
+    ThemeSnapshotPtr themeB = LegacyThemeDraft::light()
         .setId(QStringLiteral("theme-b"))
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("spotlight"))
                             .setProperty(QStringLiteral("radius"), 80.0));
         })
-        .build(&schemas);
+        .buildSnapshot(&schemas);
     QVERIFY(themeA && themeB);
 
     StyleResolveInput btnInput;
@@ -1046,7 +1078,7 @@ void TstThemeResolver::effectDefaultsOperationsAndOrdering() {
     QCOMPARE(resB.style.effects.first().properties.value(QStringLiteral("radius")).toDouble(), 80.0);
 
     // D4 operations table and ordering: initial [sheen, spotlight] at same zOrder (10).
-    ThemePtr pairTheme = Theme::darkBuilder()
+    ThemeSnapshotPtr pairTheme = LegacyThemeDraft::dark()
         .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
             r.addEffect(EffectSpec::add(QStringLiteral("sheen"))
                             .setProperty(QStringLiteral("duration"), 900)
@@ -1054,7 +1086,7 @@ void TstThemeResolver::effectDefaultsOperationsAndOrdering() {
             r.addEffect(EffectSpec::add(QStringLiteral("spotlight"))
                             .setProperty(QStringLiteral("radius"), 150.0));
         })
-        .build(&schemas);
+        .buildSnapshot(&schemas);
     QVERIFY(pairTheme);
 
     btnInput.globalTheme = pairTheme;
@@ -1233,7 +1265,7 @@ void TstThemeResolver::pathIndependenceClosedLoop() {
     QVERIFY2(TestThemeFixtures::buildEffectSchemas(&schemas, &schemaErr), qPrintable(schemaErr));
     const ResolvedStyle defaults = TestThemeFixtures::buttonDefaults();
 
-    ThemePtr themeA = Theme::lightBuilder()
+    ThemeSnapshotPtr themeA = LegacyThemeDraft::light()
         .setId(QStringLiteral("theme-a"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#3478f6")));
@@ -1255,9 +1287,9 @@ void TstThemeResolver::pathIndependenceClosedLoop() {
                             .setProperty(QStringLiteral("borderHighlight"), true));
             r.setExtraValue(QStringLiteral("badgeGap"), 6);
         })
-        .build(&schemas);
+        .buildSnapshot(&schemas);
 
-    ThemePtr themeB = Theme::darkBuilder()
+    ThemeSnapshotPtr themeB = LegacyThemeDraft::dark()
         .setId(QStringLiteral("theme-b"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().background.normal = SurfaceFill::linearGradient(
@@ -1275,9 +1307,9 @@ void TstThemeResolver::pathIndependenceClosedLoop() {
                             .setProperty(QStringLiteral("width"), 0.5));
             r.setExtraValue(QStringLiteral("elevation"), 2);
         })
-        .build(&schemas);
+        .buildSnapshot(&schemas);
 
-    ThemePtr themeC = Theme::lightBuilder()
+    ThemeSnapshotPtr themeC = LegacyThemeDraft::light()
         .setId(QStringLiteral("theme-c"))
         .rule(QStringLiteral("button:filled.primary"), [](StyleRulePatch& r) {
             r.surface().background.normal = SurfaceFill::fromImage(
@@ -1290,11 +1322,11 @@ void TstThemeResolver::pathIndependenceClosedLoop() {
             r.setExtraValue(QStringLiteral("badgeGap"), 12);
             r.setExtraValue(QStringLiteral("compact"), true);
         })
-        .build(&schemas);
+        .buildSnapshot(&schemas);
 
     QVERIFY(themeA && themeB && themeC);
 
-    auto resolveFor = [&](const ThemePtr& theme) {
+    auto resolveFor = [&](const ThemeSnapshotPtr& theme) {
         StyleResolveInput input;
         input.target = StyleSelector::parse(QStringLiteral("button:filled.primary"));
         input.defaults = defaults;
@@ -1431,13 +1463,13 @@ struct CanCallRendererThenHoverOnRvalue<
 } // namespace
 
 void TstThemeResolver::sparseNamedBlankThemeAndValidation() {
-    ThemeData defaultInvalid;
+    Theme defaultInvalid;
     QVERIFY(!defaultInvalid.isValid());
     QVERIFY(defaultInvalid.name().isEmpty());
     QCOMPARE(defaultInvalid.colorScheme(), ColorScheme::Unspecified);
     QVERIFY(!defaultInvalid.snapshot());
 
-    // Mutating an invalid ThemeData is a safe no-op and never produces a snapshot.
+    // Mutating an invalid Theme is a safe no-op and never produces a snapshot.
     defaultInvalid.setCornerRadius(12)
         .setColorScheme(ColorScheme::Dark)
         .setNativeStyleSheet(QStringLiteral("QWidget {}"))
@@ -1448,10 +1480,10 @@ void TstThemeResolver::sparseNamedBlankThemeAndValidation() {
     QVERIFY(!defaultInvalid.contains<FilledButtonStyle>());
     QVERIFY(!defaultInvalid.contains<SheenStyle>());
 
-    QVERIFY(!ThemeData::create(QString()).isValid());
-    QVERIFY(!ThemeData::create(QStringLiteral("   \t\r\n  ")).isValid());
+    QVERIFY(!Theme::create(QString()).isValid());
+    QVERIFY(!Theme::create(QStringLiteral("   \t\r\n  ")).isValid());
 
-    ThemeData ocean = ThemeData::create(QStringLiteral("  Ocean Breeze 海洋  "));
+    Theme ocean = Theme::create(QStringLiteral("  Ocean Breeze 海洋  "));
     QVERIFY(ocean.isValid());
     QCOMPARE(ocean.name(), QStringLiteral("Ocean Breeze 海洋"));
     QCOMPARE(ocean.colorScheme(), ColorScheme::Unspecified);
@@ -1468,7 +1500,7 @@ void TstThemeResolver::sparseNamedBlankThemeAndValidation() {
     QVERIFY(blankSnap->themeEffects().isEmpty());
 
     // Names are case-sensitive after trimming.
-    ThemeData lowerOcean = ThemeData::create(QStringLiteral("ocean breeze 海洋"));
+    Theme lowerOcean = Theme::create(QStringLiteral("ocean breeze 海洋"));
     QVERIFY(lowerOcean.isValid());
     QVERIFY(ocean != lowerOcean);
 
@@ -1493,7 +1525,7 @@ void TstThemeResolver::sparseNamedBlankThemeAndValidation() {
 }
 
 void TstThemeResolver::sparseExplicitZeroTransparentAndInheritRestore() {
-    ThemeData theme = ThemeData::create(QStringLiteral("Sparse"));
+    Theme theme = Theme::create(QStringLiteral("Sparse"));
     theme.setCornerRadius(0)
         .setBorderWidth(0.0)
         .setAnimationDuration(0)
@@ -1595,25 +1627,25 @@ void TstThemeResolver::stateSetOrderIndependenceAndProxyLifetimeContracts() {
     static_assert(!CanCallRemoveThenHoverOnRvalue<FilledButtonStyle>::value);
     static_assert(!CanCallRendererThenHoverOnRvalue<FilledButtonStyle>::value);
 
-    static_assert(CanCallLvalueHover<ThemeData>::value);
-    static_assert(!CanCallRvalueHover<ThemeData>::value);
-    static_assert(!CanCallSetterThenHoverOnRvalue<ThemeData>::value);
-    static_assert(!CanCallAddThenHoverOnRvalue<ThemeData>::value);
-    static_assert(!CanCallDisableThenHoverOnRvalue<ThemeData>::value);
-    static_assert(!CanCallClearThenHoverOnRvalue<ThemeData>::value);
+    static_assert(CanCallLvalueHover<Theme>::value);
+    static_assert(!CanCallRvalueHover<Theme>::value);
+    static_assert(!CanCallSetterThenHoverOnRvalue<Theme>::value);
+    static_assert(!CanCallAddThenHoverOnRvalue<Theme>::value);
+    static_assert(!CanCallDisableThenHoverOnRvalue<Theme>::value);
+    static_assert(!CanCallClearThenHoverOnRvalue<Theme>::value);
 
     // D-021: Rvalue state proxy setters return prvalues rather than dangling lvalue references.
     static_assert(std::is_same_v<decltype(std::declval<FilledButtonStyle&>().hover().setBorderWidth(2.0)),
                                  ButtonStateProxy>);
     static_assert(std::is_same_v<decltype(std::declval<ButtonStateProxy&>().setBorderWidth(2.0)),
                                  ButtonStateProxy&>);
-    static_assert(std::is_same_v<decltype(std::declval<ThemeData&>().hover().setAccentColor(QColor())),
+    static_assert(std::is_same_v<decltype(std::declval<Theme&>().hover().setAccentColor(QColor())),
                                  ThemeGlobalStateProxy>);
     static_assert(std::is_same_v<decltype(std::declval<ThemeGlobalStateProxy&>().setAccentColor(QColor())),
                                  ThemeGlobalStateProxy&>);
     static_assert(std::is_rvalue_reference_v<decltype(FilledButtonStyle().setCornerRadius(12))>);
     static_assert(std::is_rvalue_reference_v<
-                  decltype(ThemeData::create(std::declval<const QString&>()).setCornerRadius(8))>);
+                  decltype(Theme::create(std::declval<const QString&>()).setCornerRadius(8))>);
     static_assert(std::is_rvalue_reference_v<decltype(ShadowStyle().setBlurRadius(12.0).setZOrder(-10))>);
 
     const StateSet a = StateSet(StyleState::Checked) | StyleState::Hover;
@@ -1658,8 +1690,8 @@ void TstThemeResolver::stateSetOrderIndependenceAndProxyLifetimeContracts() {
         StateSet(StyleState::Checked) | StyleState::Pressed | StyleState::Focus,
         StylePropertyNames::borderWidth()));
 
-    // Global state proxy on ThemeData supports order-independent states and Inherit clearing.
-    ThemeData theme = ThemeData::create(QStringLiteral("States"));
+    // Global state proxy on Theme supports order-independent states and Inherit clearing.
+    Theme theme = Theme::create(QStringLiteral("States"));
     theme.focus().hover().setBorderColor(QColor(QStringLiteral("#f59e0b")));
     theme.hover().focus().setAccentColor(QColor(QStringLiteral("#0ea5e9")));
     ThemeSnapshotPtr snap = theme.snapshot();
@@ -1682,7 +1714,7 @@ void TstThemeResolver::stateSetOrderIndependenceAndProxyLifetimeContracts() {
                   .add(SheenStyle().setDuration(600))
                   .disable<SpotlightStyle>());
     QVERIFY(theme.contains<FilledButtonStyle>(QStringLiteral("danger")));
-    ThemeData quickTheme = ThemeData::create(QStringLiteral("Quick"))
+    Theme quickTheme = Theme::create(QStringLiteral("Quick"))
                                .setCornerRadius(8)
                                .add(ShadowStyle().setBlurRadius(12.0).setZOrder(-10))
                                .add(FilledButtonStyle().setCornerRadius(12));
@@ -1700,7 +1732,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     rendererProps.insert(QStringLiteral("nested"), nestedMap);
     rendererProps.insert(QStringLiteral("stops"), QVariantList{0.2, 0.8});
 
-    ThemeData base = ThemeData::create(QStringLiteral("Base"));
+    Theme base = Theme::create(QStringLiteral("Base"));
     base.setColorScheme(ColorScheme::Dark)
         .setAccentColor(QColor(QStringLiteral("#0ea5e9")))
         .setCornerRadius(8)
@@ -1716,12 +1748,12 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     QVERIFY(snap1);
 
     // Value copy is independent.
-    ThemeData copy = base;
+    Theme copy = base;
     copy.setCornerRadius(24);
     copy.add(FilledButtonStyle(QStringLiteral("primary")).setCornerRadius(20));
 
     // Derivation preserves source config under a new name and edits independently.
-    ThemeData derived = ThemeData::create(QStringLiteral("Derived"), base);
+    Theme derived = Theme::create(QStringLiteral("Derived"), base);
     QVERIFY(derived.isValid());
     QCOMPARE(derived.name(), QStringLiteral("Derived"));
     QCOMPARE(derived.colorScheme(), ColorScheme::Dark);
@@ -1732,7 +1764,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     base.setAccentColor(QColor(QStringLiteral("#16a34a")));
 
     // Invalid base produces an invalid derived theme.
-    QVERIFY(!ThemeData::create(QStringLiteral("FromInvalid"), ThemeData()).isValid());
+    QVERIFY(!Theme::create(QStringLiteral("FromInvalid"), Theme()).isValid());
 
     // Original published snapshot remains completely untouched by copy, derived, and post-snapshot base edits.
     QCOMPARE(snap1->name(), QStringLiteral("Base"));
@@ -1757,22 +1789,22 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     QVERIFY(derivedSnap->findThemeEffect(SheenStyle::staticEffectId())->isDisabled());
     QVERIFY(snap1->findThemeEffect(SheenStyle::staticEffectId())->isEnabled());
 
-    // Reconstructing an editable ThemeData from a published snapshot preserves deep equality and isolation.
-    ThemeData roundTripped = ThemeData::fromSnapshot(snap1);
+    // Reconstructing an editable Theme from a published snapshot preserves deep equality and isolation.
+    Theme roundTripped = Theme::fromSnapshot(snap1);
     QVERIFY(roundTripped.isValid());
     QCOMPARE(*roundTripped.snapshot(), *snap1);
     roundTripped.setCornerRadius(99);
     QCOMPARE(snap1->globalProperty(StylePropertyNames::cornerRadius()).toInt(), 8);
 
-    // Moved-from ThemeData behaves cleanly as an invalid theme equal to default-constructed ThemeData.
-    ThemeData movedTarget(std::move(copy));
+    // Moved-from Theme behaves cleanly as an invalid theme equal to default-constructed Theme.
+    Theme movedTarget(std::move(copy));
     QVERIFY(movedTarget.isValid());
     QVERIFY(!copy.isValid());
-    QCOMPARE(copy, ThemeData());
+    QCOMPARE(copy, Theme());
 
     // D-022: Shared QVariant leaves mutated via caller-retained QVariant::data() pointers cannot
     // contaminate stored styles, derived copies, or published snapshots (top-level and nested).
-    ThemeData leafTheme = ThemeData::create(QStringLiteral("LeafIsolation"));
+    Theme leafTheme = Theme::create(QStringLiteral("LeafIsolation"));
     QVariant topFillVariant = QVariant::fromValue(SurfaceFill::solid(Qt::red));
     auto* topFillPtr = static_cast<SurfaceFill*>(topFillVariant.data());
     leafTheme.setGlobalProperty(StylePropertyNames::backgroundColor(), topFillVariant);
@@ -1795,7 +1827,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     QChar* qssPtr = qssText.data();
     leafTheme.setNativeStyleSheet(qssText);
 
-    ThemeData leafDerived = ThemeData::create(QStringLiteral("LeafDerived"), leafTheme);
+    Theme leafDerived = Theme::create(QStringLiteral("LeafDerived"), leafTheme);
     ThemeSnapshotPtr leafSnap = leafTheme.snapshot();
     ThemeSnapshotPtr leafDerivedSnap = leafDerived.snapshot();
 
@@ -1844,7 +1876,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     QString propKey = QStringLiteral("customKey");
     QChar* propKeyPtr = propKey.data();
 
-    ThemeData strTheme = ThemeData::create(themeName);
+    Theme strTheme = Theme::create(themeName);
     strTheme.setBackgroundColor(SurfaceFill::fromImage(imagePath));
     strTheme.setGlobalProperty(propKey, 7);
     strTheme.addEffect(EffectStyleData::enabled(effectId));
@@ -1852,7 +1884,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
                      .setCornerRadius(10)
                      .setRenderer(rendererId));
 
-    ThemeData strDerived = ThemeData::create(derivedName, strTheme);
+    Theme strDerived = Theme::create(derivedName, strTheme);
     ThemeSnapshotPtr strSnap = strTheme.snapshot();
     ThemeSnapshotPtr strDerivedSnap = strDerived.snapshot();
 
@@ -1891,11 +1923,11 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     imageToSolid.setSolidColor(QColor(Qt::red));
     QCOMPARE(imageToSolid.type(), SurfaceFill::Type::Solid);
 
-    ThemeData solidTheme = ThemeData::create(QStringLiteral("ImageToSolid"));
+    Theme solidTheme = Theme::create(QStringLiteral("ImageToSolid"));
     solidTheme.setBackgroundColor(imageToSolid);
-    ThemeData solidDerived = ThemeData::create(QStringLiteral("ImageToSolidDerived"), solidTheme);
+    Theme solidDerived = Theme::create(QStringLiteral("ImageToSolidDerived"), solidTheme);
     ThemeSnapshotPtr solidSnap = solidTheme.snapshot();
-    ThemeSnapshotPtr solidRoundTripSnap = ThemeData::fromSnapshot(solidSnap).snapshot();
+    ThemeSnapshotPtr solidRoundTripSnap = Theme::fromSnapshot(solidSnap).snapshot();
     for (const ThemeSnapshotPtr& currentSnap : {solidSnap, solidDerived.snapshot(), solidRoundTripSnap}) {
         const SurfaceFill stored = currentSnap->globalProperty(StylePropertyNames::backgroundColor()).value<SurfaceFill>();
         QCOMPARE(stored.type(), SurfaceFill::Type::Solid);
@@ -1906,11 +1938,11 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
     imageToNone.setSolidColor(QColor());
     QCOMPARE(imageToNone.type(), SurfaceFill::Type::None);
 
-    ThemeData noneTheme = ThemeData::create(QStringLiteral("ImageToNone"));
+    Theme noneTheme = Theme::create(QStringLiteral("ImageToNone"));
     noneTheme.setBackgroundColor(imageToNone);
-    ThemeData noneDerived = ThemeData::create(QStringLiteral("ImageToNoneDerived"), noneTheme);
+    Theme noneDerived = Theme::create(QStringLiteral("ImageToNoneDerived"), noneTheme);
     ThemeSnapshotPtr noneSnap = noneTheme.snapshot();
-    ThemeSnapshotPtr noneRoundTripSnap = ThemeData::fromSnapshot(noneSnap).snapshot();
+    ThemeSnapshotPtr noneRoundTripSnap = Theme::fromSnapshot(noneSnap).snapshot();
     for (const ThemeSnapshotPtr& currentSnap : {noneSnap, noneDerived.snapshot(), noneRoundTripSnap}) {
         const SurfaceFill stored = currentSnap->globalProperty(StylePropertyNames::backgroundColor()).value<SurfaceFill>();
         QCOMPARE(stored.type(), SurfaceFill::Type::None);
@@ -1920,7 +1952,7 @@ void TstThemeResolver::sparseThemeCopyDerivationAndSnapshotIsolation() {
 }
 
 void TstThemeResolver::sparseWholeReplacementButtonStylesEffectsAndRendererRef() {
-    ThemeData theme = ThemeData::create(QStringLiteral("ButtonsAndEffects"));
+    Theme theme = Theme::create(QStringLiteral("ButtonsAndEffects"));
 
     // All 9 conflict-free button style classes carry distinct canonical widget type keys.
     theme.add(ButtonStyle().setCornerRadius(6))
@@ -2016,7 +2048,7 @@ void TstThemeResolver::sparseWholeReplacementButtonStylesEffectsAndRendererRef()
 
     // D-023: Writing an explicit EffectPolicy::Inherit normalizes to removal at both theme and widget layers,
     // so clearing A from [A, B] leaves [B] and re-adding A appends to [B, A], while disable preserves slot order.
-    ThemeData orderTheme = ThemeData::create(QStringLiteral("EffectOrder"));
+    Theme orderTheme = Theme::create(QStringLiteral("EffectOrder"));
     orderTheme.add(ShadowStyle().setBlurRadius(10.0))
         .add(SheenStyle().setDuration(500));
 
@@ -2203,7 +2235,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
 
     // D-002: Explicit ButtonStyle("primary") rule in Layer 3 beats built-in SemanticGlobal accentColor in Layer 2.
     {
-        ThemeData theme = ThemeData::create(QStringLiteral("Brand"));
+        Theme theme = Theme::create(QStringLiteral("Brand"));
         theme.setAccentColor(QColor(QStringLiteral("#0284c7")))
             .add(ButtonStyle(QStringLiteral("primary")).setBackgroundColor(QColor(QStringLiteral("#7c3aed"))));
 
@@ -2219,11 +2251,11 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
 
     // Role-first > type-chain, independent of add() order.
     {
-        ThemeData orderA = ThemeData::create(QStringLiteral("OrderA"));
+        Theme orderA = Theme::create(QStringLiteral("OrderA"));
         orderA.add(ButtonStyle(QStringLiteral("danger")).setCornerRadius(8))
             .add(FilledIconButtonStyle().setCornerRadius(20));
 
-        ThemeData orderB = ThemeData::create(QStringLiteral("OrderB"));
+        Theme orderB = Theme::create(QStringLiteral("OrderB"));
         orderB.add(FilledIconButtonStyle().setCornerRadius(20))
             .add(ButtonStyle(QStringLiteral("danger")).setCornerRadius(8));
 
@@ -2240,7 +2272,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
         QCOMPARE(StyleResolverV2::resolve(plainIn).style.cornerRadius(), 20);
 
         // Orthogonal property falls back to unroled variant rule when role rule omits cornerRadius.
-        ThemeData ortho = ThemeData::create(QStringLiteral("Ortho"));
+        Theme ortho = Theme::create(QStringLiteral("Ortho"));
         ortho.add(ButtonStyle(QStringLiteral("danger")).setBackgroundColor(QColor(QStringLiteral("#dc2626"))))
             .add(FilledIconButtonStyle().setCornerRadius(20));
         dangerIn.globalTheme = ortho.snapshot();
@@ -2261,7 +2293,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
         const QColor red(QStringLiteral("#dc2626"));
         const QColor darkRed(QStringLiteral("#b91c1c"));
 
-        ThemeData theme = ThemeData::create(QStringLiteral("Ocean"));
+        Theme theme = Theme::create(QStringLiteral("Ocean"));
         theme.setAccentColor(blue).setHoverIntensity(0.2).setPressedIntensity(0.35);
         theme.hover().setAccentColor(darkBlue);
 
@@ -2317,13 +2349,13 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
         const QColor darkBlue(QStringLiteral("#1d4ed8"));
         const QColor red(QStringLiteral("#dc2626"));
 
-        ThemeData globalTheme = ThemeData::create(QStringLiteral("Global"));
+        Theme globalTheme = Theme::create(QStringLiteral("Global"));
         FilledButtonStyle globalBtn;
         globalBtn.setBackgroundColor(blue);
         globalBtn.hover().setBackgroundColor(darkBlue);
         globalTheme.setHoverIntensity(0.15).add(globalBtn);
 
-        ThemeData scopePatch = ThemeData::create(QStringLiteral("ScopePatch"));
+        Theme scopePatch = Theme::create(QStringLiteral("ScopePatch"));
         scopePatch.add(FilledButtonStyle().setBackgroundColor(red));
 
         StyleResolveInputV2 input = makeFilledIconInput(QString());
@@ -2337,7 +2369,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
                  StyleSourceLayer::ScopePatch);
 
         // Explicit transparent in higher scope stops lookup (does NOT fall through to global blue).
-        ThemeData transparentScope = ThemeData::create(QStringLiteral("TransparentScope"));
+        Theme transparentScope = Theme::create(QStringLiteral("TransparentScope"));
         transparentScope.add(FilledButtonStyle().setBackgroundColor(QColor(Qt::transparent)));
         input.scopes = {{ScopeMode::Inherit, {}, transparentScope.snapshot()}};
         res = StyleResolverV2::resolve(input);
@@ -2345,7 +2377,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
         QCOMPARE(res.style.backgroundFill(StyleState::Hover).solidColor().alpha(), 0);
 
         // Replace scope with blank theme truncates outer Inherit scopes and globalTheme back to WidgetDefault.
-        ThemeData blankReplace = ThemeData::create(QStringLiteral("BlankPanel"));
+        Theme blankReplace = Theme::create(QStringLiteral("BlankPanel"));
         input.scopes = {
             {ScopeMode::Inherit, {}, scopePatch.snapshot()},
             {ScopeMode::Replace, blankReplace.snapshot(), {}}
@@ -2358,7 +2390,7 @@ void TstThemeResolver::v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence()
 
     // Semantic fallbackGlobalProperty: CardBox surfaceColor falls back to backgroundColor only when surfaceColor is unset.
     {
-        ThemeData theme = ThemeData::create(QStringLiteral("CardTheme"));
+        Theme theme = Theme::create(QStringLiteral("CardTheme"));
         theme.setBackgroundColor(QColor(QStringLiteral("#f1f5f9")));
 
         StyleResolveInputV2 cardIn;
@@ -2397,7 +2429,7 @@ void TstThemeResolver::v2CombinedStatesConflictResolutionAndBackgroundRule() {
     const QColor checkedFocusBorder(QStringLiteral("#10b981"));
     const QColor focusHoverBorder(QStringLiteral("#eab308"));
 
-    ThemeData theme = ThemeData::create(QStringLiteral("ConflictMatrix"));
+    Theme theme = Theme::create(QStringLiteral("ConflictMatrix"));
     theme.setHoverIntensity(0.15)
         .setPressedIntensity(0.30)
         .setCheckedIntensity(0.20)
@@ -2460,7 +2492,7 @@ void TstThemeResolver::v2CombinedStatesConflictResolutionAndBackgroundRule() {
              SurfaceFill::solid(explicitCheckedDisabled));
 
     // Checked + hover with ONLY base color derives checked first, then applies hoverIntensity.
-    ThemeData baseOnlyTheme = ThemeData::create(QStringLiteral("BaseOnly"));
+    Theme baseOnlyTheme = Theme::create(QStringLiteral("BaseOnly"));
     baseOnlyTheme.setCheckedIntensity(0.20)
         .setHoverIntensity(0.10)
         .add(FilledButtonStyle().setBackgroundColor(QColor(200, 100, 50)));
@@ -2480,7 +2512,7 @@ void TstThemeResolver::v2CombinedStatesConflictResolutionAndBackgroundRule() {
                                WidgetStyleData::encodeFillColor(QColor(Qt::white)));
     errorInputRule.setStateProperty(StyleState::Error, StylePropertyNames::backgroundColor(),
                                     WidgetStyleData::encodeFillColor(QColor(254, 226, 226)));
-    ThemeData inputTheme = ThemeData::create(QStringLiteral("Inputs"));
+    Theme inputTheme = Theme::create(QStringLiteral("Inputs"));
     inputTheme.setHoverIntensity(0.10).addWidgetStyle(errorInputRule);
     StyleResolveInputV2 errIn;
     errIn.typeChain = QStringList{QStringLiteral("LineEdit")};
@@ -2509,14 +2541,14 @@ void TstThemeResolver::v2CoefficientChangeDiffTraceAndValidation() {
     };
 
     // Changing ONLY hoverIntensity recomputes derived hover colors and emits a Fill StyleDiffV2.
-    ThemeData themeA = ThemeData::create(QStringLiteral("CoeffA"));
+    Theme themeA = Theme::create(QStringLiteral("CoeffA"));
     themeA.setAccentColor(QColor(100, 120, 140))
         .setCornerRadius(8)
         .setHoverIntensity(0.20)
         .setDisabledOpacity(0.45)
         .add(SheenStyle().setDuration(600));
 
-    ThemeData themeB = ThemeData::create(QStringLiteral("CoeffB"), themeA);
+    Theme themeB = Theme::create(QStringLiteral("CoeffB"), themeA);
     themeB.setHoverIntensity(-0.20);
 
     const StyleResolveResultV2 resA = StyleResolverV2::resolve(makeInput(themeA.snapshot()));
@@ -2533,7 +2565,7 @@ void TstThemeResolver::v2CoefficientChangeDiffTraceAndValidation() {
     QVERIFY(coeffDiff.updatedStateProperties.contains(StyleState::Checked | StyleState::Hover));
 
     // D-013: Explicit zero coefficient in scope overrides outer intensity; Inherit restores outer intensity.
-    ThemeData zeroScope = ThemeData::create(QStringLiteral("ZeroScope"));
+    Theme zeroScope = Theme::create(QStringLiteral("ZeroScope"));
     zeroScope.setHoverIntensity(0.0);
     const StyleResolveResultV2 resZero = StyleResolverV2::resolve(
         makeInput(themeA.snapshot(), {{ScopeMode::Inherit, {}, zeroScope.snapshot()}}));
@@ -2546,7 +2578,7 @@ void TstThemeResolver::v2CoefficientChangeDiffTraceAndValidation() {
              SurfaceFill::solid(QColor(100, 120, 140)).withIntensity(0.20));
 
     // Closed-loop StyleDiffV2: A -> B == B, A -> C -> B == B, A -> B -> A == A.
-    ThemeData themeC = ThemeData::create(QStringLiteral("CoeffC"));
+    Theme themeC = Theme::create(QStringLiteral("CoeffC"));
     themeC.setAccentColor(QColor(30, 60, 90))
         .setCornerRadius(16)
         .setAnimationDuration(180)
@@ -2572,7 +2604,7 @@ void TstThemeResolver::v2CoefficientChangeDiffTraceAndValidation() {
     // Snapshot validation diagnoses unreachable state combinations, out-of-range coefficients, invalid QColor, and negative geometry.
     QVERIFY(StyleResolverV2::validateSnapshot(*themeA.snapshot()).isEmpty());
 
-    ThemeData badTheme = ThemeData::create(QStringLiteral("BadTheme"));
+    Theme badTheme = Theme::create(QStringLiteral("BadTheme"));
     badTheme.setHoverIntensity(1.5)
         .setDisabledOpacity(-0.1)
         .setCornerRadius(-4)
@@ -2617,7 +2649,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
         const QColor blueBorder(QStringLiteral("#2563eb"));
         const QColor goldBorder(QStringLiteral("#eab308"));
 
-        ThemeData themeA = ThemeData::create(QStringLiteral("OnDemandA"));
+        Theme themeA = Theme::create(QStringLiteral("OnDemandA"));
         themeA.setHoverIntensity(0.20)
             .setPressedIntensity(0.35)
             .setDisabledOpacity(0.45);
@@ -2659,7 +2691,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
 
         // Removing explicit checked:hover derives checked:hover automatically from checked background.
         btn.checked().hover().setBackgroundColor(Inherit);
-        ThemeData themeDerived = ThemeData::create(QStringLiteral("OnDemandDerived"), themeA);
+        Theme themeDerived = Theme::create(QStringLiteral("OnDemandDerived"), themeA);
         themeDerived.add(btn);
         input.globalTheme = themeDerived.snapshot();
         const StyleResolveResultV2 resDerived = StyleResolverV2::resolve(input);
@@ -2669,7 +2701,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
         // Modifying ONLY a combined state color produces a non-empty Fill StyleDiffV2 under empty requestedStates.
         FilledButtonStyle btnB = btn;
         btnB.checked().hover().setBackgroundColor(QColor(QStringLiteral("#22c55e")));
-        ThemeData themeB = ThemeData::create(QStringLiteral("OnDemandB"), themeA);
+        Theme themeB = Theme::create(QStringLiteral("OnDemandB"), themeA);
         themeB.add(btnB);
         input.globalTheme = themeB.snapshot();
         const StyleResolveResultV2 resB = StyleResolverV2::resolve(input);
@@ -2702,7 +2734,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
                                  WidgetStyleData::encodeFillColor(QColor(219, 234, 254)));
         extRule.setStateProperty(StyleState::ReadOnly | StyleState::Focus, StylePropertyNames::borderColor(),
                                  QColor(QStringLiteral("#64748b")));
-        ThemeData extTheme = ThemeData::create(QStringLiteral("ExtendedStates"));
+        Theme extTheme = Theme::create(QStringLiteral("ExtendedStates"));
         extTheme.setHoverIntensity(0.10).setDisabledOpacity(0.50).addWidgetStyle(extRule);
 
         StyleResolveInputV2 extIn;
@@ -2742,7 +2774,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
 
         // Same layer: Normal=red, Hover=blue, no Pressed/Checked, no coefficients ->
         // Pressed derives 1 step from Hover(blue); Checked derives 1 step from Hover(blue).
-        ThemeData hoverTheme = ThemeData::create(QStringLiteral("BtnAutoHover"));
+        Theme hoverTheme = Theme::create(QStringLiteral("BtnAutoHover"));
         FilledButtonStyle hoverBtn;
         hoverBtn.setBackgroundColor(red);
         hoverBtn.hover().setBackgroundColor(blue);
@@ -2771,7 +2803,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
                  StateSet(StyleState::Pressed));
 
         // Normal-only layer: Pressed and Checked derive 2 steps from Normal(red) (130).
-        ThemeData normalOnlyTheme = ThemeData::create(QStringLiteral("BtnAutoNormal"));
+        Theme normalOnlyTheme = Theme::create(QStringLiteral("BtnAutoNormal"));
         normalOnlyTheme.add(FilledButtonStyle().setBackgroundColor(red));
         in.globalTheme = normalOnlyTheme.snapshot();
         res = StyleResolverV2::resolve(in);
@@ -2789,13 +2821,13 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
 
         // Cross-layer isolation: Scope sets Normal=red while lower Theme has Hover=blue ->
         // Scope MUST derive Pressed from Scope's Normal(red), NEVER borrowing Theme's Hover(blue)!
-        ThemeData lowerTheme = ThemeData::create(QStringLiteral("LowerHover"));
+        Theme lowerTheme = Theme::create(QStringLiteral("LowerHover"));
         FilledButtonStyle lowerBtn;
         lowerBtn.setBackgroundColor(QColor(QStringLiteral("#0284c7")));
         lowerBtn.hover().setBackgroundColor(blue);
         lowerTheme.add(lowerBtn);
 
-        ThemeData upperScope = ThemeData::create(QStringLiteral("UpperRed"));
+        Theme upperScope = Theme::create(QStringLiteral("UpperRed"));
         upperScope.add(FilledButtonStyle().setBackgroundColor(red));
 
         in.globalTheme = lowerTheme.snapshot();
@@ -2815,7 +2847,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
         QCOMPARE(plainAutoHover.imageOverlay(), QColor(0, 0, 0, 12));
 
         // Explicit Checked (-0.5 white overlay alpha 128) + Auto Hover (black alpha 12) composites instead of overwriting!
-        ThemeData imgTheme = ThemeData::create(QStringLiteral("ImgAuto"));
+        Theme imgTheme = Theme::create(QStringLiteral("ImgAuto"));
         imgTheme.setCheckedIntensity(-0.5)
             .add(FilledButtonStyle().setBackgroundColor(baseImg));
 
@@ -2846,7 +2878,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
 
     // --- D-028: Strict built-in property type, precision, overflow, finite, and custom validator checks ---
     {
-        ThemeData legalZero = ThemeData::create(QStringLiteral("LegalZero"));
+        Theme legalZero = Theme::create(QStringLiteral("LegalZero"));
         legalZero.setCornerRadius(0)
             .setBorderWidth(0.0)
             .setAnimationDuration(0)
@@ -2856,7 +2888,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
             .setDisabledOpacity(0.0);
         QVERIFY(StyleResolverV2::validateSnapshot(*legalZero.snapshot()).isEmpty());
 
-        ThemeData corrupt = ThemeData::create(QStringLiteral("CorruptTypes"));
+        Theme corrupt = Theme::create(QStringLiteral("CorruptTypes"));
         corrupt.setGlobalProperty(StylePropertyNames::hoverIntensity(), QColor(Qt::red));
         corrupt.setGlobalProperty(StylePropertyNames::pressedIntensity(), QStringLiteral("0.2"));
         corrupt.setGlobalProperty(StylePropertyNames::disabledOpacity(), std::numeric_limits<double>::quiet_NaN());
@@ -2910,7 +2942,7 @@ void TstThemeResolver::v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictVal
 
     // --- D-029: StyleResolveTrace::find shares exact normalization, filtering, and base fallback ---
     {
-        ThemeData traceTheme = ThemeData::create(QStringLiteral("TraceSync"));
+        Theme traceTheme = Theme::create(QStringLiteral("TraceSync"));
         traceTheme.setCornerRadius(14).setDisabledOpacity(0.45);
         FilledButtonStyle traceBtn;
         traceBtn.setBackgroundColor(QColor(QStringLiteral("#0ea5e9")));
@@ -2975,13 +3007,13 @@ void TstThemeResolver::v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache() {
         const QColor red(QStringLiteral("#dc2626"));
         const QColor blue(QStringLiteral("#2563eb"));
 
-        ThemeData themeA = ThemeData::create(QStringLiteral("LayerA"));
+        Theme themeA = Theme::create(QStringLiteral("LayerA"));
         ButtonStyle familyA;
         familyA.focus().setBorderColor(red);
         familyA.checked().setBorderColor(blue);
         themeA.add(familyA);
 
-        ThemeData themeB = ThemeData::create(QStringLiteral("LayerB"));
+        Theme themeB = Theme::create(QStringLiteral("LayerB"));
         ButtonStyle familyB;
         familyB.focus().setBorderColor(red);
         FilledButtonStyle filledB;
@@ -3052,7 +3084,7 @@ void TstThemeResolver::v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache() {
         const QColor blue(QStringLiteral("#2563eb"));
         const QColor green(QStringLiteral("#16a34a"));
 
-        ThemeData theme = ThemeData::create(QStringLiteral("ModeSwitch"));
+        Theme theme = Theme::create(QStringLiteral("ModeSwitch"));
         FilledButtonStyle btn;
         btn.setBackgroundColor(red);
         btn.hover().setBackgroundColor(blue);
@@ -3092,7 +3124,7 @@ void TstThemeResolver::v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache() {
         QCOMPARE(state.backgroundFill(StyleState::Hover), SurfaceFill::solid(blue));
 
         // 3. On-demand -> Explicit with partial property change + empty state bag (Focus has no declared properties).
-        ThemeData emptyBagTheme = ThemeData::create(QStringLiteral("EmptyBag"));
+        Theme emptyBagTheme = Theme::create(QStringLiteral("EmptyBag"));
         FilledButtonStyle changedBtn;
         changedBtn.setCornerRadius(12);
         changedBtn.hover().setBorderColor(green);
@@ -3151,9 +3183,9 @@ void TstThemeResolver::v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache() {
         richB.setStateProperty(StyleState::Error | StyleState::Hover, StylePropertyNames::borderColor(),
                                QColor(QStringLiteral("#b91c1c")));
 
-        ThemeData tA = ThemeData::create(QStringLiteral("RichA"));
+        Theme tA = Theme::create(QStringLiteral("RichA"));
         tA.addWidgetStyle(richA);
-        ThemeData tB = ThemeData::create(QStringLiteral("RichB"));
+        Theme tB = Theme::create(QStringLiteral("RichB"));
         tB.addWidgetStyle(richB);
 
         StyleResolveInputV2 inA;
@@ -3218,7 +3250,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
 
     // --- 2. Whole-replacement semantics & default parameter recovery across layers (D-010) ---
     {
-        ThemeData theme = ThemeData::create(QStringLiteral("GlassAndEffects"));
+        Theme theme = Theme::create(QStringLiteral("GlassAndEffects"));
         theme.add(GlassStyle()
                       .setBlurRadius(16.0)
                       .setSaturation(1.45)
@@ -3285,7 +3317,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
 
     // --- 3. Disable, remove/inherit restoration, role priority, and Replace scope truncation ---
     {
-        ThemeData theme = ThemeData::create(QStringLiteral("Frosted"));
+        Theme theme = Theme::create(QStringLiteral("Frosted"));
         theme.add(GlassStyle().setBlurRadius(16.0));
         theme.add(SheenStyle().setDuration(450));
         theme.add(ButtonStyle().disable<GlassStyle>().disable<SheenStyle>());
@@ -3334,7 +3366,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QCOMPARE(restored.style.findResolvedEffect(SheenStyle::staticEffectId())->properties.value(QStringLiteral("duration")).toInt(), 450);
 
         // Replace scope truncates outer theme effects completely.
-        ThemeData replacement = ThemeData::create(QStringLiteral("CleanPanel"));
+        Theme replacement = Theme::create(QStringLiteral("CleanPanel"));
         ScopeLayerV2 replaceScope;
         replaceScope.mode = ScopeMode::Replace;
         replaceScope.replaceTheme = replacement.snapshot();
@@ -3359,7 +3391,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         schemaB.properties = {EffectPropertySchema::integer(QStringLiteral("level"), 2, 0, 10)};
         QVERIFY(customSchemas.registerSchema(schemaB));
 
-        ThemeData theme = ThemeData::create(QStringLiteral("OrderTheme"));
+        Theme theme = Theme::create(QStringLiteral("OrderTheme"));
         EffectStyleData fxA = EffectStyleData::enabled(QStringLiteral("custom.a"));
         fxA.setProperty(QStringLiteral("level"), 3);
         EffectStyleData fxB = EffectStyleData::enabled(QStringLiteral("custom.b"));
@@ -3398,11 +3430,11 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
 
     // --- 5. Shadow unification, handlesShadowBuiltIn, StyleDiffV2 category isolation, and validation ---
     {
-        ThemeData themeA = ThemeData::create(QStringLiteral("ShadowA"));
+        Theme themeA = Theme::create(QStringLiteral("ShadowA"));
         themeA.add(ShadowStyle().setColor(QColor(Qt::blue)).setBlurRadius(18.0).setOffset(QPoint(2, 4)));
         themeA.add(GlassStyle().setBlurRadius(12.0));
 
-        ThemeData themeB = ThemeData::create(QStringLiteral("ShadowB"));
+        Theme themeB = Theme::create(QStringLiteral("ShadowB"));
         themeB.add(ShadowStyle().setColor(QColor(Qt::blue)).setBlurRadius(18.0).setOffset(QPoint(2, 4)));
         themeB.add(GlassStyle().setBlurRadius(24.0));
 
@@ -3442,7 +3474,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QCOMPARE(replay, hostResB.style);
 
         // Disabling ShadowStyle overrides enabled defaultShadow and marks Shadow | Geometry categories.
-        ThemeData themeNoShadow = themeB;
+        Theme themeNoShadow = themeB;
         themeNoShadow.disable<ShadowStyle>();
         shadowHostInput.globalTheme = themeNoShadow.snapshot();
         const StyleResolveResultV2 hostDisabledShadow = StyleResolverV2::resolve(shadowHostInput);
@@ -3462,7 +3494,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QCOMPARE(hostResA.style.glass, glassBeforeQuery);
 
         // Snapshot validation catches out-of-range glass and visual effect properties.
-        ThemeData invalidTheme = ThemeData::create(QStringLiteral("InvalidEffects"));
+        Theme invalidTheme = Theme::create(QStringLiteral("InvalidEffects"));
         invalidTheme.add(GlassStyle().setBlurRadius(999.0).setDownsampleRatio(0.01));
         invalidTheme.add(SheenStyle().setDuration(10));
         invalidTheme.add(FilledButtonStyle().add(SpotlightStyle().setRadius(2.0)));
@@ -3476,7 +3508,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         const Qt::Edges leftBottom = Qt::LeftEdge | Qt::BottomEdge;
         const Qt::Edges rightTop = Qt::RightEdge | Qt::TopEdge;
 
-        ThemeData shadowFrac = ThemeData::create(QStringLiteral("ShadowFrac"));
+        Theme shadowFrac = Theme::create(QStringLiteral("ShadowFrac"));
         shadowFrac.add(ShadowStyle()
                            .setColor(QColor(12, 24, 36, 180))
                            .setBlurRadius(12.2)
@@ -3509,7 +3541,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QCOMPARE(Qt::Edges(genericShadow->properties.value(QStringLiteral("edges")).toInt()), leftBottom);
 
         // Edge-only change invalidates both Shadow and Geometry and replays losslessly.
-        ThemeData shadowEdgesChanged = ThemeData::create(QStringLiteral("ShadowEdges"));
+        Theme shadowEdgesChanged = Theme::create(QStringLiteral("ShadowEdges"));
         shadowEdgesChanged.add(ShadowStyle()
                                    .setColor(QColor(12, 24, 36, 180))
                                    .setBlurRadius(12.2)
@@ -3529,7 +3561,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QCOMPARE(replay.shadow.edges, rightTop);
 
         // Fractional blurRadius-only change (12.2 -> 12.6) marks Shadow | Geometry.
-        ThemeData shadowRadiusChanged = ThemeData::create(QStringLiteral("ShadowRadius"));
+        Theme shadowRadiusChanged = Theme::create(QStringLiteral("ShadowRadius"));
         shadowRadiusChanged.add(ShadowStyle()
                                     .setColor(QColor(12, 24, 36, 180))
                                     .setBlurRadius(12.6)
@@ -3543,7 +3575,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QVERIFY(radiusDiff.categories.testFlag(StyleChangeCategory::Geometry));
 
         // Fractional offset-only change (1.5 -> 1.75) marks Shadow | Geometry.
-        ThemeData shadowOffsetChanged = ThemeData::create(QStringLiteral("ShadowOffset"));
+        Theme shadowOffsetChanged = Theme::create(QStringLiteral("ShadowOffset"));
         shadowOffsetChanged.add(ShadowStyle()
                                     .setColor(QColor(12, 24, 36, 180))
                                     .setBlurRadius(12.2)
@@ -3557,7 +3589,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QVERIFY(offsetDiff.categories.testFlag(StyleChangeCategory::Geometry));
 
         // Color-only change marks Shadow WITHOUT Geometry.
-        ThemeData shadowColorChanged = ThemeData::create(QStringLiteral("ShadowColor"));
+        Theme shadowColorChanged = Theme::create(QStringLiteral("ShadowColor"));
         shadowColorChanged.add(ShadowStyle()
                                    .setColor(QColor(Qt::red))
                                    .setBlurRadius(12.2)
@@ -3573,7 +3605,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
 
     // --- 7. D-035: GlassPatch & V1 StyleResolver preserve blurAlgorithm/blurOutput instance overrides ---
     {
-        ThemePtr themeAlgA = Theme::lightBuilder()
+        ThemeSnapshotPtr themeAlgA = LegacyThemeDraft::light()
             .setId(QStringLiteral("glass-alg-a"))
             .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
                 r.glass().enabled = true;
@@ -3581,8 +3613,8 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
                 r.glass().blurAlgorithm = GlassStyle::BlurAlgorithm::OptimizedGaussian;
                 r.glass().blurOutput = GlassStyle::BlurOutput::FullResolution;
             })
-            .build();
-        ThemePtr themeAlgB = Theme::darkBuilder()
+            .buildSnapshot();
+        ThemeSnapshotPtr themeAlgB = LegacyThemeDraft::dark()
             .setId(QStringLiteral("glass-alg-b"))
             .rule(QStringLiteral("button"), [](StyleRulePatch& r) {
                 r.glass().enabled = true;
@@ -3590,7 +3622,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
                 r.glass().blurAlgorithm = GlassStyle::BlurAlgorithm::OriginalGaussian;
                 r.glass().blurOutput = GlassStyle::BlurOutput::FullResolution;
             })
-            .build();
+            .buildSnapshot();
         QVERIFY(themeAlgA != nullptr);
         QVERIFY(themeAlgB != nullptr);
 
@@ -3667,7 +3699,7 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         QVERIFY(encoded.property(QStringLiteral("blurAlgorithm")).toString() != QLatin1String("Auto"));
         QVERIFY(encoded.property(QStringLiteral("blurOutput")).toString() != QLatin1String("FullResolution"));
 
-        ThemeData badEnumTheme = ThemeData::create(QStringLiteral("BadGlassEnum"));
+        Theme badEnumTheme = Theme::create(QStringLiteral("BadGlassEnum"));
         badEnumTheme.add(invalidGlass);
         const QVector<StyleValidationError> enumErrors =
             StyleResolverV2::validateSnapshot(*badEnumTheme.snapshot());

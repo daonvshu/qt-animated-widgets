@@ -1,5 +1,7 @@
 #include "animatedwidgets/theme/thememanager.h"
 
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/theme/internal/nativestylesheetcontroller.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -11,6 +13,8 @@
 #include <QSet>
 #include <QThread>
 #include <QWidget>
+
+#include <utility>
 
 namespace animatedwidgets {
 
@@ -49,6 +53,28 @@ private:
     QVector<QPointer<QWidget>> m_suspendedWindows;
 };
 
+// RAII guard restoring a bool flag only if the ThemeManager is still alive on scope exit.
+class ManagerFlagGuard final {
+public:
+    ManagerFlagGuard(ThemeManager* owner, bool& flagRef)
+        : m_owner(owner)
+        , m_flag(flagRef)
+        , m_previous(flagRef)
+    {
+        m_flag = true;
+    }
+
+    ~ManagerFlagGuard() {
+        if (m_owner)
+            m_flag = m_previous;
+    }
+
+private:
+    QPointer<ThemeManager> m_owner;
+    bool& m_flag;
+    bool m_previous = false;
+};
+
 } // namespace
 
 ThemeManager::ThemeManager(ThemeContext& context)
@@ -61,6 +87,69 @@ ThemeManager::~ThemeManager() = default;
 
 bool ThemeManager::isGuiThread() {
     return !QCoreApplication::instance() || QThread::currentThread() == QCoreApplication::instance()->thread();
+}
+
+QString ThemeManager::normalizeThemeName(const QString& name) {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+    // Always allocate an independent buffer so callers using QString::fromRawData cannot mutate stored names.
+    return QString(trimmed.constData(), trimmed.size());
+}
+
+Theme ThemeManager::detachForQueue(const Theme& theme) {
+    if (!theme.isValid())
+        return {};
+    return Theme::fromSnapshot(theme.snapshot());
+}
+
+ThemeCommitReport ThemeManager::makeOffThreadReport(const QString& methodName, const QString& targetName) {
+    ThemeCommitReport report;
+    report.ok = false;
+    report.revision = 0;
+    report.themeName = normalizeThemeName(targetName);
+
+    const QString reason = QStringLiteral("ThemeManager::%1() must be called on the GUI thread").arg(methodName);
+
+    StyleValidationError err;
+    err.themeId = report.themeName;
+    err.field = QStringLiteral("thread");
+    err.message = reason;
+    report.validationErrors.append(std::move(err));
+
+    ThemeCommitDiagnostic diag;
+    diag.field = QStringLiteral("thread");
+    diag.reason = reason;
+    report.diagnostics.append(std::move(diag));
+    return report;
+}
+
+ThemeCommitReport ThemeManager::makeValidationFailureReport(quint64 currentRevision, const QString& themeName,
+                                                            QVector<StyleValidationError> errors) {
+    ThemeCommitReport report;
+    report.ok = false;
+    report.revision = currentRevision;
+    report.themeName = themeName;
+    report.diagnostics.reserve(errors.size());
+    for (const StyleValidationError& err : errors) {
+        ThemeCommitDiagnostic diag;
+        diag.selector = err.selector;
+        diag.field = err.field;
+        diag.reason = err.message;
+        report.diagnostics.append(std::move(diag));
+    }
+    report.validationErrors = std::move(errors);
+    return report;
+}
+
+ThemeCommitReport ThemeManager::makeQueuedReport(quint64 currentRevision, const QString& themeName) {
+    ThemeCommitReport report;
+    report.ok = true;
+    report.queued = true;
+    report.revision = currentRevision;
+    report.themeName = themeName;
+    report.deferredReentrantCount = 1;
+    return report;
 }
 
 void ThemeManager::scheduleGlassRefreshes(const QVector<QPointer<ThemeBinding>>& candidates) {
@@ -82,8 +171,195 @@ const ThemeContext& ThemeManager::context() const {
     return m_context;
 }
 
-ThemePtr ThemeManager::theme() const {
-    return m_theme;
+int ThemeManager::findRegistryIndex(const QString& normalizedName) const {
+    if (normalizedName.isEmpty())
+        return -1;
+    for (int i = 0; i < m_registry.size(); ++i) {
+        if (m_registry.at(i).name == normalizedName)
+            return i;
+    }
+    return -1;
+}
+
+bool ThemeManager::willContainThemeAfterQueue(const QString& normalizedName) const {
+    if (normalizedName.isEmpty())
+        return false;
+
+    bool present = (findRegistryIndex(normalizedName) >= 0);
+    for (const PendingOperation& op : m_pendingOps) {
+        if (op.kind == PendingOperation::Kind::AddTheme) {
+            if (op.theme.isValid() && op.theme.name() == normalizedName)
+                present = true;
+        } else if (op.kind == PendingOperation::Kind::RemoveTheme) {
+            if (op.targetName == normalizedName)
+                present = false;
+        } else if (op.kind == PendingOperation::Kind::ClearThemes) {
+            present = false;
+        }
+    }
+    return present;
+}
+
+bool ThemeManager::validateSnapshot(const ThemeSnapshotPtr& snapshot,
+                                    QVector<StyleValidationError>* errorsOut) const {
+    if (!snapshot || !snapshot->isValid()) {
+        StyleValidationError err;
+        err.field = QStringLiteral("name");
+        err.message = QStringLiteral("Theme snapshot must have a non-empty name");
+        if (errorsOut)
+            *errorsOut = {std::move(err)};
+        return false;
+    }
+
+    const EffectSchemaTable& schemas = m_context.effectSchemas();
+    QVector<StyleValidationError> errors = StyleResolverV2::validateSnapshot(*snapshot, {}, &schemas);
+    if (LegacyThemeBridge::hasPayload(*snapshot)) {
+        const QVector<StyleValidationError> legacyErrors = LegacyThemeBridge::validate(*snapshot, &schemas);
+        for (const StyleValidationError& err : legacyErrors)
+            errors.append(err);
+    }
+
+    if (!errors.isEmpty()) {
+        if (errorsOut)
+            *errorsOut = std::move(errors);
+        return false;
+    }
+
+    if (errorsOut)
+        errorsOut->clear();
+    return true;
+}
+
+bool ThemeManager::validateTheme(const Theme& theme, ThemeSnapshotPtr* snapshotOut,
+                                 QVector<StyleValidationError>* errorsOut) const {
+    if (!theme.isValid()) {
+        StyleValidationError err;
+        err.field = QStringLiteral("name");
+        err.message = QStringLiteral("Theme must be valid with a non-empty name");
+        if (errorsOut)
+            *errorsOut = {std::move(err)};
+        return false;
+    }
+
+    ThemeSnapshotPtr snap = theme.snapshot();
+    if (!validateSnapshot(snap, errorsOut))
+        return false;
+
+    if (snapshotOut)
+        *snapshotOut = std::move(snap);
+    return true;
+}
+
+ThemeCommitReport ThemeManager::addTheme(const Theme& theme) {
+    if (!isGuiThread())
+        return makeOffThreadReport(QStringLiteral("addTheme"), theme.name());
+    if (m_destroying) {
+        ThemeCommitReport report;
+        report.ok = false;
+        report.revision = m_revision;
+        report.themeName = normalizeThemeName(theme.name());
+        return report;
+    }
+
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::AddTheme;
+    op.targetName = normalizeThemeName(theme.name());
+    op.theme = detachForQueue(theme);
+
+    if (m_inTransaction) {
+        const QString queuedName = op.targetName;
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, queuedName);
+    }
+
+    return runTopLevelOperation(op);
+}
+
+bool ThemeManager::removeTheme(const QString& name) {
+    if (!isGuiThread() || m_destroying)
+        return false;
+
+    const QString normalized = normalizeThemeName(name);
+    if (normalized.isEmpty())
+        return false;
+
+    if (m_inTransaction) {
+        if (!willContainThemeAfterQueue(normalized))
+            return false;
+        PendingOperation op;
+        op.kind = PendingOperation::Kind::RemoveTheme;
+        op.targetName = normalized;
+        m_pendingOps.push_back(std::move(op));
+        return true;
+    }
+
+    if (findRegistryIndex(normalized) < 0)
+        return false;
+
+    QPointer<ThemeManager> selfGuard(this);
+    m_inTransaction = true;
+    const bool removed = executeRemoveTheme(normalized);
+    if (selfGuard && !m_destroying)
+        drainPendingOperations();
+    if (selfGuard)
+        m_inTransaction = false;
+    return removed;
+}
+
+void ThemeManager::clearThemes() {
+    if (!isGuiThread() || m_destroying)
+        return;
+
+    if (m_inTransaction) {
+        PendingOperation op;
+        op.kind = PendingOperation::Kind::ClearThemes;
+        m_pendingOps.push_back(std::move(op));
+        return;
+    }
+
+    if (m_registry.isEmpty())
+        return;
+
+    QPointer<ThemeManager> selfGuard(this);
+    m_inTransaction = true;
+    executeClearThemes();
+    if (selfGuard && !m_destroying)
+        drainPendingOperations();
+    if (selfGuard)
+        m_inTransaction = false;
+}
+
+bool ThemeManager::containsTheme(const QString& name) const {
+    return findRegistryIndex(normalizeThemeName(name)) >= 0;
+}
+
+QStringList ThemeManager::themeNames() const {
+    QStringList names;
+    names.reserve(m_registry.size());
+    for (const RegistryEntry& entry : m_registry)
+        names.append(entry.name);
+    return names;
+}
+
+std::optional<Theme> ThemeManager::theme(const QString& name) const {
+    const int idx = findRegistryIndex(normalizeThemeName(name));
+    if (idx < 0)
+        return std::nullopt;
+    return Theme::fromSnapshot(m_registry.at(idx).snapshot);
+}
+
+std::optional<Theme> ThemeManager::currentTheme() const {
+    if (!m_currentSnapshot || !m_currentSnapshot->isValid())
+        return std::nullopt;
+    return Theme::fromSnapshot(m_currentSnapshot);
+}
+
+QString ThemeManager::currentThemeName() const {
+    return m_currentSnapshot ? m_currentSnapshot->name() : QString();
+}
+
+ThemeSnapshotPtr ThemeManager::currentSnapshot() const {
+    return m_currentSnapshot;
 }
 
 quint64 ThemeManager::revision() const {
@@ -106,11 +382,11 @@ void ThemeManager::setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy) {
         return;
 
     m_nativeStyleSheetPolicy = policy;
-    if (m_theme || policy == NativeStyleSheetPolicy::Preserve) {
+    if (m_currentSnapshot || policy == NativeStyleSheetPolicy::Preserve) {
         QPointer<ThemeManager> selfGuard(this);
         QString conflict;
         bool qssChanged = false;
-        const bool ok = applyApplicationStyleSheet(m_theme, &conflict, &qssChanged);
+        const bool ok = applyApplicationStyleSheet(m_currentSnapshot, &conflict, &qssChanged);
         if (!ok && !conflict.isEmpty())
             emit nativeStyleSheetConflict(conflict);
         if (!selfGuard || m_destroying)
@@ -120,7 +396,7 @@ void ThemeManager::setNativeStyleSheetPolicy(NativeStyleSheetPolicy policy) {
     }
 }
 
-bool ThemeManager::applyApplicationStyleSheet(const ThemePtr& theme, QString* conflictOut,
+bool ThemeManager::applyApplicationStyleSheet(const ThemeSnapshotPtr& snapshot, QString* conflictOut,
                                               bool* styleSheetChangedOut) {
     if (styleSheetChangedOut)
         *styleSheetChangedOut = false;
@@ -132,7 +408,7 @@ bool ThemeManager::applyApplicationStyleSheet(const ThemePtr& theme, QString* co
         return true;
 
     const QString before = app->styleSheet();
-    const QString managed = theme ? theme->nativeStyleSheet() : QString();
+    const QString managed = snapshot ? snapshot->nativeStyleSheet() : QString();
     const bool ok = m_nativeStyleSheetController->apply(
         m_nativeStyleSheetPolicy, managed, before,
         [app](const QString& qss) { app->setStyleSheet(qss); },
@@ -173,148 +449,94 @@ void ThemeManager::syncInheritScopeStyleSheets() {
     ThemeScope::syncNativeStyleSheetsForContext(&m_context);
 }
 
-ThemeCommitReport ThemeManager::setTheme(const ThemePtr& theme) {
-    ThemeCommitReport finalReport;
-    if (!isGuiThread()) {
-        ThemeCommitDiagnostic diag;
-        diag.field = QStringLiteral("thread");
-        diag.reason = QStringLiteral("ThemeManager::setTheme() must be called on the GUI thread");
-        finalReport.failedCount = 1;
-        finalReport.partialFailure = true;
-        finalReport.diagnostics.append(std::move(diag));
-        return finalReport;
+ThemeCommitReport ThemeManager::setTheme(const Theme& theme) {
+    if (!isGuiThread())
+        return makeOffThreadReport(QStringLiteral("setTheme"), theme.name());
+    if (m_destroying) {
+        ThemeCommitReport report;
+        report.ok = false;
+        report.revision = m_revision;
+        report.themeName = normalizeThemeName(theme.name());
+        return report;
     }
 
-    if (m_destroying)
-        return finalReport;
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::SetThemeSnapshot;
+    op.targetName = normalizeThemeName(theme.name());
+    op.theme = detachForQueue(theme);
 
-    // Last-Write-Wins for reentrant setTheme() calls triggered inside themeChanged listeners.
     if (m_inTransaction) {
-        m_pendingTheme = theme;
-        m_hasPendingTheme = true;
-        finalReport.revision = m_revision;
-        finalReport.themeId = theme ? theme->id() : QString();
-        return finalReport;
+        const QString queuedName = op.targetName;
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, queuedName);
     }
 
-    m_inTransaction = true;
-    ThemePtr targetTheme = theme;
-    bool firstIteration = true;
-    QPointer<ThemeManager> selfGuard(this);
+    return runTopLevelOperation(op);
+}
 
-    while (selfGuard) {
-        m_hasPendingTheme = false;
-        const bool isNewSnapshot = (targetTheme != m_theme);
-
-        if (isNewSnapshot) {
-            m_theme = targetTheme;
-            ++m_revision;
-            for (const QPointer<ThemeBinding>& binding : m_bindings) {
-                if (binding)
-                    binding->clearFailureState();
-            }
-
-            QString qssConflict;
-            const bool qssOk = applyApplicationStyleSheet(m_theme, &qssConflict);
-            if (!selfGuard || m_destroying)
-                return finalReport;
-            syncInheritScopeStyleSheets();
-            if (!selfGuard || m_destroying)
-                return finalReport;
-
-            QVector<QPointer<ThemeBinding>> glassCandidates;
-            finalReport = commitTargets(m_bindings, true, false, false, &glassCandidates);
-            if (!qssOk && !qssConflict.isEmpty()) {
-                ThemeCommitDiagnostic diag;
-                diag.field = QStringLiteral("nativeStyleSheet");
-                diag.reason = qssConflict;
-                finalReport.diagnostics.append(std::move(diag));
-            }
-            if (!selfGuard)
-                return finalReport;
-            if (!qssOk && !qssConflict.isEmpty())
-                emit nativeStyleSheetConflict(qssConflict);
-            if (!selfGuard)
-                return finalReport;
-            emit themeChanged(m_theme);
-            if (!selfGuard)
-                return finalReport;
-            emit commitCompleted(finalReport);
-            if (!selfGuard)
-                return finalReport;
-            scheduleGlassRefreshes(glassCandidates);
-        } else {
-            // Re-submitting the identical snapshot only syncs currently visible, non-failed dirty bindings.
-            QVector<QPointer<ThemeBinding>> syncableVisible;
-            int deferredHidden = 0;
-            for (const QPointer<ThemeBinding>& binding : m_bindings) {
-                if (!binding || !binding->widget())
-                    continue;
-                if (!binding->isDirty())
-                    continue;
-                if (!binding->widget()->isVisible()) {
-                    ++deferredHidden;
-                    continue;
-                }
-                if (binding->isFailedForCurrentTarget())
-                    continue;
-                syncableVisible.append(binding);
-            }
-
-            if (syncableVisible.isEmpty()) {
-                if (firstIteration) {
-                    finalReport = ThemeCommitReport{};
-                    finalReport.revision = m_revision;
-                    finalReport.themeId = m_theme ? m_theme->id() : QString();
-                    finalReport.deferredHiddenCount = deferredHidden;
-                    finalReport.shortCircuited = true;
-                }
-            } else {
-                QVector<QPointer<ThemeBinding>> glassCandidates;
-                finalReport = commitTargets(syncableVisible, false, false, true, &glassCandidates);
-                finalReport.deferredHiddenCount += deferredHidden;
-                if (!selfGuard)
-                    return finalReport;
-                emit commitCompleted(finalReport);
-                if (!selfGuard)
-                    return finalReport;
-                scheduleGlassRefreshes(glassCandidates);
-            }
-        }
-
-        if (!selfGuard)
-            return finalReport;
-        firstIteration = false;
-        if (!m_hasPendingTheme)
-            break;
-        targetTheme = std::move(m_pendingTheme);
+ThemeCommitReport ThemeManager::setTheme(const QString& name) {
+    const QString normalized = normalizeThemeName(name);
+    if (!isGuiThread())
+        return makeOffThreadReport(QStringLiteral("setTheme"), normalized);
+    if (m_destroying) {
+        ThemeCommitReport report;
+        report.ok = false;
+        report.revision = m_revision;
+        report.themeName = normalized;
+        return report;
     }
 
-    if (selfGuard)
-        m_inTransaction = false;
-    return finalReport;
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::SetThemeByName;
+    op.targetName = normalized;
+
+    if (m_inTransaction) {
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, normalized);
+    }
+
+    return runTopLevelOperation(op);
+}
+
+ThemeCommitReport ThemeManager::resetTheme() {
+    if (!isGuiThread())
+        return makeOffThreadReport(QStringLiteral("resetTheme"));
+    if (m_destroying) {
+        ThemeCommitReport report;
+        report.ok = false;
+        report.revision = m_revision;
+        return report;
+    }
+
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::ResetTheme;
+
+    if (m_inTransaction) {
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, QString());
+    }
+
+    return runTopLevelOperation(op);
 }
 
 ThemeCommitReport ThemeManager::retryFailedBindings() {
-    ThemeCommitReport report;
-    if (!isGuiThread()) {
-        ThemeCommitDiagnostic diag;
-        diag.field = QStringLiteral("thread");
-        diag.reason = QStringLiteral("ThemeManager::retryFailedBindings() must be called on the GUI thread");
-        report.failedCount = 1;
-        report.partialFailure = true;
-        report.diagnostics.append(std::move(diag));
+    if (!isGuiThread())
+        return makeOffThreadReport(QStringLiteral("retryFailedBindings"));
+    if (m_destroying) {
+        ThemeCommitReport report;
+        report.ok = false;
+        report.revision = m_revision;
+        report.themeName = currentThemeName();
         return report;
     }
-
-    if (m_destroying)
-        return report;
 
     // Reject recursive retryFailedBindings() triggered inside commitCompleted() while keeping
     // failure flags intact so callers can retry explicitly once the underlying fault is fixed (LR-08).
     if (m_inRetry) {
+        ThemeCommitReport report;
+        report.ok = true;
         report.revision = m_revision;
-        report.themeId = m_theme ? m_theme->id() : QString();
+        report.themeName = currentThemeName();
         report.shortCircuited = true;
         for (const QPointer<ThemeBinding>& binding : m_bindings) {
             if (binding && binding->widget() && binding->isFailedForCurrentTarget()) {
@@ -324,6 +546,305 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
         }
         return report;
     }
+
+    if (m_inTransaction) {
+        const QString activeName = normalizeThemeName(currentThemeName());
+        PendingOperation op;
+        op.kind = PendingOperation::Kind::RetryFailedBindings;
+        op.targetName = activeName;
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, activeName);
+    }
+
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::RetryFailedBindings;
+    op.targetName = normalizeThemeName(currentThemeName());
+    return runTopLevelOperation(op);
+}
+
+ThemeCommitReport ThemeManager::runTopLevelOperation(const PendingOperation& op) {
+    QPointer<ThemeManager> selfGuard(this);
+    m_inTransaction = true;
+    const int queuedBefore = static_cast<int>(m_pendingOps.size());
+
+    ThemeCommitReport report = executeOperation(op, false);
+    if (!selfGuard || m_destroying)
+        return report;
+
+    const int queuedCount = static_cast<int>(m_pendingOps.size()) - queuedBefore;
+    if (queuedCount > 0)
+        report.deferredReentrantCount = queuedCount;
+
+    drainPendingOperations();
+    if (selfGuard)
+        m_inTransaction = false;
+    return report;
+}
+
+ThemeCommitReport ThemeManager::executeOperation(const PendingOperation& op, bool fromQueue) {
+    switch (op.kind) {
+    case PendingOperation::Kind::AddTheme:
+        return executeAddTheme(op.theme, fromQueue);
+    case PendingOperation::Kind::SetThemeSnapshot:
+        return executeSetThemeSnapshot(op.theme, fromQueue);
+    case PendingOperation::Kind::SetThemeByName:
+        return executeSetThemeByName(op.targetName, fromQueue);
+    case PendingOperation::Kind::ResetTheme:
+        return executeResetTheme(fromQueue);
+    case PendingOperation::Kind::RemoveTheme:
+        executeRemoveTheme(op.targetName);
+        return ThemeCommitReport{};
+    case PendingOperation::Kind::ClearThemes:
+        executeClearThemes();
+        return ThemeCommitReport{};
+    case PendingOperation::Kind::RetryFailedBindings:
+        return executeRetryFailedBindings(fromQueue);
+    }
+    return ThemeCommitReport{};
+}
+
+ThemeCommitReport ThemeManager::executeAddTheme(const Theme& theme, bool fromQueue) {
+    QPointer<ThemeManager> selfGuard(this);
+
+    // Step 1: Validate input before mutating any state.
+    ThemeSnapshotPtr snap;
+    QVector<StyleValidationError> validationErrors;
+    if (!validateTheme(theme, &snap, &validationErrors)) {
+        ThemeCommitReport report = makeValidationFailureReport(m_revision, theme.name(), std::move(validationErrors));
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    // Step 2: Commit registry entry (preserving first-registration order on replacement).
+    const QString name = snap->name();
+    const int existingIndex = findRegistryIndex(name);
+    const bool wasNew = (existingIndex < 0);
+    if (wasNew)
+        m_registry.append(RegistryEntry{name, snap});
+    else
+        m_registry[existingIndex].snapshot = snap;
+
+    const bool affectsCurrent =
+        !wasNew && m_activeSource == ActiveSource::RegisteredTheme && m_activeRegisteredName == name;
+
+    ThemeCommitReport report;
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    QString qssConflict;
+    bool qssOk = true;
+    bool snapshotActuallyChanged = false;
+
+    if (affectsCurrent) {
+        snapshotActuallyChanged = (!m_currentSnapshot || (*m_currentSnapshot != *snap));
+        if (snapshotActuallyChanged) {
+            report = publishSnapshotChange(snap, ActiveSource::RegisteredTheme, name, false, false,
+                                           &glassCandidates, &qssConflict, &qssOk);
+            if (!selfGuard || m_destroying)
+                return report;
+        } else {
+            m_currentSnapshot = snap;
+            report.ok = true;
+            report.revision = m_revision;
+            report.themeName = name;
+            report.shortCircuited = true;
+        }
+    } else {
+        report.ok = true;
+        report.revision = m_revision;
+        report.themeName = name;
+    }
+
+    // Step 4: Send this batch's notifications in deterministic order.
+    if (wasNew) {
+        emit themeAdded(name);
+        if (!selfGuard || m_destroying)
+            return report;
+        emit themeListChanged();
+        if (!selfGuard || m_destroying)
+            return report;
+    } else {
+        emit themeUpdated(name);
+        if (!selfGuard || m_destroying)
+            return report;
+    }
+
+    if (affectsCurrent && snapshotActuallyChanged) {
+        if (!qssOk && !qssConflict.isEmpty()) {
+            emit nativeStyleSheetConflict(qssConflict);
+            if (!selfGuard || m_destroying)
+                return report;
+        }
+        emit themeChanged(name);
+        if (!selfGuard || m_destroying)
+            return report;
+    }
+
+    emit commitCompleted(report);
+    if (!selfGuard || m_destroying)
+        return report;
+
+    if (!glassCandidates.isEmpty())
+        scheduleGlassRefreshes(glassCandidates);
+
+    return report;
+}
+
+ThemeCommitReport ThemeManager::executeSetThemeSnapshot(const Theme& theme, bool fromQueue) {
+    QPointer<ThemeManager> selfGuard(this);
+
+    // Step 1: Validate input; an invalid Theme is rejected and never interpreted as resetTheme() (D-001).
+    ThemeSnapshotPtr snap;
+    QVector<StyleValidationError> validationErrors;
+    if (!theme.isValid()) {
+        StyleValidationError err;
+        err.field = QStringLiteral("name");
+        err.message = QStringLiteral("Theme must be valid with a non-empty name; use resetTheme() to clear");
+        validationErrors.append(std::move(err));
+        ThemeCommitReport report = makeValidationFailureReport(m_revision, QString(), std::move(validationErrors));
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    if (!validateTheme(theme, &snap, &validationErrors)) {
+        ThemeCommitReport report = makeValidationFailureReport(m_revision, theme.name(), std::move(validationErrors));
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    QString qssConflict;
+    bool qssOk = true;
+    ThemeCommitReport report = publishSnapshotChange(snap, ActiveSource::IndependentSnapshot, QString(), true,
+                                                     fromQueue, &glassCandidates, &qssConflict, &qssOk);
+    if (!selfGuard || m_destroying)
+        return report;
+
+    if (!glassCandidates.isEmpty())
+        scheduleGlassRefreshes(glassCandidates);
+    return report;
+}
+
+ThemeCommitReport ThemeManager::executeSetThemeByName(const QString& rawName, bool fromQueue) {
+    QPointer<ThemeManager> selfGuard(this);
+    const QString normalized = normalizeThemeName(rawName);
+
+    // Step 1: Validate name and look up live registry entry (re-checked when drained from queue).
+    if (normalized.isEmpty()) {
+        StyleValidationError err;
+        err.field = QStringLiteral("name");
+        err.message = QStringLiteral("Theme name must not be empty");
+        ThemeCommitReport report = makeValidationFailureReport(m_revision, QString(), {std::move(err)});
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    const int idx = findRegistryIndex(normalized);
+    if (idx < 0) {
+        StyleValidationError err;
+        err.themeId = normalized;
+        err.field = QStringLiteral("name");
+        err.message = QStringLiteral("Unknown registered theme '%1'").arg(normalized);
+        ThemeCommitReport report = makeValidationFailureReport(m_revision, normalized, {std::move(err)});
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    const RegistryEntry& entry = m_registry.at(idx);
+    const QString registryName = entry.name;
+    const ThemeSnapshotPtr snap = entry.snapshot;
+
+    // Re-validate the registered snapshot against the context's live effect schemas (D-043).
+    QVector<StyleValidationError> validationErrors;
+    if (!validateSnapshot(snap, &validationErrors)) {
+        ThemeCommitReport report =
+            makeValidationFailureReport(m_revision, registryName, std::move(validationErrors));
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    QString qssConflict;
+    bool qssOk = true;
+    ThemeCommitReport report = publishSnapshotChange(snap, ActiveSource::RegisteredTheme, registryName, true,
+                                                     fromQueue, &glassCandidates, &qssConflict, &qssOk);
+    if (!selfGuard || m_destroying)
+        return report;
+
+    if (!glassCandidates.isEmpty())
+        scheduleGlassRefreshes(glassCandidates);
+    return report;
+}
+
+ThemeCommitReport ThemeManager::executeResetTheme(bool fromQueue) {
+    Q_UNUSED(fromQueue);
+    QPointer<ThemeManager> selfGuard(this);
+
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    QString qssConflict;
+    bool qssOk = true;
+    ThemeCommitReport report = publishSnapshotChange(ThemeSnapshotPtr{}, ActiveSource::None, QString(), true,
+                                                     fromQueue, &glassCandidates, &qssConflict, &qssOk);
+    if (!selfGuard || m_destroying)
+        return report;
+
+    if (!glassCandidates.isEmpty())
+        scheduleGlassRefreshes(glassCandidates);
+    return report;
+}
+
+bool ThemeManager::executeRemoveTheme(const QString& rawName) {
+    const QString normalized = normalizeThemeName(rawName);
+    const int idx = findRegistryIndex(normalized);
+    if (idx < 0)
+        return false;
+
+    m_registry.removeAt(idx);
+    if (m_activeSource == ActiveSource::RegisteredTheme && m_activeRegisteredName == normalized) {
+        // Keep the active visual snapshot intact and detach update association.
+        m_activeSource = m_currentSnapshot ? ActiveSource::IndependentSnapshot : ActiveSource::None;
+        m_activeRegisteredName.clear();
+    }
+
+    QPointer<ThemeManager> selfGuard(this);
+    emit themeRemoved(normalized);
+    if (!selfGuard || m_destroying)
+        return true;
+    emit themeListChanged();
+    return true;
+}
+
+void ThemeManager::executeClearThemes() {
+    if (m_registry.isEmpty())
+        return;
+
+    QStringList removedNames;
+    removedNames.reserve(m_registry.size());
+    for (const RegistryEntry& entry : m_registry)
+        removedNames.append(entry.name);
+
+    m_registry.clear();
+    if (m_activeSource == ActiveSource::RegisteredTheme) {
+        m_activeSource = m_currentSnapshot ? ActiveSource::IndependentSnapshot : ActiveSource::None;
+        m_activeRegisteredName.clear();
+    }
+
+    QPointer<ThemeManager> selfGuard(this);
+    for (const QString& name : removedNames) {
+        emit themeRemoved(name);
+        if (!selfGuard || m_destroying)
+            return;
+    }
+    emit themeListChanged();
+}
+
+ThemeCommitReport ThemeManager::executeRetryFailedBindings(bool fromQueue) {
+    QPointer<ThemeManager> selfGuard(this);
+    ManagerFlagGuard retryGuard(this, m_inRetry);
 
     QVector<QPointer<ThemeBinding>> failedTargets;
     for (const QPointer<ThemeBinding>& binding : m_bindings) {
@@ -336,23 +857,140 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
     }
 
     if (failedTargets.isEmpty()) {
+        ThemeCommitReport report;
+        report.ok = true;
         report.revision = m_revision;
-        report.themeId = m_theme ? m_theme->id() : QString();
+        report.themeName = currentThemeName();
         report.shortCircuited = true;
+        if (fromQueue && selfGuard && !m_destroying)
+            emit commitCompleted(report);
         return report;
     }
 
-    QPointer<ThemeManager> selfGuard(this);
-    m_inRetry = true;
     QVector<QPointer<ThemeBinding>> glassCandidates;
-    report = commitTargets(failedTargets, false, true, false, &glassCandidates);
+    ThemeCommitReport report = commitTargets(failedTargets, false, true, false, &glassCandidates);
     if (selfGuard && !m_destroying) {
         emit commitCompleted(report);
         if (selfGuard && !m_destroying)
             scheduleGlassRefreshes(glassCandidates);
     }
-    if (selfGuard)
-        m_inRetry = false;
+    return report;
+}
+
+void ThemeManager::drainPendingOperations() {
+    QPointer<ThemeManager> selfGuard(this);
+    while (selfGuard && !m_destroying && !m_pendingOps.empty()) {
+        PendingOperation next = std::move(m_pendingOps.front());
+        m_pendingOps.pop_front();
+        (void)executeOperation(next, true);
+    }
+}
+
+ThemeCommitReport ThemeManager::publishSnapshotChange(const ThemeSnapshotPtr& nextSnapshot,
+                                                      ActiveSource nextSource,
+                                                      const QString& nextRegisteredName,
+                                                      bool emitThemeChangedSignal,
+                                                      bool emitCommitWhenShortCircuited,
+                                                      QVector<QPointer<ThemeBinding>>* glassCandidatesOut,
+                                                      QString* qssConflictOut,
+                                                      bool* qssOkOut) {
+    QPointer<ThemeManager> selfGuard(this);
+    if (qssOkOut)
+        *qssOkOut = true;
+    if (qssConflictOut)
+        qssConflictOut->clear();
+
+    const bool snapshotsEqual =
+        (!m_currentSnapshot && !nextSnapshot)
+        || (m_currentSnapshot && nextSnapshot && (*m_currentSnapshot == *nextSnapshot));
+
+    // Step 2: Commit active snapshot and update association atomically.
+    m_activeSource = nextSource;
+    m_activeRegisteredName = (nextSource == ActiveSource::RegisteredTheme)
+        ? normalizeThemeName(nextRegisteredName)
+        : QString();
+    m_currentSnapshot = nextSnapshot;
+
+    if (!snapshotsEqual) {
+        ++m_revision;
+        for (const QPointer<ThemeBinding>& binding : m_bindings) {
+            if (binding)
+                binding->clearFailureState();
+        }
+
+        // Step 3: Sync application QSS, Inherit scopes, and affected widget bindings.
+        QString qssConflict;
+        const bool qssOk = applyApplicationStyleSheet(m_currentSnapshot, &qssConflict);
+        if (qssOkOut)
+            *qssOkOut = qssOk;
+        if (qssConflictOut)
+            *qssConflictOut = qssConflict;
+        if (!selfGuard || m_destroying)
+            return ThemeCommitReport{};
+
+        syncInheritScopeStyleSheets();
+        if (!selfGuard || m_destroying)
+            return ThemeCommitReport{};
+
+        ThemeCommitReport report = commitTargets(m_bindings, true, false, false, glassCandidatesOut);
+        if (!qssOk && !qssConflict.isEmpty()) {
+            ThemeCommitDiagnostic diag;
+            diag.field = QStringLiteral("nativeStyleSheet");
+            diag.reason = qssConflict;
+            report.diagnostics.append(std::move(diag));
+        }
+        if (!selfGuard || m_destroying)
+            return report;
+
+        // Step 4: Emit notifications when requested directly by setTheme/resetTheme.
+        if (emitThemeChangedSignal) {
+            if (!qssOk && !qssConflict.isEmpty()) {
+                emit nativeStyleSheetConflict(qssConflict);
+                if (!selfGuard || m_destroying)
+                    return report;
+            }
+            emit themeChanged(currentThemeName());
+            if (!selfGuard || m_destroying)
+                return report;
+            emit commitCompleted(report);
+        }
+        return report;
+    }
+
+    // Identical visual snapshot: converge any visible non-failed dirty bindings without bumping revision.
+    QVector<QPointer<ThemeBinding>> syncableVisible;
+    int deferredHidden = 0;
+    for (const QPointer<ThemeBinding>& binding : m_bindings) {
+        if (!binding || !binding->widget())
+            continue;
+        if (!binding->isDirty())
+            continue;
+        if (!binding->widget()->isVisible()) {
+            ++deferredHidden;
+            continue;
+        }
+        if (binding->isFailedForCurrentTarget())
+            continue;
+        syncableVisible.append(binding);
+    }
+
+    ThemeCommitReport report;
+    report.ok = true;
+    report.revision = m_revision;
+    report.themeName = currentThemeName();
+
+    if (syncableVisible.isEmpty()) {
+        report.deferredHiddenCount = deferredHidden;
+        report.shortCircuited = true;
+        if (emitCommitWhenShortCircuited && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    }
+
+    report = commitTargets(syncableVisible, false, false, true, glassCandidatesOut);
+    report.deferredHiddenCount += deferredHidden;
+    if (emitThemeChangedSignal && selfGuard && !m_destroying)
+        emit commitCompleted(report);
     return report;
 }
 
@@ -408,9 +1046,9 @@ void ThemeManager::notifyScopeChanged(ThemeScope* scope) {
         QPointer<ThemeManager> selfGuard(this);
         QVector<QPointer<ThemeBinding>> glassCandidates;
         const ThemeCommitReport report = commitTargets(affected, false, false, false, &glassCandidates);
-        if (selfGuard) {
+        if (selfGuard && !m_destroying) {
             emit commitCompleted(report);
-            if (selfGuard)
+            if (selfGuard && !m_destroying)
                 scheduleGlassRefreshes(glassCandidates);
         }
     }
@@ -468,6 +1106,12 @@ void ThemeManager::rebindSubtreeContextsOnly(QWidget* root) {
 
 void ThemeManager::detachAllOnContextDestroy() {
     m_destroying = true;
+    m_pendingOps.clear();
+    m_registry.clear();
+    m_currentSnapshot.reset();
+    m_activeSource = ActiveSource::None;
+    m_activeRegisteredName.clear();
+
     releaseApplicationStyleSheet();
 
     const QVector<QPointer<ThemeScope>> scopes = std::move(m_scopes);
@@ -490,8 +1134,9 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
                                               bool skipAlreadyFailed,
                                               QVector<QPointer<ThemeBinding>>* glassRefreshCandidatesOut) {
     ThemeCommitReport report;
+    report.ok = true;
     report.revision = m_revision;
-    report.themeId = m_theme ? m_theme->id() : QString();
+    report.themeName = currentThemeName();
 
     QPointer<ThemeManager> selfGuard(this);
     QVector<QPointer<ThemeBinding>> queue = initialTargets;

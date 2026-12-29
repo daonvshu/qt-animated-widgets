@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/style/themecodec.h"
+#include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/theme/themescope.h"
@@ -71,26 +72,117 @@ animatedwidgets::ThemeScope* StylePreviewCanvas::previewThemeScope() const {
     return m_previewThemeScope;
 }
 
-bool StylePreviewCanvas::setPreviewTheme(const animatedwidgets::ThemePtr& theme, QString* errorOut) {
-    const animatedwidgets::ThemePtr previousTheme = m_previewThemeContext.themeManager().theme();
-    const auto applyRaw = [this](const animatedwidgets::ThemePtr& target) {
-        m_previewThemeContext.themeManager().setTheme(target);
-        if (m_previewThemeScope) {
-            m_previewThemeScope->setNativeStyleSheetPolicy(
-                target && !target->nativeStyleSheet().isEmpty()
-                    ? animatedwidgets::NativeStyleSheetPolicy::Replace
-                    : animatedwidgets::NativeStyleSheetPolicy::Preserve);
-            m_previewThemeScope->setTheme(target);
-        }
+StylePreviewCanvas::ScopeSyncState StylePreviewCanvas::syncScopeToCommittedTheme(
+    quint64* syncedSerialOut, quint64* syncedRevisionOut) {
+    QPointer<StylePreviewCanvas> selfGuard(this);
+    QPointer<animatedwidgets::ThemeScope> scopeGuard(m_previewThemeScope);
+    const quint64 syncSerial = ++m_previewThemeSyncSerial;
+    const quint64 committedRevision = m_previewThemeContext.themeManager().revision();
+    if (syncedSerialOut)
+        *syncedSerialOut = syncSerial;
+    if (syncedRevisionOut)
+        *syncedRevisionOut = committedRevision;
+    if (!scopeGuard)
+        return ScopeSyncState::Synced;
+
+    const animatedwidgets::ThemeSnapshotPtr committed =
+        m_previewThemeContext.themeManager().currentSnapshot();
+    const bool hasCommitted = committed && committed->isValid();
+    const animatedwidgets::NativeStyleSheetPolicy targetPolicy =
+        (hasCommitted && !committed->nativeStyleSheet().isEmpty())
+            ? animatedwidgets::NativeStyleSheetPolicy::Replace
+            : animatedwidgets::NativeStyleSheetPolicy::Preserve;
+
+    scopeGuard->setNativeStyleSheetPolicy(targetPolicy);
+    if (!selfGuard)
+        return ScopeSyncState::Destroyed;
+    if (m_previewThemeSyncSerial != syncSerial
+        || m_previewThemeContext.themeManager().revision() != committedRevision) {
+        return ScopeSyncState::Superseded;
+    }
+    if (!scopeGuard || scopeGuard != m_previewThemeScope)
+        return ScopeSyncState::Synced;
+
+    if (hasCommitted)
+        scopeGuard->setTheme(animatedwidgets::Theme::fromSnapshot(committed));
+    else
+        scopeGuard->clearTheme();
+    if (!selfGuard)
+        return ScopeSyncState::Destroyed;
+    if (m_previewThemeSyncSerial != syncSerial
+        || m_previewThemeContext.themeManager().revision() != committedRevision) {
+        return ScopeSyncState::Superseded;
+    }
+    return ScopeSyncState::Synced;
+}
+
+bool StylePreviewCanvas::setPreviewTheme(const std::optional<animatedwidgets::Theme>& theme, QString* errorOut) {
+    QPointer<StylePreviewCanvas> selfGuard(this);
+    const std::optional<animatedwidgets::Theme> previousTheme =
+        m_previewThemeContext.themeManager().currentTheme();
+
+    const auto submitToManager = [this](const std::optional<animatedwidgets::Theme>& target) {
+        return target.has_value()
+            ? m_previewThemeContext.themeManager().setTheme(*target)
+            : m_previewThemeContext.themeManager().resetTheme();
     };
 
-    applyRaw(theme);
+    const animatedwidgets::ThemeCommitReport commitReport = submitToManager(theme);
+    if (!selfGuard)
+        return false;
+
+    if (!commitReport.ok) {
+        if (errorOut) {
+            if (!commitReport.validationErrors.isEmpty()) {
+                const auto& first = commitReport.validationErrors.first();
+                *errorOut = first.field.isEmpty()
+                    ? QStringLiteral("Invalid preview theme: %1").arg(first.message)
+                    : QStringLiteral("Invalid preview theme at '%1': %2").arg(first.field, first.message);
+            } else {
+                *errorOut = QStringLiteral("Invalid preview theme.");
+            }
+        }
+        return false;
+    }
+
+    // Reentrant calls only enqueue onto ThemeManager; the outer call synchronizes the scope once drained.
+    if (commitReport.queued)
+        return true;
+
+    quint64 syncedSerial = 0;
+    quint64 syncedRevision = 0;
+    const ScopeSyncState syncState = syncScopeToCommittedTheme(&syncedSerial, &syncedRevision);
+    if (syncState == ScopeSyncState::Destroyed)
+        return false;
+    if (syncState == ScopeSyncState::Superseded)
+        return true;
 
     if (!syncPreviewBindings(errorOut)) {
-        // Restore the last valid preview theme so subsequent edits do not inherit a broken state.
-        if (previousTheme != theme) {
-            applyRaw(previousTheme);
-            syncPreviewBindings(nullptr);
+        if (!selfGuard)
+            return false;
+        if (m_previewThemeSyncSerial != syncedSerial
+            || m_previewThemeContext.themeManager().revision() != syncedRevision) {
+            return true;
+        }
+
+        // Roll back both manager and scope together to the last valid theme.
+        const animatedwidgets::ThemeSnapshotPtr committedNow =
+            m_previewThemeContext.themeManager().currentSnapshot();
+        const animatedwidgets::ThemeSnapshotPtr previousSnap =
+            previousTheme.has_value() ? previousTheme->snapshot() : animatedwidgets::ThemeSnapshotPtr{};
+        const bool differsFromPrevious =
+            (committedNow != previousSnap)
+            && !(committedNow && previousSnap && (*committedNow == *previousSnap));
+        if (differsFromPrevious) {
+            const animatedwidgets::ThemeCommitReport rollbackReport = submitToManager(previousTheme);
+            if (!selfGuard)
+                return false;
+            if (rollbackReport.ok && !rollbackReport.queued) {
+                const ScopeSyncState rollbackSync = syncScopeToCommittedTheme();
+                if (rollbackSync != ScopeSyncState::Synced)
+                    return false;
+                syncPreviewBindings(nullptr);
+            }
         }
         return false;
     }
@@ -139,9 +231,9 @@ bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
 bool StylePreviewCanvas::applyThemeValue(const QJsonValue& themeValue, QString* errorOut) {
     if (themeValue.isObject()) {
         QVector<animatedwidgets::StyleValidationError> errors;
-        const auto decoded = animatedwidgets::ThemeCodec::themeFromJsonObject(
+        const animatedwidgets::Theme decoded = animatedwidgets::ThemeCodec::themeFromJsonObject(
             themeValue.toObject(), &m_previewThemeContext.effectSchemas(), &errors);
-        if (!decoded) {
+        if (!decoded.isValid()) {
             if (errorOut) {
                 QString detail = QStringLiteral("Invalid preview theme JSON.");
                 if (!errors.isEmpty()) {
@@ -163,18 +255,18 @@ bool StylePreviewCanvas::applyThemeValue(const QJsonValue& themeValue, QString* 
     if (themeValue.isString()) {
         const QString id = themeValue.toString();
         if (id == QLatin1String("dark"))
-            return setPreviewTheme(animatedwidgets::Theme::dark(), errorOut);
+            return setPreviewTheme(animatedwidgets::LegacyThemeBridge::makeDark(), errorOut);
         if (id == QLatin1String("light"))
-            return setPreviewTheme(animatedwidgets::Theme::light(), errorOut);
+            return setPreviewTheme(animatedwidgets::LegacyThemeBridge::makeLight(), errorOut);
         if (id.isEmpty())
-            return setPreviewTheme({}, errorOut);
+            return setPreviewTheme(std::nullopt, errorOut);
         if (errorOut)
             *errorOut = QStringLiteral("Unknown preview theme '%1' at 'theme'.").arg(id);
         return false;
     }
 
     if (themeValue.isNull())
-        return setPreviewTheme({}, errorOut);
+        return setPreviewTheme(std::nullopt, errorOut);
 
     if (errorOut)
         *errorOut = QStringLiteral("Invalid preview theme type at 'theme'.");

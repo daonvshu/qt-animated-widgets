@@ -11,6 +11,7 @@
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/style/theme.h"
+#include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/theme/themescope.h"
 
@@ -86,9 +87,9 @@ bool StyleThemeManager::setTheme(const QString& theme) {
     const bool updatesEnabled = m_window->updatesEnabled();
     m_window->setUpdatesEnabled(false);
     m_theme = theme;
-    const animatedwidgets::ThemePtr awTheme = theme == QLatin1String("dark")
-        ? animatedwidgets::Theme::dark()
-        : animatedwidgets::Theme::light();
+    const animatedwidgets::Theme awTheme = theme == QLatin1String("dark")
+        ? animatedwidgets::LegacyThemeBridge::makeDark()
+        : animatedwidgets::LegacyThemeBridge::makeLight();
     m_themeContext.themeManager().setTheme(awTheme);
     if (m_windowThemeScope)
         m_windowThemeScope->setTheme(awTheme);

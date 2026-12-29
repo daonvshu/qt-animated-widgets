@@ -92,8 +92,6 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/theme.cpp
     include/animatedwidgets/style/themecodec.h
     src/animatedwidgets/style/themecodec.cpp
-    include/animatedwidgets/style/themedata.h
-    src/animatedwidgets/style/themedata.cpp
     include/animatedwidgets/style/themepatch.h
     src/animatedwidgets/style/themepatch.cpp
     include/animatedwidgets/style/themetokens.h

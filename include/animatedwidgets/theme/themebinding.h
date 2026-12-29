@@ -116,7 +116,7 @@ private:
     struct ScopeSnapshot {
         ThemeContext* context = nullptr;
         QVector<ScopeLayer> layers;
-        ThemePtr effectiveTheme;
+        ThemeSnapshotPtr effectiveTheme;
         bool hasActiveScopePatches = false;
         bool dependsOnGlobalTheme = true;
         quint64 scopeHash = 0;

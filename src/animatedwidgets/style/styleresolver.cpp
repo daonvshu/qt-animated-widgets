@@ -747,7 +747,7 @@ StyleResolveResult StyleResolver::resolve(const StyleResolveInput& input) {
     }
 
     int activeScopeStart = 0;
-    ThemePtr effectiveTheme = input.globalTheme;
+    ThemeSnapshotPtr effectiveTheme = input.globalTheme;
     for (int i = input.scopes.size() - 1; i >= 0; --i) {
         if (input.scopes.at(i).mode == ScopeMode::Replace) {
             activeScopeStart = i;
@@ -756,11 +756,11 @@ StyleResolveResult StyleResolver::resolve(const StyleResolveInput& input) {
         }
     }
 
-    result.effectiveThemeId = effectiveTheme ? effectiveTheme->id() : QString();
+    result.effectiveThemeId = effectiveTheme ? effectiveTheme->name() : QString();
 
     ResolveContext ctx;
     ctx.themeId = result.effectiveThemeId;
-    ctx.tokens = effectiveTheme ? &effectiveTheme->tokens() : nullptr;
+    ctx.tokens = effectiveTheme ? LegacyThemeBridge::tokens(*effectiveTheme) : nullptr;
     ctx.effectSchemas = input.effectSchemas;
     ctx.rejectDropShadowEffect = input.supportsShadowPatch;
     ctx.errors = &result.errors;
@@ -768,8 +768,10 @@ StyleResolveResult StyleResolver::resolve(const StyleResolveInput& input) {
     const QVector<StyleSelector> candidates = RuleProcessor::candidateSelectors(input.target);
     ResolvedStyle current = input.defaults;
 
-    if (effectiveTheme)
-        RuleProcessor::applyPatch(effectiveTheme->rules(), candidates, input.defaults, ctx, current);
+    if (effectiveTheme) {
+        if (const ThemePatch* themeRules = LegacyThemeBridge::rules(*effectiveTheme))
+            RuleProcessor::applyPatch(*themeRules, candidates, input.defaults, ctx, current);
+    }
 
     for (int i = activeScopeStart; i < input.scopes.size(); ++i) {
         const ScopeLayer& scope = input.scopes.at(i);
@@ -782,8 +784,9 @@ StyleResolveResult StyleResolver::resolve(const StyleResolveInput& input) {
         }
 
         if (scope.customizer && effectiveTheme) {
+            const Theme customizerTheme = Theme::fromSnapshot(effectiveTheme);
             ThemePatch customPatch;
-            scope.customizer(*effectiveTheme, customPatch);
+            scope.customizer(customizerTheme, customPatch);
             RuleProcessor::applyPatch(customPatch, candidates, input.defaults, ctx, current);
         }
     }

@@ -1965,16 +1965,67 @@ public:
 
 QJsonObject ThemeCodec::themeToJsonObject(const Theme& theme, QVector<StyleValidationError>* errors) {
     CodecErrorSink sink;
-    sink.themeId = theme.id();
+    sink.themeId = theme.name();
+
+    if (!theme.isValid()) {
+        sink.add({}, QStringLiteral("id"), {}, {}, QStringLiteral("Theme must be valid with a non-empty name"));
+        if (errors)
+            *errors = sink.errors;
+        return {};
+    }
+
+    const ThemeSnapshotPtr snap = theme.snapshot();
+    if (!snap || !snap->isValid()) {
+        sink.add({}, QStringLiteral("id"), {}, {}, QStringLiteral("Theme snapshot must have a non-empty name"));
+        if (errors)
+            *errors = sink.errors;
+        return {};
+    }
+
+    // Reject V2 sparse theme configurations that V1 schema version 1 cannot serialize losslessly (D-045).
+    if (!snap->globalProperties().isEmpty()) {
+        sink.add({}, QStringLiteral("globalProperties"), {}, {},
+                 QStringLiteral("ThemeCodec V1 cannot losslessly serialize V2 global properties"));
+    }
+    if (!snap->globalStateProperties().isEmpty()) {
+        sink.add({}, QStringLiteral("globalStateProperties"), {}, {},
+                 QStringLiteral("ThemeCodec V1 cannot losslessly serialize V2 global state properties"));
+    }
+    if (!snap->widgetStyles().isEmpty()) {
+        sink.add({}, QStringLiteral("widgets"), {}, {},
+                 QStringLiteral("ThemeCodec V1 cannot losslessly serialize V2 widget styles"));
+    }
+    if (!snap->themeEffects().isEmpty()) {
+        sink.add({}, QStringLiteral("effects"), {}, {},
+                 QStringLiteral("ThemeCodec V1 cannot losslessly serialize V2 theme effects"));
+    }
+    if (!LegacyThemeBridge::hasPayload(*snap)) {
+        sink.add({}, QStringLiteral("version"), {}, {},
+                 QStringLiteral("ThemeCodec V1 requires a legacy V1 token/rule payload; V2 sparse themes require V2 codec"));
+    }
+    if (snap->colorScheme() == ColorScheme::Unspecified) {
+        sink.add({}, QStringLiteral("colorScheme"), {}, {},
+                 QStringLiteral("ThemeCodec V1 cannot losslessly serialize ColorScheme::Unspecified"));
+    }
+
+    if (sink.hasErrors()) {
+        if (errors)
+            *errors = sink.errors;
+        return {};
+    }
+
+    const bool isDark = (snap->colorScheme() == ColorScheme::Dark);
+    const ThemeTokens* activeTokens = LegacyThemeBridge::tokens(*snap);
+    const ThemePatch* activeRules = LegacyThemeBridge::rules(*snap);
 
     QJsonObject root;
     root.insert(QStringLiteral("version"), currentSchemaVersion);
-    root.insert(QStringLiteral("id"), theme.id());
-    root.insert(QStringLiteral("isDark"), theme.isDark());
-    root.insert(QStringLiteral("tokens"), TokensJsonCodec::encode(theme.tokens(), sink));
-    root.insert(QStringLiteral("rules"), PatchJsonCodec::encodeRulesObject(theme.rules(), sink));
-    if (!theme.nativeStyleSheet().isEmpty())
-        root.insert(QStringLiteral("nativeStyleSheet"), theme.nativeStyleSheet());
+    root.insert(QStringLiteral("id"), snap->name());
+    root.insert(QStringLiteral("isDark"), isDark);
+    root.insert(QStringLiteral("tokens"), TokensJsonCodec::encode(*activeTokens, sink));
+    root.insert(QStringLiteral("rules"), PatchJsonCodec::encodeRulesObject(*activeRules, sink));
+    if (snap->hasNativeStyleSheet())
+        root.insert(QStringLiteral("nativeStyleSheet"), snap->nativeStyleSheet());
 
     if (errors)
         *errors = sink.errors;
@@ -1991,9 +2042,9 @@ QByteArray ThemeCodec::themeToJson(const Theme& theme, QJsonDocument::JsonFormat
     return QJsonDocument(obj).toJson(format);
 }
 
-ThemePtr ThemeCodec::themeFromJsonObject(const QJsonObject& object,
-                                         const EffectSchemaTable* effectSchemas,
-                                         QVector<StyleValidationError>* errors) {
+Theme ThemeCodec::themeFromJsonObject(const QJsonObject& object,
+                                      const EffectSchemaTable* effectSchemas,
+                                      QVector<StyleValidationError>* errors) {
     CodecErrorSink sink;
     const QString themeId = object.value(QStringLiteral("id")).toString();
     sink.themeId = themeId;
@@ -2046,8 +2097,9 @@ ThemePtr ThemeCodec::themeFromJsonObject(const QJsonObject& object,
             rules = PatchJsonCodec::decodeRulesObject(rulesVal.toObject(), sink);
     }
 
+    const bool hasNativeStyleSheet = object.contains(QStringLiteral("nativeStyleSheet"));
     QString nativeStyleSheet;
-    if (object.contains(QStringLiteral("nativeStyleSheet"))) {
+    if (hasNativeStyleSheet) {
         const QJsonValue qssVal = object.value(QStringLiteral("nativeStyleSheet"));
         if (!qssVal.isString()) {
             sink.add({}, QStringLiteral("nativeStyleSheet"), {}, {},
@@ -2063,13 +2115,26 @@ ThemePtr ThemeCodec::themeFromJsonObject(const QJsonObject& object,
         return {};
     }
 
-    ThemeBuilder builder(themeId, isDark, std::move(tokens), std::move(rules), std::move(nativeStyleSheet));
-    return builder.build(effectSchemas, errors);
+    Theme result = LegacyThemeBridge::make(themeId, isDark, std::move(tokens), std::move(rules),
+                                           nativeStyleSheet);
+    if (hasNativeStyleSheet && nativeStyleSheet.isEmpty())
+        result.setNativeStyleSheet(QString());
+    const ThemeSnapshotPtr snap = result.snapshot();
+    const QVector<StyleValidationError> validationErrors =
+        snap ? LegacyThemeBridge::validate(*snap, effectSchemas) : QVector<StyleValidationError>{};
+    if (!snap || !validationErrors.isEmpty()) {
+        if (errors)
+            *errors = validationErrors;
+        return {};
+    }
+    if (errors)
+        errors->clear();
+    return result;
 }
 
-ThemePtr ThemeCodec::themeFromJson(const QByteArray& json,
-                                   const EffectSchemaTable* effectSchemas,
-                                   QVector<StyleValidationError>* errors) {
+Theme ThemeCodec::themeFromJson(const QByteArray& json,
+                                const EffectSchemaTable* effectSchemas,
+                                QVector<StyleValidationError>* errors) {
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(json, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
