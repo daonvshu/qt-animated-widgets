@@ -150,8 +150,16 @@ public:
     SurfaceFill withGrain(qreal strength, qreal scale = 1.0) const;
 
     SurfaceFill adjusted(int darkerFactor, qreal opacityMultiplier = 1.0) const;
+    // Explicit signed directional shift: intensity in [-1, 1] (negative lightens, zero keeps, positive darkens).
+    SurfaceFill withIntensity(qreal intensity) const;
+    // Scales overall fill opacity once without re-scaling stop or solid color alpha (effective alpha = old * mult).
+    SurfaceFill withDisabledOpacity(qreal opacityMultiplier) const;
     SurfaceFill withImageOverlay(const QColor& overlay, qreal opacityMultiplier = 1.0) const;
     SurfaceFill withResolvedImageFile(const QString& resolvedPath) const;
+    SurfaceFill detachedCopy() const;
+
+    static QColor deriveColor(const QColor& color, qreal intensity);
+    static QColor applyDisabledOpacity(const QColor& color, qreal opacityMultiplier);
 
     QString toCssString() const;
     static SurfaceFill fromCssString(const QString& text, bool* ok = nullptr);

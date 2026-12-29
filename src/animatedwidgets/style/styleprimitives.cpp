@@ -1,0 +1,139 @@
+#include "animatedwidgets/style/styleprimitives.h"
+
+#include "animatedwidgets/style/internal/stylesnapshotutils.h"
+
+#include <QStringList>
+
+namespace animatedwidgets {
+
+namespace {
+
+struct StateTokenEntry {
+    StyleState state;
+    const char* name;
+};
+
+constexpr StateTokenEntry kCanonicalStateOrder[] = {
+    {StyleState::Disabled, "disabled"},
+    {StyleState::Pressed, "pressed"},
+    {StyleState::Focus, "focus"},
+    {StyleState::Error, "error"},
+    {StyleState::ReadOnly, "readonly"},
+    {StyleState::Checked, "checked"},
+    {StyleState::Selected, "selected"},
+    {StyleState::Hover, "hover"}
+};
+
+} // namespace
+
+int StateSet::count() const {
+    quint16 bits = m_mask;
+    int total = 0;
+    while (bits != 0) {
+        total += static_cast<int>(bits & 1u);
+        bits >>= 1;
+    }
+    return total;
+}
+
+QString StateSet::toKey() const {
+    if (m_mask == 0)
+        return {};
+
+    QStringList parts;
+    for (const StateTokenEntry& entry : kCanonicalStateOrder) {
+        if (contains(entry.state))
+            parts.append(QString::fromLatin1(entry.name));
+    }
+    return parts.join(QLatin1Char(':'));
+}
+
+StateSet StateSet::fromKey(const QString& key, bool* ok) {
+    const QString trimmed = key.trimmed();
+    if (trimmed.isEmpty()) {
+        if (ok)
+            *ok = true;
+        return {};
+    }
+
+    const QStringList tokens = trimmed.split(QLatin1Char(':'), Qt::KeepEmptyParts);
+    StateSet result;
+    for (const QString& rawToken : tokens) {
+        const QString token = rawToken.trimmed().toLower();
+        if (token.isEmpty()) {
+            if (ok)
+                *ok = false;
+            return {};
+        }
+
+        bool matched = false;
+        for (const StateTokenEntry& entry : kCanonicalStateOrder) {
+            if (token == QLatin1String(entry.name)) {
+                result |= entry.state;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            if (ok)
+                *ok = false;
+            return {};
+        }
+    }
+
+    if (ok)
+        *ok = true;
+    return result;
+}
+
+StyleTargetKey StyleTargetKey::make(const QString& widgetType, const QString& role) {
+    StyleTargetKey key;
+    key.widgetType = StyleSnapshotUtils::detachedString(widgetType.trimmed());
+    key.role = StyleSnapshotUtils::detachedString(role.trimmed());
+    return key;
+}
+
+bool StyleTargetKey::isValid() const {
+    return !widgetType.isEmpty();
+}
+
+QString StyleTargetKey::toKey() const {
+    if (role.isEmpty())
+        return widgetType;
+    return widgetType + QLatin1Char('.') + role;
+}
+
+bool StyleTargetKey::operator==(const StyleTargetKey& other) const {
+    return widgetType == other.widgetType && role == other.role;
+}
+
+bool StyleTargetKey::operator!=(const StyleTargetKey& other) const {
+    return !(*this == other);
+}
+
+bool StyleTargetKey::operator<(const StyleTargetKey& other) const {
+    if (widgetType != other.widgetType)
+        return widgetType < other.widgetType;
+    return role < other.role;
+}
+
+QString StylePropertyNames::backgroundColor() { return QStringLiteral("backgroundColor"); }
+QString StylePropertyNames::surfaceColor() { return QStringLiteral("surfaceColor"); }
+QString StylePropertyNames::accentColor() { return QStringLiteral("accentColor"); }
+QString StylePropertyNames::textColor() { return QStringLiteral("textColor"); }
+QString StylePropertyNames::borderColor() { return QStringLiteral("borderColor"); }
+QString StylePropertyNames::successColor() { return QStringLiteral("successColor"); }
+QString StylePropertyNames::warningColor() { return QStringLiteral("warningColor"); }
+QString StylePropertyNames::errorColor() { return QStringLiteral("errorColor"); }
+QString StylePropertyNames::cornerRadius() { return QStringLiteral("cornerRadius"); }
+QString StylePropertyNames::borderWidth() { return QStringLiteral("borderWidth"); }
+QString StylePropertyNames::animationDuration() { return QStringLiteral("animationDuration"); }
+QString StylePropertyNames::easingCurve() { return QStringLiteral("easingCurve"); }
+QString StylePropertyNames::hoverIntensity() { return QStringLiteral("hoverIntensity"); }
+QString StylePropertyNames::pressedIntensity() { return QStringLiteral("pressedIntensity"); }
+QString StylePropertyNames::checkedIntensity() { return QStringLiteral("checkedIntensity"); }
+QString StylePropertyNames::disabledOpacity() { return QStringLiteral("disabledOpacity"); }
+QString StylePropertyNames::iconHint() { return QStringLiteral("iconHint"); }
+QString StylePropertyNames::iconSpacing() { return QStringLiteral("iconSpacing"); }
+
+} // namespace animatedwidgets

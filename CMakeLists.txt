@@ -43,20 +43,41 @@ target_include_directories(AnimatedWidgetsCore PUBLIC
 target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 
 set(animatedwidgets_style_sources
+    include/animatedwidgets/style/buttonstyles.h
+    src/animatedwidgets/style/buttonstyles.cpp
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
     include/animatedwidgets/style/effectschema.h
     src/animatedwidgets/style/effectschema.cpp
     include/animatedwidgets/style/effectspec.h
     src/animatedwidgets/style/effectspec.cpp
+    include/animatedwidgets/style/effectstyledata.h
+    src/animatedwidgets/style/effectstyledata.cpp
     include/animatedwidgets/style/glasspatch.h
     include/animatedwidgets/style/patchvalue.h
+    include/animatedwidgets/style/rendererref.h
+    src/animatedwidgets/style/rendererref.cpp
     include/animatedwidgets/style/rendererspec.h
     include/animatedwidgets/style/resolvedstyle.h
     src/animatedwidgets/style/resolvedstyle.cpp
+    include/animatedwidgets/style/resolvedstylev2.h
+    src/animatedwidgets/style/resolvedstylev2.cpp
     include/animatedwidgets/style/shadowpatch.h
+    include/animatedwidgets/style/shadowstyle.h
+    src/animatedwidgets/style/shadowstyle.cpp
+    include/animatedwidgets/style/sheenstyle.h
+    src/animatedwidgets/style/sheenstyle.cpp
+    include/animatedwidgets/style/spotlightstyle.h
+    src/animatedwidgets/style/spotlightstyle.cpp
+    include/animatedwidgets/style/stateproxy.h
+    include/animatedwidgets/style/stylederivation.h
+    src/animatedwidgets/style/stylederivation.cpp
+    include/animatedwidgets/style/styleprimitives.h
+    src/animatedwidgets/style/styleprimitives.cpp
     include/animatedwidgets/style/styleresolver.h
     src/animatedwidgets/style/styleresolver.cpp
+    include/animatedwidgets/style/styleresolverv2.h
+    src/animatedwidgets/style/styleresolverv2.cpp
     include/animatedwidgets/style/stylerule.h
     src/animatedwidgets/style/stylerule.cpp
     include/animatedwidgets/style/surfacefill.h
@@ -69,10 +90,14 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/theme.cpp
     include/animatedwidgets/style/themecodec.h
     src/animatedwidgets/style/themecodec.cpp
+    include/animatedwidgets/style/themedata.h
+    src/animatedwidgets/style/themedata.cpp
     include/animatedwidgets/style/themepatch.h
     src/animatedwidgets/style/themepatch.cpp
     include/animatedwidgets/style/themetokens.h
     src/animatedwidgets/style/themetokens.cpp
+    include/animatedwidgets/style/widgetstyledata.h
+    src/animatedwidgets/style/widgetstyledata.cpp
     include/animatedwidgets/style/widgettheme.h
     src/animatedwidgets/style/widgettheme.cpp
 
@@ -82,6 +107,7 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/internal/imagefillrenderer.h
     src/animatedwidgets/style/internal/meshfillrenderer.cpp
     src/animatedwidgets/style/internal/meshfillrenderer.h
+    src/animatedwidgets/style/internal/resolvedstateplan.h
     src/animatedwidgets/style/internal/stylesnapshotutils.cpp
     src/animatedwidgets/style/internal/stylesnapshotutils.h
     src/animatedwidgets/style/internal/surfacefillcodec.cpp

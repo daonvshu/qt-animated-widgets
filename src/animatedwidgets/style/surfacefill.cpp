@@ -1,4 +1,5 @@
 #include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/style/internal/stylesnapshotutils.h"
 #include "animatedwidgets/style/internal/surfacefillcodec.h"
 
 #include <QtMath>
@@ -56,6 +57,28 @@ QColor adjustStopColor(const QColor& color, int darkerFactor, qreal opacityMulti
         targetAlpha = qBound(0, qRound(boostedAlpha(colorAlpha, intensity) * 255.0), 255);
     adjusted.setAlpha(targetAlpha);
     return adjusted;
+}
+
+// Composites an added translucent overlay over any existing image overlay via Porter-Duff source-over.
+QColor compositeImageOverlay(const QColor& existing, const QColor& added) {
+    if (!added.isValid() || added.alpha() == 0)
+        return existing;
+    if (!existing.isValid() || existing.alpha() == 0)
+        return added;
+
+    const qreal srcAlpha = added.alphaF();
+    const qreal dstAlpha = existing.alphaF();
+    const qreal outAlpha = srcAlpha + dstAlpha * (1.0 - srcAlpha);
+    if (outAlpha <= 1e-6)
+        return QColor(0, 0, 0, 0);
+
+    const auto blend = [&](qreal srcChannel, qreal dstChannel) {
+        return qBound(0, qRound((srcChannel * srcAlpha + dstChannel * dstAlpha * (1.0 - srcAlpha)) / outAlpha), 255);
+    };
+    return QColor(blend(added.red(), existing.red()),
+                  blend(added.green(), existing.green()),
+                  blend(added.blue(), existing.blue()),
+                  qBound(0, qRound(outAlpha * 255.0), 255));
 }
 
 } // namespace
@@ -417,10 +440,10 @@ SurfaceFill SurfaceFill::adjusted(int darkerFactor, qreal opacityMultiplier) con
         result.m_opacity = nextOpacity;
         if (darkerFactor > 100) {
             const int alpha = qBound(12, qRound((darkerFactor - 100) * 1.4), 96);
-            result.m_imageOverlay = QColor(0, 0, 0, alpha);
+            result.m_imageOverlay = compositeImageOverlay(m_imageOverlay, QColor(0, 0, 0, alpha));
         } else if (darkerFactor < 100) {
             const int alpha = qBound(12, qRound((100 - darkerFactor) * 1.4), 96);
-            result.m_imageOverlay = QColor(255, 255, 255, alpha);
+            result.m_imageOverlay = compositeImageOverlay(m_imageOverlay, QColor(255, 255, 255, alpha));
         }
         return result;
     }
@@ -436,6 +459,89 @@ SurfaceFill SurfaceFill::withImageOverlay(const QColor& overlay, qreal opacityMu
     return result;
 }
 
+QColor SurfaceFill::deriveColor(const QColor& color, qreal intensity) {
+    if (!color.isValid() || color.alpha() == 0 || !qIsFinite(intensity))
+        return color;
+
+    const qreal clamped = qBound(-1.0, intensity, 1.0);
+    if (qFuzzyIsNull(clamped))
+        return color;
+
+    if (clamped > 0.0) {
+        const qreal factor = 1.0 - clamped;
+        return QColor(qBound(0, qRound(color.red() * factor), 255),
+                      qBound(0, qRound(color.green() * factor), 255),
+                      qBound(0, qRound(color.blue() * factor), 255),
+                      color.alpha());
+    }
+
+    const qreal lift = -clamped;
+    return QColor(qBound(0, qRound(color.red() + (255 - color.red()) * lift), 255),
+                  qBound(0, qRound(color.green() + (255 - color.green()) * lift), 255),
+                  qBound(0, qRound(color.blue() + (255 - color.blue()) * lift), 255),
+                  color.alpha());
+}
+
+QColor SurfaceFill::applyDisabledOpacity(const QColor& color, qreal opacityMultiplier) {
+    if (!color.isValid() || color.alpha() == 0)
+        return color;
+
+    const qreal clamped = qIsFinite(opacityMultiplier) ? qBound(0.0, opacityMultiplier, 1.0) : 1.0;
+    QColor result = color;
+    result.setAlpha(qBound(0, qRound(color.alpha() * clamped), 255));
+    return result;
+}
+
+SurfaceFill SurfaceFill::withIntensity(qreal intensity) const {
+    if (m_type == Type::None || !qIsFinite(intensity))
+        return *this;
+
+    const qreal clamped = qBound(-1.0, intensity, 1.0);
+    if (qFuzzyIsNull(clamped))
+        return *this;
+
+    SurfaceFill result = *this;
+    switch (m_type) {
+    case Type::None:
+        return result;
+    case Type::Solid:
+        result.m_solidColor = deriveColor(m_solidColor, clamped);
+        return result;
+    case Type::MeshGradient:
+        for (auto& point : result.m_meshPoints)
+            point.color = deriveColor(point.color, clamped);
+        return result;
+    case Type::LinearGradient:
+    case Type::RadialGradient:
+    case Type::ConicalGradient:
+        for (auto& stop : result.m_stops)
+            stop.second = deriveColor(stop.second, clamped);
+        return result;
+    case Type::AuroraGradient:
+        result.m_auroraBaseColor = deriveColor(m_auroraBaseColor, clamped);
+        for (auto& ribbon : result.m_auroraRibbons)
+            ribbon.color = deriveColor(ribbon.color, clamped);
+        return result;
+    case Type::Image: {
+        const int alpha = qBound(0, qRound(qAbs(clamped) * 255.0), 255);
+        const int channel = clamped > 0.0 ? 0 : 255;
+        result.m_imageOverlay = compositeImageOverlay(m_imageOverlay, QColor(channel, channel, channel, alpha));
+        return result;
+    }
+    }
+    return result;
+}
+
+SurfaceFill SurfaceFill::withDisabledOpacity(qreal opacityMultiplier) const {
+    if (m_type == Type::None)
+        return *this;
+
+    const qreal clamped = qIsFinite(opacityMultiplier) ? qBound(0.0, opacityMultiplier, 1.0) : 1.0;
+    SurfaceFill result = *this;
+    result.m_opacity = qBound(0.0, m_opacity * clamped, 1.0);
+    return result;
+}
+
 SurfaceFill SurfaceFill::withResolvedImageFile(const QString& resolvedPath) const {
     if (m_type != Type::Image || resolvedPath.isEmpty())
         return *this;
@@ -444,6 +550,16 @@ SurfaceFill SurfaceFill::withResolvedImageFile(const QString& resolvedPath) cons
     if (!loaded.isNull())
         result.m_image = loaded;
     return result;
+}
+
+SurfaceFill SurfaceFill::detachedCopy() const {
+    SurfaceFill copy = *this;
+    if (!copy.m_imageSource.isEmpty())
+        copy.m_imageSource = StyleSnapshotUtils::detachedString(copy.m_imageSource);
+    copy.m_stops.detach();
+    copy.m_meshPoints.detach();
+    copy.m_auroraRibbons.detach();
+    return copy;
 }
 
 QString SurfaceFill::toCssString() const {
