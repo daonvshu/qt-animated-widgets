@@ -2,6 +2,105 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S03 复审
+
+### S03 第三轮结论
+
+**S03 已通过，S04 待开始。** 源码基线 `66b37d8`。构建文件、代码、测试及 9 个独立示例共 48 个现存文件，内容指纹 `b9fb0e99`，另删除旧路径的 glassstyle.h。D-036、D-039、D-040 本轮核销，沿用第二轮 D-033、D-034、D-035、D-037、D-038 的阶段结论。当前阶段无未关闭的阻塞项。
+
+| 编号 | 复核证据 |
+| --- | --- |
+| D-036 | `src/animatedwidgets/effects/surfacepipeline.cpp:316` 析构先标记销毁，移出活动列表并断开连接，再对已挂接且宿主仍存活的条目执行解绑。回调中移除自身或清空管线只会看到空列表。显式与主题添加均经第 167 行的销毁检查，原位替换保留身份和存活检查。静态复核通过。 |
+| D-039 | 对照基线核对 `tests/tsteffecttheme.cpp`。两项新增 GUI 用例及其短生命周期计数器已移除，保留原有用例的接口适配及非 GUI 解析断言。 |
+| D-040 | 源码和测试中已无 `applyShadowV2` 声明、定义或调用。保留 `ResolvedShadowV2`、几何差异判定与 `tests/tstthemeresolver.cpp:3474` 起的回归断言。S05/S07 接入宿主时按第三轮交付记录复核同步信号后的对象存活。 |
+
+本轮执行静态扫描、差异格式检查和调用路径核对。复用第三轮交付记录中的 Qt 5.15.2、Qt 6.8.3 MSVC Debug 下 tsteffecttheme 编译链接结果及仍有效的前序非 GUI 结果。GUI 运行与析构重入行为尚未动态验证。独立 demo 缺少既有构建配置，仅完成静态核对。S10 继续验证有序特效和玻璃枚举的 JSON 往返。
+
+### S03 第二轮结论
+
+**待修正。** 源码基线 `66b37d8`。构建文件、代码、测试及 9 个独立示例共 48 个现存文件，内容指纹 `aba54153`，另删除旧路径的 glassstyle.h。原六项中五项通过本阶段复核，D-036 仍有析构重入缺口。新增 D-039、D-040。S04 待复审通过后启动。
+
+| 编号 | 复核结果及证据 |
+| --- | --- |
+| D-033 | 静态通过。9 个示例的 10 处回调均改用 GlassStyle& 和 setter。独立目标没有既有构建配置，编译待验证 |
+| D-034 | 纯数据通过。styleresolverv2.cpp:886 保留浮点几何和边缘，resolvedstylev2.cpp:416 联动几何失效。tstthemeresolver.cpp:3474 起验证差异及回放。实际宿主接入见 D-040 |
+| D-035 | 覆盖记录和解析路径通过。GlassPatch 的 replace、mergeFrom、isEmpty 及相等比较覆盖两个枚举。surfaceeffects.cpp:147、179 和 styleresolver.cpp:636 接入写入及恢复。纯数据断言见 tstthemeresolver.cpp:3574 |
+| D-036 | 部分通过。surfacepipeline.cpp:191–239 对替换中途移除、再次替换及管线销毁增加检查。析构遍历仍可被回调修改 |
+| D-037 | 静态通过。surfaceeffects.cpp:615 先计算清除后的值，空配置跳过实例创建 |
+| D-038 | 通过。glassstyle.cpp:481、685、739 对非法枚举保留原值并统一校验。纯数据断言见 tstthemeresolver.cpp:3626 |
+
+本轮核对实际调用点、静态扫描和差异格式，复用交付记录中 Qt 5.15.2、Qt 6.8.3 的 tstthemeresolver 与 tstthemecodec 各 2/2 通过、tsteffecttheme 仅编译结果。GUI 行为和以下回调反例为静态推演。
+
+### D-036 · P1 · 析构时仍在活动列表上执行可重入解绑
+
+宿主仍存活时销毁管线，若 A 的 detachHost 通过持有的管线指针调用 removeEffect(A 的 ID)，`src/animatedwidgets/effects/surfacepipeline.cpp:307` 的析构循环仍能查到 A，且 attached 仍为 true。第 359–371 行会擦除正在遍历的元素，retireEffect 在第 99 行再次对 A 调用 detachHost。即使回调只执行一次，仍存在重复解绑和迭代器失效。第一轮要求的替换过程中销毁宿主时，其他仍挂接的实例也可能进入此路径。
+
+修正与验收：析构先将活动条目移入局部所有权，再逐个解绑；明确拒绝析构期间的新挂接。静态核对回调移除自身、清空其他实例和再次添加三条路径，确保每个已挂接对象只解绑一次。
+
+### D-039 · P2 · 新增 GUI 测试超出本阶段授权，且计数器寿命短于管线
+
+相对基线新增 `tests/tsteffecttheme.cpp:2030` 和第 2136 行两个 GUI 用例，后者第 2174 行调用 showOffscreen。项目要求新增和运行 GUI 用例均需明确授权。第 2259 行起 Case B 中 pipeline 先于计数器构造，退出作用域时尾部特效及 C 的 detachHost 仍会写入寿命已结束的计数器。
+
+修正与验收：将本阶段新增的 GUI 用例与原有 GUI 用例的必要接口适配区分处理，保留原有测试和已获授权的非 GUI 覆盖。新增 GUI 用例需明确授权方可纳入；若保留，计数器必须覆盖整个管线析构期。运行时结果单独标为待验证。
+
+### D-040 · P2 · 新增阴影同步函数没有调用方且跨信号继续访问裸指针
+
+`src/animatedwidgets/theme/internal/pipelineeffectsync.cpp:259` 的 applyShadowV2 仅有声明和定义，宿主 `src/animatedwidgets/shadow/shadowwidget.cpp:161` 仍走 V1。新函数连续调用多个 setter 并读回属性。`dropshadoweffect.cpp:151` 经 `visualeffect.cpp:77` 同步发出 changed，直连槽销毁宿主及阴影后下一次 setter 将访问失效对象。
+
+修正与验收：按 S05/S07 的真实调用时间推迟引入该函数，或在实际消费入口建立覆盖完整批次的存活契约并处理销毁。保留 S03 的 V2 纯数据模型和几何差异验收。
+
+### 后续阶段记录
+
+目前 V1 的 `themecodec.cpp:1572` 和第 1636–1646 行只读写原十项字段，新增的 blurAlgorithm 与 blurOutput 在 V1 往返时会丢失。S10 直接切换 V2 时覆盖这两个字段的往返与错误路径。
+
+### S03 第一轮结论
+
+**待修正。** 源码基线 `66b37d8`，工作区中 37 个新增或修改的代码、测试与构建文件内容指纹 `c569b6af`，另删除旧路径 `include/animatedwidgets/glass/glassstyle.h`。D-033 至 D-036 为 P1，D-037、D-038 为 P2。S04 待复审通过后开始。
+
+核对了特效声明顺序、整份覆盖、玻璃类型上移、注册表、渲染管线、实例覆盖和独立示例。D-017 的单一 moc 归属、公开枚举一致性及 CPU 检测路径符合设计。D-009 的声明顺序已覆盖，文件往返留在 S10。D-010 的主题层默认参数恢复已有用例，实例路径仍见 D-035。
+
+本轮执行静态扫描、差异格式及调用方核对。复用交付记录中 Qt 5.15.2 与 Qt 6.8.3 下 tstthemeresolver、tststylepropertybuilder 各 2/2 通过及所列 GUI 目标编译结果。以下反例为静态推演。独立 demo 未在交付构建清单中。GUI 和重入行为尚未运行验证。
+
+### D-033 · P1 · 独立示例仍使用已移除的玻璃回调签名
+
+`include/animatedwidgets/effects/surfaceeffects.h:207` 将 GlassStyle 左值传入 edit，旧回调要求 GlassPatch&，模板实例化时参数不匹配。`demo/CMakeLists.txt:5` 收录的 9 个文件仍有 10 处旧调用，分别为 01_buttons:260、03_labels:253、04_switches:152、05_inputs:293、06_comboboxes:287、07_progressbars:259、08_sliders:321、10_containers:138 和 181、11_popups:192。
+
+修正与验收：在 S03 同步改为 GlassStyle& 和对应 setter，检查回调内旧补丁专用表达式及相关说明。核对独立目标全部源文件，保留 V1 规则中仍有消费者的 GlassPatch。使用已有配置验证，缺少独立构建配置时记录静态核对范围。
+
+### D-034 · P1 · 内置阴影路径丢失边缘与小数几何参数
+
+`src/animatedwidgets/style/styleresolverv2.cpp:885` 将半径取整、偏移转 QPoint，省略 edges，handlesShadowBuiltIn 为真时又跳过通用特效栈。`include/animatedwidgets/style/shadowpatch.h:10` 的 ResolvedShadow 仅表示可见性、颜色、整数半径和偏移。仅将 LeftEdge 换为 RightEdge 时，声明变化，但 `resolvedstylev2.cpp:408` 无法标记 Shadow 和 Geometry。实际 `src/animatedwidgets/effects/dropshadoweffect.cpp:193` 逐边向上取整，零偏移下 12.2 应保留 13 像素边距。
+
+修正与验收：让 V2 内置阴影目标保留 Qt::Edges、qreal 半径与 QPointF 偏移，贯通相等、差异、回放与宿主消费，明确受保护阴影的层序策略。扩展 `tests/tstthemeresolver.cpp:3399` 的纯数据用例，分别只改边、半径小数、偏移小数，验证几何失效及通用与内置路径的一致性。
+
+### D-035 · P1 · 玻璃算法与输出模式的实例覆盖会被后续同步冲掉
+
+对已应用主题的按钮设置 BoxGaussian 和 SampledResolution，再切到玻璃半径不同的主题。`src/animatedwidgets/effects/surfaceeffects.cpp:601` 排除这两个字段，第 646–671 行直接写实例。整份 setGlass 调用的 `include/animatedwidgets/style/glasspatch.h:23` 也未记录它们。新加入的 `src/animatedwidgets/theme/internal/pipelineeffectsync.cpp:252` 将解析目标的算法和输出无条件写回，实例选择会丢失。单字段 Inherit 也直接取类默认值。
+
+修正与验收：让两项进入实例覆盖存储与合成路径，兼顾整份赋值、回调单字段、同值锁定和清除。切换主题及强制同步时保留显式字段，解除后恢复当前下层值。核对 `src/animatedwidgets/buttons/animatedbuttonbase.cpp:229` 的实际同步入口。
+
+### D-036 · P1 · 原位替换期间可对已移除特效再次挂接宿主
+
+`src/animatedwidgets/effects/surfacepipeline.cpp:171` 先把新实例 B 放入旧实例 A 的槽位，再经 retireEffect 调用 A 的虚函数 detachHost。若 A 在回调内移除同 ID 或换成 C，B 已退出管线。DispatchGuard 延长了 B 的存活期，外层仍会连接 B 并调用 attachHost，注册检查在此之后才进行。若回调销毁管线，第 83 行附近的 retireEffect 还会在回调后读取已失效的私有状态。
+
+修正与验收：明确替换过程中实例何时可见，保证 attach/detach 成对。对 detachHost、attachHost 前后可能失效的管线与注册身份做检查，避免回调后继续操作已退出实例或访问已销毁的私有数据。静态推演回调移除、再次替换及销毁宿主三条路径，保持同 ID 正常替换的原位置。
+
+### D-037 · P2 · 仅清除玻璃覆盖就会分配实例
+
+无主题且 hasGlass() 为假的按钮调用 `effects()->setGlass([](GlassStyle& g) { g.setBlurRadius(Inherit); })`。`surfaceeffects.cpp:628` 因存在清除字段而排除默认值短路，随后 `pipelineeffectsync.cpp:181` 调用 glass(true)。空操作会使 hasGlass() 变为真。
+
+修正与验收：先清除覆盖，再按最终目标判断是否需要实例。无玻璃且仅清除缺省字段时保持惰性，若下层确实启用玻璃仍应恢复。
+
+### D-038 · P2 · 强类型玻璃枚举绕过有效范围校验
+
+`src/animatedwidgets/style/glassstyle.cpp:628` 和第 678 行附近的解析器直接接受同类型 QVariant。整数 99 会被拒绝，而转成 BlurAlgorithm 或 BlurOutput 后可以通过。第 437–440 行的强类型样式编码还会将非法枚举静默转换为 Auto 或 FullResolution。
+
+修正与验收：让强类型、整数、名称三条路径遵循同一枚举范围。保留非法值至校验并返回字段诊断。用纯数据用例验证越界枚举和合法 Auto、SimdGaussian。
+
+### 验证边界与后续阶段
+
+`tests/tsteffecttheme.cpp:2083` 手工构造实例、排序并直接对同一指针调用 applyValidatedProperties，能覆盖属性写入，无法证明 PipelineEffectSync 重复同步时复用实例。后续接入需核对真实 prepare/apply 流程。另需在 S09/S10 落实宽容模式，未知 ID 当前仍进入 resolvedEffects，而 `pipelineeffectsync.cpp:475` 对未注册 ID 返回失败。
+
 ## S02 复审
 
 ### S02 第三轮结论
@@ -290,6 +389,122 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S03 · 特效配置、整体覆盖与稳定顺序（第三轮待复审交付）
+
+- **阶段与状态**：S03 · [已通过](#s03-第三轮结论)。以下保留第三轮交付记录。
+- **本轮修改范围**：
+  - `src/animatedwidgets/effects/surfacepipeline.cpp`（新增 `m_destroying` 标志；`~SurfacePipeline()` 在解绑前移出活动特效列表并先全部断开信号，再按 `attached && m_host` 逐个调用 `detachHost()`；析构期间拒绝 `insertEffect()` 新挂接、`resolveGlass()` 新分配、`syncHostHooks()`、`emitEffectsChangedDeferred()` 与 `changed`/`updated` 转发）。
+  - `tests/tsteffecttheme.cpp`（移除本阶段未经明确授权新增的 2 个 GUI 测试槽及其多余头文件，相对基线 `66b37d8` 仅保留既有 GUI 用例对 `GlassStyle&` 的必要接口适配）。
+  - `src/animatedwidgets/theme/internal/pipelineeffectsync.h`、`src/animatedwidgets/theme/internal/pipelineeffectsync.cpp`（移除未接入真实宿主的 `PipelineEffectSync::applyShadowV2()` 声明、实现与多余头文件，完整保留 `ResolvedShadowV2`、`StyleResolverV2`、`StyleDiffV2` 及纯数据回归测试）。
+- **D-036（析构剩余项）、D-039、D-040 逐项修正与源码依据**：
+  - **D-036（P1 · `SurfacePipeline` 析构重入安全）**：
+    - `SurfacePipeline::Private` 新增 `bool m_destroying = false`，`~SurfacePipeline()` 首行置 `d->m_destroying = true` 并先注销宿主事件过滤器，随后以 `std::vector<Private::Entry> active; active.swap(d->m_effects);` 将全部活动条目移出到局部所有权。
+    - 析构时先遍历 `active` 对全部实例执行 `item.effect->disconnect(this)`，再遍历 `active` 仅对 `item.attached && d->m_host` 的实例调用 `item.effect->detachHost(d->m_host)`，最后清理 `active` 与 `d->m_retiredEffects`。
+    - `insertEffect()` 在 `m_destroying` 为真时直接返回 `nullptr`（拒绝新特效挂接并释放入参），`resolveGlass()` 返回 `nullptr`，`syncHostHooks()`、`emitEffectsChangedDeferred()` 及 `VisualEffect::changed`/`updated` 回调均在 `m_destroying` 为真时直接返回。
+    - 四条重入路径静态推演：
+      1. **回调移除自身**（`detachHost` 内调用 `removeEffect(id)` / `removeThemeManagedEffect(id)`）：`d->m_effects` 已提前置空，查找返回 `false`，不发生迭代器失效，不重复调用 `detachHost`。
+      2. **回调清空其他特效**（`clearEffects()` / `clearThemeManagedEffects()`）：`d->m_effects` 为空，立即返回；外层析构循环继续对 `active` 中其余已挂接实例各调用一次 `detachHost`。
+      3. **回调再次添加特效**（`addEffect()` / `addThemeManagedEffect()`）：`insertEffect()` 命中 `m_destroying` 守卫立即返回 `nullptr`，新特效不入表、不连接、不调用 `attachHost`。
+      4. **宿主销毁触发管线析构**（含原位替换中途尚未完成 `attachHost` 的新实例）：未挂接条目 `item.attached == false` 仅断开信号并释放而不调用 `detachHost`；已挂接条目借助 `QPointer<QWidget> m_host` 最多解绑一次；外层 `retireEffect()` / `insertEffect()` 经 `QPointer<SurfacePipeline> self` 立即终止，不再访问已失效私有成员。
+    - 保留第一、二轮已通过的原位替换顺序、`attached` 配对、延迟销毁与 `BatchGuard` 批处理机制。
+  - **D-039（P2 · GUI 测试范围与生命周期）**：
+    - 核对 `git diff 66b37d8 -- tests/tsteffecttheme.cpp`，移除本阶段自行新增的 `s03PipelineInPlaceReplaceProtectedShadowAndV2SyncReuse` 与 `s03GlassAlgorithmOverridesLazyInheritAndPipelineReentrancy`（含其中生命周期短于管线的计数器测试）以及仅服务于这两个用例的 7 个头文件。
+    - 保留原有 GUI 测试槽对 `GlassStyle&` / 链式 setter 的必要接口适配，以及 `tests/tstthemeresolver.cpp` 中已获授权的纯数据非 GUI 回归用例；本轮未新增或运行任何 GUI / 交互 / 离屏测试。
+  - **D-040（P2 · 移除未接入的阴影同步辅助函数并记录后续契约）**：
+    - 移除 `src/animatedwidgets/theme/internal/pipelineeffectsync.h` 与 `.cpp` 中尚无调用方的 `PipelineEffectSync::applyShadowV2()` 及 `ShadowStyle` / `DropShadowEffect` 头文件引用，全局 `git grep` 确认 0 残留。
+    - 保留 `ResolvedShadowV2`（完整保留 `Qt::Edges`、`qreal blurRadius`、`QPointF offset`、`affectsGeometryComparedTo()`）、`StyleResolverV2`、`StyleDiffV2` 与 `tests/tstthemeresolver.cpp` 中的全部纯数据回归断言。
+    - **S05 / S07 真实宿主接入契约记录**：`DropShadowEffect` 的 `setColor()`、`setBlurRadius()`、`setOffset()`、`setEdges()`、`setEnabled()` 等 setter 会经 `VisualEffect::changed()` 同步触发信号，直连槽可能在任意一次 setter 调用期间销毁宿主或阴影实例；后续在 `ShadowWidget` 等真实宿主接入 `ResolvedShadowV2` 时，必须在完整同步批次内同时持有宿主与阴影实例的 `QPointer` 存活守卫并配合 `SurfacePipeline::BatchGuard`，每次可能触发信号的写操作后校验存活状态再继续后续属性写入与边距重算。
+  - **V1 `ThemeCodec` 边界**：按本轮约束未扩展 V1 `ThemeCodec`，`blurAlgorithm` / `blurOutput` 的序列化往返与错误路径统一在 S10 V2 `ThemeCodec` 落地。
+- **Qt 5 / Qt 6 最小构建与验证结果**：
+  - **Qt 6.8.3（MSVC Debug）**：本轮直接受影响的 `tsteffecttheme` 目标（重编 `AnimatedWidgetsWidgets` 含 `surfacepipeline.cpp` 与 `pipelineeffectsync.cpp`，以及 `tsteffecttheme.cpp`）编译链接通过（`status: "passed", exitCode: 0`，按约定 GUI 目标仅编译不运行）。
+  - **Qt 5.15.2（MSVC Debug）**：本轮直接受影响的 `tsteffecttheme` 目标（重编 `AnimatedWidgetsWidgets` 与 `tsteffecttheme.cpp`）编译链接通过（`status: "passed", exitCode: 0`，按约定仅编译不运行）。
+  - **复用未失效的前序非 GUI 验证结果**：本轮未改动 `AnimatedWidgetsStyle`、`tests/tstthemeresolver.cpp`、`tests/tstthemecodec.cpp`、`stylecodegenerator` 与 `stylewidgetbindings`，第二轮已通过的 Qt 6.8.3 / Qt 5.15.2 `tstthemeresolver` 与 `tstthemecodec`（各 **2/2 Passed**）及第一轮已通过的 `tststylepropertybuilder`（Qt 6.8.3 / Qt 5.15.2 各 **1/1 Passed**）继续有效；`tstglass`、`tststage4theme`、`tststage5theme`（含 12 个分类插件与 `tststage5plugin`）、`tstsurfacefill` 编译结果继续有效。
+- **待验证项与限制**：
+  - `tsteffecttheme` 属 `QTEST_MAIN` GUI 测试，按项目约定仅完成 Qt 5 / Qt 6 编译验证，运行时交互与重入行为记为待验证。
+  - 独立 `demo/` 无现成构建目录，按约定不强制新建构建树，继续复用第二轮的静态核对结果，独立构建校验记为待验证。
+
+### S03 · 特效配置、整体覆盖与稳定顺序（第二轮待复审交付）
+
+- **阶段与状态**：S03 · [待修正](#s03-第二轮结论)。以下保留第二轮交付记录。
+- **本轮修改范围**：
+  - `demo/01_buttons.cpp`、`demo/03_labels.cpp`、`demo/04_switches.cpp`、`demo/05_inputs.cpp`、`demo/06_comboboxes.cpp`、`demo/07_progressbars.cpp`、`demo/08_sliders.cpp`、`demo/10_containers.cpp`、`demo/11_popups.cpp`（9 个文件、10 处 `setGlass` 回调同步迁移至 `GlassStyle&` 与链式 setter，保留其余 V1 主题规则及 `GlassPatch` 依赖）。
+  - `include/animatedwidgets/style/shadowstyle.h`、`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`、`include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`、`src/animatedwidgets/theme/internal/pipelineeffectsync.h`、`src/animatedwidgets/theme/internal/pipelineeffectsync.cpp`（新增 `ResolvedShadowV2` 完整保留 `Qt::Edges`、`qreal blurRadius`、`QPointF offset`，贯通 `StyleResolverV2`、`StyleDiffV2` 与 `PipelineEffectSync::applyShadowV2()`）。
+  - `include/animatedwidgets/style/glasspatch.h`、`src/animatedwidgets/style/styleresolver.cpp`、`src/animatedwidgets/effects/surfaceeffects.cpp`（将 `blurAlgorithm` 与 `blurOutput` 纳入 `GlassPatch`、`StyleResolver`、`PipelineEffectSync` 及 `SurfaceEffects` 统一实例覆盖链路，并在 `applyGlassDiff()` 中按清除后的最终有效状态判定 `GlassSurface` 惰性分配）。
+  - `src/animatedwidgets/effects/surfacepipeline.cpp`（`Entry` 记录 `attached` 状态，重入安全的 `retireEffect()`、`insertEffect()`、`removeEffect()`、`removeThemeManagedEffect()`、`clearThemeManagedEffects()`、`clearEffects()` 及析构与绘制/事件分发路径）。
+  - `include/animatedwidgets/style/glassstyle.h`、`src/animatedwidgets/style/glassstyle.cpp`（新增 `isValidBlurAlgorithm()` / `isValidBlurOutput()`，统一强类型枚举、整数、字符串校验，保留越界枚举至校验诊断，并在 `sanitized()` 中安全兜底）。
+  - `tests/tstthemeresolver.cpp`、`tests/tsteffecttheme.cpp`（补充 D-034、D-035、D-036、D-037、D-038 专项回归用例）。
+- **D-033 至 D-038 逐项修正与源码依据**：
+  - **D-033（P1 · 独立 `demo/` 接口同步）**：9 个文件全部 10 处旧 `setGlass([](GlassPatch& g) { ... })` 回调（`01_buttons.cpp:260`、`03_labels.cpp:253`、`04_switches.cpp:152`、`05_inputs.cpp:293`、`06_comboboxes.cpp:287`、`07_progressbars.cpp:259`、`08_sliders.cpp:321`、`10_containers.cpp:138` 与 `181`、`11_popups.cpp:192`）均已迁移为 `GlassStyle&` 与链式 `setXxx()` 调用，同步更新 `01_buttons.cpp:259` 注释，保留 V1 主题规则中的 `GlassPatch` 用法与其他既有改动。静态扫描确认 `demo/` 全目录 0 残留 `setGlass([](GlassPatch` 与旧 `glass/glassstyle.h`。因独立 `demo/CMakeLists.txt` 无现成构建目录，按项目约定不强制新建或重配构建树，其编译校验记为待验证。
+  - **D-034（P1 · 内置阴影参数完整保留）**：在 `include/animatedwidgets/style/shadowstyle.h` 新增 `ResolvedShadowV2`（完整保留 `visible`、`color`、`qreal blurRadius`、`QPointF offset`、`Qt::Edges edges` 与 `affectsGeometryComparedTo()`）；`ResolvedStyleV2::shadow`、`StyleResolveInputV2::defaultShadow`、`StyleDiffV2::shadow` 与 `StyleResolverV2::materializeResolvedEffects()` 统一切换为 `ResolvedShadowV2`，内置阴影（`handlesShadowBuiltIn = true`）与普通视觉特效（`handlesShadowBuiltIn = false`）产出完全一致的参数；`StyleDiffV2` 对仅改边、仅改小数半径、仅改小数偏移均准确标记 `Shadow | Geometry`，仅改颜色仅标记 `Shadow`；受保护内置阴影层序策略明确为宿主独占 `RenderPass::BehindSurface`（默认 `zOrder = -100`），并提供 `PipelineEffectSync::applyShadowV2()` 供宿主无损同步 `DropShadowEffect` 及重算边距。
+  - **D-035（P1 · 玻璃算法与输出模式实例覆盖保持）**：`GlassPatch`（`include/animatedwidgets/style/glasspatch.h`）补充 `blurAlgorithm` 与 `blurOutput`，`StyleResolver`（`src/animatedwidgets/style/styleresolver.cpp`）补充 `TokenConverter::convert`、`FieldProcessor::checkConstraint` 与 `processField`，`PipelineEffectSync::mergeGlassPatch()` / `sanitizedResolvedGlass()` 与 `SurfaceEffects::applyGlassDiff()` 统一所有 12 个 `GlassStyle` 字段的整份替换、单字段回调、同值锁定、单字段 `Inherit` 恢复、主题切换与 `forceFullSync` 同步路径，覆盖 `AnimatedButtonBase` 等全部控件的 `PipelineEffectSync::applyGlass()` 入口。
+  - **D-036（P1 · `SurfacePipeline` 原位替换重入安全）**：`SurfacePipeline::Private::Entry` 增加 `bool attached = false`，仅在 `attachHost()` 实际调用前才置 `true`；`retireEffect()` 先持 `QPointer<SurfacePipeline> self(m_owner)`，仅当 `wasAttached && m_host` 时调用 `detachHost()`，回调后仅在 `self` 存活时压入 `m_retiredEffects`；`insertEffect()` 先完成原位槽位写入与拓扑版本递增，调用 `retireEffect()` 后校验 `self` 及 `findEntryByPointer(added.data())`，若旧特效 `detachHost()` 期间移除了同 ID 新实例、再次替换为新实例或销毁了宿主/管线，外层立即返回 `nullptr`，绝不连接或 `attachHost()` 已退出实例；`removeEffect()`、`removeThemeManagedEffect()`、`clearThemeManagedEffects()`、`clearEffects()` 与析构函数同步按 `attached` 与 `self` 守卫，`paintPass()` / `eventFilter()` / `syncHostHooks()` 跳过未完成 `attachHost()` 的条目，保证 `attachHost` / `detachHost` 严格配对与原位声明顺序。
+  - **D-037（P2 · 玻璃惰性分配）**：`SurfaceEffects::applyGlassDiff()` 先向 `ThemeBinding` 写入清除/合并覆盖并在需要时同步下层主题；未触发主题同步时先在值层面合并计算 `nextStyle`，仅当 `hasGlass()` 已为真或 `nextStyle != GlassStyle{}` 时才调用 `ensureGlassInitialized()` 分配 `GlassSurface`。无主题无玻璃时仅执行 `setBlurRadius(Inherit)` 等清除操作保持 `hasGlass() == false`，有启用玻璃的主题时仍正常触发同步恢复。
+  - **D-038（P2 · 枚举校验一致性）**：`GlassStyle::parseBlurAlgorithm()` 与 `parseBlurOutput()` 对强类型枚举、各类整数（含越界检查与防溢出）和字符串名称统一执行合法范围校验；`GlassStyle::styleData()` 遇到越界强类型枚举时保留原始枚举值而非静默转为 `"Auto"` / `"FullResolution"`，使 `StyleResolverV2::validateSnapshot()` 与 `resolve()` 准确报告 `effects.glass.blurAlgorithm` / `effects.glass.blurOutput` 诊断；`GlassStyle::sanitized()` 对运行期越界枚举安全兜底。
+- **Qt 5 / Qt 6 最小构建与非 GUI 测试验证结果**（均基于第二轮最终代码执行）：
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`（含 D-034、D-035、D-038 新增纯数据回归用例）、`tstthemecodec` 编译通过（exitCode 0）；CTest `^(tstthemeresolver|tstthemecodec)$` **2/2 Passed**。
+    - 受影响 GUI 目标（按约定仅编译）：`tsteffecttheme`（含 `AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets` 及新增 D-035/D-036/D-037 回归用例）编译链接通过（exitCode 0）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec` 编译通过（exitCode 0）；CTest `^(tstthemeresolver|tstthemecodec)$` **2/2 Passed**。
+    - 受影响 GUI 目标（按约定仅编译）：`tsteffecttheme`（含 `AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`）编译链接通过（exitCode 0）。
+  - 注：本轮未改动 `stylecodegenerator` / `stylewidgetbindings` / `blurprocessor`，复用第一轮已通过的 `tststylepropertybuilder`（Qt 5/6 各 1/1 Passed）及 `tstglass`、`tststage4theme`、`tststage5theme`、`tstsurfacefill`、12 个分类插件编译结果。
+- **待验证行为与环境限制**：
+  - `tsteffecttheme` 属 `QTEST_MAIN` GUI 测试（含 D-035 按钮运行时主题切换、D-036 `detachHost` 三条重入路径、D-037 无主题惰性分配用例），按项目约定仅完成 Qt 5 / Qt 6 编译校验，运行时行为列为待验证。
+  - 独立 `demo/` 无现成构建目录，按项目约定未新建构建树，已完成全部 12 文件静态扫描与语法/接口核对，独立构建校验列为待验证。
+
+### S03 · 特效配置、整体覆盖与稳定顺序（待复审交付）
+
+- **阶段与状态**：S03 · [待修正](#s03-第一轮结论)。以下保留首次交付记录。
+- **新增、删除与修改范围**：
+  - 新增（2）：`include/animatedwidgets/style/glassstyle.h`、`src/animatedwidgets/style/glassstyle.cpp`（`GlassStyle`、`GlassConstraints`、`ResolvedGlass` 上移至 `AnimatedWidgetsStyle`，新增链式 `&`/`&&` `setXxx()` 与 `InheritTag` 重载、`Field`/`Fields` 显式与清除掩码、`styleData()`、`sanitized()`、`toResolved()`、`fromResolved()`、`resolveFromEffectData()`、`validateEffectData()` 及枚举解析工具）。
+  - 删除（1）：`include/animatedwidgets/glass/glassstyle.h`。
+  - 修改（22）：
+    - `CMakeLists.txt`：`glassstyle.h`/`.cpp` 移入 `animatedwidgets_style_sources`（`Q_GADGET` moc 唯一归属 `AnimatedWidgetsStyle`）；`ANIMATEDWIDGETS_GLASS_HAS_AVX2` 由 `PUBLIC` 降级为 `AnimatedWidgetsWidgets` 的 `PRIVATE` 宏。
+    - `include/animatedwidgets/style/glasspatch.h`：包含 `style/glassstyle.h`，按 S00.2 保留 `GlassPatch` 完整定义供 `StyleRulePatch` 与 V1 `ThemeCodec` 消费至 S10。
+    - `include/animatedwidgets/style/effectschema.h`、`src/animatedwidgets/style/effectschema.cpp`：新增纯数据 `EffectSchemaTable::builtIn()`（提供 `sheen`、`spotlight`、`animatedwidgets.dropshadow` 的内置默认参数、约束与默认 `zOrder`，不依赖 `Qt::Widgets`）。
+    - `include/animatedwidgets/style/resolvedstyle.h`、`src/animatedwidgets/style/resolvedstyle.cpp`：`GlassDiff` 同步覆盖 `blurAlgorithm` 与 `blurOutput`。
+    - `include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`：`ResolvedStyleV2` 新增 `glass`（`ResolvedGlass`）、`shadow`（`ResolvedShadow`）、`resolvedEffects`（`QVector<ResolvedEffect>`）及查询辅助；`StyleDiffV2` 按类别隔离 `Glass`、`Shadow`（含几何变动时的 `Geometry`）与 `Effects` 变更，保持 `applyTo()` 闭环。
+    - `include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`：`StyleResolveInputV2` 新增 `effectSchemas`（缺省回退 `EffectSchemaTable::builtIn()`）、`defaultGlass`、`defaultShadow` 与 `handlesShadowBuiltIn`；`validateSnapshot()` 扩展至主题与控件特效校验；`resolve()` 完成玻璃、阴影及注册视觉特效的整体替换物化与默认参数恢复。
+    - `src/animatedwidgets/glass/internal/blurprocessor.h`、`src/animatedwidgets/glass/internal/blurprocessor.cpp`：新增 `BlurProcessor::hasSimdGaussianSupport()`，在运行层将 `BlurAlgorithm::Auto` 按运行时 CPU AVX2 能力映射至 `SimdGaussian` 或 `OptimizedGaussian`，无 AVX2 时 `SimdGaussian` 安全回退标量实现。
+    - `include/animatedwidgets/glass/glasssurface.h`、`src/animatedwidgets/glass/glasssurface.cpp`、`src/animatedwidgets/effects/internal/pipelineglassutils.h`、`src/animatedwidgets/utils/imageblurutils.h`：切换至 `style/glassstyle.h`，`GlassSurface` 复用 `GlassStyle::sanitized()`。
+    - `include/animatedwidgets/effects/surfacepipeline.h`、`src/animatedwidgets/effects/surfacepipeline.cpp`：同类型 `insertEffect()` 改为原地替换以保留首次声明位置；新增管线级 `setEffectProtected()`/`isEffectProtected()` 保护宿主内置特效。
+    - `include/animatedwidgets/effects/surfaceeffects.h`、`src/animatedwidgets/effects/surfaceeffects.cpp`：公开接口切离 `GlassPatch`，统一为 `setGlass(const GlassStyle&)` 与 `setGlass(Fn&&)` 回调（支持链式 `setXxx()` 同值锁定与 `setXxx(Inherit)` 单字段恢复继承）；桥接同步 `protectedEffectIds` 至 `SurfacePipeline`。
+    - `src/animatedwidgets/theme/effectregistry.cpp`：禁止注册保留 ID `"glass"`，避免与 `GlassStyle` 冲突。
+    - `src/animatedwidgets/theme/internal/pipelineeffectsync.h`、`src/animatedwidgets/theme/internal/pipelineeffectsync.cpp`：切至 `style/glassstyle.h`，同步 `blurAlgorithm`/`blurOutput`，新增 `resolveInheritedGlass()`，全路径尊重 `SurfacePipeline::isEffectProtected()`。
+    - `include/animatedwidgets/shadow/shadowwidget.h`、`src/animatedwidgets/shadow/shadowwidget.cpp`：切至 `style/glassstyle.h` 并移除对 `glasspatch.h` 的直接依赖，继续通过受保护内置 `DropShadowEffect` 维护阴影渲染与布局边距。
+    - `plugins/styleeditor/utils/stylewidgetbindings.h`、`styleeditor/utils/stylecodegenerator.h`、`styleeditor/utils/stylecodegenerator.cpp`：切离 `GlassPatch`，改用 `GlassStyle` 链式 setter 回调预览并合并生成 `widget->effects()->setGlass([](animatedwidgets::GlassStyle& style) { ... });`。
+    - `tests/tstthemeresolver.cpp`、`tests/tsteffecttheme.cpp`、`tests/tstglass.cpp`、`tests/tststylepropertybuilder.cpp`、`tests/tststage4theme.cpp`、`tests/tststage5theme.cpp`、`tests/tstsurfacefill.cpp`：同步调用方与测试，补充 S03 专项回归用例。
+- **新旧特效配置模型的衔接方式**：
+  - 统一特效数据模型由 `EffectStyleData`、`EffectPolicy`（`Inherit` / `Enable` / `Disable`）与强类型 `GlassStyle`（`"glass"`）、`ShadowStyle`（`"animatedwidgets.dropshadow"`）、`SheenStyle`（`"sheen"`）、`SpotlightStyle`（`"spotlight"`）构成，全部继承 `EffectStyleTag` 并直接接入 `ThemeData` / `ButtonStyleBase` 的 `add()`、`disable<T>()`、`remove<T>()` 与 `contains<T>()`。
+  - `StyleResolverV2` 输出结构化的 `ResolvedStyleV2::glass`、`ResolvedStyleV2::shadow` 与 `ResolvedStyleV2::resolvedEffects`（`QVector<ResolvedEffect>`），可直接接入 `PipelineEffectSync` 与 `SurfacePipeline`；`ShadowWidget` 等自带内置阴影的宿主通过 `handlesShadowBuiltIn = true` 仅从 `ResolvedStyleV2::shadow` 消费阴影，避免与通用视觉特效栈冲突。
+  - 旧 V1 `GlassPatch` 仅随按值持有它的 `StyleRulePatch` 与 V1 `ThemeCodec` 保留至 S10；`SurfaceEffects`、`ShadowWidget`、`plugins/styleeditor` 与 `styleeditor` 已在本阶段完成与 `GlassPatch` 公开依赖的剥离。
+- **整体覆盖与默认参数恢复机制**：
+  - `StyleResolverV2` 按从低到高的完整优先级（`defaults` → 有效 Replace 基底/全局主题及外到内作用域的 `themeEffects` → 无角色类型链〔族→具体→变体〕→ 同角色类型链 → `instanceOverrides`）执行 `EffectStyleData::upsertInOrder()`，高优先级同类型声明整份替换低优先级条目，不跨层合并任何参数。
+  - 物化阶段：`"glass"` 从全新 `GlassStyle{}` 默认值（`enabled = true`）出发仅覆写命中层显式字段；视觉特效与阴影从 `EffectSchema::defaultPropertyValues()` 及 `schema->defaultZOrder` 出发仅覆写命中层显式字段。显式添加空配置（如 `GlassStyle()`、`SheenStyle()`）即按该特效完整默认值生效；`disable<T>()` 阻断低优先级规则；`remove<T>()` 清除当前层条目并恢复向下继承。
+- **特效实例复用与失效条件**：
+  - `PipelineEffectSync` 对已挂载且 `ThemeEffectOrigin { registryIdentity, factoryGeneration }` 一致的 `ThemeManaged` 特效执行原地复用，不销毁或重建实例；`EffectRegistry::applyValidatedProperties()` 对等值属性跳过写入，保留进行中的扫描/淡入动画与阴影缓存；重复应用相同解析结果返回 `AdapterApplyResult::Unchanged`。
+  - 仅在特效从目标列表移除、被禁用/抑制，或 `EffectRegistry` 上下文/工厂代数（`ThemeEffectOrigin`）变更时才卸载或重建实例。`ExplicitOwned` 实例与宿主通过 `SurfacePipeline::setEffectProtected()` 标记的内置特效（如 `ShadowWidget` 的 `DropShadowEffect`）均不受主题同步覆盖、移除或抑制。
+  - `GlassSurface::setGlassStyle()` 与 `PipelineEffectSync::applyGlass()` 对等值 `GlassStyle` 短路，避免无意义缓存失效；未启用玻璃时保持惰性分配。
+- **特效声明顺序与实际绘制顺序**：
+  - 声明层（`EffectStyleData::upsertInOrder`）与管线层（`SurfacePipeline::insertEffect`）采用一致规则：首次添加追加至末尾；同类型覆盖原地替换并保留首次出现的位置；禁用标记在声明序列中保留原位置，若更高层重新启用则沿用该位置；移除后重新添加追加到当前声明序列末尾。
+  - 运行时 `SurfacePipeline::reorderEffects()` 将 `ThemeManaged` 特效按解析后的稳定声明顺序排列，其后保持 `ExplicitOwned` 实例的相对声明顺序。
+  - 实际绘制阶段 `SurfacePipeline::paintPass()` 在每个 `RenderPass` 内仅收集该阶段启用的活动特效，并使用 `std::stable_sort` 按 `zOrder` 升序排序，相同 `zOrder` 严格保持声明顺序；玻璃在 `paintBackdrop()` 与 `paintBorderEffects()` 独立绘制，静态特效配置不参与交互状态组合或插值。
+- **`GlassStyle` 模块归属与 AVX2 处理**：
+  - `GlassStyle`、`GlassConstraints` 与 `ResolvedGlass` 统一归属 `AnimatedWidgetsStyle`（`include/animatedwidgets/style/glassstyle.h`），`Q_GADGET` moc 仅在 `AnimatedWidgetsStyle` 生成一次，旧路径 `include/animatedwidgets/glass/glassstyle.h` 已删除。
+  - 公开头文件彻底移除 `#ifdef ANIMATEDWIDGETS_GLASS_HAS_AVX2`，无条件声明 `BlurAlgorithm { Auto, OriginalGaussian, OptimizedGaussian, BoxGaussian, SimdGaussian }` 并以 `Auto` 为默认值。
+  - `ANIMATEDWIDGETS_GLASS_HAS_AVX2` 降为 `AnimatedWidgetsWidgets` 的 `PRIVATE` 编译定义；运行时由 `BlurProcessor::hasSimdGaussianSupport()` 保留 `supportsAvx2()` CPU 能力检测，在无 AVX2 构建或不支持 AVX2 的 CPU 上安全回退至 `OptimizedGaussian`。
+- **Qt 5 / Qt 6 最小构建与非 GUI 测试验证结果**（均基于最终代码版本执行）：
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`（含 `AnimatedWidgetsStyle` 与新增 `v2EffectsWholeReplacementDisableInheritStableOrderAndGlass`）、`tststylepropertybuilder` 构建均通过（exitCode 0）；CTest `^(tstthemeresolver|tststylepropertybuilder)$` **2/2 Passed**。
+    - 受影响 GUI 与插件目标（按约定仅编译）：`tsteffecttheme`（含 `AnimatedWidgetsWidgets`）、`tstglass`、`tststage4theme`、`tststage5theme`（含 `AnimatedWidgetsPreviewCatalog`、12 个 `animatedwidgetsstyleeditor*` 分类插件与 `tststage5plugin`）、`tstsurfacefill` 均编译链接通过（exitCode 0）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tststylepropertybuilder` 构建均通过（exitCode 0）；CTest `^(tstthemeresolver|tststylepropertybuilder)$` **2/2 Passed**。
+    - 受影响 GUI 与插件目标（按约定仅编译）：`tsteffecttheme`、`tstglass`、`tststage4theme`、`tststage5theme`（含 12 个分类插件与 `tststage5plugin`）、`tstsurfacefill` 均编译链接通过（exitCode 0）。
+  - 静态边界核对：`include/` 与 `tests/` 零残留 `ANIMATEDWIDGETS_GLASS_HAS_AVX2`；全仓非 `demo/` 零残留 `glass/glassstyle.h`；`AnimatedWidgetsStyle` 零 `Qt::Widgets` / `QWidget` / `VisualEffect` / `Theme*` 代码依赖；`SurfaceEffects`、`ShadowWidget`、`stylewidgetbindings.h`、`stylecodegenerator.cpp` 零 `GlassPatch` 公开依赖。
+- **待验证与后续阶段范围**：
+  - `tsteffecttheme`、`tstglass`、`tststage4theme`、`tststage5theme`、`tstsurfacefill` 为 `QTEST_MAIN` GUI 测试，按项目约定本阶段仅完成双版本编译校验，其运行时行为列为待验证（或按需由用户显式授权运行）。
+  - `Theme` 公开值类型切换、`ThemeManager`/`ThemeContext`（S04）、`ThemeScope`/`ThemeBinding` V2 绑定（S05）、全库控件族迁离 V1 补丁（S06–S08）及 `GlassPatch` 最终删除（S10）按分阶段计划留待后续阶段实施。
 
 ### S02 · 分层解析、组合状态与颜色推导（第三轮待复审交付）
 
