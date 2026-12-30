@@ -2,6 +2,80 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S06 复审
+
+### S06 第三轮结论
+
+**S06 已通过，S07 待开始。** 基线 `cbadb4d`，include、src、tests 下 28 个变更文件内容指纹 `e584c9cd`。D-059 本轮核销，沿用第二轮 D-056、D-057、D-058、D-060、D-061 的结论。当前阶段无未关闭的阻塞项。
+
+**D-059 通过。** src/animatedwidgets/buttons/animatedbuttonbase.cpp:630–646 的 hasBackgroundFill() 主动查询 Hover、Pressed 和 Checked，并继续遍历已声明的稀疏状态键。HoverButton 与 HoverIconButton 未选中时也能识别仅由主题推导的选中背景。第 595–628 行批量清空覆盖 Checked、Focus 和显式组合。tests/tstthemeresolver.cpp:4500–4565 对两个类型链验证了无显式 Checked 声明时的推导结果、批量清空与移除覆盖后的恢复。
+
+本轮静态复核控件查询入口、默认值和纯数据回归断言，差异格式检查通过。复用第三轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tstthemeresolver 各 1/1 通过及 tstbuttontheme 编译链接结果。未重跑测试。控件实例查询和 GUI 交互仅静态推演，独立 demo 未单独构建。
+
+### S06 第二轮结论
+
+**待修正。** 基线 `cbadb4d`，include、src、tests 下 28 个变更文件内容指纹 `5ca28bae`。D-056、D-057、D-058、D-060、D-061 通过。D-059 的批量清除已修正，查询仍有一处 P2 遗漏。S07 待复审通过后启动。
+
+| 编号 | 复核依据 |
+|---|---|
+| D-056 | themebinding.cpp:768–779、882–905 复用同一轮捕获的全局快照，回调后通过新采集的上下文核对版本。 |
+| D-057 | animatedbuttonbase.cpp:258–262、366–379、878–910 将刷新放到局部重算及尺寸更新的末尾，适配器回调后检查弱引用，失效时返回 Destroyed。 |
+| D-058 | styleresolverv2.cpp:566–602 区分背景专用顺序和其他字段的显式子集匹配。tstthemeresolver.cpp:4375–4443 覆盖两种声明顺序、边框色与宽度、可推导文字及背景。 |
+| D-060 | animatedbuttonbase.cpp:426–428、735–738、1265–1271、1357–1360 补充按下、释放、拖动与显示时的刷新，并在绘制前按状态差异补齐 setDown 路径。 |
+| D-061 | animatedbuttonbase.cpp:200–205、249–256、330–335、1308、1327 统一判定颜色有效性和透明度，基础边框变化触发布局更新。 |
+
+#### D-059 · P2 · 未选中时漏查仅由主题推导的 Checked 背景
+
+src/animatedwidgets/buttons/animatedbuttonbase.cpp:595–645 已按稀疏键清空 Focus 和组合背景。hasBackgroundFill() 除常态和当前状态外，只主动查询 Hover、Pressed，再遍历显式声明键。src/animatedwidgets/style/styleresolverv2.cpp:1234–1269 收集的键不包含纯推导状态。
+
+使用可选中、未选中且未悬停的 HoverButton，主题设置实色 backgroundColor 和 setCheckedIntensity(0.2)。分别调用 clearBackgroundFill(ButtonState::Hover) 和 clearBackgroundFill(ButtonState::Pressed)。常态透明，悬停和按下均为空。显式系数使第 345–348 行跳过 Checked 的兄弟状态回退，第 672–679、1301–1307 行允许 Checked 使用全局背景。此时 backgroundFill(ButtonState::Checked) 非空，hasBackgroundFill() 却返回 false。选中后仅因查询了当前状态而变为 true。
+
+将 Checked 纳入可独立推导的单态探测，保留稀疏键查询。核对选中前后查询均为真、批量清空后为假。tests/tstthemeresolver.cpp:4445 起现有断言覆盖显式键，可补充无 Checked 声明但解析结果非空的纯数据场景。控件查询入口仍需单独核对。
+
+本轮完成核心实现静态扫描、调用链和断言复核、差异格式检查。复用第二轮交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstbuttonstatecolors 各配置 2/2 通过及 GUI 目标编译结果。未重跑测试。以上反例为源码推演，实际 GUI 行为与独立 demo 构建尚未验证。
+
+### S06 第一轮结论
+
+**待修正。** 基线 `cbadb4d`，include、src、tests 下 27 个变更文件内容指纹 `37ca8fd1`。D-056、D-057 为 P1，D-058 至 D-061 为 P2。S07 待复审通过后启动。
+
+静态核对按钮绑定、角色和状态匹配、实例覆盖、动画目标、布局与绘制入口。完成核心实现静态扫描、回归断言和差异格式检查。复用交付记录中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstbuttonstatecolors 各配置 2/2 通过及受影响 GUI 目标编译结果。本轮未重跑测试。以下反例来自源码推演，GUI 运行行为及独立 demo 构建尚未验证。
+
+### D-056 · P1 · 适配器返回后解引用可能已销毁的主题上下文
+
+src/animatedwidgets/theme/themebinding.cpp:773–774、878–883，include/animatedwidgets/theme/themebinding.h:202。ScopeSnapshot::context 是裸指针。按钮适配器刷新状态时会调用可重写的 updateAnimationTargets()。若派生按钮在该回调中发出信号，直连槽释放独立 ThemeContext 并保留按钮，handleContextDestroyed() 会重绑，旧 snapshot.context 仍指向已释放对象。外层取得 postApplySnapshot 后，在检查上下文变化前再次读取旧管理器。
+
+在构造本轮解析输入时保存原始 ThemeSnapshotPtr，投影与回填均使用同一次捕获。回调返回后只通过存活的上下文处理重绑，避免旧解析结果配上新快照。推演销毁上下文但保留按钮，以及回调内切换主题两条路径。
+
+### D-057 · P1 · 刷新动画目标后继续访问已释放的按钮
+
+src/animatedwidgets/buttons/animatedbuttonbase.cpp:248–250、355–363、724、781–815。refreshButtonState() 末尾调用虚函数 updateAnimationTargets()。派生按钮在该函数中发信号，直连槽销毁按钮。颜色变更使 visualChanged 为真，applyResolvedStyle() 在回调前检查 ownerGuard，返回后仍通过已释放的 Private 访问 m_owner。局部属性重算及外层尺寸 setter 也有回调后的更新操作。
+
+将必要的更新移到可能销毁对象的调用之前，或在下一次访问前用局部弱引用检查。沿调用链核对适配器返回 Destroyed、局部重算和外层 setter 的退出路径。
+
+### D-058 · P2 · 组合边框颜色与宽度命中不同规则
+
+设计稿第 151–160 行规定，仅交互背景采用专用推导顺序。animatedbuttonbase.cpp:56–59 将 borderColor 也列为可推导字段，styleresolverv2.cpp:578–583、421–439 因而先筛选包含当前交互位的多态规则。同层设 Checked+Focus 为红色 3，Focus+Hover 为蓝色 1，Checked+Focus+Hover 下颜色命中蓝色，宽度命中 3，预期红色 3。
+
+边框和可推导文字优先按通用显式子集规则匹配，缺失时再执行相应推导。保留背景专用顺序。tests/tstthemeresolver.cpp:4245–4296 仅有单条 Focus 边框，补双候选、交换声明顺序及颜色与宽度断言。
+
+### D-059 · P2 · 批量清除与查询遗漏焦点和组合背景
+
+animatedbuttonbase.cpp:555–603。以 setBackgroundFill(StateSet, ...) 设置 Checked+Hover 组合背景，随后 clearBackgroundFills() 只写入常态及旧四个单态的空填充。未选中时 hasBackgroundFill() 可返回 false，命中组合后仍显示原填充。Focus 单态亦可复现。
+
+按已声明的稀疏状态键处理背景，保留同键其他属性，区分显式清空和清除覆盖后的继承。查询须考虑未激活的已配置状态。避免展开状态组合全集。
+
+### D-060 · P2 · 程序化按下与拖动时动画目标可能落后于实际状态
+
+animatedbuttonbase.cpp:410、424–440、693–724、1208–1255。可见按钮指定不同的普通和按下背景，动画时长为零，调用继承的 setDown(true) 后触发重绘。Qt 改变按下状态并请求绘制，此路径没有 MouseButtonPress、KeyPress 或 toggled。initPaintOption() 读到 Pressed，但背景仍取上一次动画值。animateClick() 和按住鼠标拖出再拖回也需核对。
+
+在状态变化后确保当前 StateSet 与动画目标一致，覆盖无信号的 setDown 和信号驱动的按下与释放。相同状态的重复绘制不得重启动画或重建解析树。核对普通、按下、恢复三帧的状态和视觉目标。
+
+### D-061 · P2 · 无效边框色被计入布局宽度
+
+animatedbuttonbase.cpp:211、318–323、1199–1201 通过 alpha() 判断基础边框。FilledIconButton 默认没有 normalBorder，resolvedstylev2.cpp:288–289 返回无效 QColor，其 alpha() 仍为 255。此时按 borderWidth 返回边距的自定义 Renderer 在测量时得到默认宽度 1，绘制时无效色已被转换为透明，宽度为 0。切为显式透明边框会改变相同外观的尺寸。
+
+统一基础边框判定，保留 drawsBorder 语义，颜色分支同时判断 isValid() 与透明度。验证无边框、显式透明、可见边框三种布局输入和切换时的 updateGeometry()，保持临时状态宽度独立于稳定布局。
+
 ## S05 复审
 
 ### S05 第四轮结论
@@ -601,6 +675,168 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S06 · 按钮族完整原生接入（第三轮待复审交付）
+
+- **阶段与状态**：S06 · [已通过](#s06-第三轮结论)。以下保留第三轮交付记录。
+- **本轮增量修改范围（仅 2 个代码/测试文件 + 2 个文档文件；未新增文件，未更改公共接口，保留既有工作区其他修改）**：
+  - 按钮基类：`src/animatedwidgets/buttons/animatedbuttonbase.cpp`（`AnimatedButtonBase::hasBackgroundFill()`）。
+  - 非 GUI 回归测试：`tests/tstthemeresolver.cpp`（`v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates()`）。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-059 剩余项修正说明（未选中时漏查仅由主题推导的 `Checked` 背景）**：
+  - **根因**：`HoverButton` 与 `HoverIconButton` 在 `StyleResolverV2::standardButtonBindings()` 中将 `backgroundColor` 的全局语义绑定标记为 `interactiveStatesOnly = true`，`styleresolverv2.cpp` 允许 `Hover`、`Pressed`、`Checked` 三个状态在常态透明且无显式状态声明时直接由全局 `backgroundColor` / `surfaceColor` 与系数推导；但 `AnimatedButtonBase::hasBackgroundFill()` 此前仅主动探测了 `Hover` 与 `Pressed`，而 `declaredStatesForProperty()` 仅收集显式声明状态键，导致可选中且未选中的 `HoverButton` / `HoverIconButton` 在配置 `backgroundColor` + `checkedIntensity` 且清空 `Hover` / `Pressed` 背景后，未选中时 `hasBackgroundFill()` 返回 `false`，选中后才因查询 `currentStyleStates()` 变为 `true`。
+  - **修正方案**：将 `StyleState::Checked` 纳入 `AnimatedButtonBase::hasBackgroundFill()` 的独立可推导单态探测列表（`{StyleState::Hover, StyleState::Pressed, StyleState::Checked}`），同时完整保留 `declaredStatesForProperty(StylePropertyNames::backgroundColor())` 稀疏状态键遍历与 `clearBackgroundFills()` 批量清空逻辑，不枚举状态组合全集、不改动状态优先级和颜色推导公式。
+  - **源码依据**：`src/animatedwidgets/buttons/animatedbuttonbase.cpp`（`AnimatedButtonBase::hasBackgroundFill()`、`AnimatedButtonBase::clearBackgroundFills()`）、`src/animatedwidgets/style/styleresolverv2.cpp`（`tryButtonLegacyAutoChecked()`、`matchInSemanticLayer()`、`collectDeclaredStatesForProperty()`、`standardButtonBindings()`）。
+  - **控件查询入口静态核对与反例推演**：
+    1. *未选中 / 已选中 `HoverButton` 与 `HoverIconButton`*：全局主题设实色 `backgroundColor` 与 `setCheckedIntensity(0.2)`，调用 `clearBackgroundFill(ButtonState::Hover)` 与 `clearBackgroundFill(ButtonState::Pressed)` 后，`Normal`、`Hover`、`Pressed`、`Disabled` 均为空，`declaredStatesForProperty()` 不含 `Checked`；`hasBackgroundFill()` 探测 `StateSet(StyleState::Checked)` 命中由全局背景与 `checkedIntensity` 推导的非空填充，选中前后均稳定返回 `true`。
+    2. *批量清空*：调用 `clearBackgroundFills()` 将常态、`{Hover, Pressed, Checked, Focus, Disabled}`、全部稀疏声明键及已有背景覆盖键写入 `SurfaceFill::none()` 后，`hasBackgroundFill()` 对常态、当前状态、`Hover`/`Pressed`/`Checked` 及稀疏键全部读得空填充，返回 `false`。
+    3. *清除覆盖恢复继承*：移除常态与状态背景覆盖（或调用 `resetThemeOverrides()`）后，`Checked` 恢复从主题推导的非空填充，`hasBackgroundFill()` 恢复返回 `true`；`Focus` 与显式组合状态背景（如 `Checked | Hover`）的稀疏清除与同状态非背景字段保留保持不变。
+- **最小回归断言与双 Qt 验证结果**（基于本轮最终代码执行；复用未失效的第二轮 `tstbuttonstatecolors` 及其他 GUI/插件/应用目标验证结果）：
+  - 新增非 GUI 纯数据断言（`tests/tstthemeresolver.cpp::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates()`）：同时覆盖 `HoverButton` 与 `HoverIconButton` 类型链，在无显式 `Checked` 声明且清空 `Hover`/`Pressed` 覆盖时，验证 `Normal`/`Hover`/`Pressed`/`Disabled` 为空、`declaredStatesForProperty(backgroundColor)` 不含 `Checked`、`backgroundFill(Checked)` 非空且等于 `SurfaceFill::solid(globalBg).withIntensity(0.2)`，并验证批量清空后 `Checked` 变空、移除批量覆盖后恢复主题推导填充。
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：`tstthemeresolver`、`tstbuttontheme`（含重建 `AnimatedWidgetsWidgets`，仅编译不运行）编译链接通过（`exitCode: 0`）；CTest `^tstthemeresolver$` **1/1 Passed**。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：`tstthemeresolver`、`tstbuttontheme`（含重建 `AnimatedWidgetsWidgets`，仅编译不运行）编译链接通过（`exitCode: 0`）；CTest `^tstthemeresolver$` **1/1 Passed**。
+  - **静态检查**：`git diff --check` 通过，无无关重构或接口变更。
+- **待验证事项**：按项目 GUI 验证约定，本轮未新增或运行 GUI / 交互 / 焦点 / 悬停 / 离屏测试；`HoverButton` / `HoverIconButton` 实例上运行期调用 `hasBackgroundFill()` / `clearBackgroundFills()` 及前序记录的 GUI 渲染行为与独立 `demo/` 构建仍记为**待验证**。
+
+### S06 · 按钮族完整原生接入（第二轮待复审交付）
+
+- **阶段与状态**：S06 · 第二轮待修正（源码起始基线 `cbadb4d`；D-056、D-057、D-058、D-060、D-061 通过，D-059 剩余项已在第三轮交付中处理）。
+- **本轮增量修改范围（在第一轮 27 个代码/测试文件基础上新增修改 `src/animatedwidgets/style/internal/resolvedstateplan.h`，总计 28 个代码/测试文件 + 2 个文档文件；保留既有未提交工作区修改 `AGENTS.md`、`demo/`、`docs/AGENT_GUIDE.md`、`docs/api/`、`docs/surface_effects_review.md`、`docs/todo.md`）**：
+  - Theme 绑定层：`src/animatedwidgets/theme/themebinding.cpp`（D-056）。
+  - Style 纯数据层：`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/internal/resolvedstateplan.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`、`src/animatedwidgets/style/styleresolverv2.cpp`（D-058、D-059）。
+  - 按钮基类与 8 个具体按钮：`include/animatedwidgets/buttons/animatedbuttonbase.h`、`src/animatedwidgets/buttons/animatedbuttonbase.cpp`、`src/animatedwidgets/buttons/{filledbutton,fillediconbutton,outlinebutton,outlineiconbutton,borderedbutton,borderediconbutton,hoverbutton,hovericonbutton}.cpp`（D-057、D-059、D-060、D-061）。
+  - 非 GUI 回归测试：`tests/tstthemeresolver.cpp`（D-058、D-059）。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-056 至 D-061 逐项修正说明**：
+  - **D-056（P1 · 适配器返回后解引用可能已销毁的主题上下文）**：
+    - **根因**：`ScopeSnapshot::context` 为裸指针，`ThemeBinding::syncNow()` 在 `m_adapter->applyResolvedStyle()` 返回后、再次读取 `snapshot.context->themeManager().currentSnapshot()` 回填 `m_appliedGlobalSnapshot`，若派生按钮在 `updateAnimationTargets()` 中同步销毁独立 `ThemeContext`（但保留按钮）将发生悬空指针解引用，若回调在同一上下文内切换主题则会导致本轮 `m_lastAppliedStyle` 与新主题快照错配。
+    - **修正方案**：在 `ThemeBinding::syncNow()` 组装 `StyleResolveInputV2` 前一次性捕获不可变 `const ThemeSnapshotPtr capturedGlobalSnapshot`，投影输入与回调后的 `m_appliedGlobalSnapshot` 回填均复用同一次捕获，回调返回后绝不解引用旧 `snapshot.context`；同时基于实时存活的 `postApplySnapshot.context` 读取 `postGlobalRev`，在 `snapshot.dependsOnGlobalTheme && postGlobalRev != currentGlobalRev` 时立刻进入重同步循环。
+    - **源码依据**：`src/animatedwidgets/theme/themebinding.cpp`（`ThemeBinding::syncNow()`）。
+    - **验收反例（静态推演）**：
+      1. 回调销毁独立 `ThemeContext` 但保留按钮：`handleContextDestroyed()` 重绑至新上下文，`postApplySnapshot.context != snapshot.context` 命中（仅指针比较，不解引用旧 `snapshot.context`），本轮已应用状态安全配对 `capturedGlobalSnapshot` 并立即以新上下文重同步。
+      2. 回调在同一存活 `ThemeContext` 上切换新主题：`postGlobalRev != currentGlobalRev` 命中，本轮 `m_lastAppliedStyle` 保持与 `capturedGlobalSnapshot` 配对后立即按新主题重算，不出现样式与快照错配。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 源码调用链静态推演。
+    - **尚未验证**：运行期在派生按钮 `updateAnimationTargets()` 回调中真实销毁独立 `ThemeContext` 的 GUI 场景（按项目约定未运行 GUI 测试）。
+  - **D-057（P1 · 刷新动画目标后继续访问已释放的按钮）**：
+    - **根因**：`refreshButtonState()` 末尾调用可重写虚函数 `updateAnimationTargets()`，若派生按钮在该回调中同步销毁按钮，`Private::applyResolvedStyle()`、`Private::recomputeLocalResolvedStyle()`、外层 setter（`setIconHint()`、`setButtonCornerRadius()`、`setButtonBorderWidth()`、`setButtonIconSpacing()`、`resetThemeOverrides()`、`setStyleRole()`）以及 8 个具体按钮中顺序调用多个 setter 的 `set*Style()` 会在返回后继续访问已释放的 `Private` 或 `this`。
+    - **修正方案**：
+      1. `Private::applyResolvedStyle()` 将 `updateGeometry()` / `update()` 及 `anyChanged` / `immediateRefresh` 局部变量提前至 `refreshButtonState()` 之前，调用 `refreshButtonState()` 后立即检查 `if (!ownerGuard) return AdapterApplyResult::Destroyed;`，不再触碰任何 `this` 成员。
+      2. `Private::recomputeLocalResolvedStyle()` 将 `updateGeometry()` / `update()` 提前至 `refreshButtonState()` 之前，确保 `refreshButtonState()` 为函数尾部最后一步。
+      3. 外层 setter（`setIconHint()`、`setButtonCornerRadius()`、`setButtonBorderWidth()`、`setButtonIconSpacing()`、`resetThemeOverrides()`）统一先执行 `updateGeometry()` / `update()` 再调用 `recomputeLocalResolvedStyle()`；`setStyleRole()`、`resetThemeOverrides()`、`event()` 在可能同步触发信号/回调的入口之后使用 `QPointer<AnimatedButtonBase>` 守卫。
+      4. `AnimatedButtonBase` 新增受保护批处理方法 `applyButtonStateStyle(ButtonState, const ButtonStateStyle&, ButtonStateStyleMask)`（使用命名工厂 `backgroundAndContent()` / `borderAndContent()` / `all()` / `hoverDisabled()`，无连续未命名 `bool` 参数），全部 8 个具体按钮的 `setNormalStyle()` / `setHoverStyle()` / `setPressedStyle()` / `setDisabledStyle()` / `setCheckedStyle()` 在单次 `editExplicitOverrides()` 后仅在末尾调用一次 `recomputeLocalResolvedStyle()`，消除跨 setter 的二次访问窗口。
+    - **源码依据**：`include/animatedwidgets/buttons/animatedbuttonbase.h`、`src/animatedwidgets/buttons/animatedbuttonbase.cpp`、8 个具体按钮 `src/animatedwidgets/buttons/*button.cpp`。
+    - **验收反例（静态推演）**：派生按钮覆写 `updateAnimationTargets()` 并同步 `delete this` 时，`applyResolvedStyle()` 立即返回 `AdapterApplyResult::Destroyed`，`recomputeLocalResolvedStyle()`、尺寸 setter、`set*Style()` 与 `event()` 均直接退出，无悬空成员读写。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 完整调用链静态推演。
+    - **尚未验证**：运行期覆写 `updateAnimationTargets()` 销毁控件的 GUI 动态测试。
+  - **D-058（P2 · 组合边框颜色与宽度命中不同规则）**：
+    - **根因**：`StyleResolverV2::resolvePropertyForStates()` 对全部 `derivableProperties`（含 `borderColor` 与启用 `animateContentColor` 时的 `textColor`）直接进入背景专用的 `matchDerivableInteractive()`，优先筛选含 `Hover` 交互位的多态子集，导致在 `Checked | Focus | Hover` 下同层 `borderColor` 命中 `Focus | Hover` 而非 `Checked | Focus`，与 `borderWidth` 及设计稿第 151–160 行不一致。
+    - **修正方案**：将 `matchDerivableInteractive()` 严格限定为背景属性（`isBackgroundProperty()`：`backgroundColor` / `surfaceColor`），完整保留 S02 背景交互推导顺序；对于非背景属性（含可推导的 `borderColor` 与 `textColor`），统一先按通用显式状态子集优先级（状态数降序 + `Disabled > Pressed > Focus > Error > ReadOnly > Checked > Selected > Hover`）匹配，当前层无显式子集命中时再经公共辅助 `deriveInteractiveFromBase()` 执行既定自动推导。未引入组合状态枚举或全量组合表。
+    - **源码依据**：`src/animatedwidgets/style/styleresolverv2.cpp`（`isBackgroundProperty()`、`deriveInteractiveFromBase()`、`resolvePropertyForStates()`）。
+    - **验收反例**：同层配置 `Checked | Focus`（红边框、线宽 3、金文字）与 `Focus | Hover`（蓝边框、线宽 1.5、青文字），在正反两种声明顺序下查询 `Checked | Focus | Hover`：`borderColor`、`borderWidth`、`textColor` 均一致命中 `Checked | Focus`（红 / 3.0 / 金），`backgroundColor` 保持 S02 专用交互规则命中 `Focus | Hover`，缺省显式 `Hover` 时 `borderColor` / `textColor` 仍按既定系数推导。
+    - **实际验证**：`tests/tstthemeresolver.cpp::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates()` 新增双候选正反声明顺序非 GUI 回归断言，Qt 5.15.2 与 Qt 6.8.3 均实跑 **Passed**。
+    - **尚未验证**：按钮在真实窗口叠加 `Checked | Focus | Hover` 下的运行期视觉描边。
+  - **D-059（P2 · 批量清除与查询遗漏焦点和组合背景）**：
+    - **根因**：`AnimatedButtonBase::clearBackgroundFills()` 与 `hasBackgroundFill()` 仅遍历常态与旧四个单态（`Hover`/`Pressed`/`Checked`/`Disabled`），忽略了 `Focus` 及 `Checked | Hover` 等组合状态键。
+    - **修正方案**：在纯数据层新增 `ResolvedStyleV2::declaredStatesForProperty(const QString& name)` 与 `ResolvedStatePlan::collectDeclaredStatesForProperty()`，直接遍历已编译层与实例覆盖中的实际稀疏状态包收集声明键（零幂集展开）；`hasBackgroundFill()` 检查常态、当前激活状态、`Hover`/`Pressed`（覆盖语义交互态）及全部 `declaredStatesForProperty(backgroundColor)`；`clearBackgroundFills()` 将常态、支持单态、全部 `declaredStatesForProperty(backgroundColor)` 及实例覆盖中已声明背景的状态键写入 `SurfaceFill::none()`，保留同状态下 `borderColor` 等非背景字段，并保持与 `clearBackgroundOverride()` 恢复下层继承的语义边界。
+    - **源码依据**：`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/internal/resolvedstateplan.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`、`src/animatedwidgets/style/styleresolverv2.cpp`、`src/animatedwidgets/buttons/animatedbuttonbase.cpp`。
+    - **验收反例**：配置 `Focus` 与 `Checked | Hover` 背景及同状态 `Checked | Hover` 边框后，未激活状态下 `declaredStatesForProperty(backgroundColor)` 精确返回 `{Focus, Checked|Hover}`（不含未声明组合）；清空背景后常态、`Focus`、`Checked | Hover` 均为空且 `Checked | Hover` 边框保留；移除常态与 `Checked | Hover` 覆盖后立即恢复下层主题 `Checked | Hover` 背景，而 `Focus` 维持清空。
+    - **实际验证**：纯数据稀疏键收集与清除/保留/恢复路径在 `tests/tstthemeresolver.cpp`（Qt 5.15.2 / Qt 6.8.3）实跑 **Passed**；按钮侧调用链经双 Qt 编译与静态推演验证。
+    - **尚未验证**：控件实例上运行期调用 `setBackgroundFill(StateSet, ...)` → `hasBackgroundFill()` → `clearBackgroundFills()` → `resetThemeOverrides()` 的 GUI 行为。
+  - **D-060（P2 · 程序化按下与拖动时动画目标可能落后于实际状态）**：
+    - **根因**：`QAbstractButton::setDown(bool)` 与 `animateClick()` 为非虚实现，仅修改内部按下位并请求重绘而不发出鼠标/键盘事件或 `toggled` 信号；按住鼠标拖出再拖回依赖 `MouseMove` 更新 `State_Sunken`。原有 `event()` 监听未覆盖这些无信号路径，导致绘制时 `initPaintOption()` 读到 `Pressed` 而动画目标仍停留在上一状态。
+    - **修正方案**：在 `AnimatedButtonBase::Private` 记录上次已同步动画目标的状态位掩码 `m_appliedVisualStates` / `m_hasAppliedVisualStates`（在 `refreshButtonState()` 入口更新）；构造函数连接 `QAbstractButton::pressed` 与 `released` 信号；`event()` 新增 `QEvent::MouseMove` 与 `QEvent::Show` 差量同步；`paintEvent()` 在 `preparePaint()` 前执行一次 O(1) 状态位比较（`!m_hasAppliedVisualStates || m_appliedVisualStates != currentStyleStates()`），仅在状态实际变化时调用 `refreshButtonState()`（附 `QPointer` 存活守卫），不重建主题树、不重复解析规则、不重建静态特效，同状态重复绘制零重启动画开销。
+    - **源码依据**：`src/animatedwidgets/buttons/animatedbuttonbase.cpp`（`AnimatedButtonBase()`、`refreshButtonState()`、`paintEvent()`、`event()`）。
+    - **验收反例（静态推演）**：零动画时长可见按钮执行普通帧 → `setDown(true)` 触发重绘（`m_appliedVisualStates` 由 `Normal` 变 `Pressed`，当帧即同步动画目标为按下背景并更新 `m_appliedVisualStates`）→ 再次同态重绘（位掩码相等直接跳过，不重启动画）→ `setDown(false)` / `animateClick()` / 按住拖出拖入 / 按下期间禁用均按最新 `currentStyleStates()` 保持一致。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 事件/绘制路径静态推演。
+    - **尚未验证**：运行期真实 `setDown()`、`animateClick()`、按住拖出再拖回及零时长过渡的 GUI 帧观测。
+  - **D-061（P2 · 无效边框色被计入布局宽度）**：
+    - **根因**：Qt 中无效 `QColor()` 的 `alpha()` 默认为 `255`，原 `syncScalarPropertiesFromStyle()`、`applyResolvedStyle()` 与 `initLayoutOption()` 直接判断 `borderColor().alpha() > 0`，导致默认 `drawsBorder == false` 且 `normalBorder` 无效的按钮（如无主题 `FilledIconButton`）在测量阶段传入 `option.borderWidth = 1.0`，而绘制阶段因透明化退回 `0.0`。
+    - **修正方案**：在 `AnimatedButtonBase::Private` 统一提取 `isVisibleColor(const QColor&)`（`color.isValid() && color.alpha() > 0`）与 `hasBaseBorder(const ResolvedStyleV2&)`（`m_defaults.drawsBorder || isVisibleColor(style.borderColor())`），在 `syncScalarPropertiesFromStyle()`、`applyResolvedStyle()`、`recomputeLocalResolvedStyle()` 与 `initLayoutOption()` 四处统一调用，`initPaintOption()` 同步复用 `isVisibleColor()`；并在 `recomputeLocalResolvedStyle()` 中跟踪 `prevHasBaseBorder != nextHasBaseBorder` 触发 `updateGeometry()`。
+    - **源码依据**：`src/animatedwidgets/buttons/animatedbuttonbase.cpp`（`Private::isVisibleColor()`、`Private::hasBaseBorder()`、`syncScalarPropertiesFromStyle()`、`recomputeLocalResolvedStyle()`、`applyResolvedStyle()`、`initLayoutOption()`、`initPaintOption()`）。
+    - **验收反例（静态推演）**：无主题 `FilledIconButton`（`drawsBorder == false`、`borderColor()` 无效）与显式透明边框在 `initLayoutOption()` 均得到 `borderWidth = 0.0`（测量与绘制完全一致）；`OutlineButton` / `BorderedButton`（`drawsBorder == true`）保留 `borderWidth = m_borderWidth`；仅配置 `Focus` 状态边框不改变基础边框存在性，焦点切换无布局抖动；为 `FilledButton` 启用或清除常态可见边框时 `prevHasBaseBorder != nextHasBaseBorder` 正确触发 `updateGeometry()`。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 测量/绘制入口静态推演。
+    - **尚未验证**：运行期自定义 `ButtonRenderer::contentInsets()` 测量与 `sizeHint()` 像素尺寸核对。
+- **Qt 5 / Qt 6 最终验证结果**（均基于本轮最终代码执行）：
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstbuttonstatecolors` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstbuttonstatecolors)$` **2/2 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含样式编辑器全部插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstbuttonstatecolors` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstbuttonstatecolors)$` **2/2 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含样式编辑器全部插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **静态边界与格式核对**：`AnimatedWidgetsStyle` 零 `Qt::Widgets` / `QWidget` 依赖；`buttons/` 零旧版 `ButtonStateColorUtils` / `ThemeTokens` / `StyleRulePatch` / `StyleSelector` / `RendererSpec` / `LegacyThemeProjection` 引用；`git diff --check` 通过。
+- **待验证事项**：
+  - 上述 D-056、D-057、D-059、D-060、D-061 涉及的真实窗口事件、回调销毁、程序化按下/拖动帧状态、自定义渲染器像素边距测量、按钮组合态视觉渲染及 `tstbuttontheme` 运行期断言，按项目 GUI 验证约定仅完成双 Qt 编译、纯数据非 GUI 回归与静态路径推演，运行期 GUI 行为与独立 `demo/` 构建记为**待验证**。
+
+### S06 · 按钮族完整原生接入（第一轮待复审交付）
+
+- **阶段与状态**：S06 · 第一轮待修正（源码起始基线 `cbadb4d`；覆盖审查问题 D-002、D-003、D-006、D-007、D-010；D-056 至 D-061 已在第二轮交付中处理）。
+- **本轮改动范围（28 个修改文件，无新增文件；保留既有未提交工作区修改 `AGENTS.md`、`demo/`、`docs/AGENT_GUIDE.md`、`docs/api/`、`docs/surface_effects_review.md`、`docs/todo.md`）**：
+  - Style 纯数据层（4）：`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`、`include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`。
+  - Theme 绑定层（2）：`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`。
+  - 按钮基类与绘制选项（3）：`include/animatedwidgets/buttons/buttonpaintoption.h`、`include/animatedwidgets/buttons/animatedbuttonbase.h`、`src/animatedwidgets/buttons/animatedbuttonbase.cpp`。
+  - 8 个具体按钮（16）：`include/animatedwidgets/buttons/{filledbutton,fillediconbutton,outlinebutton,outlineiconbutton,borderedbutton,borderediconbutton,hoverbutton,hovericonbutton}.h` 与对应 `src/animatedwidgets/buttons/*.cpp`。
+  - 非 GUI 回归测试（2）：`tests/tstbuttonstatecolors.cpp`、`tests/tstthemeresolver.cpp`。
+  - 文档（2）：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **八个按钮接入矩阵**：
+
+| 控件 | 类型链 | 默认语义映射（`standardButtonBindings`） | 构造默认值（`ButtonDefaults`） | 几何/图标特有属性 |
+| --- | --- | --- | --- | --- |
+| `FilledButton` | `FilledButton → Button` | `backgroundColor ← accentColor`；圆角/线宽/时长/缓动 ← 全局 | 背景 `#3478f6`、禁用背景 `#e4e7ed`、文字 `#ffffff`、禁用文字 `#9298a2`、圆角 `6`、间距 `6` | `iconHint`、`iconSpacing`、`iconPlacement`、`iconVisible`、`iconRotation*`、`contentAlignment`、`content*Padding` |
+| `FilledIconButton` | `FilledIconButton → FilledButton → Button` | 同 `FilledButton` | 同 `FilledButton`（`supportsIconSpacing = false`） | `iconHint`、`shape`（`Circle` / `RoundedRectangle`）、`cornerRadius` |
+| `OutlineButton` | `OutlineButton → Button` | `borderColor ← accentColor`、`textColor ← accentColor`；圆角/线宽/时长/缓动 ← 全局 | 透明背景、边框 `#3478f6`、禁用边框 `#c8ccd4`、文字 `#3478f6`、禁用文字 `#9298a2`、线宽 `1.0`、圆角 `6`、间距 `6` | 同 `FilledButton` + `borderWidth` |
+| `OutlineIconButton` | `OutlineIconButton → OutlineButton → Button` | 同 `OutlineButton` | 同 `OutlineButton`（`supportsIconSpacing = false`） | `iconHint`、`shape`、`cornerRadius`、`borderWidth` |
+| `BorderedButton` | `BorderedButton → Button` | `backgroundColor ← backgroundColor`、`borderColor ← borderColor`、`textColor ← textColor`；圆角/线宽/时长/缓动 ← 全局 | 背景 `#ffffff`、禁用背景 `#f2f3f5`、边框 `#c8ccd4`、禁用边框 `#e0e2e6`、文字 `#202124`、禁用文字 `#9298a2`、线宽 `1.0`、圆角 `6`、间距 `6` | 同 `OutlineButton` |
+| `BorderedIconButton` | `BorderedIconButton → BorderedButton → Button` | 同 `BorderedButton` | 同 `BorderedButton`（`supportsIconSpacing = false`） | 同 `OutlineIconButton` |
+| `HoverButton` | `HoverButton → Button` | `textColor ← textColor`；`backgroundColor ← backgroundColor/surfaceColor`（`interactiveStatesOnly = true`，仅 `Hover`/`Pressed`/`Checked` 生效，保持 `Normal`/`Focus`/`Disabled` 透明）；圆角/线宽/时长/缓动 ← 全局 | 常态/禁用透明背景、默认悬停背景 `#3478f6`、文字 `#202124`、禁用文字 `#9298a2`、圆角 `6`、间距 `6` | 同 `FilledButton` |
+| `HoverIconButton` | `HoverIconButton → HoverButton → Button` | 同 `HoverButton` | 同 `HoverButton`（`supportsIconSpacing = false`） | `iconHint`、`shape`、`cornerRadius`、内嵌图标旋转（供 `IconLineEdit`） |
+
+- **原有状态与颜色推导逻辑迁移情况**：
+  - 彻底移除 `AnimatedButtonBase` 内固定五状态数组 `std::array<SurfaceFill, 5> m_backgroundFills` 与二次推导方法 `resolveBackgroundFill()`，以及 8 个具体按钮中全部 5 色成员变量、`backgroundForState()` / `borderForState()` / `contentForState()` 与 `ButtonStateColorUtils` 调用（`include/animatedwidgets/buttons/` 与 `src/animatedwidgets/buttons/` 静态扫描零引用 `ButtonStateColorUtils`、`ThemeTokens`、`StyleRulePatch`、`StyleSelector`、`RendererSpec`、`LegacyThemeProjection`）。
+  - `StyleResolverV2` 作为唯一颜色/填充推导引擎：
+    - `SemanticPropertyBinding` 新增 `bool interactiveStatesOnly = false`（参与 `operator==` 与 `ResolvedStatePlan::structurallyEquals()`），使 `HoverButton` / `HoverIconButton` 在 V2 主题下保持常态/焦点/禁用透明、同时悬停/按下/选中态按全局 `backgroundColor`（回落 `surfaceColor`）与双向强度系数或 `AutoDerivationConfig` 推导。
+    - `StyleResolverV2::matchDerivableInteractive()` 补齐非持续非交互子集（如 `Focus` 边框/焦点环）匹配：当其按冲突优先级高于当前交互态（如 `Focus > Hover`）时直接命中，低于交互态（如 `Pressed > Focus`）时在无显式交互态规则的情况下作为回退优先于常态基础推导。
+    - `AnimatedButtonBase` 的 `derivableProperties` 固定包含 `backgroundColor`、`borderColor`，并由 `animateContentColor()` 控制是否将 `textColor` 纳入自动推导（默认关闭时不自动压暗白色文字，但显式状态文字色如 `disabled` / `checked` / `hover` / `focus` 始终直接生效）。
+    - 原有 `ButtonStateColorUtils` 与 `ColorPalette` 按 S00.2 计划保留至 S12 统一清理，不破坏既有 `tstbuttonstatecolors` 单元测试。
+- **`StateSet` 从交互状态到实际绘制的数据流**：
+  - `AnimatedButtonBase::currentStyleStates()` 从 `QStyleOptionButton` 采集 `Disabled`、`Pressed`、`Checked`、`Hover`、`Focus` 位并经 `ResolvedStyleV2::normalizeStates()` 规范化（不枚举组合、不构造组合枚举或全量笛卡尔积表）。
+  - 交互事件（`Enter`/`Leave`/`MouseButton*`/`Key*`/`FocusIn`/`FocusOut`/`EnabledChange`/`PaletteChange`/`StyleChange`/`toggled`）触发 `refreshButtonState()`，直接向不可变按需计划 `d->m_resolvedStyle` 查询当前 `StateSet` 的 `backgroundFill(states)`、`borderColor(states)`、`borderWidth(states)`、`textColor(states)`，驱动 `m_backgroundTransition`、`m_backgroundFillTransition`、`m_borderTransition`、`m_contentTransition` 与 `m_activeBorderWidth`。
+  - `paintEvent()` 仅读取稳定布局输入（`initLayoutOption()` 使用常态 `m_borderWidth` / `m_cornerRadius` / `m_iconSpacing` 供 `contentInsets()` 与 `sizeHint()` 共享）和当前帧视觉快照（`initPaintOption()` 写入 `option.states`、`option.state`、状态感知的 `option.borderWidth` 及四个动画当前值），经 `ButtonStylePainter::draw()` 与 `SurfacePipeline` 完成分层绘制，绘制热路径零样式树解析。
+- **`danger` 角色 `FilledIconButton` 完整优先级追踪**：
+  - 由 `ThemeBinding` 传入 `typeChain = { "FilledIconButton", "FilledButton", "Button" }` 与 `role = "danger"`，在 `StyleResolverV2` 严格按以下自高向低顺序逐属性匹配：
+    1. `InstanceOverride`（实例显式 setter 写入 `ThemeBinding::explicitOverrides()`；`clear*Override()` / `resetThemeOverrides()` 即时回落至下一层）。
+    2. `ScopePatch`（内层 → 外层，遇最近 `Replace` 截断外层作用域与全局主题；同层内 `FilledIconButton.danger > FilledButton.danger > Button.danger > FilledIconButton > FilledButton > Button`）。
+    3. `ThemeRule`（同主题内无视添加顺序，有角色规则先于无角色变体规则：`FilledIconButton.danger > FilledButton.danger > Button.danger > FilledIconButton > FilledButton > Button`，未指定字段逐项继承）。
+    4. `SemanticGlobal`（`backgroundColor ← accentColor`，圆角/线宽/时长/缓动 ← 全局）。
+    5. `WidgetDefault`（`FilledIconButton::buttonDefaults()` 构造常量默认值：背景 `#3478f6`、文字 `#ffffff`、圆角 `6` 等）。
+  - 完整优先级及 `StyleResolveTrace` 来源记录已在 `tstthemeresolver::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates()` 中通过纯非 GUI 断言验证。
+- **实例覆盖、默认值、动画目标与当前视觉值的四层分工**：
+  1. **控件构造默认值**：由各按钮 `buttonDefaults()` 返回纯值 `ButtonDefaults`，在 `initThemeBinding()` 一次性捕获至 `ThemeBinding::m_defaults`，不受后续 setter、主题切换或动画状态污染。
+  2. **用户实例显式覆盖**：仅在 `!isApplyingTheme()` 时由公共 setter 写入 `ThemeBinding::explicitOverrides()`；无主题或有主题下执行单字段修改通过 `ThemeBinding::resolveStyleForCurrentOverrides()`（基于最近成功应用的主题/作用域快照 `m_appliedGlobalSnapshot` / `m_appliedScopeLayers`）纯数据刷新 `m_resolvedStyle`，不触发渲染器工厂重调，也不破坏预检失败回退契约；清除覆盖走 `syncNow(true)` 即时恢复下层有效值。
+  3. **当前解析目标样式**：`AnimatedButtonBase::Private::m_resolvedStyle`（`ResolvedStyleV2`），隐藏控件经 `ThemeScope::apply()` 同步后目标值与动画目标立即可读。
+  4. **当前动画视觉值**：`m_backgroundTransition`、`m_backgroundFillTransition`、`m_borderTransition`、`m_contentTransition` 持有的当前帧插值结果，仅由过渡器推进并供 `initPaintOption()` 读取，永不回写为样式配置或实例覆盖。
+- **Renderer、Glass、VisualEffect 与布局接入情况**：
+  - `Renderer`：保留 `RendererRef` 默认、注册 ID、类型及运行时句柄语义，帧内强引用 `buttonRenderer()`，支持在 `ButtonStylePainter` 统一调度下独立替换各绘制元素。
+  - `Glass` 与 `VisualEffect`：复用 `AnimatedButtonBase` 的 `SurfacePipeline` + `PipelineEffectSync` + `SurfaceEffects`，保持 S03 静态配置、整份覆盖、禁用/继承与稳定顺序；普通交互状态切换仅调用 `refreshButtonState()`，不重建特效实例。
+  - 布局与尺寸：`cornerRadius`、`borderWidth`（基础线宽或基础边框有无变化）、`iconSpacing`、`renderer` 变化时触发 `updateGeometry()`；纯颜色、动画推进或仅状态态边框宽变化不触发无意义布局重算；`iconHint` 接入主题与实例覆盖并同步 `ButtonPaintOption::content.iconHint`。
+- **公开 API 变更与调用方迁移清单**：
+  - `ButtonPaintOption` 新增 `StateSet states`（保留 `ButtonState state`）。
+  - `ResolvedStyleV2` 新增便捷读取 `iconHint(bool fallback = false)`、`iconSpacing(int fallback = 6)`；`SemanticPropertyBinding` 新增 `bool interactiveStatesOnly = false`。
+  - `ThemeBinding` 新增 `setDerivableProperties(const QStringList&)` 与纯数据辅助 `resolveStyleForCurrentOverrides()`。
+  - `AnimatedButtonBase` 新增 `Q_PROPERTY(QEasingCurve::Type easingCurve ...)`、`easingCurve()` / `setEasingCurve()`、`currentStyleStates()`、`resolvedStyle()`、`resolvedBackgroundFill(StateSet)`、`resolvedBorderColor(StateSet)`、`resolvedBorderWidth(StateSet)`、`resolvedContentColor(StateSet)`、`setBackgroundFill(StateSet, const SurfaceFill&)`，以及 `clearBackgroundOverride(StateSet)`、`clearBorderOverride(StateSet)`、`clearContentOverride(StateSet)`、`clearBorderWidthOverride(StateSet)`、`clearEasingCurveOverride()`、`clearIconHintOverride()`、`clearIconSpacingOverride()`；原有 `ButtonState`、`ButtonStateStyle`、`background*`、`border*`、`content*`、`darkerStep`、`animateContentColor` 接口保持兼容，全部已有控件插件、编辑器、示例与测试零破坏直接编译通过。
+- **非 GUI 回归断言与双 Qt 验证结果**：
+  - 新增非 GUI 回归用例：
+    - `tests/tstbuttonstatecolors.cpp::resolverV2ButtonDerivationParityAndHoverSemantics()`：验证 `StyleResolverV2` 按钮推导与 `ButtonStateColorUtils::resolve()` 一致性，及 `HoverButton` 在浅色正系数、深色负系数、零系数下的透明常态与悬停/按下派生语义。
+    - `tests/tstthemeresolver.cpp::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates()`：验证 `danger` 角色 `FilledIconButton` 全链路优先级与 `StyleResolveTrace`、组合状态 `Checked|Hover|Focus` / `Checked|Pressed` / `Hover|Focus` / `Disabled|Checked` 跨属性独立命中、`animateContentColor` 开关语义、`iconHint` / `iconSpacing` / `easingCurve` / 状态 `borderWidth` 与 `StyleDiffV2` 分类，以及 `OutlineIconButton` / `BorderedIconButton` 默认语义映射。
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与运行：`tstthemeresolver`、`tstbuttonstatecolors` 编译通过；CTest `^(tstthemeresolver|tstbuttonstatecolors)$` **2/2 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含 `tststage5plugin` 及全部 12 个分类插件含 `animatedwidgets-styleeditor-buttons`）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与运行：`tstthemeresolver`、`tstbuttonstatecolors` 编译通过；CTest `^(tstthemeresolver|tstbuttonstatecolors)$` **2/2 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：上述全部 GUI / 插件 / 应用目标编译链接通过（`exitCode: 0`）。
+  - 静态边界核对：`AnimatedWidgetsStyle` 零 `Qt::Widgets` 依赖；按钮源码零旧版 `ButtonStateColorUtils` / `ThemeTokens` / `StyleRulePatch` / `StyleSelector` / `RendererSpec` / `LegacyThemeProjection` 引用；`git diff --check` 通过。
+- **待验证事项与后续阶段衔接**：
+  - 8 个具体按钮在真实窗口事件下的组合态视觉绘制、动画过渡中断与重启、焦点环描边、高 DPI 图标布局、特效运行态稳定性与 `tstbuttontheme` 运行期断言，按项目 GUI 验证约定未执行 GUI/离屏运行测试，记为**待验证**；独立 `demo/` 未单独构建。
+  - S06 复审通过后，本阶段采用的“不可变 `Defaults` + `ThemeBinding::resolveStyleForCurrentOverrides()` + 单一 `ResolvedStyleV2` 目标源 + `StateSet` 按需查询 + 分层绘制”模式将作为 S07（输入、选择、弹出及容器控件，含 `CheckBox`、`RadioButton`）与 S08 的参考实现；`ButtonStateColorUtils` 与 `ColorPalette` 留待 S12 随孤立旧文件统一核销。
 
 ### S05 · 作用域、绑定与刷新（第四轮待复审交付）
 
