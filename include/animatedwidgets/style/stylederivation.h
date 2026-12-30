@@ -31,6 +31,7 @@ struct AutoDerivationConfig {
     AutoFallbackPolicy fallbackPolicy = AutoFallbackPolicy::BaseOnly;
 
     static AutoDerivationConfig forButton(int darkerStep = 15, qreal disabledOpacity = 0.45);
+    static AutoDerivationConfig forInput(int hoverDarkerFactor = 110, qreal disabledOpacity = 0.45);
 
     bool operator==(const AutoDerivationConfig& other) const;
     bool operator!=(const AutoDerivationConfig& other) const;

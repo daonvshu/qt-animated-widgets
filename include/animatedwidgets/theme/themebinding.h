@@ -163,6 +163,14 @@ public:
     SyncOutcome editExplicitOverrides(const std::function<void(WidgetStyleData&)>& editor,
                                       bool syncImmediately = false);
 
+    // Properties managed by a composite/parent widget for an internal child widget.
+    // Applied above theme/scope rules for the child without polluting its own explicitOverrides().
+    const WidgetStyleData& hostManagedProperties() const;
+    SyncOutcome setHostManagedProperties(const WidgetStyleData& properties, bool syncImmediately = true);
+    SyncOutcome editHostManagedProperties(const std::function<void(WidgetStyleData&)>& editor,
+                                          bool syncImmediately = true);
+    SyncOutcome clearHostManagedProperties(bool syncImmediately = true);
+
     const GlassFieldOverrides& explicitGlassOverrides() const;
     SyncOutcome editExplicitGlassOverrides(const std::function<void(GlassFieldOverrides&)>& editor,
                                            bool syncImmediately = false);
@@ -187,6 +195,7 @@ public:
     void scheduleDeferredGlassRefresh();
 
     // Synchronously brings this widget up to date (used before sizeHint/show/popup positioning).
+    static ThemeBinding* find(QWidget* widget);
     SyncOutcome ensureCurrentOutcome(bool immediate = true);
     static SyncOutcome ensureCurrentOutcome(QWidget* widget, QWidget* anchor = nullptr, bool immediate = true);
     bool ensureCurrent(bool immediate = true);
@@ -212,6 +221,8 @@ private:
     static QSet<ThemeBinding*>& anchoredBindings();
     ScopeSnapshot captureScopeSnapshot() const;
     bool hasAnyExplicitOverrides() const;
+    bool hasAnyEffectiveOverrides() const;
+    WidgetStyleData effectiveInstanceOverrides() const;
     bool hasAppliedResolvedSnapshot() const;
     void rebindManager(ThemeContext* newContext);
 
@@ -228,6 +239,7 @@ private:
     ThemeSnapshotPtr m_appliedGlobalSnapshot;
     QVector<ScopeLayerV2> m_appliedScopeLayers;
     WidgetStyleData m_explicitOverrides;
+    WidgetStyleData m_hostManagedProperties;
     GlassFieldOverrides m_explicitGlassOverrides;
     ShadowFieldOverrides m_explicitShadowOverrides;
     bool m_hasAppliedStyle = false;

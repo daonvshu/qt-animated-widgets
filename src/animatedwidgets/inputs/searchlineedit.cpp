@@ -6,6 +6,8 @@
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/popups/popupmenurowtype.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/textsearchutils.h"
 
@@ -91,7 +93,7 @@ struct SearchLineEdit::Private {
 };
 
 SearchLineEdit::SearchLineEdit(QWidget* parent)
-    : IconLineEdit(parent)
+    : IconLineEdit(InitMode::Subclassed, parent)
     , d(new Private)
 {
     // 输入内容清空时不再保留旧候选项，等待业务侧重新填充
@@ -100,9 +102,65 @@ SearchLineEdit::SearchLineEdit(QWidget* parent)
             hideSuggestions();
         }
     });
+    initThemeBinding();
 }
 
 SearchLineEdit::~SearchLineEdit() = default;
+
+QStringList SearchLineEdit::themeTypeChain() const {
+    return {
+        QStringLiteral("SearchLineEdit"),
+        QStringLiteral("IconLineEdit"),
+        QStringLiteral("LineEdit"),
+        QStringLiteral("Input")
+    };
+}
+
+void SearchLineEdit::captureInputThemeDefaults(WidgetStyleData& defaults) const {
+    IconLineEdit::captureInputThemeDefaults(defaults);
+    defaults.setProperty(StylePropertyNames::highlightEnabled(), true);
+    defaults.setProperty(StylePropertyNames::highlightColor(), QColor(QStringLiteral("#1778ff")));
+    defaults.setProperty(StylePropertyNames::highlightBold(), true);
+}
+
+void SearchLineEdit::applyInputThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          bool& geometryChanged, bool& visualChanged) {
+    IconLineEdit::applyInputThemeStyle(target, diff, geometryChanged, visualChanged);
+
+    if (diff.categories.testFlag(StyleChangeCategory::Color)
+        || diff.categories.testFlag(StyleChangeCategory::Extras)) {
+        bool highlightChanged = false;
+        const bool nextEnabled = target.hasProperty(StylePropertyNames::highlightEnabled())
+            ? target.property(StylePropertyNames::highlightEnabled()).toBool()
+            : true;
+        if (d->highlightEnabledValue != nextEnabled) {
+            d->highlightEnabledValue = nextEnabled;
+            highlightChanged = true;
+        }
+
+        const QColor nextColor = target.hasProperty(StylePropertyNames::highlightColor())
+            ? target.property(StylePropertyNames::highlightColor()).value<QColor>()
+            : QColor(QStringLiteral("#1778ff"));
+        if (nextColor.isValid() && d->highlightColorValue != nextColor) {
+            d->highlightColorValue = nextColor;
+            highlightChanged = true;
+        }
+
+        const bool nextBold = target.hasProperty(StylePropertyNames::highlightBold())
+            ? target.property(StylePropertyNames::highlightBold()).toBool()
+            : true;
+        if (d->highlightBoldValue != nextBold) {
+            d->highlightBoldValue = nextBold;
+            highlightChanged = true;
+        }
+
+        if (highlightChanged) {
+            visualChanged = true;
+            if (d->popup && d->popup->isVisible())
+                updateSuggestionHighlights();
+        }
+    }
+}
 
 void SearchLineEdit::setSuggestions(const QStringList& suggestions) {
     d->suggestionItems = suggestions;
@@ -196,10 +254,14 @@ bool SearchLineEdit::highlightEnabled() const {
 }
 
 void SearchLineEdit::setHighlightEnabled(bool enabled) {
-    d->highlightEnabledValue = enabled;
-    if (d->popup && d->popup->isVisible()) {
-        rebuildSuggestionModel();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightEnabled(), enabled);
+            },
+            false);
     }
+    recomputeLocalResolvedStyle(true);
 }
 
 QColor SearchLineEdit::highlightColor() const {
@@ -210,10 +272,14 @@ void SearchLineEdit::setHighlightColor(const QColor& color) {
     if (!color.isValid()) {
         return;
     }
-    d->highlightColorValue = color;
-    if (d->popup && d->popup->isVisible()) {
-        rebuildSuggestionModel();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightColor(), color);
+            },
+            false);
     }
+    recomputeLocalResolvedStyle(true);
 }
 
 bool SearchLineEdit::highlightBold() const {
@@ -221,9 +287,25 @@ bool SearchLineEdit::highlightBold() const {
 }
 
 void SearchLineEdit::setHighlightBold(bool bold) {
-    d->highlightBoldValue = bold;
-    if (d->popup && d->popup->isVisible()) {
-        rebuildSuggestionModel();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [bold](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightBold(), bold);
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(true);
+}
+
+void SearchLineEdit::clearHighlightOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) {
+                overrides.clearProperty(StylePropertyNames::highlightEnabled());
+                overrides.clearProperty(StylePropertyNames::highlightColor());
+                overrides.clearProperty(StylePropertyNames::highlightBold());
+            },
+            true);
     }
 }
 
@@ -424,6 +506,43 @@ void SearchLineEdit::rebuildSuggestionModel() {
             }
         }
         d->suggestionModel->appendRow(item);
+    }
+}
+
+void SearchLineEdit::updateSuggestionHighlights() {
+    if (!d->suggestionModel) {
+        return;
+    }
+
+    const QPointer<SearchLineEdit> selfGuard(this);
+    const QPointer<PopupMenu> popupGuard(d->popup);
+    const QPointer<QStandardItemModel> modelGuard(d->suggestionModel);
+
+    const QString query = text().trimmed();
+    const int rows = modelGuard->rowCount();
+    for (int row = 0; row < rows; ++row) {
+        if (!selfGuard || !modelGuard || d->suggestionModel != modelGuard)
+            return;
+        QStandardItem* item = modelGuard->item(row, 0);
+        if (!item)
+            continue;
+
+        QVariant nextHighlight;
+        if (d->highlightEnabledValue && !query.isEmpty()) {
+            bool matched = false;
+            const QString html = TextSearchUtils::searchAndHighlight(
+                item->text(), query, d->highlightColorValue, d->highlightBoldValue, &matched);
+            if (matched)
+                nextHighlight = html;
+        }
+
+        if (item->data(PopupMenuItem::HighlightRole) != nextHighlight) {
+            item->setData(nextHighlight, PopupMenuItem::HighlightRole);
+            if (!selfGuard || !modelGuard || d->suggestionModel != modelGuard
+                || (popupGuard && d->popup != popupGuard)) {
+                return;
+            }
+        }
     }
 }
 

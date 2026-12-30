@@ -73,7 +73,22 @@ public:
             || name == StylePropertyNames::borderColor()
             || name == StylePropertyNames::successColor()
             || name == StylePropertyNames::warningColor()
-            || name == StylePropertyNames::errorColor()) {
+            || name == StylePropertyNames::errorColor()
+            || name == StylePropertyNames::leadingIconColor()
+            || name == StylePropertyNames::leadingIconHoverColor()
+            || name == StylePropertyNames::leadingIconPressedColor()
+            || name == StylePropertyNames::leadingIconDisabledColor()
+            || name == StylePropertyNames::leadingIconHoverBackground()
+            || name == StylePropertyNames::leadingIconPressedBackground()
+            || name == StylePropertyNames::leadingIconDisabledBackground()
+            || name == StylePropertyNames::trailingIconColor()
+            || name == StylePropertyNames::trailingIconHoverColor()
+            || name == StylePropertyNames::trailingIconPressedColor()
+            || name == StylePropertyNames::trailingIconDisabledColor()
+            || name == StylePropertyNames::trailingIconHoverBackground()
+            || name == StylePropertyNames::trailingIconPressedBackground()
+            || name == StylePropertyNames::trailingIconDisabledBackground()
+            || name == StylePropertyNames::highlightColor()) {
             return BuiltInPropertyKind::ColorOnly;
         }
         if (name == StylePropertyNames::hoverIntensity()
@@ -87,13 +102,19 @@ public:
             return BuiltInPropertyKind::NonNegativeReal;
         if (name == StylePropertyNames::cornerRadius()
             || name == StylePropertyNames::animationDuration()
-            || name == StylePropertyNames::iconSpacing()) {
+            || name == StylePropertyNames::iconSpacing()
+            || name == StylePropertyNames::contentPadding()) {
             return BuiltInPropertyKind::NonNegativeInt;
         }
         if (name == StylePropertyNames::easingCurve())
             return BuiltInPropertyKind::EasingCurve;
-        if (name == StylePropertyNames::iconHint())
+        if (name == StylePropertyNames::iconHint()
+            || name == StylePropertyNames::leadingIconHint()
+            || name == StylePropertyNames::trailingIconHint()
+            || name == StylePropertyNames::highlightEnabled()
+            || name == StylePropertyNames::highlightBold()) {
             return BuiltInPropertyKind::BoolOnly;
+        }
         return BuiltInPropertyKind::None;
     }
 
@@ -631,6 +652,78 @@ public:
         return result;
     }
 
+    static LayerLookupResult matchSemanticBinding(const ThemeSnapshot& snapshot,
+                                                  const SemanticPropertyBinding& binding,
+                                                  StateSet effectiveStates,
+                                                  bool derivable,
+                                                  StyleSourceLayer layer,
+                                                  const DerivationCoefficients& coefficients,
+                                                  const AutoDerivationConfig& autoConfig) {
+        if (binding.interactiveStatesOnly) {
+            constexpr StateSet kActiveFillMask =
+                StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
+            if (!effectiveStates.containsAny(kActiveFillMask)
+                || effectiveStates.contains(StyleState::Disabled)) {
+                return {};
+            }
+        }
+
+        if (!binding.requiredStates.isEmpty()) {
+            if (!effectiveStates.containsAll(binding.requiredStates)
+                || effectiveStates.containsAny(binding.excludedStates)) {
+                return {};
+            }
+
+            auto tryStateScopedProp = [&](const QString& globalProp) -> LayerLookupResult {
+                LayerLookupResult hit = matchInPropertyMaps(snapshot.globalProperties(),
+                                                            snapshot.globalStateProperties(),
+                                                            globalProp,
+                                                            effectiveStates,
+                                                            false,
+                                                            binding.wrapColorAsFill,
+                                                            layer,
+                                                            coefficients,
+                                                            autoConfig);
+                if (hit.found)
+                    hit.matchedStates = hit.matchedStates | binding.requiredStates;
+                return hit;
+            };
+
+            LayerLookupResult primary = tryStateScopedProp(binding.globalProperty);
+            if (primary.found || binding.fallbackGlobalProperty.isEmpty())
+                return primary;
+            return tryStateScopedProp(binding.fallbackGlobalProperty);
+        }
+
+        // When excludedStates matches, check explicit global state bags only without falling back to base.
+        static const QVariantMap kEmptyBase;
+        const bool skipBase = effectiveStates.containsAny(binding.excludedStates);
+        const QVariantMap& baseMap = skipBase ? kEmptyBase : snapshot.globalProperties();
+        const bool allowDerive = derivable && !skipBase;
+
+        LayerLookupResult primary = matchInPropertyMaps(baseMap,
+                                                        snapshot.globalStateProperties(),
+                                                        binding.globalProperty,
+                                                        effectiveStates,
+                                                        allowDerive,
+                                                        binding.wrapColorAsFill,
+                                                        layer,
+                                                        coefficients,
+                                                        autoConfig);
+        if (primary.found || binding.fallbackGlobalProperty.isEmpty())
+            return primary;
+
+        return matchInPropertyMaps(baseMap,
+                                   snapshot.globalStateProperties(),
+                                   binding.fallbackGlobalProperty,
+                                   effectiveStates,
+                                   allowDerive,
+                                   binding.wrapColorAsFill,
+                                   layer,
+                                   coefficients,
+                                   autoConfig);
+    }
+
     static LayerLookupResult lookupInCandidate(const CompiledCandidateLayer& candidate,
                                                const QString& widgetProperty,
                                                StateSet effectiveStates,
@@ -654,48 +747,33 @@ public:
         if (!snapshot)
             return {};
 
-        const SemanticPropertyBinding* binding = findSemanticBinding(bindings, widgetProperty);
-        if (!binding) {
-            if (!isDirectGlobalCoefficient(widgetProperty))
-                return {};
-            return matchInPropertyMaps(snapshot->globalProperties(),
-                                       snapshot->globalStateProperties(),
-                                       widgetProperty,
-                                       effectiveStates,
-                                       false,
-                                       false,
-                                       candidate.layer,
-                                       coefficients,
-                                       autoConfig);
+        bool hasAnyBinding = false;
+        LayerLookupResult best;
+        for (const SemanticPropertyBinding& binding : bindings) {
+            if (binding.widgetProperty != widgetProperty)
+                continue;
+            hasAnyBinding = true;
+
+            const LayerLookupResult hit = matchSemanticBinding(
+                *snapshot, binding, effectiveStates, derivable, candidate.layer, coefficients, autoConfig);
+            if (!hit.found)
+                continue;
+
+            if (!best.found || isHigherCandidateState(hit.matchedStates, best.matchedStates))
+                best = hit;
         }
 
-        if (binding->interactiveStatesOnly) {
-            constexpr StateSet kActiveFillMask =
-                StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
-            if (!effectiveStates.containsAny(kActiveFillMask)
-                || effectiveStates.contains(StyleState::Disabled)) {
-                return {};
-            }
-        }
+        if (hasAnyBinding)
+            return best;
 
-        LayerLookupResult primary = matchInPropertyMaps(snapshot->globalProperties(),
-                                                        snapshot->globalStateProperties(),
-                                                        binding->globalProperty,
-                                                        effectiveStates,
-                                                        derivable,
-                                                        binding->wrapColorAsFill,
-                                                        candidate.layer,
-                                                        coefficients,
-                                                        autoConfig);
-        if (primary.found || binding->fallbackGlobalProperty.isEmpty())
-            return primary;
-
+        if (!isDirectGlobalCoefficient(widgetProperty))
+            return {};
         return matchInPropertyMaps(snapshot->globalProperties(),
                                    snapshot->globalStateProperties(),
-                                   binding->fallbackGlobalProperty,
+                                   widgetProperty,
                                    effectiveStates,
-                                   derivable,
-                                   binding->wrapColorAsFill,
+                                   false,
+                                   false,
                                    candidate.layer,
                                    coefficients,
                                    autoConfig);
@@ -1219,7 +1297,7 @@ QSet<QString> ResolvedStatePlan::collectDeclaredStateProperties() const {
                         break;
                     }
                 }
-                if (derivableProperties.contains(binding.widgetProperty)
+                if ((!binding.requiredStates.isEmpty() || derivableProperties.contains(binding.widgetProperty))
                     && (snapshot->hasGlobalProperty(binding.globalProperty)
                         || (!binding.fallbackGlobalProperty.isEmpty()
                             && snapshot->hasGlobalProperty(binding.fallbackGlobalProperty)))) {
@@ -1242,7 +1320,6 @@ QVector<StateSet> ResolvedStatePlan::collectDeclaredStatesForProperty(const QStr
         declared.append(normalized);
     };
 
-    const SemanticPropertyBinding* binding = ResolverV2Helpers::findSemanticBinding(semanticBindings, propName);
     for (const CompiledCandidateLayer& candidate : candidates) {
         if (const WidgetStyleData* rule = candidate.widgetRule()) {
             const auto& bags = rule->stateProperties();
@@ -1250,22 +1327,32 @@ QVector<StateSet> ResolvedStatePlan::collectDeclaredStatesForProperty(const QStr
                 if (it.value().hasProperty(propName))
                     addNormalized(it.key());
             }
-        } else if (const ThemeSnapshot* snapshot = candidate.globalSnapshot(); snapshot && binding) {
+        } else if (const ThemeSnapshot* snapshot = candidate.globalSnapshot()) {
             const auto& globalBags = snapshot->globalStateProperties();
-            for (auto it = globalBags.constBegin(); it != globalBags.constEnd(); ++it) {
-                if (!it.value().hasProperty(binding->globalProperty)
-                    && (binding->fallbackGlobalProperty.isEmpty()
-                        || !it.value().hasProperty(binding->fallbackGlobalProperty))) {
+            for (const SemanticPropertyBinding& binding : semanticBindings) {
+                if (binding.widgetProperty != propName)
                     continue;
+                if (!binding.requiredStates.isEmpty()
+                    && (snapshot->hasGlobalProperty(binding.globalProperty)
+                        || (!binding.fallbackGlobalProperty.isEmpty()
+                            && snapshot->hasGlobalProperty(binding.fallbackGlobalProperty)))) {
+                    addNormalized(binding.requiredStates);
                 }
-                if (binding->interactiveStatesOnly) {
-                    constexpr StateSet kActiveFillMask =
-                        StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
-                    const StateSet norm = ResolvedStyleV2::normalizeStates(it.key(), supportedStates);
-                    if (!norm.containsAny(kActiveFillMask) || norm.contains(StyleState::Disabled))
+                for (auto it = globalBags.constBegin(); it != globalBags.constEnd(); ++it) {
+                    if (!it.value().hasProperty(binding.globalProperty)
+                        && (binding.fallbackGlobalProperty.isEmpty()
+                            || !it.value().hasProperty(binding.fallbackGlobalProperty))) {
                         continue;
+                    }
+                    if (binding.interactiveStatesOnly) {
+                        constexpr StateSet kActiveFillMask =
+                            StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
+                        const StateSet norm = ResolvedStyleV2::normalizeStates(it.key(), supportedStates);
+                        if (!norm.containsAny(kActiveFillMask) || norm.contains(StyleState::Disabled))
+                            continue;
+                    }
+                    addNormalized(it.key() | binding.requiredStates);
                 }
-                addNormalized(it.key());
             }
         }
     }
@@ -1308,6 +1395,24 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardButtonBindings(const Q
     }
 
     return bindings;
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardInputBindings(const QString&) {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::backgroundColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false, false, {},
+         StateSet(StyleState::Focus) | StyleState::Error | StyleState::Disabled},
+        {StylePropertyNames::borderColor(), StylePropertyNames::accentColor(), {}, false, false,
+         StateSet(StyleState::Focus), {}},
+        {StylePropertyNames::borderColor(), StylePropertyNames::errorColor(), {}, false, false,
+         StateSet(StyleState::Error), StateSet(StyleState::Disabled)},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {},
+         StateSet(StyleState::Disabled)},
+        {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}},
+        {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false, false, {}, {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}},
+        {StylePropertyNames::easingCurve(), StylePropertyNames::easingCurve(), {}, false, false, {}, {}}
+    };
 }
 
 QVector<StyleValidationError> StyleResolverV2::validateSnapshot(
@@ -1391,8 +1496,11 @@ StyleResolveResultV2 StyleResolverV2::resolve(const StyleResolveInputV2& input) 
         plan->derivableProperties.insert(prop);
     for (const QString& prop : input.stateProperties)
         statePropertySet.insert(prop);
-    for (const SemanticPropertyBinding& binding : input.semanticBindings)
+    for (const SemanticPropertyBinding& binding : input.semanticBindings) {
         basePropertySet.insert(binding.widgetProperty);
+        if (!binding.requiredStates.isEmpty())
+            statePropertySet.insert(binding.widgetProperty);
+    }
 
     for (const CompiledCandidateLayer& candidate : plan->candidates) {
         if (const WidgetStyleData* rule = candidate.widgetRule()) {

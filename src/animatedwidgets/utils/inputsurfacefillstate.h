@@ -37,8 +37,10 @@ public:
     bool setFill(State state, const SurfaceFill& fill);
 
     void setAnimationDuration(int duration);
+    void setEasingCurve(QEasingCurve::Type curve);
     SurfaceFill resolve(bool enabled, bool hasError, bool focused, bool hovered) const;
     void refresh(bool enabled, bool hasError, bool focused, bool hovered, bool immediate = false);
+    void setTargetFill(const SurfaceFill& fill, bool immediate = false);
     void paint(QPainter& painter, const QRectF& rect, qreal cornerRadius);
     void paint(QPainter& painter, const QPainterPath& shapePath, const QRectF& bounds);
 

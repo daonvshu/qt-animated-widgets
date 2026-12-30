@@ -719,7 +719,7 @@ void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
     QCOMPARE(textEdit.cornerRadius(), 15);
     QCOMPARE(textBrowser.cornerRadius(), 15);
 
-    QCOMPARE(lineEdit.borderWidth(), 2);
+    QCOMPARE(lineEdit.borderWidth(), qreal(2.0));
     QCOMPARE(plainEdit.borderWidth(), 2);
     QCOMPARE(textEdit.borderWidth(), 2);
     QCOMPARE(textBrowser.borderWidth(), 2);

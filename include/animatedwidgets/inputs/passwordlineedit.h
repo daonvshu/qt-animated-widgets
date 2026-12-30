@@ -32,6 +32,7 @@ public:
     void setAutoHideDuration(int duration);
 
 protected:
+    QStringList themeTypeChain() const override;
     bool event(QEvent* event) override;
 
 private:

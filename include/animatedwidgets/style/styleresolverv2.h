@@ -25,13 +25,20 @@ struct SemanticPropertyBinding {
     bool wrapColorAsFill = false;
     // When true, matches only active Hover/Pressed/Checked states (keeping Normal/Focus/Disabled at widget default).
     bool interactiveStatesOnly = false;
+    // Non-empty: binds this global property as a state-scoped semantic candidate (e.g. Focus -> accentColor).
+    StateSet requiredStates;
+    // Non-empty: suppresses base-property fallback when effectiveStates contains any of these states,
+    // allowing explicit globalStateProperties or lower-layer widget defaults to remain visible.
+    StateSet excludedStates;
 
     bool operator==(const SemanticPropertyBinding& other) const {
         return widgetProperty == other.widgetProperty
             && globalProperty == other.globalProperty
             && fallbackGlobalProperty == other.fallbackGlobalProperty
             && wrapColorAsFill == other.wrapColorAsFill
-            && interactiveStatesOnly == other.interactiveStatesOnly;
+            && interactiveStatesOnly == other.interactiveStatesOnly
+            && requiredStates == other.requiredStates
+            && excludedStates == other.excludedStates;
     }
 
     bool operator!=(const SemanticPropertyBinding& other) const {
@@ -106,6 +113,8 @@ public:
 
     // Built-in semantic global bindings for standard button variants.
     static QVector<SemanticPropertyBinding> standardButtonBindings(const QString& buttonType);
+    // Built-in semantic global bindings for standard input controls.
+    static QVector<SemanticPropertyBinding> standardInputBindings(const QString& inputType = {});
 };
 
 } // namespace animatedwidgets

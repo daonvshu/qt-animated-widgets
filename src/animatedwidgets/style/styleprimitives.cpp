@@ -135,5 +135,25 @@ QString StylePropertyNames::checkedIntensity() { return QStringLiteral("checkedI
 QString StylePropertyNames::disabledOpacity() { return QStringLiteral("disabledOpacity"); }
 QString StylePropertyNames::iconHint() { return QStringLiteral("iconHint"); }
 QString StylePropertyNames::iconSpacing() { return QStringLiteral("iconSpacing"); }
+QString StylePropertyNames::contentPadding() { return QStringLiteral("contentPadding"); }
+QString StylePropertyNames::leadingIconHint() { return QStringLiteral("leadingIconHint"); }
+QString StylePropertyNames::trailingIconHint() { return QStringLiteral("trailingIconHint"); }
+QString StylePropertyNames::leadingIconColor() { return QStringLiteral("leadingIconColor"); }
+QString StylePropertyNames::leadingIconHoverColor() { return QStringLiteral("leadingIconHoverColor"); }
+QString StylePropertyNames::leadingIconPressedColor() { return QStringLiteral("leadingIconPressedColor"); }
+QString StylePropertyNames::leadingIconDisabledColor() { return QStringLiteral("leadingIconDisabledColor"); }
+QString StylePropertyNames::leadingIconHoverBackground() { return QStringLiteral("leadingIconHoverBackground"); }
+QString StylePropertyNames::leadingIconPressedBackground() { return QStringLiteral("leadingIconPressedBackground"); }
+QString StylePropertyNames::leadingIconDisabledBackground() { return QStringLiteral("leadingIconDisabledBackground"); }
+QString StylePropertyNames::trailingIconColor() { return QStringLiteral("trailingIconColor"); }
+QString StylePropertyNames::trailingIconHoverColor() { return QStringLiteral("trailingIconHoverColor"); }
+QString StylePropertyNames::trailingIconPressedColor() { return QStringLiteral("trailingIconPressedColor"); }
+QString StylePropertyNames::trailingIconDisabledColor() { return QStringLiteral("trailingIconDisabledColor"); }
+QString StylePropertyNames::trailingIconHoverBackground() { return QStringLiteral("trailingIconHoverBackground"); }
+QString StylePropertyNames::trailingIconPressedBackground() { return QStringLiteral("trailingIconPressedBackground"); }
+QString StylePropertyNames::trailingIconDisabledBackground() { return QStringLiteral("trailingIconDisabledBackground"); }
+QString StylePropertyNames::highlightEnabled() { return QStringLiteral("highlightEnabled"); }
+QString StylePropertyNames::highlightColor() { return QStringLiteral("highlightColor"); }
+QString StylePropertyNames::highlightBold() { return QStringLiteral("highlightBold"); }
 
 } // namespace animatedwidgets

@@ -2,20 +2,26 @@
 
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
+#include <QEasingCurve>
 #include <QLineEdit>
 #include <QMargins>
 #include <QScopedPointer>
 #include <QSharedPointer>
 #include <QString>
+#include <QStringList>
 
 namespace animatedwidgets {
 
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
+class WidgetStyleData;
+struct ResolvedStyleV2;
+struct StyleDiffV2;
 
 class LineEdit : public QLineEdit {
     Q_OBJECT
@@ -33,11 +39,12 @@ class LineEdit : public QLineEdit {
     Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
     Q_PROPERTY(QColor disabledTextColor READ disabledTextColor WRITE setDisabledTextColor)
-    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
 
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
@@ -55,11 +62,27 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedTextColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setTextColor(StateSet states, const QColor& color);
 
     void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearTextOverride(StateSet states = {});
     void clearCornerRadiusOverride();
-    void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
     void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -104,8 +127,8 @@ public:
     QColor disabledTextColor() const;
     void setDisabledTextColor(const QColor& color);
 
-    int borderWidth() const;
-    void setBorderWidth(int width);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
     int cornerRadius() const;
@@ -114,6 +137,8 @@ public:
     void setContentPadding(int padding);
     int animationDuration() const;
     virtual void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    virtual void setEasingCurve(QEasingCurve::Type curve);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -122,6 +147,23 @@ signals:
     void hasErrorChanged(bool error);
 
 protected:
+    enum class InitMode {
+        Standalone,
+        Subclassed
+    };
+
+    explicit LineEdit(InitMode initMode, QWidget* parent = nullptr);
+
+    void initThemeBinding();
+    bool isApplyingTheme() const;
+    ThemeBinding* mutableThemeBinding() const;
+    void recomputeLocalResolvedStyle(bool immediate = false);
+
+    virtual QStringList themeTypeChain() const;
+    virtual void captureInputThemeDefaults(WidgetStyleData& defaults) const;
+    virtual void applyInputThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                      bool& geometryChanged, bool& visualChanged);
+
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     // Call the base implementation first. Both measurement and painting use these layout inputs.
@@ -136,8 +178,6 @@ protected:
     virtual void onThemeGlassChanged();
 
 private:
-    QColor targetBorderColor() const;
-    QColor targetBackgroundColor() const;
     void updateTextPalette();
     struct Private;
     QScopedPointer<Private> d;

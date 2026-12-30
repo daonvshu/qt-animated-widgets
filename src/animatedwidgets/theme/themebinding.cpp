@@ -431,7 +431,7 @@ ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
         projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
         input.scopes.append(std::move(projectedLayer));
     }
-    input.instanceOverrides = m_explicitOverrides;
+    input.instanceOverrides = effectiveInstanceOverrides();
     input.autoDerivation = m_spec.autoDerivation;
     ThemeContext* ctx = context();
     input.effectSchemas = ctx ? &ctx->effectSchemas() : nullptr;
@@ -478,6 +478,52 @@ ThemeBinding::SyncOutcome ThemeBinding::editExplicitOverrides(
     if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
         scheduleDeferredGlassRefresh();
     return outcome;
+}
+
+const WidgetStyleData& ThemeBinding::hostManagedProperties() const {
+    return m_hostManagedProperties;
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::setHostManagedProperties(
+    const WidgetStyleData& properties, bool syncImmediately) {
+    if (m_hostManagedProperties == properties) {
+        if (!syncImmediately || (!m_localDirty && hasAppliedResolvedSnapshot()))
+            return SyncOutcome::Unchanged;
+    }
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    m_hostManagedProperties = properties.detachedCopy();
+    m_explicitRestoreRequested = true;
+    markLocalDirty();
+    if (!syncImmediately)
+        return SyncOutcome::Deferred;
+
+    const SyncOutcome outcome = syncNow(true);
+    if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
+        scheduleDeferredGlassRefresh();
+    return outcome;
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::editHostManagedProperties(
+    const std::function<void(WidgetStyleData&)>& editor, bool syncImmediately) {
+    if (!editor)
+        return SyncOutcome::Unchanged;
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    WidgetStyleData next = m_hostManagedProperties.detachedCopy();
+    editor(next);
+    if (!selfGuard || !widgetGuard)
+        return SyncOutcome::Destroyed;
+
+    return setHostManagedProperties(next, syncImmediately);
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::clearHostManagedProperties(bool syncImmediately) {
+    if (m_hostManagedProperties.isEmpty())
+        return SyncOutcome::Unchanged;
+    return setHostManagedProperties(WidgetStyleData{}, syncImmediately);
 }
 
 const GlassFieldOverrides& ThemeBinding::explicitGlassOverrides() const {
@@ -557,6 +603,37 @@ void ThemeBinding::resetExplicitOverrides() {
 bool ThemeBinding::hasAnyExplicitOverrides() const {
     return !m_explicitOverrides.isEmpty() || !m_explicitGlassOverrides.isEmpty()
         || !m_explicitShadowOverrides.isEmpty();
+}
+
+bool ThemeBinding::hasAnyEffectiveOverrides() const {
+    return hasAnyExplicitOverrides() || !m_hostManagedProperties.isEmpty();
+}
+
+WidgetStyleData ThemeBinding::effectiveInstanceOverrides() const {
+    if (m_hostManagedProperties.isEmpty())
+        return m_explicitOverrides;
+    if (m_explicitOverrides.isEmpty())
+        return m_hostManagedProperties;
+
+    // Host-managed properties apply above theme/scope rules for internal child widgets,
+    // while direct user overrides on the child widget still take highest precedence.
+    WidgetStyleData merged = m_hostManagedProperties.detachedCopy();
+    for (auto it = m_explicitOverrides.baseProperties().constBegin();
+         it != m_explicitOverrides.baseProperties().constEnd(); ++it) {
+        merged.setProperty(it.key(), it.value());
+    }
+    for (auto it = m_explicitOverrides.stateProperties().constBegin();
+         it != m_explicitOverrides.stateProperties().constEnd(); ++it) {
+        for (auto propIt = it.value().properties.constBegin();
+             propIt != it.value().properties.constEnd(); ++propIt) {
+            merged.setStateProperty(it.key(), propIt.key(), propIt.value());
+        }
+    }
+    for (const EffectStyleData& fx : m_explicitOverrides.effects())
+        merged.setEffect(fx);
+    if (m_explicitOverrides.hasRenderer())
+        merged.setRenderer(*m_explicitOverrides.renderer());
+    return merged;
 }
 
 bool ThemeBinding::hasAppliedResolvedSnapshot() const {
@@ -685,6 +762,12 @@ void ThemeBinding::handleContextDestroyed(ThemeContext* dyingContext) {
         refreshContextBinding();
 }
 
+ThemeBinding* ThemeBinding::find(QWidget* widget) {
+    if (!widget)
+        return nullptr;
+    return widget->findChild<ThemeBinding*>(QString(), Qt::FindDirectChildrenOnly);
+}
+
 ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(bool immediate) {
     if (!m_widget || !m_adapter)
         return SyncOutcome::Destroyed;
@@ -701,9 +784,7 @@ ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(bool immediate) {
 }
 
 ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(QWidget* widget, QWidget* anchor, bool immediate) {
-    if (!widget)
-        return SyncOutcome::Unchanged;
-    ThemeBinding* binding = widget->findChild<ThemeBinding*>(QString(), Qt::FindDirectChildrenOnly);
+    ThemeBinding* binding = find(widget);
     if (!binding)
         return SyncOutcome::Unchanged;
     if (anchor)
@@ -748,9 +829,9 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             snapshot.context ? snapshot.context->themeManager().revision() : 0;
         const quint64 currentPipelineTopology = m_adapter->pipelineTopologyVersion();
 
-        // Unthemed mode preserves direct setter values until a theme, scope, or explicit restore activates.
+        // Unthemed mode preserves direct setter values until a theme, scope, host-managed set, or explicit restore activates.
         const bool activeThemeOrScope = snapshot.effectiveTheme || snapshot.hasActiveScopePatches;
-        if (!activeThemeOrScope && !m_hasAppliedStyle && !m_explicitRestoreRequested) {
+        if (!activeThemeOrScope && !m_hasAppliedStyle && !m_explicitRestoreRequested && m_hostManagedProperties.isEmpty()) {
             m_appliedGlobalRevision = currentGlobalRev;
             m_appliedScopeHash = snapshot.scopeHash;
             m_appliedContext = snapshot.context;
@@ -785,7 +866,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
             input.scopes.append(std::move(projectedLayer));
         }
-        input.instanceOverrides = m_explicitOverrides;
+        input.instanceOverrides = effectiveInstanceOverrides();
         input.autoDerivation = m_spec.autoDerivation;
         input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
         input.defaultGlass = m_defaults.glass;
@@ -890,7 +971,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
                 m_lastAppliedStyle = resolved.style;
                 m_appliedGlobalSnapshot = capturedGlobalSnapshot;
                 m_appliedScopeLayers = snapshot.layers;
-                m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
+                m_hasAppliedStyle = activeThemeOrScope || hasAnyEffectiveOverrides();
                 m_forceFullSyncNextPass = true;
             }
             continue;
@@ -899,7 +980,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         m_lastAppliedStyle = resolved.style;
         m_appliedGlobalSnapshot = capturedGlobalSnapshot;
         m_appliedScopeLayers = snapshot.layers;
-        m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
+        m_hasAppliedStyle = activeThemeOrScope || hasAnyEffectiveOverrides();
         m_appliedGlobalRevision = currentGlobalRev;
         m_appliedScopeHash = snapshot.scopeHash;
         m_appliedContext = snapshot.context;

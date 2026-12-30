@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/inputs/inputlayoutoption.h"
 #include "animatedwidgets/inputs/inputstate.h"
+#include "animatedwidgets/style/styleprimitives.h"
 
 #include <QColor>
 #include <QLineF>
@@ -21,6 +22,7 @@ struct InputPaintOption : InputLayoutOption {
     // Widget and style margins are already removed. Overlays can use the space reserved by contentInsets.
     QRectF contentRect;
     InputState state = InputState::Normal;
+    StateSet states;
     InputSurfaceOptions surface;
     QMarginsF contentInsets;
     // Populated for composite inputs when internal slot dividers are visible.

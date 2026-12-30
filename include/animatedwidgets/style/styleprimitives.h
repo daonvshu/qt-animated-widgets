@@ -174,6 +174,26 @@ public:
     static QString disabledOpacity();
     static QString iconHint();
     static QString iconSpacing();
+    static QString contentPadding();
+    static QString leadingIconHint();
+    static QString trailingIconHint();
+    static QString leadingIconColor();
+    static QString leadingIconHoverColor();
+    static QString leadingIconPressedColor();
+    static QString leadingIconDisabledColor();
+    static QString leadingIconHoverBackground();
+    static QString leadingIconPressedBackground();
+    static QString leadingIconDisabledBackground();
+    static QString trailingIconColor();
+    static QString trailingIconHoverColor();
+    static QString trailingIconPressedColor();
+    static QString trailingIconDisabledColor();
+    static QString trailingIconHoverBackground();
+    static QString trailingIconPressedBackground();
+    static QString trailingIconDisabledBackground();
+    static QString highlightEnabled();
+    static QString highlightColor();
+    static QString highlightBold();
 };
 
 // Tag bases used to disambiguate widget styles from effect styles in container APIs.

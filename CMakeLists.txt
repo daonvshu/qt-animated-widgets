@@ -56,6 +56,8 @@ set(animatedwidgets_style_sources
     include/animatedwidgets/style/glasspatch.h
     include/animatedwidgets/style/glassstyle.h
     src/animatedwidgets/style/glassstyle.cpp
+    include/animatedwidgets/style/inputstyles.h
+    src/animatedwidgets/style/inputstyles.cpp
     include/animatedwidgets/style/patchvalue.h
     include/animatedwidgets/style/rendererref.h
     src/animatedwidgets/style/rendererref.cpp

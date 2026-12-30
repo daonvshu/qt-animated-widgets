@@ -40,6 +40,18 @@ AutoDerivationConfig AutoDerivationConfig::forButton(int darkerStep, qreal disab
     return config;
 }
 
+AutoDerivationConfig AutoDerivationConfig::forInput(int hoverDarkerFactorValue, qreal disabledOpacityValue) {
+    AutoDerivationConfig config;
+    config.hoverDarkerFactor = qMax(100, hoverDarkerFactorValue);
+    config.pressedDarkerFactor = config.hoverDarkerFactor;
+    config.pressedFromHoverFactor = 100;
+    config.checkedDarkerFactor = config.hoverDarkerFactor;
+    config.checkedFromHoverFactor = 100;
+    config.disabledOpacity = qBound(0.0, disabledOpacityValue, 1.0);
+    config.fallbackPolicy = AutoFallbackPolicy::BaseOnly;
+    return config;
+}
+
 bool AutoDerivationConfig::operator==(const AutoDerivationConfig& other) const {
     return hoverDarkerFactor == other.hoverDarkerFactor
         && pressedDarkerFactor == other.pressedDarkerFactor

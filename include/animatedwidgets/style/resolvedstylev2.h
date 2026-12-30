@@ -122,6 +122,7 @@ struct ResolvedStyleV2 {
     QEasingCurve::Type easingCurve(QEasingCurve::Type fallback = QEasingCurve::OutCubic) const;
     bool iconHint(bool fallback = false) const;
     int iconSpacing(int fallback = 6) const;
+    int contentPadding(int fallback = 10) const;
 
     const ResolvedEffect* findResolvedEffect(const QString& effectId) const;
     int indexOfResolvedEffect(const QString& effectId) const;

@@ -2,6 +2,85 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S07.1 复审
+
+### S07.1 第四轮结论
+
+**S07.1 已通过，S07.2 待开始。** 基线 `3797d6e`，沿用第三轮统计范围，28 个新增或修改文件内容指纹 `ffeebe30`。D-063 本轮核销，沿用第二轮 D-062、D-064、D-065、D-066 的结论。当前子阶段无未关闭的阻塞项。
+
+**D-063 通过。** src/animatedwidgets/inputs/lineedit.cpp:400–461 先拦截同步重入，再区分独立更新与延迟补刷。第四次回调产生的新颜色由下一批按最新目标写入。单次独立更新最多执行 4 轮同步和 2 批各 4 轮的补刷。持续交替设色时不再自行排队。若最后一轮回调仍修改目标，实际颜色可能与目标暂时不同，第 1189–1190 行的下一次独立更新可重置预算并恢复同步。补刷绑定控件生命周期，同步回调后检查弱引用。
+
+本轮完成调色板调用链静态推演、针对性扫描和已跟踪源码差异格式核对。扫描中的 DEP-7 为数值工具函数风格建议。复用第四轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme 编译结果。未重跑测试。真实窗口下的调色板回调和事件循环行为、独立 demo 构建仍待验证。
+
+### S07.1 第三轮结论
+
+**待修正。** 基线 `3797d6e`，沿用第二轮统计范围，28 个新增或修改文件内容指纹 `c349702e`。D-062、D-064、D-065、D-066 沿用第二轮通过结论。D-063 的有限重入和销毁路径通过静态复核，持续振荡仍有一处 P2 缺口。S07.2 待复审通过后启动。
+
+#### D-063 · P2 · 持续振荡时零延时补刷会自行反复排队
+
+src/animatedwidgets/inputs/lineedit.cpp:1118–1168 已能在第四轮回调写入紫色目标后安排一次补刷。回调读取最新状态，提前发生的新修改不会被旧值覆盖，控件销毁时由 QObject 上下文取消投递。
+
+若 PaletteChange 过滤器在文字为红色时调用 setTextColor(蓝)，为蓝色时调用 setTextColor(红)，外部只需首次设置红色。四轮依次写入红、蓝、红、蓝，退出时实际为蓝、目标为红。第 1165 行在调用 updateTextPalette() 前清除调度标志，补刷重复相同四轮，再次满足第 1160–1164 行的排队条件。每次只有一个待执行任务，但只要控件和过滤器存活，事件循环会持续执行零延时任务。第三轮交付的验收场景 8 只验证了队列长度与调用栈深度。
+
+保留有限重入的最新值补刷，给同一次外部更新引发的连续补刷设置停止条件。达到限制后停止主动调度，允许新的独立修改重新触发同步。持续振荡时以回到事件循环空闲为验收目标。复核四次回调后停止、补刷前换色、销毁、持续交替和移除过滤器后重新设色。
+
+本轮静态复核调色板更新与定时器路径，完成针对性扫描及已跟踪源码差异格式检查。复用第三轮交付记录中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme 编译结果。未重跑测试，实际窗口事件循环与独立 demo 构建尚未验证。
+
+### S07.1 第二轮结论
+
+**待修正。** 基线 `3797d6e`，CMakeLists.txt、include、src、tests 下 28 个新增或修改文件（含 inputstyles.h 和 inputstyles.cpp），内容指纹 `5287b954`。D-062、D-064、D-065、D-066 通过。D-063 仍有一处 P2 遗漏，S07.2 待复审通过后启动。
+
+| 编号 | 复核依据 |
+|---|---|
+| D-062 | lineedit.cpp:222–224、344–346、1171–1186 在虚边距调用及调色板回调后检查存活，失效时停止后续访问。 |
+| D-064 | lineedit.cpp:179、1078、1197、1209 以及 inputlayoutoption.h:16 将 qreal 保留至绘制几何。tsticonproperties.cpp:196–233 核对元属性及 0、0.4、1.5、2.5 线宽。 |
+| D-065 | searchlineedit.cpp:512–547 在原模型上更新或清空 HighlightRole，避免外观变化重置当前索引。逐行写入后检查对象存活及模型归属。 |
+| D-066 | iconlineedit.cpp:66–67、198–213 为前后图标写入宿主管理值，包括显式 false。themebinding.cpp:612–637 将宿主配置与子控件用户覆盖分开合成。 |
+
+#### D-063 · P2 · 同步轮次耗尽时仍丢失最后一次有效文字颜色
+
+单次重入已修正。src/animatedwidgets/inputs/lineedit.cpp:1087–1105、1137–1143 最多同步四轮，退出守卫无条件清除 m_paletteSyncPending。对已构造的无主题输入框安装有限次 PaletteChange 过滤器，外部调用 setTextColor(红)，前四次事件依次调用 setTextColor(蓝、绿、黄、紫)，随后过滤器停止修改。四轮实际写入红、蓝、绿、黄，最后产生的紫色只进入解析目标，实际 QPalette::Text 仍为黄色。当前状态已记录，同状态重绘无法补齐。
+
+保留同步工作量上限。达到上限时若实际颜色仍落后于最新目标，保留待同步请求并合并后续补刷。补刷读取最新状态，控件销毁时取消，持续振荡时避免无限任务链。核对单次重入、第四轮产生最终更新、补刷前再次修改及销毁。验收以目标文字颜色和实际调色板一致为准。
+
+本轮完成针对性静态扫描、调用链与非 GUI 断言复核、已跟踪源码差异格式检查。复用第二轮交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tsticonproperties 各配置 2/2 通过及受影响 GUI 目标编译结果。未重跑测试。上述反例为静态推演，实际 GUI 行为与独立 demo 构建尚未验证。
+
+### S07.1 第一轮结论
+
+**待修正。** 基线 `3797d6e`，CMakeLists.txt、include、src、tests 下 23 个新增或修改文件（含 inputstyles.h 和 inputstyles.cpp），内容指纹 `419207e0`。D-062 为 P1，D-063 至 D-066 为 P2。S07.2 待复审通过后启动。
+
+静态复核四种单行输入框的初始化、类型链、状态解析、调色板、图标同步及搜索建议模型。完成核心文件静态扫描和已跟踪源码差异格式检查。复用交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tsticonproperties、tstbuttonstatecolors 各配置 3/3 通过及相关 GUI 目标编译结果。未重跑测试。以下反例为静态推演，窗口交互与独立 demo 构建尚未验证。
+
+### D-062 · P1 · 更新边距的同步回调后可能访问已释放的输入框
+
+include/animatedwidgets/inputs/lineedit.h:177 将 updateContentMargins() 声明为虚函数。派生类调用基类实现后发出信号，直连槽销毁已构造的输入框。切换主题修改 contentPadding 触发几何更新时，src/animatedwidgets/inputs/lineedit.cpp:338–340 在虚调用后继续经已释放的 Private 读取 m_owner。第 220–221 行的局部重算也有相同路径。
+
+在虚调用返回后的下一次对象访问前检查已有 ownerGuard，适配器返回 Destroyed，局部重算立即退出。沿 renderer、重置、尺寸 setter、LayoutDirectionChange 和 StyleChange/Polish 调用链检查同类访问，尤其是第 1138–1140 行 updateTextPalette() 同步触发事件后仍更新边距的路径。
+
+### D-063 · P2 · PaletteChange 重入时丢失最新文字颜色
+
+src/animatedwidgets/inputs/lineedit.cpp:581–599、1037–1100、1172。无主题时为输入框安装一次性 PaletteChange 事件过滤器，外层 setTextColor(红) 触发事件，过滤器调用 setTextColor(蓝)。内层更新解析目标和已应用状态后因 m_updatingPalette 直接返回，外层只清标志。实际 QPalette::Text 保留红色，解析结果为蓝色，后续同状态绘制也不会补刷。
+
+记录更新期间发生的有效目标变化，在外层返回后按最新结果合并补刷，避免自发 PaletteChange 无限递归。核对颜色重入、状态重入、回调销毁及无关调色板角色保留。
+
+### D-064 · P2 · 输入框将有效的小数线宽提前取整
+
+src/animatedwidgets/style/inputstyles.cpp:80–81 接受 qreal，tests/tstthemeresolver.cpp:4818–4832 断言组合状态线宽为 2.5。src/animatedwidgets/inputs/lineedit.cpp:178、1052、1162–1165 在进入绘制前取整，2.5 变成 3，聚焦线宽 0.4 变成 0 并跳过边框。include/animatedwidgets/inputs/inputlayoutoption.h:16 也使用 int。
+
+将浮点线宽保留到描边几何，仅在必须使用整数的边距计算处取整。核对基础和状态线宽 0、0.4、1.5、2.5，检查共用布局选项的其他输入控件。保持测量使用稳定基础值。
+
+### D-065 · P2 · 修改高亮样式会重置候选列表并改变回车结果
+
+src/animatedwidgets/inputs/searchlineedit.cpp:157–160、490–509、551–564。打开搜索建议后通过键盘选中第二条，仅切换高亮颜色。rebuildSuggestionModel() 调用 clear() 使当前索引失效，随后按回车可能走第 0 行回退并激活第一条。高亮开关和加粗变化走相同路径。
+
+样式变化时按现有行更新 HighlightRole，关闭高亮或失配时清除旧角色。保留选中项、当前索引和滚动位置。核对重入时模型、弹层及输入框的存活，候选内容变化仍可正常重建。
+
+### D-066 · P2 · 图标提示的最终值依赖子按钮先前的值
+
+src/animatedwidgets/inputs/iconlineedit.cpp:178–184、201–207、268–285。主题 A 显式设置 leadingIconHint=false，内部 HoverIconButton 初值也为 false，相等判断跳过同步。主题 B 保留输入框规则并为 HoverIconButton 增加 iconHint=true。输入框目标无变化，内部按钮独立绑定后可变为 true，输入框 getter 直接读取子按钮，结果与父级显式配置相反。尾部图标同理。
+
+按配置来源确定内部图标属性的归属，避免仅凭当前值相等跳过必要同步。父控件下发与用户实例覆盖应可区分。核对同值首次应用、仅改变按钮主题、父级清除覆盖及反向切换后的两侧图标。
+
 ## S06 复审
 
 ### S06 第三轮结论
@@ -675,6 +754,187 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S07.1 · 单行输入框族完整原生接入（第四轮待复审交付）
+
+- **阶段与状态**：S07.1 · [已通过](#s071-第四轮结论)。以下保留第四轮交付记录。
+- **本轮增量修改范围（1 个源码文件 + 2 个文档文件；无新增或删除文件）**：
+  - 单行输入框调色板同步：`src/animatedwidgets/inputs/lineedit.cpp`（D-063）。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-063 持续振荡停止条件修正说明**：
+  - **根因**：第三轮延迟补刷回调在执行前清除 `m_deferredPaletteSyncScheduled` 并直接重走 `updateTextPalette()`；若外部 `PaletteChange` 过滤器持续在红蓝之间交替写入，每轮 4 次同步结束后仍满足调度条件，会自我续排零延时任务，导致事件循环无法恢复空闲。
+  - **修正方案**：
+    - 在 `LineEdit::Private` 中引入内部来源枚举 `PaletteSyncOrigin { External, Deferred }`、统一执行方法 `syncTextPalette(PaletteSyncOrigin)` 及连续延迟补刷计数器 `int m_deferredPalettePasses = 0;`（保留 `kMaxPalettePasses = 4` 同步轮次上限，新增 `kMaxDeferredPalettePasses = 2` 连续延迟补刷预算）。
+    - `LineEdit::updateTextPalette()` 以 `PaletteSyncOrigin::External` 调用 `syncTextPalette()`：在非重入（`!m_updatingPalette`）的独立外部更新入口重置 `m_deferredPalettePasses = 0`；在同步期间通过 `PaletteChange` 重入时命中 `if (m_updatingPalette)` 仅置位 `m_paletteSyncPending = true`，不会重置预算。
+    - 延迟补刷回调以 `PaletteSyncOrigin::Deferred` 调用 `syncTextPalette()`，在非重入入口递增 `++m_deferredPalettePasses`；当同步循环内正常收敛退出时立即归零 `m_deferredPalettePasses = 0`；当 4 轮同步耗尽且目标仍不一致时，仅在 `!m_deferredPaletteSyncScheduled && m_deferredPalettePasses < kMaxDeferredPalettePasses` 时调度 `QTimer::singleShot(0, m_owner, ...)`。
+    - 持续振荡在最多 2 次连续延迟补刷后停止主动调度，事件循环恢复空闲；移除振荡过滤器后，任意新的独立属性修改、主题切换或状态变化通过 `External` 入口重置预算并恢复正常同步。保留 `QObject` 上下文自动取消、最新目标实时读取、`Active`/`Inactive`/`Disabled` 文本色与透明 `Base` 同步、无关 `QPalette` 角色保护及 D-062 `QPointer<LineEdit>` 存活守卫。
+  - **关键源码位置**：`src/animatedwidgets/inputs/lineedit.cpp:366–462`（`PaletteSyncOrigin`、`TextPaletteTargets`、`resolveTextPaletteTargets()`、`paletteMatchesTargets()`、`syncTextPalette()`）、`488–491`（`m_updatingPalette`、`m_paletteSyncPending`、`m_deferredPaletteSyncScheduled`、`m_deferredPalettePasses`）、`1187–1189`（`LineEdit::updateTextPalette()`）。
+  - **七条重点验收路径静态推演**：
+    1. **普通单次同步**：`External` 重置 `m_deferredPalettePasses = 0`，`pass = 0` 写入后 `!m_paletteSyncPending` 立即归零并返回，不调度定时器。
+    2. **前四次回调修改颜色（红 → 蓝 → 绿 → 黄 → 紫）后停止**：4 轮同步写入红、蓝、绿、黄，退出时 `m_deferredPalettePasses == 0 < 2` 且目标（紫）落后于实际（黄），调度第 1 次延迟补刷；下轮事件循环触发 `Deferred`（`m_deferredPalettePasses` 变为 1），`pass = 0` 写入紫并收敛归零。
+    3. **有限延迟补刷**：若回调在第 5–8 次有限修改后停止，第 1 次或第 2 次 `Deferred` 补刷写入最新目标后不再重入，立即归零 `m_deferredPalettePasses = 0` 并退出。
+    4. **补刷前再次设置颜色**：定时器触发前外部调用 `setTextColor(新色)` 走 `External` 重置预算；若已同步收敛，后续触发的延迟回调检测到 `paletteMatchesTargets` 为真后直接归零返回，零额外 `setPalette()`，绝不覆盖新目标；若仍耗尽，复用已排队的单一任务且预算仍受 `kMaxDeferredPalettePasses = 2` 约束。
+    5. **持续红蓝交替后停止主动调度**：初始 `External`（4 轮）→ 第 1 次 `Deferred`（`m_deferredPalettePasses = 1`，4 轮）→ 第 2 次 `Deferred`（`m_deferredPalettePasses = 2`，4 轮）后 `2 < 2` 为假，不再调度 `QTimer::singleShot`，`m_deferredPaletteSyncScheduled` 保持 `false`，事件循环恢复空闲。
+    6. **移除振荡过滤器后重新设置颜色**：外部调用 `setTextColor(...)`（即使目标与振荡停机时 `m_resolvedStyle` 相同，仍走 `recomputeLocalResolvedStyle()` → `refreshInputState()` → `updateTextPalette()`）或切换主题/状态，进入 `External` 重置 `m_deferredPalettePasses = 0`，识别当前 `palette()` 与最新目标差异并立即同步收敛。
+    7. **补刷前销毁输入框**：`QTimer::singleShot(0, m_owner, ...)` 绑定 `LineEdit` 上下文，析构时由 Qt 自动取消投递；同步 `setPalette()` 回调期间由 `QPointer<LineEdit> ownerGuard` 防止销毁后访问。
+- **最小双 Qt 验证结果**：
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `AnimatedWidgetsWidgets` / `lineedit.cpp`）、`tststage4theme`（仅编译，GUI 主题消费方），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.21s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `AnimatedWidgetsWidgets` / `lineedit.cpp`）、`tststage4theme`（仅编译，GUI 主题消费方），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.19s`，`exitCode: 0`）。
+  - **沿用的未失效前序验证结果**：第二轮双 Qt 的 `tstthemeresolver`（1/1 Passed）、第一轮双 Qt 的 `tstbuttonstatecolors`（1/1 Passed），以及第二轮双 Qt 的 `tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 编译结果持续有效。
+- **待验证边界**：本轮按项目约定未新增或运行 GUI、交互、焦点、悬停及离屏测试；真实事件循环下的持续振荡与过滤器移除后再设色运行期观测，以及独立 `demo/` 构建，留待后续集成验证。
+
+### S07.1 · 单行输入框族完整原生接入（第三轮待复审交付）
+
+- **阶段与状态**：S07.1 · 第三轮待修正（源码起始基线 `3797d6e`，D-063 持续振荡路径仍开放）。
+- **本轮增量修改范围（1 个源码文件 + 2 个文档文件；无新增或删除文件）**：
+  - 单行输入框调色板同步：`src/animatedwidgets/inputs/lineedit.cpp`（D-063）。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-063 剩余问题修正说明**：
+  - **根因**：`LineEdit::updateTextPalette()` 在最多 `kMaxPalettePasses = 4` 轮同步合并循环结束后，退出守卫无条件清除 `m_paletteSyncPending`。当第 4 次 `PaletteChange` 回调继续修改有效文字颜色或状态并停止后（例如红 → 蓝 → 绿 → 黄 → 紫），最新解析目标已更新为紫色，但实际 `QPalette::Text` 仍停留在第 4 轮写入的黄色，且因 `m_appliedVisualStates` 未变化，同状态重绘不会重新补刷。
+  - **修正方案**：
+    - 保留 `kMaxPalettePasses = 4` 同步轮次上限，抽取 `LineEdit::Private::resolveTextPaletteTargets()` 与 `paletteMatchesTargets()` 复用同一套 `Active`/`Inactive`/`Disabled` 文本色与透明 `Base` 目标计算及比对逻辑。
+    - 新增 `bool m_deferredPaletteSyncScheduled = false;` 合并调度标志。同步轮次耗尽且 `m_paletteSyncPending` 仍为真时，在当前对象存活（未在 `setPalette()` 回调中销毁）的前提下，重新按最新 `currentStyleStates()` 与 `m_resolvedStyle` 计算有效目标并与当前 `palette()` 比对；若实际调色板仍落后于最新目标且尚未排队补刷，则置位 `m_deferredPaletteSyncScheduled = true` 并通过 `QTimer::singleShot(0, this, ...)` 调度单次延迟补刷。
+    - 延迟补刷触发时先清除 `m_deferredPaletteSyncScheduled = false`，再调用 `updateTextPalette()` 实时读取最新解析目标并核对当前 `palette()`；若目标已一致则直接返回、不重复调用 `setPalette()`；无关 `QPalette` 角色全程保持不变；由于以 `this` 作为 `QObject` 上下文，输入框在补刷前销毁时由 Qt 自动取消回调投递；若外部回调在同步期间嵌套事件循环触发延迟回调，重入分支仅置位 `m_paletteSyncPending = true` 交由外层统一收敛。
+  - **关键源码位置**：`src/animatedwidgets/inputs/lineedit.cpp:23`（`#include <QTimer>`）、`366–394`（`TextPaletteTargets`、`resolveTextPaletteTargets()`、`paletteMatchesTargets()`）、`418–420`（`m_updatingPalette`、`m_paletteSyncPending`、`m_deferredPaletteSyncScheduled`）、`1118–1168`（`LineEdit::updateTextPalette()`）。
+  - **八条验收路径静态推演**：
+    1. **普通单次文字颜色更新**：`pass = 0` 写入目标颜色后 `m_paletteSyncPending` 为假直接返回，仅执行一次 `setPalette()`，不触发定时器调度。
+    2. **`PaletteChange` 回调内再次修改颜色**：`pass = 0` 触发重入置位 `m_paletteSyncPending = true`，`pass = 1` 读取最新目标写回并退出，同步收敛。
+    3. **前四次回调均修改颜色（红 → 蓝 → 绿 → 黄 → 紫）随后停止**：4 轮同步依次写入红、蓝、绿、黄，第 4 次回调将解析目标更新为紫并置位 `m_paletteSyncPending = true`；循环退出后比对当前 `palette()`（黄）与最新目标（紫）不一致，调度 1 次 `QTimer::singleShot(0, this, ...)`；下一轮事件循环执行补刷写入紫色，过滤器停止后 `m_paletteSyncPending` 为假收敛结束，最终 `QPalette::Text` 与解析目标均为紫色。
+    4. **达到同步上限后产生新的有效目标**：若在延迟补刷前已有新更新同步落盘且未再触及上限，后续触发的延迟回调检测到 `paletteMatchesTargets` 为真后直接返回，无多余 `setPalette()`；若再次触及上限，因 `m_deferredPaletteSyncScheduled == true` 合并复用已排队的同一次补刷。
+    5. **延迟补刷前再次更新主题或实例颜色**：延迟回调不捕获任何旧颜色值，触发时重新调用 `updateTextPalette()` 实时读取最新 `m_resolvedStyle` 与 `currentStyleStates()`，不会以旧目标覆盖新值。
+    6. **延迟补刷前销毁输入框**：`QTimer::singleShot(0, this, ...)` 绑定 `this` 生命周期，控件析构时 Qt 自动断开并取消投递；同步路径保留 D-062 的 `QPointer<LineEdit> selfGuard` 校验。
+    7. **只读、错误、焦点及禁用状态改变文字目标**：`resolveTextPaletteTargets()` 分别按 `currentStates.without(StyleState::Disabled)` 与 `ResolvedStyleV2::normalizeStates(currentStates | StyleState::Disabled)` 求解 `Active`/`Inactive` 与 `Disabled` 文本色，同步覆盖 `setReadOnly`/`setError`/`Focus`/`Disabled` 变更并保留无关角色。
+    8. **持续重复修改/振荡场景**：单次同步调用严格有界于 4 轮，未执行期间最多只存在 1 个待派发的合并单次定时器，不产生无限递归栈增长或无界事件队列堆积。
+- **最小双 Qt 验证结果**：
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重新编译 `AnimatedWidgetsWidgets` / `lineedit.cpp`）、`tststage4theme`（仅编译，GUI 主题消费方），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.22s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重新编译 `AnimatedWidgetsWidgets` / `lineedit.cpp`）、`tststage4theme`（仅编译，GUI 主题消费方），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.27s`，`exitCode: 0`）。
+  - **沿用的未失效前序验证结果**：第二轮双 Qt 的 `tstthemeresolver`（1/1 Passed）、第一轮双 Qt 的 `tstbuttonstatecolors`（1/1 Passed），以及第二轮双 Qt 的 `tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 编译结果（本轮未修改 Style/按钮/编辑器代码，结果持续有效）。
+- **待验证边界**：本轮按项目约定未新增或运行 GUI、交互、焦点、悬停及离屏测试；真实事件循环下安装有限次/持续振荡 `PaletteChange` 过滤器的运行期观测，以及独立 `demo/` 构建，归入后续集成验证阶段。
+
+### S07.1 · 单行输入框族完整原生接入（第二轮待复审交付）
+
+- **阶段与状态**：S07.1 · 第二轮待修正（源码起始基线 `3797d6e`，D-063 仍开放）。
+- **本轮增量修改范围（11 个修改文件 + 2 个文档文件；无新增或删除文件）**：
+  - 布局与描边线宽：`include/animatedwidgets/inputs/inputlayoutoption.h`（D-064）。
+  - 主题托管同步通道：`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`（D-066）。
+  - 单行输入框族：`include/animatedwidgets/inputs/lineedit.h`、`src/animatedwidgets/inputs/lineedit.cpp`、`src/animatedwidgets/inputs/iconlineedit.cpp`、`include/animatedwidgets/inputs/searchlineedit.h`、`src/animatedwidgets/inputs/searchlineedit.cpp`（D-062、D-063、D-064、D-065、D-066）。
+  - 非 GUI 回归与测试适配：`tests/tstthemeresolver.cpp`、`tests/tsticonproperties.cpp`、`tests/tststage4theme.cpp`（D-064、D-066）。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-062 至 D-066 逐项修正说明**：
+  - **D-062（P1 · 更新内容边距的同步回调后可能访问已释放的输入框）**：
+    - **根因**：`LineEdit::updateContentMargins()` 是可重写虚函数，`updateTextPalette()` 同步触发 `PaletteChange`；若派生类在更新边距后同步发射信号并由直连槽销毁输入框，返回后继续经 `Private` 访问 `m_owner` 或外层 `updateGeometry()` / `update()` / `refreshInputState()` 会访问已释放对象。
+    - **修正方案**：在 `Private::recomputeLocalResolvedStyle()` 与 `Private::applyResolvedStyle()` 中复用 `QPointer<LineEdit> ownerGuard`，提前将 `anyApplied` / `immediateRefresh` / `refreshNeeded` / `glassChanged` 保存于栈上并在 `updateContentMargins()`、`refreshInputState()`、`onThemeGlassChanged()` 后立即校验 `ownerGuard`，失效时适配器返回 `AdapterApplyResult::Destroyed`、局部重算立即退出；在 `setInputRenderer()`、`resetThemeOverrides()`、`setBorderWidth()`、`setBorderVisible()`、`setCornerRadius()`、`setContentPadding()`、`event()`（`LayoutDirectionChange`、`StyleChange`、`Polish`）及 `IconLineEdit` 的图标尺寸/可见性/间距 setter 与 `resizeEvent()` 中统一于 `updateContentMargins()` / `updateTextPalette()` 返回后校验 `QPointer` 存活再进行后续访问。
+    - **关键源码位置**：`src/animatedwidgets/inputs/lineedit.cpp`、`src/animatedwidgets/inputs/iconlineedit.cpp`。
+    - **反例复核（静态推演）**：派生输入框覆写 `updateContentMargins()` 并在调用基类后同步 `delete this` 时，`applyResolvedStyle()` 在 `updateContentMargins()` 返回后立即命中 `!ownerGuard` 返回 `Destroyed`，不经已释放的 `Private` 读取 `m_owner`；`recomputeLocalResolvedStyle()`、尺寸/渲染器 setter、`StyleChange`/`Polish` 在 `updateTextPalette()` 或 `updateContentMargins()` 销毁控件后立即中止。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 完整调用链静态推演。
+    - **尚未验证**：运行期覆写 `updateContentMargins()` 销毁控件的 GUI 场景。
+  - **D-063（P2 · `PaletteChange` 重入时丢失最新文字颜色）**：
+    - **根因**：`LineEdit::updateTextPalette()` 在 `m_updatingPalette == true` 时直接返回，导致一次性 `PaletteChange` 事件过滤器中重入修改文字颜色或状态时，仅更新了 `m_resolvedStyle` 而丢失 `QPalette::Text` 写回。
+    - **修正方案**：新增 `m_paletteSyncPending` 标记，重入进入 `updateTextPalette()` 时仅置位 `m_paletteSyncPending = true` 立即返回；外层采用有界循环（最多 4 轮）配合 `QPointer` 守卫的 RAII 标志恢复，每轮结束后检查 `selfGuard` 与 `m_paletteSyncPending`，若期间发生重入修改则按最新 `currentStyleStates()` 与 `m_resolvedStyle` 补刷 `Active`/`Inactive`/`Disabled` 组的 `Text` 与透明 `Base`，无关 `QPalette` 角色保持不变；自发无修改 `PaletteChange` 仍由 `!d->m_updatingPalette` 屏蔽，不发生无限递归。
+    - **关键源码位置**：`src/animatedwidgets/inputs/lineedit.cpp`（`LineEdit::updateTextPalette()`、`LineEdit::event()`）。
+    - **反例复核（静态推演）**：无主题输入框装一次性 `PaletteChange` 过滤器，外层 `setTextColor(红)` 触发 `setPalette(红)` → 过滤器调用 `setTextColor(蓝)` 更新 `m_resolvedStyle` 并置 `m_paletteSyncPending = true` → 外层返回后进入第 2 轮读得蓝色并执行 `setPalette(蓝)`，随后退出，最终 `QPalette::Text` 与 `m_resolvedStyle` 均为蓝色；过滤器改状态或销毁控件均安全收敛或退出。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 重入路径静态推演。
+    - **尚未验证**：运行期安装 `PaletteChange` 事件过滤器验证真实 `QPalette::Text` 颜色。
+  - **D-064（P2 · 浮点边框宽度在进入实际绘制前被取整）**：
+    - **根因**：`InputLayoutOption::borderWidth` 及 `LineEdit` 的 `m_borderWidth`、`m_activeBorderWidth`、`borderWidth()` 均使用 `int` 并调用 `qRound()`，导致 `0.4` 变 `0` 跳过边框、`2.5` 变 `3`。
+    - **修正方案**：将 `InputLayoutOption::borderWidth` 升级为 `qreal borderWidth = 1.0;`（共用消费者 `CompositeInputBase`、`MultilineInputAppearance`、`SpinBoxAppearance` 与 `InputStylePainter::layout()` 保持无缝兼容），将 `LineEdit` 的 `Q_PROPERTY(qreal borderWidth ...)`、`borderWidth()`/`setBorderWidth(qreal)`、`LineEditDefaults::borderWidth`、`m_borderWidth`、`m_activeBorderWidth` 全链路改为 `qreal`，以 `qFuzzyCompare` 判定变化并以 `option.borderWidth > 0.0` 判断描边可见性；仅在整数尺寸计算处（`sizeHint()` / `minimumSizeHint()`）使用 `qCeil(2.0 * d->m_borderWidth)` 取整；同步适配 `tests/tststage4theme.cpp:722`。
+    - **关键源码位置**：`include/animatedwidgets/inputs/inputlayoutoption.h`、`include/animatedwidgets/inputs/lineedit.h`、`src/animatedwidgets/inputs/lineedit.cpp`、`src/animatedwidgets/inputs/internal/inputstylepainter.cpp`、`tests/tststage4theme.cpp`。
+    - **反例复核**：常态/状态线宽 `0.0` 产出 `NoPen`；`0.4` 保留 `surface.borderWidth = 0.4` 且非 `NoPen`；`1.5` 与 `2.5` 无损传入 `InputLayoutOption`、`InputPaintOption` 与 `InputStylePainter::layout()`，在 2x DPR 下 `borderPen.widthF()` 精确为 `1.5` 和 `2.5`；状态线宽变化仅更新 `m_activeBorderWidth` 与重绘，不触发 `updateGeometry()` 布局抖动。
+    - **实际验证**：`tests/tstthemeresolver.cpp` 验证 `0.0`/`0.4`/`1.5`/`2.5` 解析结果、`tests/tsticonproperties.cpp::inputFloatBorderWidthGeometryPreservation()` 验证 `LineEdit::borderWidth` 元属性类型为 `Double` 及 `InputStylePainter::layout()` 在 1x/2x DPR 下的实际描边几何，Qt 5.15.2 与 Qt 6.8.3 均实跑 **Passed**。
+    - **尚未验证**：高 DPI 真实窗口下 `LineEdit` 绘制像素观测。
+  - **D-065（P2 · `SearchLineEdit` 修改高亮样式重建建议模型导致选中项丢失）**：
+    - **根因**：仅修改 `highlightEnabled`/`highlightColor`/`highlightBold` 时调用了 `rebuildSuggestionModel()`，其 `clear()` 清空所有行并使 `QAbstractItemView::currentIndex()` 与滚动位置失效，按回车时回退到第 0 行激活错误候选。
+    - **修正方案**：新增 `SearchLineEdit::updateSuggestionHighlights()` 仅遍历已有模型行计算最新 `HighlightRole`（关闭高亮或失配时写入空 `QVariant()` 清除旧角色）并按需调用 `item->setData()`，不清空模型行，完整保留选中条目、`currentIndex` 与滚动位置；每次 `setData()` 前后均使用 `QPointer` 核对 `SearchLineEdit`、`PopupMenu` 与 `QStandardItemModel` 存活及身份；候选数据变更（`setSuggestions()`）继续走 `rebuildSuggestionModel()`。
+    - **关键源码位置**：`include/animatedwidgets/inputs/searchlineedit.h`、`src/animatedwidgets/inputs/searchlineedit.cpp`（`applyInputThemeStyle()`、`updateSuggestionHighlights()`）。
+    - **反例复核（静态推演）**：打开候选列表并键盘选中第 2 条后切换仅改变 `highlightColor`/`highlightBold`/`highlightEnabled` 的主题，触发 `updateSuggestionHighlights()` 原位更新各行 `HighlightRole`，`view->currentIndex()` 仍指向第 2 行，按回车准确激活第 2 条；若 `dataChanged` 槽销毁弹层或输入框，循环立即安全退出。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译链接通过 + 源码路径静态推演。
+    - **尚未验证**：运行期打开建议弹层、键盘选择第 2 条并动态切换主题后按回车验证的 GUI 交互。
+  - **D-066（P2 · `IconLineEdit` 图标提示结果依赖子按钮历史状态及来源归属混淆）**：
+    - **根因**：`IconLineEdit` 此前通过普通公共 setter 同步内部 `HoverIconButton`，且仅在子按钮当前值与目标值不等时才同步，导致父级显式设置 `leadingIconHint = false` 时因与子按钮初值相同被跳过；后续主题增加 `HoverIconButtonStyle.iconHint = true` 后子按钮独立绑定覆盖为 `true`，同时普通 setter 同步也会把父级下发误记为子按钮的用户实例覆盖。
+    - **修正方案**：在 `ThemeBinding` 新增通用父级托管属性通道（`find()`、`hostManagedProperties()`、`setHostManagedProperties()`、`editHostManagedProperties()`、`clearHostManagedProperties()`），按“子控件主题/作用域 → 父级托管属性（`m_hostManagedProperties`）→ 子控件用户显式覆盖（`m_explicitOverrides`）”顺序在 `effectiveInstanceOverrides()` 中合成，不污染 `explicitOverrides()`，且可供 S07.3 组合控件直接复用；`IconLineEdit` 移除构造期普通 setter 锁定，统一由 `IconButtonHostSyncUtils::buildHostManagedProperties()` 将父级归属的全部图标属性（`iconHint`、动画时长、缓动曲线、前后置图标前景与背景色，包括显式 `false` 与透明色）无条件写入子按钮 `m_hostManagedProperties` 并同步。
+    - **关键源码位置**：`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`、`src/animatedwidgets/inputs/iconlineedit.cpp`。
+    - **反例复核**：
+      1. 主题 A 显式 `IconLineEditStyle.leadingIconHint = false`：父级将 `iconHint = false` 写入子按钮 `m_hostManagedProperties`（不因初值相等跳过）；主题 B 增加 `HoverIconButtonStyle.iconHint = true` 后，子按钮 `effectiveInstanceOverrides()` 仍以 `m_hostManagedProperties` 压过 `HoverIconButtonStyle`，两侧均保持 `false`。
+      2. 父级调用 `setLeadingIconHint(true)` / `clearLeadingIconHintOverride()` 或反向切换主题：更新父级 `explicitOverrides()` 后统一下发最新 `m_hostManagedProperties`，绝不残留旧值；子按钮 `explicitOverrides()` 保持为空，若用户直接改子按钮再调用子按钮 `resetThemeOverrides()`，可清晰恢复父级托管值。
+      3. 图标颜色、背景色、动画时长与缓动曲线均经同一托管通道同步，免受外部 `HoverIconButtonStyle` 污染。
+    - **实际验证**：`tests/tstthemeresolver.cpp` 补充 `hostManaged` 压过 `HoverIconButtonStyle.iconHint = true` 纯数据断言，`tests/tsticonproperties.cpp` 验证图标元属性，Qt 5.15.2 与 Qt 6.8.3 均实跑 **Passed**；完整 `ThemeBinding` 托管合成与 `IconLineEdit` 同步链经双 Qt 编译与静态推演验证。
+    - **尚未验证**：运行期在 `IconLineEdit` 真实控件实例上切换主题 A → 主题 B 及清除覆盖的 GUI 行为。
+- **Qt 5 / Qt 6 最终验证结果**（均基于本轮最终代码执行；未受本轮影响的 `tstbuttonstatecolors` 复用第一轮双 Qt 3/3 通过结果）：
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 构建通过（`exitCode: 0`）：`tstthemeresolver`、`tsticonproperties`、`tststage4theme`、`tststage5theme`（含全部样式编辑器插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery`。
+    - 非 GUI 测试：CTest `^(tstthemeresolver|tsticonproperties)$` **2/2 Passed**。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 构建通过（`exitCode: 0`）：上述全部 6 个目标编译链接通过。
+    - 非 GUI 测试：CTest `^(tstthemeresolver|tsticonproperties)$` **2/2 Passed**。
+  - **静态边界与格式核对**：`AnimatedWidgetsStyle` 零 `QWidget` / `QtWidgets` / `QApplication` 依赖；`git diff --check` 通过。
+- **待验证事项**：
+  - 按项目 GUI 验证约定，本轮未新增或运行 GUI / 交互 / 焦点 / 悬停 / 离屏测试；D-062 虚边距回调销毁、D-063 `PaletteChange` 过滤器重入、D-064 高 DPI 实际像素描边、D-065 键盘选第 2 条切主题回车、D-066 `IconLineEdit` 控件实例主题切换与独立 `demo/` 构建记为**待验证**。
+
+### S07.1 · 单行输入框族完整原生接入（第一轮待复审交付）
+
+- **阶段与状态**：S07.1 · 第一轮待修正（源码起始基线 `3797d6e`；D-062 至 D-066 已在第二轮交付中处理）。
+- **本阶段修改范围（2 个新增文件 + 20 个修改文件；保留既有未提交工作区改动 `AGENTS.md`、`demo/`、`docs/AGENT_GUIDE.md`、`docs/api/`、`docs/surface_effects_review.md`、`docs/todo.md`）**：
+  - 新增 Style 公共样式文件（2）：`include/animatedwidgets/style/inputstyles.h`、`src/animatedwidgets/style/inputstyles.cpp`。
+  - Style 纯数据与解析扩展（9）：`CMakeLists.txt`、`include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`、`include/animatedwidgets/style/stylederivation.h`、`src/animatedwidgets/style/stylederivation.cpp`、`include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`、`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`。
+  - 输入框绘制与填充支撑（3）：`include/animatedwidgets/inputs/inputpaintoption.h`、`src/animatedwidgets/utils/inputsurfacefillstate.h`、`src/animatedwidgets/utils/inputsurfacefillstate.cpp`。
+  - 四个单行输入框迁移（8）：`include/animatedwidgets/inputs/{lineedit,iconlineedit,passwordlineedit,searchlineedit}.h` 与 `src/animatedwidgets/inputs/{lineedit,iconlineedit,passwordlineedit,searchlineedit}.cpp`。
+  - 非 GUI 回归测试与文档（3）：`tests/tstthemeresolver.cpp`、`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **1. 四个单行输入框接入矩阵**：
+
+| 控件 | 类型链 | 默认语义映射（`standardInputBindings`） | 构造默认值 | 特有主题属性与能力 |
+| --- | --- | --- | --- | --- |
+| `LineEdit` | `LineEdit → Input` | 背景←`backgroundColor`；常态边框←`borderColor`（排除 `Focus|Error|Disabled` 基础回落）；聚焦边框←`accentColor`；错误边框←`errorColor`（排除 `Disabled`）；文字←`textColor`（排除 `Disabled` 基础回落）；圆角/线宽/时长/缓动←全局 | 白底、聚焦白底、错误 `#fff8f8`、禁用 `#f3f5f7`；边框常态 `#c8cdd5` / 悬停 `#8da3c0` / 聚焦 `#3478f6` / 错误 `#e5484d` / 禁用 `#d5dae0`；正文 `#20242a` / 禁用 `#9298a2`；线宽 `1`、圆角 `6`、内边距 `10`、时长 `300ms`、`OutCubic` | `StateSet` 完整状态查询与覆盖、`contentPadding`、`easingCurve`、`InputRenderer`、`GlassStyle`、`VisualEffect` |
+| `IconLineEdit` | `IconLineEdit → LineEdit → Input` | 继承 `LineEdit` | 继承 `LineEdit` + `iconSpacing = 6`、`leadingIconHint/trailingIconHint = false`、前置图标 `#64748b` / 透明悬停底、后置图标 `#64748b` / 悬停 `#3478f6` / 悬停底 `#e9effb` | `iconSpacing`、`leadingIconHint`/`trailingIconHint`、14 项前后置图标前景与背景色及对应清除接口 |
+| `PasswordLineEdit` | `PasswordLineEdit → IconLineEdit → LineEdit → Input` | 继承 `IconLineEdit` | 继承 `IconLineEdit` + 密码显示/隐藏内置 SVG 图标与自动隐藏计时器 | 完整继承图标输入框样式、角色优先、状态组合与显隐交互 |
+| `SearchLineEdit` | `SearchLineEdit → IconLineEdit → LineEdit → Input` | 继承 `IconLineEdit` | 继承 `IconLineEdit` + `highlightEnabled = true`、`highlightColor = #1778ff`、`highlightBold = true` | 匹配高亮 3 项主题属性与 `clearHighlightOverride()`；保留建议弹层锚点与首次弹出前同步 |
+
+- **2. 五个新增公开样式类及调用形式（均归属 `AnimatedWidgetsStyle`，零 `Qt::Widgets` 依赖）**：
+  - 首次公开：`InputStyle`、`LineEditStyle`、`IconLineEditStyle`、`PasswordLineEditStyle`、`SearchLineEditStyle`，复用 CRTP `InputStyleBase<Derived>`、`IconInputStyleBase<Derived>` 与左值限定非拥有代理 `InputStateProxy`（支持 `hover()` / `focus()` / `readOnly()` / `error()` / `disabled()` 任意顺序链式组合，右值代理已 `= delete` 防止悬垂引用）。
+  - 调用形式示例：
+    - `theme.add(InputStyle().setCornerRadius(10).setContentPadding(12).focus().setBorderWidth(2.0));`
+    - `IconLineEditStyle s("danger"); s.readOnly().focus().setBorderColor(QColor("#7c3aed")); s.setLeadingIconColor(QColor("#dc2626")); theme.add(s);`
+    - `theme.add(SearchLineEditStyle().setHighlightColor(QColor("#f59e0b")).setHighlightBold(false).add(GlassStyle().setBlurRadius(12.0)));`
+  - 新增内置属性键（`StylePropertyNames`）全部纳入 `StyleResolverV2` 严格类型校验（如拒绝负 `contentPadding` 与无效 `QColor`）和 `StyleDiffV2` 类别分类。
+- **3. 类型链与构造初始化方案**：
+  - `LineEdit` 与 `IconLineEdit` 引入受保护委托构造标签 `InitMode { Standalone, Subclassed }`；直接构造时传 `Standalone` 立即调用 `initThemeBinding()`，派生类构造基类时传 `Subclassed` 跳过基类绑定，待最派生类（`IconLineEdit` / `PasswordLineEdit` / `SearchLineEdit`）成员全部就绪后在构造末尾调用一次 `initThemeBinding()`。
+  - 彻底规避 C++ 构造期虚函数分派限制：每个实例有且仅有唯一有效 `ThemeBinding`，类型链准确（4 级完整匹配），`captureInputThemeDefaults()` 捕获完整派生默认值且在构造结束前即接入已存在的全局主题和作用域，支持隐藏同步而不依赖首次绘制；外部用户直接继承公开 `LineEdit(parent)` / `IconLineEdit(parent)` 亦自动安全初始化。
+- **4. 输入状态从实际控件到解析、动画、绘制的数据流**：
+  - `LineEdit::currentStyleStates()` 采集 `Disabled`、`Error`、`ReadOnly`、`Focus`、`Hover` 并经 `ResolvedStyleV2::normalizeStates()` 规范化，不枚举组合也不构造全量状态表。
+  - 状态变更事件（`Enter` / `Leave` / `FocusIn` / `FocusOut` / `EnabledChange` / `ReadOnlyChange` / `Show` / `StyleChange` / `Polish` / `setHasError()`）及 `paintEvent()` 入口 O(1) 位掩码差量同步驱动 `refreshInputState()`，直接从不可变 `ResolvedStyleV2` 查询当前 `StateSet` 的 `borderColor(states)`、`backgroundFill(states)`、`borderWidth(states)` 与 `textColor(states)`，更新 `m_borderTransition`、`m_backgroundFill.setTargetFill()`、`m_activeBorderWidth` 与文本调色板。
+  - 绘制热路径仅读稳定布局输入（`initLayoutOption()`）与当前帧视觉快照（`initPaintOption()` 写入 `option.states` 与 `option.state`），不重建样式树、不重建静态特效、同状态重绘不重启动画。
+- **5. `Focus`、`Error`、`ReadOnly` 的默认语义及组合优先级**：
+  - `SemanticPropertyBinding` 扩展 `requiredStates` 与 `excludedStates`：`borderColor` 在语义层分别映射常态 `borderColor`（排除 `Focus|Error|Disabled` 基础回落）、`Focus → accentColor`、`Error → errorColor`（排除 `Disabled`），`textColor` 排除 `Disabled` 基础回落但仍允许 `theme.disabled().setTextColor(...)` 显式生效；S06 按钮绑定两字段为空，行为完全保持不变。
+  - `ReadOnly` 允许与 `Focus` / `Hover` / `Error` 组合；`Disabled` 清除 `Hover` / `Focus` 但保留 `ReadOnly` 与 `Error`。背景采用 S02 专用交互背景顺序（含 `AutoDerivationConfig::forInput()` 默认 110 悬停步长与深色负向系数提亮），边框与文字沿用 S02 / S06 通用显式子集优先级（状态数降序 + `Disabled > Pressed > Focus > Error > ReadOnly > Checked > Selected > Hover`），缺失时再推导。
+- **6. 实例覆盖与默认值恢复**：
+  - 不可变 `LineEditDefaults`（及 `IconLineEdit` / `SearchLineEdit` 派生默认）与用户实例显式覆盖、当前 `ResolvedStyleV2`、当前动画视觉值四层彻底分离。
+  - 全部公开实例 setter（边框、背景、文字、圆角、线宽、内边距、时长、缓动、图标间距/提示/14 项图标颜色、高亮开关/颜色/加粗、渲染器、Glass/特效）仅在 `!isApplyingTheme()` 时记录所改单字段；提供 `clearBackgroundOverride(StateSet)`、`clearBorderOverride(StateSet)`、`clearTextOverride(StateSet)`、`clearCornerRadiusOverride()`、`clearBorderWidthOverride(StateSet)`、`clearContentPaddingOverride()`、`clearAnimationDurationOverride()`、`clearEasingCurveOverride()`、`clearRendererOverride()`、`IconLineEdit::clear*Override()`、`SearchLineEdit::clearHighlightOverride()` 与 `resetThemeOverrides()`，支持无主题首次同步前恢复控件默认及 Inherit / Replace 作用域即时恢复。
+- **7. Palette、图标、Renderer、特效和布局接入情况**：
+  - **Palette**：`LineEdit::updateTextPalette()` 仅按当前状态文字色和禁用状态文字色差量更新 `QPalette::Base`（透明）与 `QPalette::Text`，保留选区、光标、占位文字与输入法角色；配合 `QPointer` 守卫的 `m_updatingPalette` RAII 标志防止 `PaletteChange` 无限刷新。
+  - **图标与布局**：`IconLineEdit::applyInputThemeStyle()` 将 `iconSpacing`、`leadingIconHint`/`trailingIconHint`、14 项图标颜色及动画时长/缓动统一同步至内部前后置 `HoverIconButton`；`cornerRadius` / 常态 `borderWidth` / `contentPadding` / `iconSpacing` / `renderer` 变化触发 `updateContentMargins()` + `updateGeometry()`，纯颜色、动画推进与仅状态态 `borderWidth` 变化不触发布局抖动。
+  - **Renderer 与特效**：保留 `SurfacePipeline`、`PipelineEffectSync`、`SurfaceEffects`、帧内 `InputRenderer` 强引用及 S03 静态特效整份覆盖/禁用/稳定顺序契约；`applyResolvedStyle()` 在虚回调（`applyInputThemeStyle`、`onThemeGlassChanged`、`refreshInputState`）与工厂调用后均检查 `QPointer<LineEdit>` 存活。
+- **8. `SearchLineEdit` 弹层的阶段边界**：
+  - S07.1 聚焦 `SearchLineEdit` 输入框本体与匹配高亮主题接入；完整保留现有建议弹层的 `anchorWidget` 作用域继承、首次弹出前 `ThemeBinding::ensureCurrentOutcome(d->popup, this, true)` 同步、`effects()->glassStyle()` 基底继承、回调销毁守卫与现有 `DefaultPopupMenuStyle` / `DefaultPopupMenuListStyle` 覆盖行为；完整 `PopupStyle` / `PopupMenuStyle → IPopupMenuStyle` 迁移留至 S07.6。
+- **9. 其他 `InputThemeSync` 消费者影响情况**：
+  - `InputThemeSync`（`src/animatedwidgets/inputs/internal/inputthemesync.{h,cpp}`）与 `InputSurfaceFillState` 原有 5 态方法完整保留，未修改多行输入框（`MultilineInputAppearance`，S07.2）与 `ComboBox`（S07.7）的既有同步行为；`InputSurfaceFillState` 仅增量提供 `setEasingCurve()` 与直接目标入口 `setTargetFill()` 供单行输入框绕过旧 5 态二次推导。
+- **10. 双 Qt 构建及非 GUI 测试实际结果**：
+  - 新增非 GUI 纯数据回归用例 `tests/tstthemeresolver.cpp::v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides()`：覆盖 5 个新样式类稀疏 API 与严格校验、`Focus`/`Error`/`Disabled` 语义映射与深色负向推导、空白主题重置、4 级输入框类型链与角色优先、`ReadOnly|Focus|Hover` 双候选正反顺序冲突与 `Disabled|ReadOnly`/`Disabled|Error` 规范化、无主题与作用域实例覆盖恢复及 `StyleDiffV2` 类别分类。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 构建通过（`exitCode: 0`）：`tstthemeresolver`、`tsticonproperties`、`tstbuttonstatecolors`、`tststage4theme`、`tststage5theme`（含全部样式编辑器插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery`。
+    - 非 GUI 测试：CTest `^(tstthemeresolver|tsticonproperties|tstbuttonstatecolors)$` **3/3 Passed**。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 构建通过（`exitCode: 0`）：上述全部 7 个目标均编译链接通过。
+    - 非 GUI 测试：CTest `^(tstthemeresolver|tsticonproperties|tstbuttonstatecolors)$` **3/3 Passed**。
+  - **静态边界与格式核对**：`AnimatedWidgetsStyle` 零 `QWidget` / `QtWidgets` / `QApplication` 依赖；4 个单行输入框零旧 `InputThemeSync` / V1 补丁引用；`git diff --check` 通过。
+- **11. 尚未验证事项**：
+  - 按项目 GUI 验证约定，本轮未新增或运行 GUI、交互、焦点、悬停或离屏测试；4 个单行输入框在真实窗口事件下的 `ReadOnly|Focus|Error` 动画视觉绘制、原生文本输入/选区/输入法/密码切换/前后置图标点击/搜索建议弹层运行期表现、`PaletteChange`/`StyleChange` 实际回调与独立 `demo/` 构建均记为**待验证**。
 
 ### S06 · 按钮族完整原生接入（第三轮待复审交付）
 

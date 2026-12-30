@@ -1,11 +1,130 @@
 #include "animatedwidgets/inputs/iconlineedit.h"
 
 #include "animatedwidgets/buttons/hovericonbutton.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleprimitives.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QEvent>
+#include <QPointer>
 #include <QResizeEvent>
 
 namespace animatedwidgets {
+namespace {
+
+class IconButtonHostSyncUtils final {
+public:
+    struct SlotPropertyNames {
+        QString iconHint;
+        QString colorNormal;
+        QString colorHover;
+        QString colorPressed;
+        QString colorDisabled;
+        QString bgHover;
+        QString bgPressed;
+        QString bgDisabled;
+        bool defaultHoverBgTransparent = false;
+    };
+
+    static SlotPropertyNames leadingNames() {
+        return {
+            StylePropertyNames::leadingIconHint(),
+            StylePropertyNames::leadingIconColor(),
+            StylePropertyNames::leadingIconHoverColor(),
+            StylePropertyNames::leadingIconPressedColor(),
+            StylePropertyNames::leadingIconDisabledColor(),
+            StylePropertyNames::leadingIconHoverBackground(),
+            StylePropertyNames::leadingIconPressedBackground(),
+            StylePropertyNames::leadingIconDisabledBackground(),
+            true
+        };
+    }
+
+    static SlotPropertyNames trailingNames() {
+        return {
+            StylePropertyNames::trailingIconHint(),
+            StylePropertyNames::trailingIconColor(),
+            StylePropertyNames::trailingIconHoverColor(),
+            StylePropertyNames::trailingIconPressedColor(),
+            StylePropertyNames::trailingIconDisabledColor(),
+            StylePropertyNames::trailingIconHoverBackground(),
+            StylePropertyNames::trailingIconPressedBackground(),
+            StylePropertyNames::trailingIconDisabledBackground(),
+            false
+        };
+    }
+
+    // Builds the complete host-managed property set owned by IconLineEdit for an internal icon button.
+    // Every parent-owned property (including explicit false/transparent values) is written unconditionally
+    // so the internal child's resolved appearance never depends on its previous value or unrelated button rules.
+    static WidgetStyleData buildHostManagedProperties(const ResolvedStyleV2& target,
+                                                      int duration,
+                                                      QEasingCurve::Type curve,
+                                                      const SlotPropertyNames& names) {
+        WidgetStyleData managed;
+
+        const bool iconHint = target.hasProperty(names.iconHint) ? target.property(names.iconHint).toBool() : false;
+        managed.setProperty(StylePropertyNames::iconHint(), iconHint);
+        managed.setProperty(StylePropertyNames::animationDuration(), qMax(0, duration));
+        managed.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(curve));
+
+        QColor normalText = target.hasProperty(names.colorNormal)
+            ? target.property(names.colorNormal).value<QColor>()
+            : QColor(QStringLiteral("#64748b"));
+        if (!normalText.isValid())
+            normalText = QColor(QStringLiteral("#64748b"));
+        managed.setProperty(StylePropertyNames::textColor(), normalText);
+
+        auto writeOptionalTextState = [&](StateSet state, const QString& propName) {
+            if (!target.hasProperty(propName))
+                return;
+            const QColor color = target.property(propName).value<QColor>();
+            if (color.isValid())
+                managed.setStateProperty(state, StylePropertyNames::textColor(), color);
+        };
+        writeOptionalTextState(StateSet(StyleState::Hover), names.colorHover);
+        writeOptionalTextState(StateSet(StyleState::Pressed), names.colorPressed);
+        writeOptionalTextState(StateSet(StyleState::Disabled), names.colorDisabled);
+
+        // Normal background is always transparent so external HoverIconButtonStyle rules do not bleed in.
+        managed.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+
+        auto writeBackgroundState = [&](StateSet state, const QString& propName, bool writeNoneWhenAbsent) {
+            if (target.hasProperty(propName)) {
+                const QColor color = target.property(propName).value<QColor>();
+                const SurfaceFill fill = (color.isValid() && color.alpha() > 0)
+                    ? SurfaceFill::solid(color)
+                    : SurfaceFill::none();
+                managed.setStateProperty(state, StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            } else if (writeNoneWhenAbsent) {
+                managed.setStateProperty(state, StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::none()));
+            }
+        };
+        writeBackgroundState(StateSet(StyleState::Hover), names.bgHover, names.defaultHoverBgTransparent);
+        writeBackgroundState(StateSet(StyleState::Pressed), names.bgPressed, false);
+        writeBackgroundState(StateSet(StyleState::Disabled), names.bgDisabled, true);
+
+        return managed;
+    }
+
+    static bool syncChildButton(HoverIconButton* button,
+                                const ResolvedStyleV2& target,
+                                int duration,
+                                QEasingCurve::Type curve,
+                                const SlotPropertyNames& names) {
+        if (!button)
+            return false;
+        ThemeBinding* binding = ThemeBinding::find(button);
+        if (!binding)
+            return false;
+
+        const WidgetStyleData managed = buildHostManagedProperties(target, duration, curve, names);
+        return binding->setHostManagedProperties(managed, true) == ThemeBinding::SyncOutcome::Applied;
+    }
+};
+
+} // namespace
 
 struct IconLineEdit::Private {
     HoverIconButton* m_leadingButton = nullptr;
@@ -20,7 +139,12 @@ struct IconLineEdit::Private {
 };
 
 IconLineEdit::IconLineEdit(QWidget* parent)
-    : LineEdit(parent)
+    : IconLineEdit(InitMode::Standalone, parent)
+{
+}
+
+IconLineEdit::IconLineEdit(InitMode initMode, QWidget* parent)
+    : LineEdit(InitMode::Subclassed, parent)
     , d(new Private)
 {
     Q_INIT_RESOURCE(inputs);
@@ -31,21 +155,62 @@ IconLineEdit::IconLineEdit(QWidget* parent)
         button->setVisible(false);
         button->setFocusPolicy(Qt::NoFocus);
         button->setIconSize(QSize(16, 16));
-        button->setAnimationDuration(animationDuration());
-        button->setContentNormal(QColor(QStringLiteral("#64748b")));
         button->setAnimateContentColor(true);
     }
-    d->m_leadingButton->setBackgroundHover(QColor(0, 0, 0, 0));
     d->m_trailingButton->setCursor(Qt::PointingHandCursor);
-    d->m_trailingButton->setContentHover(QColor(QStringLiteral("#3478f6")));
-    d->m_trailingButton->setBackgroundHover(QColor(QStringLiteral("#e9effb")));
-    d->m_trailingButton->setAnimateContentColor(true);
     connect(d->m_leadingButton, &QPushButton::clicked, this, &IconLineEdit::leadingIconClicked);
     connect(d->m_trailingButton, &QPushButton::clicked, this, &IconLineEdit::trailingIconClicked);
     IconLineEdit::updateContentMargins();
+
+    if (initMode == InitMode::Standalone)
+        initThemeBinding();
 }
 
 IconLineEdit::~IconLineEdit() = default;
+
+QStringList IconLineEdit::themeTypeChain() const {
+    return {QStringLiteral("IconLineEdit"), QStringLiteral("LineEdit"), QStringLiteral("Input")};
+}
+
+void IconLineEdit::captureInputThemeDefaults(WidgetStyleData& defaults) const {
+    LineEdit::captureInputThemeDefaults(defaults);
+    defaults.setProperty(StylePropertyNames::iconSpacing(), 6);
+    defaults.setProperty(StylePropertyNames::leadingIconHint(), false);
+    defaults.setProperty(StylePropertyNames::trailingIconHint(), false);
+    defaults.setProperty(StylePropertyNames::leadingIconColor(), QColor(QStringLiteral("#64748b")));
+    defaults.setProperty(StylePropertyNames::leadingIconHoverBackground(), QColor(0, 0, 0, 0));
+    defaults.setProperty(StylePropertyNames::trailingIconColor(), QColor(QStringLiteral("#64748b")));
+    defaults.setProperty(StylePropertyNames::trailingIconHoverColor(), QColor(QStringLiteral("#3478f6")));
+    defaults.setProperty(StylePropertyNames::trailingIconHoverBackground(), QColor(QStringLiteral("#e9effb")));
+}
+
+void IconLineEdit::applyInputThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                        bool& geometryChanged, bool& visualChanged) {
+    LineEdit::applyInputThemeStyle(target, diff, geometryChanged, visualChanged);
+
+    if (diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+        const int nextSpacing = qMax(0, target.iconSpacing(6));
+        if (d->m_iconSpacing != nextSpacing) {
+            d->m_iconSpacing = nextSpacing;
+            geometryChanged = true;
+            visualChanged = true;
+        }
+    }
+
+    const int duration = animationDuration();
+    const QEasingCurve::Type curve = easingCurve();
+    QPointer<IconLineEdit> selfGuard(this);
+    if (IconButtonHostSyncUtils::syncChildButton(
+            d->m_leadingButton, target, duration, curve, IconButtonHostSyncUtils::leadingNames())) {
+        visualChanged = true;
+    }
+    if (!selfGuard)
+        return;
+    if (IconButtonHostSyncUtils::syncChildButton(
+            d->m_trailingButton, target, duration, curve, IconButtonHostSyncUtils::trailingNames())) {
+        visualChanged = true;
+    }
+}
 
 QIcon IconLineEdit::leadingIcon() const {
     return d->m_leadingIcon;
@@ -55,8 +220,10 @@ void IconLineEdit::setLeadingIcon(const QIcon& icon) {
     d->m_leadingIcon = icon;
     d->m_leadingButton->setIcon(icon);
     d->m_leadingButton->setVisible(d->m_leadingVisible && !icon.isNull());
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 QIcon IconLineEdit::trailingIcon() const {
@@ -67,8 +234,10 @@ void IconLineEdit::setTrailingIcon(const QIcon& icon) {
     d->m_trailingIcon = icon;
     d->m_trailingButton->setIcon(icon);
     d->m_trailingButton->setVisible(d->m_trailingVisible && !icon.isNull());
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 bool IconLineEdit::iconHint() const {
@@ -76,8 +245,15 @@ bool IconLineEdit::iconHint() const {
 }
 
 void IconLineEdit::setIconHint(bool enabled) {
-    setLeadingIconHint(enabled);
-    setTrailingIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::leadingIconHint(), enabled);
+                overrides.setProperty(StylePropertyNames::trailingIconHint(), enabled);
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(false);
 }
 
 bool IconLineEdit::leadingIconHint() const {
@@ -85,7 +261,14 @@ bool IconLineEdit::leadingIconHint() const {
 }
 
 void IconLineEdit::setLeadingIconHint(bool enabled) {
-    d->m_leadingButton->setIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::leadingIconHint(), enabled);
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(false);
 }
 
 bool IconLineEdit::trailingIconHint() const {
@@ -93,7 +276,14 @@ bool IconLineEdit::trailingIconHint() const {
 }
 
 void IconLineEdit::setTrailingIconHint(bool enabled) {
-    d->m_trailingButton->setIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::trailingIconHint(), enabled);
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(false);
 }
 
 QSize IconLineEdit::leadingIconSize() const {
@@ -105,8 +295,10 @@ void IconLineEdit::setLeadingIconSize(const QSize& size) {
     if (d->m_leadingIconSize == bounded)
         return;
     d->m_leadingIconSize = bounded;
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 QSize IconLineEdit::trailingIconSize() const {
@@ -118,8 +310,10 @@ void IconLineEdit::setTrailingIconSize(const QSize& size) {
     if (d->m_trailingIconSize == bounded)
         return;
     d->m_trailingIconSize = bounded;
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 bool IconLineEdit::leadingIconVisible() const {
@@ -129,8 +323,10 @@ bool IconLineEdit::leadingIconVisible() const {
 void IconLineEdit::setLeadingIconVisible(bool visible) {
     d->m_leadingVisible = visible;
     d->m_leadingButton->setVisible(visible && !d->m_leadingIcon.isNull());
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 bool IconLineEdit::trailingIconVisible() const {
@@ -140,8 +336,10 @@ bool IconLineEdit::trailingIconVisible() const {
 void IconLineEdit::setTrailingIconVisible(bool visible) {
     d->m_trailingVisible = visible;
     d->m_trailingButton->setVisible(visible && !d->m_trailingIcon.isNull());
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 double IconLineEdit::leadingIconRotation() const {
@@ -197,8 +395,21 @@ int IconLineEdit::iconSpacing() const {
 }
 
 void IconLineEdit::setIconSpacing(int spacing) {
-    d->m_iconSpacing = qMax(0, spacing);
+    const int clamped = qMax(0, spacing);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::iconSpacing(), clamped);
+            },
+            false);
+    }
+    d->m_iconSpacing = clamped;
+    QPointer<IconLineEdit> selfGuard(this);
     updateContentMargins();
+    if (!selfGuard)
+        return;
+    updateGeometry();
+    recomputeLocalResolvedStyle(false);
 }
 
 QColor IconLineEdit::leadingIconNormalColor() const {
@@ -206,7 +417,17 @@ QColor IconLineEdit::leadingIconNormalColor() const {
 }
 
 void IconLineEdit::setLeadingIconNormalColor(const QColor& color) {
-    d->m_leadingButton->setContentNormal(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::leadingIconColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::leadingIconColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconHoverColor() const {
@@ -214,7 +435,17 @@ QColor IconLineEdit::leadingIconHoverColor() const {
 }
 
 void IconLineEdit::setLeadingIconHoverColor(const QColor& color) {
-    d->m_leadingButton->setContentHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::leadingIconHoverColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::leadingIconHoverColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconPressedColor() const {
@@ -222,7 +453,17 @@ QColor IconLineEdit::leadingIconPressedColor() const {
 }
 
 void IconLineEdit::setLeadingIconPressedColor(const QColor& color) {
-    d->m_leadingButton->setContentPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::leadingIconPressedColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::leadingIconPressedColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconDisabledColor() const {
@@ -230,7 +471,17 @@ QColor IconLineEdit::leadingIconDisabledColor() const {
 }
 
 void IconLineEdit::setLeadingIconDisabledColor(const QColor& color) {
-    d->m_leadingButton->setContentDisabled(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::leadingIconDisabledColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::leadingIconDisabledColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconBackgroundHover() const {
@@ -238,7 +489,15 @@ QColor IconLineEdit::leadingIconBackgroundHover() const {
 }
 
 void IconLineEdit::setLeadingIconBackgroundHover(const QColor& color) {
-    d->m_leadingButton->setBackgroundHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::leadingIconHoverBackground(),
+                                      color.isValid() ? color : QColor(Qt::transparent));
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconBackgroundPressed() const {
@@ -246,7 +505,17 @@ QColor IconLineEdit::leadingIconBackgroundPressed() const {
 }
 
 void IconLineEdit::setLeadingIconBackgroundPressed(const QColor& color) {
-    d->m_leadingButton->setBackgroundPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::leadingIconPressedBackground(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::leadingIconPressedBackground());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::leadingIconBackgroundDisabled() const {
@@ -255,10 +524,15 @@ QColor IconLineEdit::leadingIconBackgroundDisabled() const {
 }
 
 void IconLineEdit::setLeadingIconBackgroundDisabled(const QColor& color) {
-    if (!color.isValid() || color.alpha() == 0)
-        d->m_leadingButton->clearBackgroundFill(ButtonState::Disabled);
-    else
-        d->m_leadingButton->setBackgroundDisabled(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::leadingIconDisabledBackground(),
+                                      color.isValid() ? color : QColor(Qt::transparent));
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconNormalColor() const {
@@ -266,7 +540,17 @@ QColor IconLineEdit::trailingIconNormalColor() const {
 }
 
 void IconLineEdit::setTrailingIconNormalColor(const QColor& color) {
-    d->m_trailingButton->setContentNormal(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::trailingIconColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::trailingIconColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconHoverColor() const {
@@ -274,7 +558,17 @@ QColor IconLineEdit::trailingIconHoverColor() const {
 }
 
 void IconLineEdit::setTrailingIconHoverColor(const QColor& color) {
-    d->m_trailingButton->setContentHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::trailingIconHoverColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::trailingIconHoverColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconPressedColor() const {
@@ -282,7 +576,17 @@ QColor IconLineEdit::trailingIconPressedColor() const {
 }
 
 void IconLineEdit::setTrailingIconPressedColor(const QColor& color) {
-    d->m_trailingButton->setContentPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::trailingIconPressedColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::trailingIconPressedColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconDisabledColor() const {
@@ -290,7 +594,17 @@ QColor IconLineEdit::trailingIconDisabledColor() const {
 }
 
 void IconLineEdit::setTrailingIconDisabledColor(const QColor& color) {
-    d->m_trailingButton->setContentDisabled(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::trailingIconDisabledColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::trailingIconDisabledColor());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconBackgroundHover() const {
@@ -298,7 +612,15 @@ QColor IconLineEdit::trailingIconBackgroundHover() const {
 }
 
 void IconLineEdit::setTrailingIconBackgroundHover(const QColor& color) {
-    d->m_trailingButton->setBackgroundHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::trailingIconHoverBackground(),
+                                      color.isValid() ? color : QColor(Qt::transparent));
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconBackgroundPressed() const {
@@ -306,7 +628,17 @@ QColor IconLineEdit::trailingIconBackgroundPressed() const {
 }
 
 void IconLineEdit::setTrailingIconBackgroundPressed(const QColor& color) {
-    d->m_trailingButton->setBackgroundPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::trailingIconPressedBackground(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::trailingIconPressedBackground());
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 QColor IconLineEdit::trailingIconBackgroundDisabled() const {
@@ -315,10 +647,15 @@ QColor IconLineEdit::trailingIconBackgroundDisabled() const {
 }
 
 void IconLineEdit::setTrailingIconBackgroundDisabled(const QColor& color) {
-    if (!color.isValid() || color.alpha() == 0)
-        d->m_trailingButton->clearBackgroundFill(ButtonState::Disabled);
-    else
-        d->m_trailingButton->setBackgroundDisabled(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !isApplyingTheme()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::trailingIconDisabledBackground(),
+                                      color.isValid() ? color : QColor(Qt::transparent));
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!isVisible());
 }
 
 HoverIconButton* IconLineEdit::leadingButton() const {
@@ -331,8 +668,63 @@ HoverIconButton* IconLineEdit::trailingButton() const {
 
 void IconLineEdit::setAnimationDuration(int duration) {
     LineEdit::setAnimationDuration(duration);
-    d->m_leadingButton->setAnimationDuration(animationDuration());
-    d->m_trailingButton->setAnimationDuration(animationDuration());
+}
+
+void IconLineEdit::setEasingCurve(QEasingCurve::Type curve) {
+    LineEdit::setEasingCurve(curve);
+}
+
+void IconLineEdit::clearIconSpacingOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::iconSpacing()); }, true);
+    }
+}
+
+void IconLineEdit::clearLeadingIconHintOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::leadingIconHint()); }, true);
+    }
+}
+
+void IconLineEdit::clearTrailingIconHintOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::trailingIconHint()); }, true);
+    }
+}
+
+void IconLineEdit::clearLeadingIconColorsOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) {
+                overrides.clearProperty(StylePropertyNames::leadingIconColor());
+                overrides.clearProperty(StylePropertyNames::leadingIconHoverColor());
+                overrides.clearProperty(StylePropertyNames::leadingIconPressedColor());
+                overrides.clearProperty(StylePropertyNames::leadingIconDisabledColor());
+                overrides.clearProperty(StylePropertyNames::leadingIconHoverBackground());
+                overrides.clearProperty(StylePropertyNames::leadingIconPressedBackground());
+                overrides.clearProperty(StylePropertyNames::leadingIconDisabledBackground());
+            },
+            true);
+    }
+}
+
+void IconLineEdit::clearTrailingIconColorsOverride() {
+    if (ThemeBinding* binding = mutableThemeBinding()) {
+        binding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) {
+                overrides.clearProperty(StylePropertyNames::trailingIconColor());
+                overrides.clearProperty(StylePropertyNames::trailingIconHoverColor());
+                overrides.clearProperty(StylePropertyNames::trailingIconPressedColor());
+                overrides.clearProperty(StylePropertyNames::trailingIconDisabledColor());
+                overrides.clearProperty(StylePropertyNames::trailingIconHoverBackground());
+                overrides.clearProperty(StylePropertyNames::trailingIconPressedBackground());
+                overrides.clearProperty(StylePropertyNames::trailingIconDisabledBackground());
+            },
+            true);
+    }
 }
 
 QSize IconLineEdit::sizeHint() const {
@@ -373,13 +765,19 @@ QSize IconLineEdit::expandHintForIcons(QSize hint) const {
 }
 
 void IconLineEdit::resizeEvent(QResizeEvent* event) {
+    QPointer<IconLineEdit> selfGuard(this);
     LineEdit::resizeEvent(event);
-    updateContentMargins();
+    if (selfGuard)
+        updateContentMargins();
 }
 
 bool IconLineEdit::event(QEvent* event) {
+    const QEvent::Type eventType = event->type();
+    QPointer<IconLineEdit> selfGuard(this);
     const bool handled = LineEdit::event(event);
-    if (event->type() == QEvent::LayoutDirectionChange && d->m_leadingButton && d->m_trailingButton) {
+    if (!selfGuard)
+        return handled;
+    if (eventType == QEvent::LayoutDirectionChange && d->m_leadingButton && d->m_trailingButton) {
         updateContentMargins();
     }
     return handled;

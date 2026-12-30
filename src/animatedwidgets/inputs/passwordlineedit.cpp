@@ -1,7 +1,8 @@
 #include "animatedwidgets/inputs/passwordlineedit.h"
-#include <QTimer>
 
 #include <QEvent>
+#include <QPointer>
+#include <QTimer>
 
 namespace animatedwidgets {
 
@@ -20,7 +21,7 @@ struct PasswordLineEdit::Private {
 };
 
 PasswordLineEdit::PasswordLineEdit(QWidget* parent)
-    : IconLineEdit(parent)
+    : IconLineEdit(InitMode::Subclassed, parent)
     , d(new Private(this))
 {
     d->m_showPasswordIcon = QIcon(QStringLiteral(":/animatedwidgets/inputs/eyeopen.svg"));
@@ -30,9 +31,19 @@ PasswordLineEdit::PasswordLineEdit(QWidget* parent)
     d->m_autoHideTimer.setSingleShot(true);
     connect(&d->m_autoHideTimer, &QTimer::timeout, this, [this] { setPasswordVisible(false); });
     connect(this, &IconLineEdit::trailingIconClicked, this, [this] { setPasswordVisible(!d->m_passwordVisible); });
+    initThemeBinding();
 }
 
 PasswordLineEdit::~PasswordLineEdit() = default;
+
+QStringList PasswordLineEdit::themeTypeChain() const {
+    return {
+        QStringLiteral("PasswordLineEdit"),
+        QStringLiteral("IconLineEdit"),
+        QStringLiteral("LineEdit"),
+        QStringLiteral("Input")
+    };
+}
 
 bool PasswordLineEdit::passwordVisible() const {
     return d->m_passwordVisible;
@@ -93,8 +104,12 @@ void PasswordLineEdit::setAutoHideDuration(int duration) {
 }
 
 bool PasswordLineEdit::event(QEvent* event) {
+    const QEvent::Type eventType = event->type();
+    QPointer<PasswordLineEdit> selfGuard(this);
     const bool handled = IconLineEdit::event(event);
-    if (event->type() == QEvent::FocusOut || event->type() == QEvent::EnabledChange) {
+    if (!selfGuard)
+        return handled;
+    if (eventType == QEvent::FocusOut || eventType == QEvent::EnabledChange) {
         if (!isEnabled() || !hasFocus())
             setPasswordVisible(false);
     }

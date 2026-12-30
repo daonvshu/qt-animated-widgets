@@ -115,6 +115,14 @@ public:
     HoverIconButton* leadingButton() const;
     HoverIconButton* trailingButton() const;
     void setAnimationDuration(int duration) override;
+    void setEasingCurve(QEasingCurve::Type curve) override;
+
+    void clearIconSpacingOverride();
+    void clearLeadingIconHintOverride();
+    void clearTrailingIconHintOverride();
+    void clearLeadingIconColorsOverride();
+    void clearTrailingIconColorsOverride();
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -123,6 +131,13 @@ signals:
     void trailingIconClicked();
 
 protected:
+    explicit IconLineEdit(InitMode initMode, QWidget* parent = nullptr);
+
+    QStringList themeTypeChain() const override;
+    void captureInputThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyInputThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                              bool& geometryChanged, bool& visualChanged) override;
+
     bool event(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void updateContentMargins() override;

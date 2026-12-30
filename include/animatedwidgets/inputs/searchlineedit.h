@@ -53,6 +53,7 @@ public:
     void setHighlightColor(const QColor& color);
     bool highlightBold() const;
     void setHighlightBold(bool bold);
+    void clearHighlightOverride();
 
     QString popupBackground() const;
     void setPopupBackground(const QString& css);
@@ -83,6 +84,11 @@ signals:
     void popupAboutToShow(PopupMenu* popup);
 
 protected:
+    QStringList themeTypeChain() const override;
+    void captureInputThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyInputThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                              bool& geometryChanged, bool& visualChanged) override;
+
     void keyPressEvent(QKeyEvent* event) override;
     void inputMethodEvent(QInputMethodEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
@@ -92,6 +98,7 @@ protected:
 private:
     void ensurePopup();
     void rebuildSuggestionModel();
+    void updateSuggestionHighlights();
     void hideSuggestions();
     void moveCurrentSuggestion(int delta);
     bool activateCurrentSuggestion();

@@ -25,13 +25,31 @@ public:
             || name == StylePropertyNames::accentColor()
             || name == StylePropertyNames::successColor()
             || name == StylePropertyNames::warningColor()
-            || name == StylePropertyNames::errorColor()) {
+            || name == StylePropertyNames::errorColor()
+            || name == StylePropertyNames::leadingIconHint()
+            || name == StylePropertyNames::trailingIconHint()
+            || name == StylePropertyNames::leadingIconColor()
+            || name == StylePropertyNames::leadingIconHoverColor()
+            || name == StylePropertyNames::leadingIconPressedColor()
+            || name == StylePropertyNames::leadingIconDisabledColor()
+            || name == StylePropertyNames::leadingIconHoverBackground()
+            || name == StylePropertyNames::leadingIconPressedBackground()
+            || name == StylePropertyNames::leadingIconDisabledBackground()
+            || name == StylePropertyNames::trailingIconColor()
+            || name == StylePropertyNames::trailingIconHoverColor()
+            || name == StylePropertyNames::trailingIconPressedColor()
+            || name == StylePropertyNames::trailingIconDisabledColor()
+            || name == StylePropertyNames::trailingIconHoverBackground()
+            || name == StylePropertyNames::trailingIconPressedBackground()
+            || name == StylePropertyNames::trailingIconDisabledBackground()
+            || name == StylePropertyNames::highlightColor()) {
             return StyleChangeCategory::Color;
         }
         if (name == StylePropertyNames::cornerRadius()
             || name == StylePropertyNames::borderWidth()
             || name == StylePropertyNames::iconHint()
-            || name == StylePropertyNames::iconSpacing()) {
+            || name == StylePropertyNames::iconSpacing()
+            || name == StylePropertyNames::contentPadding()) {
             return StyleChangeCategory::Geometry;
         }
         if (name == StylePropertyNames::animationDuration()
@@ -338,6 +356,11 @@ bool ResolvedStyleV2::iconHint(bool fallback) const {
 
 int ResolvedStyleV2::iconSpacing(int fallback) const {
     const auto it = baseProperties.constFind(StylePropertyNames::iconSpacing());
+    return it != baseProperties.constEnd() ? it.value().toInt() : fallback;
+}
+
+int ResolvedStyleV2::contentPadding(int fallback) const {
+    const auto it = baseProperties.constFind(StylePropertyNames::contentPadding());
     return it != baseProperties.constEnd() ? it.value().toInt() : fallback;
 }
 

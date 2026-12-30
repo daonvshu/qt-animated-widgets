@@ -65,6 +65,10 @@ void InputSurfaceFillState::setAnimationDuration(int duration) {
     m_transition.setDuration(qMax(0, duration));
 }
 
+void InputSurfaceFillState::setEasingCurve(QEasingCurve::Type curve) {
+    m_transition.setEasingCurve(curve);
+}
+
 SurfaceFill InputSurfaceFillState::resolve(bool enabled, bool hasError, bool focused, bool hovered) const {
     const SurfaceFill& normal = m_fills[indexOf(State::Normal)];
     const auto fallback = [&](State state) -> SurfaceFill {
@@ -92,10 +96,14 @@ SurfaceFill InputSurfaceFillState::resolve(bool enabled, bool hasError, bool foc
 }
 
 void InputSurfaceFillState::refresh(bool enabled, bool hasError, bool focused, bool hovered, bool immediate) {
+    setTargetFill(resolve(enabled, hasError, focused, hovered), immediate);
+}
+
+void InputSurfaceFillState::setTargetFill(const SurfaceFill& fill, bool immediate) {
     const bool instant = immediate || !m_owner || !m_owner->isVisible();
     const QSizeF size = m_owner ? QSizeF(m_owner->size()) : QSizeF();
     const qreal dpr = m_owner ? m_owner->devicePixelRatioF() : 1.0;
-    m_transition.setTarget(resolve(enabled, hasError, focused, hovered), instant, size, dpr);
+    m_transition.setTarget(fill, instant, size, dpr);
 }
 
 void InputSurfaceFillState::paint(QPainter& painter, const QRectF& rect, qreal cornerRadius) {

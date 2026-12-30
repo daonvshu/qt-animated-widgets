@@ -13,7 +13,7 @@ enum class InputKind {
 
 struct InputLayoutOption {
     InputKind kind = InputKind::SingleLine;
-    int borderWidth = 1;
+    qreal borderWidth = 1.0;
     bool borderVisible = true;
     int cornerRadius = 6;
     int contentPadding = 10;

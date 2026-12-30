@@ -2,6 +2,7 @@
 #include "animatedwidgets/style/effectschema.h"
 #include "animatedwidgets/style/effectspec.h"
 #include "animatedwidgets/style/effectstyledata.h"
+#include "animatedwidgets/style/inputstyles.h"
 #include "animatedwidgets/style/internal/legacythemeprojection.h"
 #include "animatedwidgets/style/glasspatch.h"
 #include "animatedwidgets/style/glassstyle.h"
@@ -152,6 +153,7 @@ private slots:
     void v2NestedReplaceInheritScopesAndInstanceOverrideRestore();
     void v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep();
     void v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates();
+    void v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -4564,6 +4566,363 @@ void TstThemeResolver::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates() 
             QVERIFY(restoredHoverRes.ok);
             QCOMPARE(restoredHoverRes.style.backgroundFill(StyleState::Checked), derivedChecked);
         }
+    }
+}
+
+void TstThemeResolver::v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides() {
+    const StateSet allInputStates = StateSet(StyleState::Hover) | StyleState::Focus
+        | StyleState::ReadOnly | StyleState::Error | StyleState::Disabled;
+
+    auto makeDefaultInputData = []() {
+        WidgetStyleData defaults;
+        defaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        defaults.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                  QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        defaults.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                                  QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#fff8f8")))));
+        defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                  QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#f3f5f7")))));
+        defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#c8cdd5")));
+        defaults.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(),
+                                  QColor(QStringLiteral("#8da3c0")));
+        defaults.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(),
+                                  QColor(QStringLiteral("#3478f6")));
+        defaults.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(),
+                                  QColor(QStringLiteral("#e5484d")));
+        defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(),
+                                  QColor(QStringLiteral("#d5dae0")));
+        defaults.setProperty(StylePropertyNames::textColor(), QColor(QStringLiteral("#20242a")));
+        defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                  QColor(QStringLiteral("#9298a2")));
+        defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        defaults.setProperty(StylePropertyNames::contentPadding(), 10);
+        defaults.setProperty(StylePropertyNames::animationDuration(), 300);
+        defaults.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(QEasingCurve::OutCubic));
+        defaults.setProperty(StylePropertyNames::iconSpacing(), 6);
+        defaults.setProperty(StylePropertyNames::leadingIconHint(), false);
+        defaults.setProperty(StylePropertyNames::trailingIconHint(), false);
+        defaults.setProperty(StylePropertyNames::leadingIconColor(), QColor(QStringLiteral("#64748b")));
+        defaults.setProperty(StylePropertyNames::trailingIconColor(), QColor(QStringLiteral("#64748b")));
+        defaults.setProperty(StylePropertyNames::highlightEnabled(), true);
+        defaults.setProperty(StylePropertyNames::highlightColor(), QColor(QStringLiteral("#1778ff")));
+        defaults.setProperty(StylePropertyNames::highlightBold(), true);
+        return defaults;
+    };
+
+    auto makeInputResolve = [&](const QStringList& typeChain,
+                                const ThemeSnapshotPtr& globalTheme,
+                                const QVector<ScopeLayerV2>& scopes = {},
+                                const WidgetStyleData& overrides = {},
+                                const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = typeChain;
+        in.role = role;
+        in.defaults = makeDefaultInputData();
+        in.semanticBindings = StyleResolverV2::standardInputBindings(typeChain.first());
+        in.supportedStates = allInputStates;
+        in.derivableProperties = QStringList{StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor()};
+        in.globalTheme = globalTheme;
+        in.scopes = scopes;
+        in.instanceOverrides = overrides;
+        in.autoDerivation = AutoDerivationConfig::forInput();
+        in.collectTrace = true;
+        return in;
+    };
+
+    const QStringList searchChain{
+        SearchLineEditStyle::staticWidgetType(),
+        IconLineEditStyle::staticWidgetType(),
+        LineEditStyle::staticWidgetType(),
+        InputStyle::staticWidgetType()
+    };
+    const QStringList passwordChain{
+        PasswordLineEditStyle::staticWidgetType(),
+        IconLineEditStyle::staticWidgetType(),
+        LineEditStyle::staticWidgetType(),
+        InputStyle::staticWidgetType()
+    };
+
+    // 1. Static type names, sparse Inherit clear, and strict validation on newly exposed input style properties.
+    {
+        QCOMPARE(InputStyle::staticWidgetType(), QStringLiteral("Input"));
+        QCOMPARE(LineEditStyle::staticWidgetType(), QStringLiteral("LineEdit"));
+        QCOMPARE(IconLineEditStyle::staticWidgetType(), QStringLiteral("IconLineEdit"));
+        QCOMPARE(PasswordLineEditStyle::staticWidgetType(), QStringLiteral("PasswordLineEdit"));
+        QCOMPARE(SearchLineEditStyle::staticWidgetType(), QStringLiteral("SearchLineEdit"));
+
+        SearchLineEditStyle s(QStringLiteral("search"));
+        s.setContentPadding(14)
+            .setIconSpacing(9)
+            .setLeadingIconHint(true)
+            .setLeadingIconColor(QColor(QStringLiteral("#0284c7")))
+            .setHighlightEnabled(false)
+            .setHighlightColor(QColor(QStringLiteral("#f59e0b")))
+            .setHighlightBold(false);
+        QVERIFY(s.styleData().hasProperty(StylePropertyNames::contentPadding()));
+        QVERIFY(s.styleData().hasProperty(StylePropertyNames::highlightColor()));
+        s.setContentPadding(Inherit).setHighlightColor(Inherit);
+        QVERIFY(!s.styleData().hasProperty(StylePropertyNames::contentPadding()));
+        QVERIFY(!s.styleData().hasProperty(StylePropertyNames::highlightColor()));
+
+        // Strict validation catches negative contentPadding and invalid highlightColor / leadingIconColor.
+        Theme badTheme = Theme::create(QStringLiteral("BadInput"));
+        badTheme.add(SearchLineEditStyle().setContentPadding(-2).setHighlightColor(QColor()));
+        const auto errors = StyleResolverV2::validateSnapshot(*badTheme.snapshot());
+        QVERIFY(errors.size() >= 2);
+    }
+
+    // 2. Semantic default mappings: Normal<-borderColor, Focus<-accentColor, Error<-errorColor,
+    //    default preservation when accent/error/disabled text are unset, and dark hover derivation.
+    {
+        const QColor grayBorder(QStringLiteral("#64748b"));
+        const QColor accentTeal(QStringLiteral("#0ea5e9"));
+        const QColor errorRed(QStringLiteral("#dc2626"));
+        const QColor darkBg(QStringLiteral("#18181b"));
+        const QColor lightText(QStringLiteral("#f4f4f5"));
+
+        // Border-only global theme preserves widget default Focus/Error/Disabled border colors.
+        Theme borderOnly = Theme::create(QStringLiteral("BorderOnly"))
+            .setBorderColor(grayBorder)
+            .setTextColor(lightText);
+        const StyleResolveResultV2 rBorderOnly =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, borderOnly.snapshot()));
+        QVERIFY(rBorderOnly.ok);
+        QCOMPARE(rBorderOnly.style.borderColor(), grayBorder);
+        QCOMPARE(rBorderOnly.style.borderColor(StyleState::ReadOnly), grayBorder);
+        QCOMPARE(rBorderOnly.style.borderColor(StyleState::Focus), QColor(QStringLiteral("#3478f6")));
+        QCOMPARE(rBorderOnly.style.borderColor(StyleState::Error), QColor(QStringLiteral("#e5484d")));
+        QCOMPARE(rBorderOnly.style.borderColor(StyleState::Disabled), QColor(QStringLiteral("#d5dae0")));
+        QCOMPARE(rBorderOnly.style.textColor(), lightText);
+        QCOMPARE(rBorderOnly.style.textColor(StyleState::Disabled), QColor(QStringLiteral("#9298a2")));
+
+        // Full dark semantic theme with Focus<-accentColor, Error<-errorColor, and negative hoverIntensity.
+        Theme darkSemantic = Theme::create(QStringLiteral("DarkInputs"))
+            .setBackgroundColor(darkBg)
+            .setBorderColor(grayBorder)
+            .setAccentColor(accentTeal)
+            .setErrorColor(errorRed)
+            .setTextColor(lightText)
+            .setCornerRadius(10)
+            .setBorderWidth(2.0)
+            .setAnimationDuration(180)
+            .setEasingCurve(QEasingCurve::InOutCubic)
+            .setHoverIntensity(-0.12)
+            .setDisabledOpacity(0.5);
+        darkSemantic.disabled().setTextColor(QColor(QStringLiteral("#71717a")));
+
+        const StyleResolveResultV2 rDark =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, darkSemantic.snapshot()));
+        QVERIFY(rDark.ok);
+        QCOMPARE(rDark.style.backgroundFill(), SurfaceFill::solid(darkBg));
+        QCOMPARE(rDark.style.backgroundFill(StyleState::Hover), SurfaceFill::solid(darkBg).withIntensity(-0.12));
+        QCOMPARE(rDark.style.backgroundFill(StyleState::Disabled), SurfaceFill::solid(darkBg).withDisabledOpacity(0.5));
+        QCOMPARE(rDark.style.borderColor(), grayBorder);
+        QCOMPARE(rDark.style.borderColor(StyleState::Hover), SurfaceFill::deriveColor(grayBorder, -0.12));
+        QCOMPARE(rDark.style.borderColor(StyleState::Focus), accentTeal);
+        QCOMPARE(rDark.style.borderColor(StyleState::Hover | StyleState::Focus), accentTeal);
+        QCOMPARE(rDark.style.borderColor(StyleState::Error), errorRed);
+        QCOMPARE(rDark.style.borderColor(StyleState::Hover | StyleState::Error), errorRed);
+        QCOMPARE(rDark.style.borderColor(StyleState::ReadOnly | StyleState::Focus), accentTeal);
+        // Same-layer semantic conflict Focus vs Error follows S02 priority (Focus > Error).
+        QCOMPARE(rDark.style.borderColor(StyleState::Focus | StyleState::Error), accentTeal);
+        QCOMPARE(rDark.style.borderColor(StyleState::ReadOnly | StyleState::Focus | StyleState::Error), accentTeal);
+        // Disabled suppresses interactive states and semantic error border, preserving disabled defaults.
+        QCOMPARE(rDark.style.borderColor(StyleState::Disabled | StyleState::Error), QColor(QStringLiteral("#d5dae0")));
+        QCOMPARE(rDark.style.borderColor(StyleState::Disabled | StyleState::ReadOnly), QColor(QStringLiteral("#d5dae0")));
+        QCOMPARE(rDark.style.textColor(), lightText);
+        QCOMPARE(rDark.style.textColor(StyleState::Disabled), QColor(QStringLiteral("#71717a")));
+        QCOMPARE(rDark.style.cornerRadius(), 10);
+        QCOMPARE(rDark.style.borderWidth(), 2.0);
+        QCOMPARE(rDark.style.animationDuration(), 180);
+        QCOMPARE(rDark.style.easingCurve(), QEasingCurve::InOutCubic);
+
+        // Blank theme drops previous theme attributes completely and restores widget defaults.
+        Theme blank = Theme::create(QStringLiteral("Blank"));
+        const StyleResolveResultV2 rBlank =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, blank.snapshot()));
+        QVERIFY(rBlank.ok);
+        QCOMPARE(rBlank.style.backgroundFill(), SurfaceFill::solid(Qt::white));
+        QCOMPARE(rBlank.style.backgroundFill(StyleState::Hover), SurfaceFill::solid(Qt::white).adjusted(110));
+        QCOMPARE(rBlank.style.borderColor(), QColor(QStringLiteral("#c8cdd5")));
+        QCOMPARE(rBlank.style.borderColor(StyleState::Focus), QColor(QStringLiteral("#3478f6")));
+        QCOMPARE(rBlank.style.borderColor(StyleState::Error), QColor(QStringLiteral("#e5484d")));
+        QCOMPARE(rBlank.style.cornerRadius(), 6);
+    }
+
+    // 3. Derived input type chain & role-first priority independent of rule insertion order.
+    {
+        const QColor roleInputBorder(QStringLiteral("#b91c1c"));
+        const QColor roleIconColor(QStringLiteral("#dc2626"));
+        const QColor unroledSearchBorder(QStringLiteral("#0284c7"));
+        const QColor unroledSearchHighlight(QStringLiteral("#f97316"));
+
+        for (const bool roleFirst : {true, false}) {
+            Theme t = Theme::create(roleFirst ? QStringLiteral("RoleFirst") : QStringLiteral("VariantFirst"));
+            InputStyle familyDanger(QStringLiteral("danger"));
+            familyDanger.setBorderColor(roleInputBorder).setContentPadding(14);
+            IconLineEditStyle iconDanger(QStringLiteral("danger"));
+            iconDanger.setLeadingIconColor(roleIconColor).setIconSpacing(11);
+            SearchLineEditStyle searchUnroled;
+            searchUnroled.setBorderColor(unroledSearchBorder)
+                .setHighlightColor(unroledSearchHighlight)
+                .setCornerRadius(12);
+
+            if (roleFirst)
+                t.add(familyDanger).add(iconDanger).add(searchUnroled);
+            else
+                t.add(searchUnroled).add(iconDanger).add(familyDanger);
+
+            // Role-matched InputStyle("danger") beats unroled SearchLineEditStyle for borderColor;
+            // unspecified highlightColor and cornerRadius continue inheriting from unroled SearchLineEditStyle.
+            const StyleResolveResultV2 searchDanger = StyleResolverV2::resolve(
+                makeInputResolve(searchChain, t.snapshot(), {}, {}, QStringLiteral("danger")));
+            QVERIFY(searchDanger.ok);
+            QCOMPARE(searchDanger.style.borderColor(), roleInputBorder);
+            QCOMPARE(searchDanger.style.contentPadding(), 14);
+            QCOMPARE(searchDanger.style.iconSpacing(), 11);
+            QCOMPARE(searchDanger.style.property(StylePropertyNames::leadingIconColor()).value<QColor>(), roleIconColor);
+            QCOMPARE(searchDanger.style.property(StylePropertyNames::highlightColor()).value<QColor>(),
+                     unroledSearchHighlight);
+            QCOMPARE(searchDanger.style.cornerRadius(), 12);
+
+            // PasswordLineEdit("danger") inherits IconLineEdit("danger") and Input("danger"), ignoring SearchLineEdit.
+            const StyleResolveResultV2 pwdDanger = StyleResolverV2::resolve(
+                makeInputResolve(passwordChain, t.snapshot(), {}, {}, QStringLiteral("danger")));
+            QVERIFY(pwdDanger.ok);
+            QCOMPARE(pwdDanger.style.borderColor(), roleInputBorder);
+            QCOMPARE(pwdDanger.style.iconSpacing(), 11);
+            QCOMPARE(pwdDanger.style.cornerRadius(), 6);
+        }
+    }
+
+    // 4. Multi-state same-layer conflict (ReadOnly|Focus vs Focus|Hover) & ReadOnly/Disabled combinations.
+    {
+        const QColor rfBorder(QStringLiteral("#7c3aed"));
+        const QColor fhBorder(QStringLiteral("#0284c7"));
+        const QColor rfText(QStringLiteral("#4c1d95"));
+        const QColor fhText(QStringLiteral("#075985"));
+        const QColor rfBg(QStringLiteral("#f5f3ff"));
+        const QColor fhBg(QStringLiteral("#e0f2fe"));
+        const QColor deBorder(QStringLiteral("#991b1b"));
+        const QColor drBorder(QStringLiteral("#6b7280"));
+
+        const StateSet rfh = StateSet(StyleState::ReadOnly) | StyleState::Focus | StyleState::Hover;
+        for (const bool readOnlyFocusFirst : {true, false}) {
+            Theme t = Theme::create(readOnlyFocusFirst ? QStringLiteral("RF") : QStringLiteral("FH"));
+            LineEditStyle le;
+            le.setBackgroundColor(QColor(Qt::white));
+            le.disabled().error().setBorderColor(deBorder);
+            le.disabled().readOnly().setBorderColor(drBorder);
+            if (readOnlyFocusFirst) {
+                le.readOnly().focus().setBorderColor(rfBorder).setBorderWidth(2.5).setTextColor(rfText).setBackgroundColor(rfBg);
+                le.focus().hover().setBorderColor(fhBorder).setBorderWidth(1.5).setTextColor(fhText).setBackgroundColor(fhBg);
+            } else {
+                le.focus().hover().setBorderColor(fhBorder).setBorderWidth(1.5).setTextColor(fhText).setBackgroundColor(fhBg);
+                le.readOnly().focus().setBorderColor(rfBorder).setBorderWidth(2.5).setTextColor(rfText).setBackgroundColor(rfBg);
+            }
+            t.add(le);
+
+            const StyleResolveResultV2 res =
+                StyleResolverV2::resolve(makeInputResolve(passwordChain, t.snapshot()));
+            QVERIFY(res.ok);
+
+            // Border color/width and textColor match ReadOnly|Focus over Focus|Hover (ReadOnly > Hover).
+            QCOMPARE(res.style.borderColor(rfh), rfBorder);
+            QCOMPARE(res.style.borderWidth(rfh, 1.0), 2.5);
+            QCOMPARE(res.style.textColor(rfh), rfText);
+            // Background follows S02 interactive background precedence (Focus|Hover explicit interactive subset).
+            QCOMPARE(res.style.backgroundFill(rfh), SurfaceFill::solid(fhBg));
+            // Disabled preserves ReadOnly and Error while filtering Focus/Hover.
+            QCOMPARE(res.style.borderColor(StateSet(StyleState::Disabled) | StyleState::Error | StyleState::Focus),
+                     deBorder);
+            QCOMPARE(res.style.borderColor(StateSet(StyleState::Disabled) | StyleState::ReadOnly | StyleState::Hover),
+                     drBorder);
+        }
+    }
+
+    // 5. Instance overrides, single-field clear recovery (unthemed + scoped), and StyleDiffV2 categories.
+    {
+        const QColor scopeBorder(QStringLiteral("#0d9488"));
+        const QColor overrideBorder(QStringLiteral("#db2777"));
+        const QColor overrideFocusBorder(QStringLiteral("#f59e0b"));
+
+        // Unthemed instance override -> clear single field restores widget default while keeping other overrides.
+        WidgetStyleData overrides;
+        overrides.setProperty(StylePropertyNames::borderColor(), overrideBorder);
+        overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), overrideFocusBorder);
+        overrides.setProperty(StylePropertyNames::contentPadding(), 18);
+
+        const StyleResolveResultV2 unthemedOverridden =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, {}, {}, overrides));
+        QCOMPARE(unthemedOverridden.style.borderColor(), overrideBorder);
+        QCOMPARE(unthemedOverridden.style.borderColor(StyleState::Focus), overrideFocusBorder);
+        QCOMPARE(unthemedOverridden.style.contentPadding(), 18);
+
+        overrides.clearProperty(StylePropertyNames::borderColor());
+        const StyleResolveResultV2 unthemedPartialClear =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, {}, {}, overrides));
+        QCOMPARE(unthemedPartialClear.style.borderColor(), QColor(QStringLiteral("#c8cdd5")));
+        QCOMPARE(unthemedPartialClear.style.borderColor(StyleState::Focus), overrideFocusBorder);
+        QCOMPARE(unthemedPartialClear.style.contentPadding(), 18);
+
+        // Inherit scope patch recovery + StyleDiffV2 category classification.
+        Theme scopePatch = Theme::create(QStringLiteral("__scope__"))
+            .add(LineEditStyle().setBorderColor(scopeBorder).setContentPadding(16));
+        ScopeLayerV2 inheritScope;
+        inheritScope.mode = ScopeMode::Inherit;
+        inheritScope.patch = scopePatch.snapshot();
+
+        const StyleResolveResultV2 scoped =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, {}, {inheritScope}, overrides));
+        QCOMPARE(scoped.style.borderColor(), scopeBorder);
+        QCOMPARE(scoped.style.contentPadding(), 18);
+
+        overrides.clearProperty(StylePropertyNames::contentPadding());
+        const StyleResolveResultV2 restoredPadding =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, {}, {inheritScope}, overrides));
+        QCOMPARE(restoredPadding.style.contentPadding(), 16);
+
+        const StyleDiffV2 paddingDiff = StyleDiffV2::compute(scoped.style, restoredPadding.style);
+        QVERIFY(paddingDiff.categories.testFlag(StyleChangeCategory::Geometry));
+    }
+
+    // 6. D-064 & D-066 pure-data regression: fractional border widths (0, 0.4, 1.5, 2.5) stay unrounded,
+    //    and explicit host-managed iconHint=false overrides unrelated HoverIconButtonStyle iconHint=true.
+    {
+        Theme fracTheme = Theme::create(QStringLiteral("FractionalBorder"));
+        LineEditStyle fracInput;
+        fracInput.setBorderWidth(1.5);
+        fracInput.hover().setBorderWidth(0.4);
+        fracInput.focus().setBorderWidth(2.5);
+        fracInput.disabled().setBorderWidth(0.0);
+        fracTheme.add(fracInput);
+
+        const StyleResolveResultV2 fracRes =
+            StyleResolverV2::resolve(makeInputResolve(searchChain, fracTheme.snapshot()));
+        QVERIFY(fracRes.ok);
+        QCOMPARE(fracRes.style.borderWidth({}, 1.0), 1.5);
+        QCOMPARE(fracRes.style.borderWidth(StyleState::Hover, 1.0), 0.4);
+        QCOMPARE(fracRes.style.borderWidth(StyleState::Focus, 1.0), 2.5);
+        QCOMPARE(fracRes.style.borderWidth(StyleState::Disabled, 1.0), 0.0);
+
+        Theme childConflict = Theme::create(QStringLiteral("ChildConflict"))
+            .add(IconLineEditStyle().setLeadingIconHint(false).setTrailingIconHint(false))
+            .add(HoverIconButtonStyle().setIconHint(true));
+
+        WidgetStyleData hostManaged;
+        hostManaged.setProperty(StylePropertyNames::iconHint(), false);
+
+        StyleResolveInputV2 childIn;
+        childIn.typeChain = QStringList{HoverIconButtonStyle::staticWidgetType(),
+                                        HoverButtonStyle::staticWidgetType(),
+                                        ButtonStyle::staticWidgetType()};
+        childIn.globalTheme = childConflict.snapshot();
+        childIn.instanceOverrides = hostManaged;
+
+        const StyleResolveResultV2 childRes = StyleResolverV2::resolve(childIn);
+        QVERIFY(childRes.ok);
+        QCOMPARE(childRes.style.iconHint(true), false);
     }
 }
 

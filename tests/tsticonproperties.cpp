@@ -9,6 +9,7 @@
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/compositespinbox.h"
 #include "animatedwidgets/inputs/doublespinbox.h"
+#include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/passwordlineedit.h"
 #include "animatedwidgets/inputs/searchlineedit.h"
 #include "animatedwidgets/inputs/spinbox.h"
@@ -42,6 +43,7 @@ private slots:
     void visibilityAndRotationProperties();
     void rotationPreservesFractionalCenter();
     void rotationSpeedRejectsInvalidValues();
+    void inputFloatBorderWidthGeometryPreservation();
 };
 
 void IconPropertiesTest::discoverableProperties() {
@@ -186,6 +188,53 @@ void IconPropertiesTest::rotationSpeedRejectsInvalidValues() {
     spin.setSpeed(std::numeric_limits<double>::quiet_NaN());
     QCOMPARE(spin.speed(), 2.5);
     QCOMPARE(spin.angle(12.5), 12.5);
+}
+
+void IconPropertiesTest::inputFloatBorderWidthGeometryPreservation() {
+    using namespace animatedwidgets;
+
+    // Verify Q_PROPERTY(qreal borderWidth) on LineEdit and fractional preservation in InputStylePainter::layout().
+    const int bwIdx = LineEdit::staticMetaObject.indexOfProperty("borderWidth");
+    QVERIFY(bwIdx >= 0);
+    const QMetaProperty bwProp = LineEdit::staticMetaObject.property(bwIdx);
+    QCOMPARE(bwProp.userType(), int(QMetaType::Double));
+
+    for (const qreal dpr : {1.0, 2.0}) {
+        QImage surface(qRound(64 * dpr), qRound(32 * dpr), QImage::Format_ARGB32_Premultiplied);
+        surface.setDevicePixelRatio(dpr);
+        QPainter painter(&surface);
+
+        auto layoutFor = [&](qreal width) {
+            InputPaintOption option;
+            option.rect = QRectF(0.0, 0.0, 64.0, 32.0);
+            option.cornerRadius = 6;
+            option.borderVisible = true;
+            option.borderWidth = width;
+            option.surface.border = QColor(QStringLiteral("#3478f6"));
+            option.surface.drawBorder = width > 0.0;
+            return InputStylePainter::layout(painter, option);
+        };
+
+        const InputGeometry gZero = layoutFor(0.0);
+        QCOMPARE(gZero.surface.borderWidth, qreal(0.0));
+        QCOMPARE(gZero.borderPen.style(), Qt::NoPen);
+
+        const InputGeometry gThin = layoutFor(0.4);
+        QCOMPARE(gThin.surface.borderWidth, qreal(0.4));
+        QVERIFY(gThin.borderPen.style() != Qt::NoPen);
+
+        const InputGeometry gMid = layoutFor(1.5);
+        QCOMPARE(gMid.surface.borderWidth, qreal(1.5));
+        QVERIFY(gMid.borderPen.style() != Qt::NoPen);
+        if (qFuzzyCompare(dpr, 2.0))
+            QCOMPARE(gMid.borderPen.widthF(), qreal(1.5));
+
+        const InputGeometry gThick = layoutFor(2.5);
+        QCOMPARE(gThick.surface.borderWidth, qreal(2.5));
+        QVERIFY(gThick.borderPen.style() != Qt::NoPen);
+        if (qFuzzyCompare(dpr, 2.0))
+            QCOMPARE(gThick.borderPen.widthF(), qreal(2.5));
+    }
 }
 
 QTEST_APPLESS_MAIN(IconPropertiesTest)
