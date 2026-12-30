@@ -107,6 +107,8 @@ struct ResolvedStyleV2 {
     const ResolvedStateStyle* findState(StateSet stateSet) const;
     // Number of states currently populated in the on-demand cache (0 in explicit mode or cold cache).
     int cachedStateCount() const;
+    // Sparse state keys explicitly declared for `name` across active layers (no powerset enumeration).
+    QVector<StateSet> declaredStatesForProperty(const QString& name) const;
 
     bool hasProperty(const QString& name, StateSet stateSet = {}) const;
     QVariant property(const QString& name, StateSet stateSet = {}) const;
@@ -118,6 +120,8 @@ struct ResolvedStyleV2 {
     int cornerRadius(int fallback = 6) const;
     int animationDuration(int fallback = 300) const;
     QEasingCurve::Type easingCurve(QEasingCurve::Type fallback = QEasingCurve::OutCubic) const;
+    bool iconHint(bool fallback = false) const;
+    int iconSpacing(int fallback = 6) const;
 
     const ResolvedEffect* findResolvedEffect(const QString& effectId) const;
     int indexOfResolvedEffect(const QString& effectId) const;

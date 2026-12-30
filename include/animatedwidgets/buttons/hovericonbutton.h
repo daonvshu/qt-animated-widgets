@@ -53,11 +53,8 @@ protected:
     void preparePaint() override;
     void initLayoutOption(ButtonLayoutOption& option) const override;
     void initPaintOption(ButtonPaintOption& option) const override;
-    void updateAnimationTargets(bool immediate) override;
+    ButtonDefaults buttonDefaults() const override;
     QString themeVariant() const override;
-    void captureButtonThemeDefaults(WidgetStyleData& defaults) const override;
-    void applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2& diff,
-                                 bool& geometryChanged, bool& visualChanged) override;
 
 private:
     friend class IconLineEdit;
@@ -68,8 +65,6 @@ private:
     double embeddedIconRotationSpeed() const;
     void setEmbeddedIconRotationSpeed(double revolutionsPerSecond);
 
-    QColor backgroundForState(ButtonState state) const;
-    QColor contentForState(ButtonState state) const;
     struct Private;
     QScopedPointer<Private> d;
 };

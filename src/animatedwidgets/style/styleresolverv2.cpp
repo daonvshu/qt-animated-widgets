@@ -402,6 +402,64 @@ public:
         return StyleState::None;
     }
 
+    static bool isBackgroundProperty(const QString& propName) {
+        return propName == StylePropertyNames::backgroundColor()
+            || propName == StylePropertyNames::surfaceColor();
+    }
+
+    static LayerLookupResult deriveInteractiveFromBase(const QVariantMap& baseProps,
+                                                       const QMap<StateSet, StatePropertyBag>& stateProps,
+                                                       const QString& propName,
+                                                       StateSet effectiveStates,
+                                                       StyleState interactiveBit,
+                                                       bool wrapColorAsFill,
+                                                       const DerivationCoefficients& coefficients,
+                                                       const AutoDerivationConfig& autoConfig) {
+        LayerLookupResult result;
+
+        // D-026: Same-layer ButtonLegacy Auto sibling fallback for Pressed when Checked is not active.
+        if (interactiveBit == StyleState::Pressed && !effectiveStates.contains(StyleState::Checked)) {
+            if (tryButtonLegacyAutoPressed(stateProps, propName, wrapColorAsFill, coefficients, autoConfig, result))
+                return result;
+        }
+
+        QVariant baseVal;
+        if (!hasBasePropertyInMap(baseProps, propName, wrapColorAsFill, baseVal))
+            return result;
+
+        QVariant currentVal = baseVal;
+        QString combinedNote;
+        StateSet matchedFrom = StateSet();
+        if (effectiveStates.contains(StyleState::Checked)) {
+            LayerLookupResult checkedAuto;
+            if (tryButtonLegacyAutoChecked(stateProps, propName, wrapColorAsFill, coefficients, autoConfig, checkedAuto)) {
+                currentVal = checkedAuto.value;
+                combinedNote = checkedAuto.derivationNote;
+                matchedFrom = checkedAuto.matchedStates;
+            } else {
+                QString checkedNote;
+                currentVal = StyleDerivationUtils::derivePropertyValue(
+                    currentVal, StyleState::Checked, coefficients, autoConfig, &checkedNote);
+                combinedNote = checkedNote;
+            }
+        }
+
+        QString interactiveNote;
+        currentVal = StyleDerivationUtils::derivePropertyValue(
+            currentVal, interactiveBit, coefficients, autoConfig, &interactiveNote);
+        if (!combinedNote.isEmpty() && !interactiveNote.isEmpty())
+            combinedNote += QStringLiteral(" -> ") + interactiveNote;
+        else if (combinedNote.isEmpty())
+            combinedNote = interactiveNote;
+
+        result.found = true;
+        result.value = StyleSnapshotUtils::detachedValue(currentVal);
+        result.matchedStates = matchedFrom;
+        result.origin = ResolveValueOrigin::Derived;
+        result.derivationNote = combinedNote;
+        return result;
+    }
+
     static LayerLookupResult matchDerivableInteractive(const QVariantMap& baseProps,
                                                        const QMap<StateSet, StatePropertyBag>& stateProps,
                                                        const QString& propName,
@@ -475,48 +533,9 @@ public:
             return result;
         }
 
-        // Step 3.5 (D-026): Same-layer ButtonLegacy Auto sibling fallback for Pressed when Checked is not active.
-        if (interactiveBit == StyleState::Pressed && !effectiveStates.contains(StyleState::Checked)) {
-            if (tryButtonLegacyAutoPressed(stateProps, propName, wrapColorAsFill, coefficients, autoConfig, result))
-                return result;
-        }
-
-        // Step 4: Derive from this layer's base background (applying checked derivation first if Checked is active).
-        QVariant baseVal;
-        if (!hasBasePropertyInMap(baseProps, propName, wrapColorAsFill, baseVal))
-            return result;
-
-        QVariant currentVal = baseVal;
-        QString combinedNote;
-        StateSet matchedFrom = StateSet();
-        if (effectiveStates.contains(StyleState::Checked)) {
-            LayerLookupResult checkedAuto;
-            if (tryButtonLegacyAutoChecked(stateProps, propName, wrapColorAsFill, coefficients, autoConfig, checkedAuto)) {
-                currentVal = checkedAuto.value;
-                combinedNote = checkedAuto.derivationNote;
-                matchedFrom = checkedAuto.matchedStates;
-            } else {
-                QString checkedNote;
-                currentVal = StyleDerivationUtils::derivePropertyValue(
-                    currentVal, StyleState::Checked, coefficients, autoConfig, &checkedNote);
-                combinedNote = checkedNote;
-            }
-        }
-
-        QString interactiveNote;
-        currentVal = StyleDerivationUtils::derivePropertyValue(
-            currentVal, interactiveBit, coefficients, autoConfig, &interactiveNote);
-        if (!combinedNote.isEmpty() && !interactiveNote.isEmpty())
-            combinedNote += QStringLiteral(" -> ") + interactiveNote;
-        else if (combinedNote.isEmpty())
-            combinedNote = interactiveNote;
-
-        result.found = true;
-        result.value = StyleSnapshotUtils::detachedValue(currentVal);
-        result.matchedStates = matchedFrom;
-        result.origin = ResolveValueOrigin::Derived;
-        result.derivationNote = combinedNote;
-        return result;
+        // Step 4: Same-layer Pressed fallback and base-background derivation.
+        return deriveInteractiveFromBase(baseProps, stateProps, propName, effectiveStates,
+                                         interactiveBit, wrapColorAsFill, coefficients, autoConfig);
     }
 
     static LayerLookupResult matchInPropertyMaps(const QVariantMap& baseProps,
@@ -544,15 +563,16 @@ public:
             return result;
         }
 
+        // Only background/surface properties use the dedicated interactive derivation order (D-058).
         const StateSet activeInteractive = effectiveStates & kInteractiveMask;
-        if (derivable && !activeInteractive.isEmpty()) {
+        if (derivable && !activeInteractive.isEmpty() && isBackgroundProperty(propName)) {
             return matchDerivableInteractive(baseProps, stateProps, propName, effectiveStates,
                                              activeInteractive, wrapColorAsFill, sourceLayer,
                                              coefficients, autoConfig);
         }
 
-        // Non-derivable properties or states without an active interactive bit:
-        // 1. Best matching explicit state subset by conflict priority.
+        // Non-background properties (including derivable borderColor/textColor) and non-interactive states:
+        // 1. Best matching explicit state subset by cardinality and conflict priority.
         BestStateCandidate best;
         for (auto it = stateProps.constBegin(); it != stateProps.constEnd(); ++it) {
             const StateSet candidateStates = it.key();
@@ -573,13 +593,21 @@ public:
             return result;
         }
 
-        // 2. Same-layer ButtonLegacy Auto sibling fallback for Checked when no explicit Checked state matched.
+        // 2. Missing explicit state on derivable non-background property (borderColor / textColor):
+        //    derive via sibling Pressed fallback or base property.
+        if (derivable && !activeInteractive.isEmpty()) {
+            return deriveInteractiveFromBase(baseProps, stateProps, propName, effectiveStates,
+                                             singleInteractiveState(activeInteractive), wrapColorAsFill,
+                                             coefficients, autoConfig);
+        }
+
+        // 3. Same-layer ButtonLegacy Auto sibling fallback for Checked when no explicit Checked state matched.
         if (derivable && effectiveStates.contains(StyleState::Checked)) {
             if (tryButtonLegacyAutoChecked(stateProps, propName, wrapColorAsFill, coefficients, autoConfig, result))
                 return result;
         }
 
-        // 3. Fallback to base property (with checked derivation when derivable & Checked is active).
+        // 4. Fallback to base property (with checked derivation when derivable & Checked is active).
         QVariant baseVal;
         if (!hasBasePropertyInMap(baseProps, propName, wrapColorAsFill, baseVal))
             return result;
@@ -639,6 +667,15 @@ public:
                                        candidate.layer,
                                        coefficients,
                                        autoConfig);
+        }
+
+        if (binding->interactiveStatesOnly) {
+            constexpr StateSet kActiveFillMask =
+                StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
+            if (!effectiveStates.containsAny(kActiveFillMask)
+                || effectiveStates.contains(StyleState::Disabled)) {
+                return {};
+            }
         }
 
         LayerLookupResult primary = matchInPropertyMaps(snapshot->globalProperties(),
@@ -1194,6 +1231,48 @@ QSet<QString> ResolvedStatePlan::collectDeclaredStateProperties() const {
     return props;
 }
 
+QVector<StateSet> ResolvedStatePlan::collectDeclaredStatesForProperty(const QString& propName) const {
+    QVector<StateSet> declared;
+    QSet<quint16> seenMasks;
+    auto addNormalized = [&](StateSet rawState) {
+        const StateSet normalized = ResolvedStyleV2::normalizeStates(rawState, supportedStates);
+        if (normalized.isEmpty() || seenMasks.contains(normalized.mask()))
+            return;
+        seenMasks.insert(normalized.mask());
+        declared.append(normalized);
+    };
+
+    const SemanticPropertyBinding* binding = ResolverV2Helpers::findSemanticBinding(semanticBindings, propName);
+    for (const CompiledCandidateLayer& candidate : candidates) {
+        if (const WidgetStyleData* rule = candidate.widgetRule()) {
+            const auto& bags = rule->stateProperties();
+            for (auto it = bags.constBegin(); it != bags.constEnd(); ++it) {
+                if (it.value().hasProperty(propName))
+                    addNormalized(it.key());
+            }
+        } else if (const ThemeSnapshot* snapshot = candidate.globalSnapshot(); snapshot && binding) {
+            const auto& globalBags = snapshot->globalStateProperties();
+            for (auto it = globalBags.constBegin(); it != globalBags.constEnd(); ++it) {
+                if (!it.value().hasProperty(binding->globalProperty)
+                    && (binding->fallbackGlobalProperty.isEmpty()
+                        || !it.value().hasProperty(binding->fallbackGlobalProperty))) {
+                    continue;
+                }
+                if (binding->interactiveStatesOnly) {
+                    constexpr StateSet kActiveFillMask =
+                        StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
+                    const StateSet norm = ResolvedStyleV2::normalizeStates(it.key(), supportedStates);
+                    if (!norm.containsAny(kActiveFillMask) || norm.contains(StyleState::Disabled))
+                        continue;
+                }
+                addNormalized(it.key());
+            }
+        }
+    }
+
+    return declared;
+}
+
 StateSet StyleResolverV2::normalizeStates(StateSet rawStates, StateSet supportedStates) {
     return ResolvedStyleV2::normalizeStates(rawStates, supportedStates);
 }
@@ -1220,7 +1299,12 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardButtonBindings(const Q
         bindings.prepend({StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false});
         bindings.prepend({StylePropertyNames::backgroundColor(), StylePropertyNames::backgroundColor(), {}, true});
     } else if (buttonType == QLatin1String("HoverButton") || buttonType == QLatin1String("HoverIconButton")) {
-        bindings.prepend({StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false});
+        bindings.prepend({StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false});
+        bindings.prepend({StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::surfaceColor(),
+                          true,
+                          true});
     }
 
     return bindings;

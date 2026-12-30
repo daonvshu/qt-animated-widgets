@@ -1,14 +1,17 @@
 #pragma once
 
 #include "animatedwidgets/buttons/buttonrenderer.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
+#include <QEasingCurve>
 #include <QScopedPointer>
 #include <QSharedPointer>
 #include <QPushButton>
 
 namespace animatedwidgets {
 
+class ButtonStateStyle;
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
@@ -20,6 +23,7 @@ class AnimatedButtonBase : public QPushButton {
     Q_OBJECT
     Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
     Q_PROPERTY(QString backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
     Q_PROPERTY(QString backgroundHover READ backgroundHover WRITE setBackgroundHover)
     Q_PROPERTY(QString backgroundPressed READ backgroundPressed WRITE setBackgroundPressed)
@@ -41,14 +45,28 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedContentColor(StateSet states = {}) const;
 
     void resetThemeOverrides();
     void clearBackgroundOverride(ButtonState state);
+    void clearBackgroundOverride(StateSet states);
     void clearBorderOverride(ButtonState state);
+    void clearBorderOverride(StateSet states);
     void clearContentOverride(ButtonState state);
+    void clearContentOverride(StateSet states);
     void clearCornerRadiusOverride();
     void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states);
     void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
+    void clearIconHintOverride();
+    void clearIconSpacingOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -63,6 +81,8 @@ public:
 
     int animationDuration() const;
     void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
     int darkerStep() const;
     void setDarkerStep(int step);
     bool animateContentColor() const;
@@ -73,6 +93,7 @@ public:
 
     SurfaceFill backgroundFill(ButtonState state = ButtonState::Normal) const;
     void setBackgroundFill(ButtonState state, const SurfaceFill& fill);
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
     void setBackgroundFill(const SurfaceFill& fill);
     void clearBackgroundFill(ButtonState state);
     void clearBackgroundFills();
@@ -96,6 +117,46 @@ public:
     void setBackgroundChecked(const QColor& color);
 
 protected:
+    struct ButtonDefaults {
+        QString variant;
+        bool drawsBackground = false;
+        bool drawsBorder = false;
+        bool supportsIconSpacing = true;
+        SurfaceFill normalBackground;
+        SurfaceFill hoverBackground;
+        SurfaceFill disabledBackground;
+        QColor normalBorder;
+        QColor disabledBorder;
+        QColor normalContent;
+        QColor disabledContent;
+        int cornerRadius = 6;
+        qreal borderWidth = 1.0;
+        int animationDuration = 300;
+        QEasingCurve::Type easingCurve = QEasingCurve::OutCubic;
+        bool iconHint = false;
+        int iconSpacing = 6;
+    };
+
+    struct ButtonStateStyleMask {
+        bool applyBackground = false;
+        bool applyBorder = false;
+        bool applyContent = false;
+        bool clearTransparentBackground = false;
+
+        static constexpr ButtonStateStyleMask backgroundAndContent() {
+            return {true, false, true, false};
+        }
+        static constexpr ButtonStateStyleMask borderAndContent() {
+            return {false, true, true, false};
+        }
+        static constexpr ButtonStateStyleMask all() {
+            return {true, true, true, false};
+        }
+        static constexpr ButtonStateStyleMask hoverDisabled() {
+            return {true, false, true, true};
+        }
+    };
+
     explicit AnimatedButtonBase(QWidget* parent = nullptr);
     ButtonState buttonState() const;
     void refreshButtonState(bool immediate = false);
@@ -107,14 +168,28 @@ protected:
     QColor animatedContentColor() const;
     QColor solidBackgroundColor(ButtonState state) const;
     void setSolidBackgroundColor(ButtonState state, const QColor& color);
+    void applyButtonStateStyle(ButtonState state, const ButtonStateStyle& style, ButtonStateStyleMask mask);
+
+    int buttonCornerRadius() const;
+    void setButtonCornerRadius(int radius);
+    qreal buttonBorderWidth() const;
+    void setButtonBorderWidth(qreal width);
+    int buttonIconSpacing() const;
+    void setButtonIconSpacing(int spacing);
+    QColor buttonBorderColor(ButtonState state) const;
+    void setButtonBorderColor(ButtonState state, const QColor& color);
+    QColor buttonContentColor(ButtonState state) const;
+    void setButtonContentColor(ButtonState state, const QColor& color);
 
     void initThemeBinding();
     bool isApplyingTheme() const;
     void recordExplicitCornerRadius(int radius);
     void recordExplicitBorderWidth(qreal width);
+    void recordExplicitIconSpacing(int spacing);
     void recordExplicitBorderColor(ButtonState state, const QColor& color);
     void recordExplicitContentColor(ButtonState state, const QColor& color);
 
+    virtual ButtonDefaults buttonDefaults() const;
     virtual QString themeVariant() const;
     virtual void captureButtonThemeDefaults(WidgetStyleData& defaults) const;
     virtual void applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2& diff,
@@ -128,7 +203,7 @@ protected:
     virtual void initLayoutOption(ButtonLayoutOption& option) const;
     // Extend the base paint state after insets have been resolved. Keep layout fields intact.
     virtual void initPaintOption(ButtonPaintOption& option) const;
-    virtual void updateAnimationTargets(bool immediate) = 0;
+    virtual void updateAnimationTargets(bool immediate);
     bool event(QEvent* event) override;
 
 private:

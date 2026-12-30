@@ -151,6 +151,7 @@ private slots:
     void v2EffectsWholeReplacementDisableInheritStableOrderAndGlass();
     void v2NestedReplaceInheritScopesAndInstanceOverrideRestore();
     void v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep();
+    void v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -4102,6 +4103,467 @@ void TstThemeResolver::v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivat
         QVERIFY(explicitHover.ok);
         QCOMPARE(explicitHover.style.backgroundFill(StateSet(StyleState::Hover)),
                  SurfaceFill::solid(QColor(QStringLiteral("#ef4444"))));
+    }
+}
+
+void TstThemeResolver::v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates() {
+    const StateSet allButtonStates = StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked
+        | StyleState::Focus | StyleState::Disabled;
+
+    // 1. Complete danger-role FilledIconButton priority trace across defaults, semantic global,
+    //    theme rules (unroled vs roled across type chain), inherit scope, replace scope, and instance override.
+    {
+        const QColor defaultBg(QStringLiteral("#3478f6"));
+        const QColor defaultText(QStringLiteral("#ffffff"));
+        const QColor accentBg(QStringLiteral("#0ea5e9"));
+        const QColor familyBg(QStringLiteral("#6366f1"));
+        const QColor filledBg(QStringLiteral("#4f46e5"));
+        const QColor filledIconBg(QStringLiteral("#4338ca"));
+        const QColor dangerFamilyBg(QStringLiteral("#dc2626"));
+        const QColor dangerFilledBg(QStringLiteral("#b91c1c"));
+        const QColor dangerIconBg(QStringLiteral("#991b1b"));
+        const QColor scopeDangerBg(QStringLiteral("#ea580c"));
+        const QColor instanceBg(QStringLiteral("#16a34a"));
+
+        WidgetStyleData filledIconDefaults;
+        filledIconDefaults.setProperty(StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(SurfaceFill::solid(defaultBg)));
+        filledIconDefaults.setProperty(StylePropertyNames::textColor(), defaultText);
+        filledIconDefaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        filledIconDefaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        filledIconDefaults.setProperty(StylePropertyNames::animationDuration(), 300);
+        filledIconDefaults.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(QEasingCurve::OutCubic));
+        filledIconDefaults.setProperty(StylePropertyNames::iconHint(), false);
+
+        auto makeDangerInput = [&](const ThemeSnapshotPtr& globalTheme,
+                                   const QVector<ScopeLayerV2>& scopes = {},
+                                   const WidgetStyleData& overrides = {},
+                                   const QString& role = QStringLiteral("danger")) {
+            StyleResolveInputV2 in;
+            in.typeChain = QStringList{FilledIconButtonStyle::staticWidgetType(),
+                                       FilledButtonStyle::staticWidgetType(),
+                                       ButtonStyle::staticWidgetType()};
+            in.role = role;
+            in.defaults = filledIconDefaults;
+            in.semanticBindings = StyleResolverV2::standardButtonBindings(FilledIconButtonStyle::staticWidgetType());
+            in.derivableProperties = QStringList{StylePropertyNames::backgroundColor(),
+                                                 StylePropertyNames::borderColor()};
+            in.supportedStates = allButtonStates;
+            in.globalTheme = globalTheme;
+            in.scopes = scopes;
+            in.instanceOverrides = overrides;
+            in.autoDerivation = AutoDerivationConfig::forButton(15);
+            in.collectTrace = true;
+            return in;
+        };
+
+        // Step A: Unthemed -> widget defaults.
+        const StyleResolveResultV2 rDefault = StyleResolverV2::resolve(makeDangerInput({}));
+        QCOMPARE(rDefault.style.backgroundFill().solidColor(), defaultBg);
+        QCOMPARE(rDefault.style.textColor(), defaultText);
+        QCOMPARE(rDefault.trace.find(StylePropertyNames::backgroundColor())->sourceLayer,
+                 StyleSourceLayer::WidgetDefault);
+
+        // Step B: Global semantic accentColor maps to FilledIconButton background; white text stays default.
+        Theme tSemantic = Theme::create(QStringLiteral("T1"))
+            .setAccentColor(accentBg)
+            .setCornerRadius(10)
+            .setAnimationDuration(220)
+            .setEasingCurve(QEasingCurve::InOutQuad);
+        const StyleResolveResultV2 rSemantic = StyleResolverV2::resolve(makeDangerInput(tSemantic.snapshot()));
+        QCOMPARE(rSemantic.style.backgroundFill().solidColor(), accentBg);
+        QCOMPARE(rSemantic.style.textColor(), defaultText);
+        QCOMPARE(rSemantic.style.cornerRadius(), 10);
+        QCOMPARE(rSemantic.style.animationDuration(), 220);
+        QCOMPARE(rSemantic.style.easingCurve(), QEasingCurve::InOutQuad);
+        QCOMPARE(rSemantic.trace.find(StylePropertyNames::backgroundColor())->sourceLayer,
+                 StyleSourceLayer::SemanticGlobal);
+
+        // Step C: Within same theme, ButtonStyle("danger") beats unroled FilledIconButtonStyle regardless of add order.
+        Theme tRoleVsVariant = Theme::create(QStringLiteral("T2"))
+            .setAccentColor(accentBg)
+            .add(ButtonStyle(QStringLiteral("danger")).setBackgroundColor(dangerFamilyBg).setIconHint(true))
+            .add(ButtonStyle().setBackgroundColor(familyBg).setCornerRadius(8))
+            .add(FilledButtonStyle().setBackgroundColor(filledBg).setCornerRadius(12))
+            .add(FilledIconButtonStyle().setBackgroundColor(filledIconBg).setTextColor(QColor(QStringLiteral("#fef08a"))));
+        const StyleResolveResultV2 rRoleWins = StyleResolverV2::resolve(makeDangerInput(tRoleVsVariant.snapshot()));
+        QCOMPARE(rRoleWins.style.backgroundFill().solidColor(), dangerFamilyBg);
+        QCOMPARE(rRoleWins.style.iconHint(), true);
+        // Unspecified fields in ButtonStyle("danger") continue inheriting along unroled type chain.
+        QCOMPARE(rRoleWins.style.textColor(), QColor(QStringLiteral("#fef08a")));
+        QCOMPARE(rRoleWins.style.cornerRadius(), 12);
+        const PropertyResolveTrace* roleBgTrace = rRoleWins.trace.find(StylePropertyNames::backgroundColor());
+        QVERIFY(roleBgTrace);
+        QCOMPARE(roleBgTrace->sourceLayer, StyleSourceLayer::ThemeRule);
+        QCOMPARE(roleBgTrace->matchedRule, StyleTargetKey::make(QStringLiteral("Button"), QStringLiteral("danger")));
+
+        // Step D: Adding FilledButtonStyle("danger") and FilledIconButtonStyle("danger") follows type chain under role.
+        Theme tRoleChain = Theme::create(QStringLiteral("T3"), tRoleVsVariant)
+            .add(FilledButtonStyle(QStringLiteral("danger")).setBackgroundColor(dangerFilledBg).setCornerRadius(14));
+        QCOMPARE(StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot())).style.backgroundFill().solidColor(),
+                 dangerFilledBg);
+        QCOMPARE(StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot())).style.cornerRadius(), 14);
+
+        tRoleChain.add(FilledIconButtonStyle(QStringLiteral("danger")).setBackgroundColor(dangerIconBg));
+        const StyleResolveResultV2 rRoleIcon = StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot()));
+        QCOMPARE(rRoleIcon.style.backgroundFill().solidColor(), dangerIconBg);
+        QCOMPARE(rRoleIcon.style.cornerRadius(), 14); // Inherited from FilledButtonStyle("danger").
+
+        // Step E: Inherit scope patch overrides theme; instance override beats scope; clearing restores scope.
+        Theme scopePatch = Theme::create(QStringLiteral("__scope__"))
+            .add(ButtonStyle(QStringLiteral("danger")).setBackgroundColor(scopeDangerBg));
+        ScopeLayerV2 inheritScope;
+        inheritScope.mode = ScopeMode::Inherit;
+        inheritScope.patch = scopePatch.snapshot();
+
+        const StyleResolveResultV2 rScope =
+            StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot(), {inheritScope}));
+        QCOMPARE(rScope.style.backgroundFill().solidColor(), scopeDangerBg);
+        QCOMPARE(rScope.trace.find(StylePropertyNames::backgroundColor())->sourceLayer, StyleSourceLayer::ScopePatch);
+
+        WidgetStyleData inst;
+        inst.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(instanceBg)));
+        const StyleResolveResultV2 rInst =
+            StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot(), {inheritScope}, inst));
+        QCOMPARE(rInst.style.backgroundFill().solidColor(), instanceBg);
+        QCOMPARE(rInst.trace.find(StylePropertyNames::backgroundColor())->sourceLayer,
+                 StyleSourceLayer::InstanceOverride);
+
+        // Removing instance override restores scope layer immediately.
+        inst.clearProperty(StylePropertyNames::backgroundColor());
+        const StyleResolveResultV2 rRestored =
+            StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot(), {inheritScope}, inst));
+        QCOMPARE(rRestored.style.backgroundFill().solidColor(), scopeDangerBg);
+
+        // Removing role falls back to unroled FilledIconButtonStyle.
+        const StyleResolveResultV2 rNoRole =
+            StyleResolverV2::resolve(makeDangerInput(tRoleChain.snapshot(), {inheritScope}, {}, QString()));
+        QCOMPARE(rNoRole.style.backgroundFill().solidColor(), filledIconBg);
+    }
+
+    // 2. Combined states: Checked|Hover|Focus resolves independent properties from different state rules,
+    //    and animateContentColor controls whether textColor auto-derives vs honors only explicit state rules.
+    {
+        const QColor baseBg(QStringLiteral("#3478f6"));
+        const QColor checkedBg(QStringLiteral("#1d4ed8"));
+        const QColor checkedHoverBg(QStringLiteral("#1e40af"));
+        const QColor focusBorder(QStringLiteral("#93c5fd"));
+        const QColor baseText(QStringLiteral("#ffffff"));
+        const QColor disabledText(QStringLiteral("#9298a2"));
+
+        Theme comboTheme = Theme::create(QStringLiteral("ComboStates"));
+        FilledButtonStyle btn;
+        btn.setBackgroundColor(baseBg)
+            .setTextColor(baseText)
+            .setIconSpacing(10)
+            .setIconHint(true)
+            .setEasingCurve(QEasingCurve::OutBack);
+        btn.checked().setBackgroundColor(checkedBg);
+        btn.checked().hover().setBackgroundColor(checkedHoverBg);
+        btn.focus().setBorderColor(focusBorder).setBorderWidth(2.5);
+        btn.disabled().setTextColor(disabledText);
+        comboTheme.add(btn);
+
+        auto resolveCombo = [&](bool deriveText) {
+            StyleResolveInputV2 in;
+            in.typeChain = QStringList{FilledButtonStyle::staticWidgetType(), ButtonStyle::staticWidgetType()};
+            in.semanticBindings = StyleResolverV2::standardButtonBindings(FilledButtonStyle::staticWidgetType());
+            in.supportedStates = allButtonStates;
+            in.derivableProperties = deriveText
+                ? QStringList{StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(),
+                              StylePropertyNames::textColor()}
+                : QStringList{StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor()};
+            in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+            in.defaults.setProperty(StylePropertyNames::iconSpacing(), 6);
+            in.defaults.setProperty(StylePropertyNames::iconHint(), false);
+            in.globalTheme = comboTheme.snapshot();
+            in.autoDerivation = AutoDerivationConfig::forButton(15);
+            return StyleResolverV2::resolve(in);
+        };
+
+        const StyleResolveResultV2 noTextDerive = resolveCombo(false);
+        QVERIFY(noTextDerive.ok);
+        QCOMPARE(noTextDerive.style.iconSpacing(), 10);
+        QCOMPARE(noTextDerive.style.iconHint(), true);
+        QCOMPARE(noTextDerive.style.easingCurve(), QEasingCurve::OutBack);
+
+        // Checked | Hover | Focus: background -> Checked|Hover, border & borderWidth -> Focus, text -> Normal white!
+        const StateSet chf = StateSet(StyleState::Checked) | StyleState::Hover | StyleState::Focus;
+        QCOMPARE(noTextDerive.style.backgroundFill(chf).solidColor(), checkedHoverBg);
+        QCOMPARE(noTextDerive.style.borderColor(chf), focusBorder);
+        QCOMPARE(noTextDerive.style.borderWidth(chf, 1.0), 2.5);
+        QCOMPARE(noTextDerive.style.textColor(chf), baseText);
+
+        // Checked | Pressed: derives Pressed from Checked (NOT from Normal).
+        const StateSet cp = StateSet(StyleState::Checked) | StyleState::Pressed;
+        QCOMPARE(noTextDerive.style.backgroundFill(cp), SurfaceFill::solid(checkedBg).adjusted(130));
+        QCOMPARE(noTextDerive.style.borderWidth(cp, 1.0), 1.0);
+
+        // Hover | Focus: background derives Hover from Normal; border & width hit Focus.
+        const StateSet hf = StateSet(StyleState::Hover) | StyleState::Focus;
+        QCOMPARE(noTextDerive.style.backgroundFill(hf), SurfaceFill::solid(baseBg).adjusted(115));
+        QCOMPARE(noTextDerive.style.borderColor(hf), focusBorder);
+        QCOMPARE(noTextDerive.style.borderWidth(hf, 1.0), 2.5);
+
+        // Disabled | Checked: explicit Disabled textColor honored even when animateContentColor is false;
+        // background applies disabledOpacity once to Checked background.
+        const StateSet dc = StateSet(StyleState::Disabled) | StyleState::Checked;
+        QCOMPARE(noTextDerive.style.textColor(dc), disabledText);
+        QCOMPARE(noTextDerive.style.backgroundFill(dc), SurfaceFill::solid(checkedBg).withDisabledOpacity(0.45));
+
+        // When animateContentColor is enabled (textColor in derivableProperties), Hover text derives from Normal.
+        const StyleResolveResultV2 withTextDerive = resolveCombo(true);
+        QVERIFY(withTextDerive.ok);
+        QCOMPARE(withTextDerive.style.textColor(StyleState::Hover),
+                 SurfaceFill::solid(baseText).adjusted(115).solidColor());
+
+        // StyleDiffV2 classifies iconHint/iconSpacing as Geometry and easingCurve as Animation.
+        Theme altTheme = Theme::create(QStringLiteral("ComboStatesAlt"))
+            .add(FilledButtonStyle().setIconSpacing(14).setEasingCurve(QEasingCurve::Linear));
+        StyleResolveInputV2 altIn;
+        altIn.typeChain = QStringList{FilledButtonStyle::staticWidgetType(), ButtonStyle::staticWidgetType()};
+        altIn.supportedStates = allButtonStates;
+        altIn.globalTheme = altTheme.snapshot();
+        const StyleResolveResultV2 altRes = StyleResolverV2::resolve(altIn);
+        const StyleDiffV2 diff = StyleDiffV2::compute(noTextDerive.style, altRes.style);
+        QVERIFY(diff.categories.testFlag(StyleChangeCategory::Geometry));
+        QVERIFY(diff.categories.testFlag(StyleChangeCategory::Animation));
+    }
+
+    // 3. Semantic mappings for Outline and Bordered variants (text + icon).
+    {
+        const QColor bg(QStringLiteral("#f8fafc"));
+        const QColor accent(QStringLiteral("#8b5cf6"));
+        const QColor border(QStringLiteral("#cbd5e1"));
+        const QColor text(QStringLiteral("#0f172a"));
+
+        Theme semantic = Theme::create(QStringLiteral("SemanticButtons"))
+            .setBackgroundColor(bg)
+            .setAccentColor(accent)
+            .setBorderColor(border)
+            .setTextColor(text);
+
+        auto resolveType = [&](const QStringList& chain) {
+            StyleResolveInputV2 in;
+            in.typeChain = chain;
+            in.semanticBindings = StyleResolverV2::standardButtonBindings(chain.first());
+            in.supportedStates = allButtonStates;
+            in.derivableProperties = QStringList{StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor()};
+            in.globalTheme = semantic.snapshot();
+            in.autoDerivation = AutoDerivationConfig::forButton(15);
+            return StyleResolverV2::resolve(in);
+        };
+
+        const StyleResolveResultV2 outlineIcon = resolveType(
+            QStringList{OutlineIconButtonStyle::staticWidgetType(), OutlineButtonStyle::staticWidgetType(),
+                        ButtonStyle::staticWidgetType()});
+        QVERIFY(outlineIcon.ok);
+        QCOMPARE(outlineIcon.style.borderColor(), accent);
+        QCOMPARE(outlineIcon.style.textColor(), accent);
+        QCOMPARE(outlineIcon.style.borderColor(StyleState::Hover),
+                 SurfaceFill::solid(accent).adjusted(115).solidColor());
+
+        const StyleResolveResultV2 borderedIcon = resolveType(
+            QStringList{BorderedIconButtonStyle::staticWidgetType(), BorderedButtonStyle::staticWidgetType(),
+                        ButtonStyle::staticWidgetType()});
+        QVERIFY(borderedIcon.ok);
+        QCOMPARE(borderedIcon.style.backgroundFill(), SurfaceFill::solid(bg));
+        QCOMPARE(borderedIcon.style.borderColor(), border);
+        QCOMPARE(borderedIcon.style.textColor(), text);
+    }
+
+    // 4. D-058: Combined borderColor, borderWidth, and derivable textColor share general explicit subset priority
+    //    (Checked|Focus beats Focus|Hover under Checked|Focus|Hover in both declaration orders),
+    //    while backgroundColor preserves S02 interactive derivation precedence.
+    {
+        const QColor baseBg(QStringLiteral("#334155"));
+        const QColor checkedFocusBg(QStringLiteral("#7c3aed"));
+        const QColor focusHoverBg(QStringLiteral("#0284c7"));
+        const QColor checkedFocusBorder(QStringLiteral("#dc2626"));
+        const QColor focusHoverBorder(QStringLiteral("#2563eb"));
+        const QColor baseText(QStringLiteral("#f8fafc"));
+        const QColor checkedFocusText(QStringLiteral("#facc15"));
+        const QColor focusHoverText(QStringLiteral("#22d3ee"));
+
+        const StateSet chf = StateSet(StyleState::Checked) | StyleState::Focus | StyleState::Hover;
+
+        for (const bool checkedFocusFirst : {true, false}) {
+            Theme theme = Theme::create(checkedFocusFirst ? QStringLiteral("OrderCF") : QStringLiteral("OrderFH"));
+            FilledButtonStyle btn;
+            btn.setBackgroundColor(baseBg).setTextColor(baseText);
+            if (checkedFocusFirst) {
+                btn.checked().focus()
+                    .setBackgroundColor(checkedFocusBg)
+                    .setBorderColor(checkedFocusBorder)
+                    .setBorderWidth(3.0)
+                    .setTextColor(checkedFocusText);
+                btn.focus().hover()
+                    .setBackgroundColor(focusHoverBg)
+                    .setBorderColor(focusHoverBorder)
+                    .setBorderWidth(1.5)
+                    .setTextColor(focusHoverText);
+            } else {
+                btn.focus().hover()
+                    .setBackgroundColor(focusHoverBg)
+                    .setBorderColor(focusHoverBorder)
+                    .setBorderWidth(1.5)
+                    .setTextColor(focusHoverText);
+                btn.checked().focus()
+                    .setBackgroundColor(checkedFocusBg)
+                    .setBorderColor(checkedFocusBorder)
+                    .setBorderWidth(3.0)
+                    .setTextColor(checkedFocusText);
+            }
+            theme.add(btn);
+
+            StyleResolveInputV2 in;
+            in.typeChain = QStringList{FilledButtonStyle::staticWidgetType(), ButtonStyle::staticWidgetType()};
+            in.supportedStates = allButtonStates;
+            in.derivableProperties = QStringList{StylePropertyNames::backgroundColor(),
+                                                 StylePropertyNames::borderColor(),
+                                                 StylePropertyNames::textColor()};
+            in.globalTheme = theme.snapshot();
+            in.autoDerivation = AutoDerivationConfig::forButton(15);
+
+            const StyleResolveResultV2 res = StyleResolverV2::resolve(in);
+            QVERIFY(res.ok);
+
+            // Border color, border width, and derivable textColor all select Checked|Focus over Focus|Hover.
+            QCOMPARE(res.style.borderColor(chf), checkedFocusBorder);
+            QCOMPARE(res.style.borderWidth(chf, 1.0), 3.0);
+            QCOMPARE(res.style.textColor(chf), checkedFocusText);
+
+            // Background retains S02 interactive derivation precedence (Focus|Hover explicit interactive subset).
+            QCOMPARE(res.style.backgroundFill(chf).solidColor(), focusHoverBg);
+
+            // Missing explicit Hover text/border still derive from base when derivable.
+            QCOMPARE(res.style.textColor(StyleState::Hover),
+                     SurfaceFill::solid(baseText).adjusted(115).solidColor());
+        }
+    }
+
+    // 5. D-059: Sparse declaredStatesForProperty enumerates only actual declared state keys without powerset expansion,
+    //    allowing background clearing on Focus and combined states while preserving non-background fields and inherit recovery.
+    {
+        const QColor focusBg(QStringLiteral("#fef3c7"));
+        const QColor checkedHoverBg(QStringLiteral("#bbf7d0"));
+        const QColor checkedHoverBorder(QStringLiteral("#15803d"));
+
+        const StateSet ch = StateSet(StyleState::Checked) | StyleState::Hover;
+        const StateSet cf = StateSet(StyleState::Checked) | StyleState::Focus;
+
+        Theme sparseTheme = Theme::create(QStringLiteral("SparseBg"));
+        OutlineButtonStyle btn;
+        btn.focus().setBackgroundColor(focusBg);
+        btn.checked().hover().setBackgroundColor(checkedHoverBg).setBorderColor(checkedHoverBorder);
+        sparseTheme.add(btn);
+
+        StyleResolveInputV2 in;
+        in.typeChain = QStringList{OutlineButtonStyle::staticWidgetType(), ButtonStyle::staticWidgetType()};
+        in.supportedStates = allButtonStates;
+        in.derivableProperties = QStringList{StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor()};
+        in.globalTheme = sparseTheme.snapshot();
+
+        const StyleResolveResultV2 initial = StyleResolverV2::resolve(in);
+        QVERIFY(initial.ok);
+        const QVector<StateSet> declaredBgStates =
+            initial.style.declaredStatesForProperty(StylePropertyNames::backgroundColor());
+        QVERIFY(declaredBgStates.contains(StateSet(StyleState::Focus)));
+        QVERIFY(declaredBgStates.contains(ch));
+        QVERIFY(!declaredBgStates.contains(cf));
+        QCOMPARE(declaredBgStates.size(), 2);
+
+        // Clearing declared background state keys suppresses backgrounds while keeping borderColor intact.
+        WidgetStyleData clearedOverrides;
+        clearedOverrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+        for (const StateSet& st : declaredBgStates) {
+            clearedOverrides.setStateProperty(st, StylePropertyNames::backgroundColor(),
+                                              QVariant::fromValue(SurfaceFill::none()));
+        }
+        in.instanceOverrides = clearedOverrides;
+        const StyleResolveResultV2 cleared = StyleResolverV2::resolve(in);
+        QVERIFY(cleared.ok);
+        QVERIFY(cleared.style.backgroundFill().isEmpty());
+        QVERIFY(cleared.style.backgroundFill(StyleState::Focus).isEmpty());
+        QVERIFY(cleared.style.backgroundFill(ch).isEmpty());
+        QCOMPARE(cleared.style.borderColor(ch), checkedHoverBorder);
+
+        // Clearing Normal + Checked|Hover instance overrides restores theme Checked|Hover while Focus stays cleared.
+        in.instanceOverrides.clearProperty(StylePropertyNames::backgroundColor());
+        in.instanceOverrides.clearStateProperty(ch, StylePropertyNames::backgroundColor());
+        const StyleResolveResultV2 restored = StyleResolverV2::resolve(in);
+        QVERIFY(restored.ok);
+        QCOMPARE(restored.style.backgroundFill(ch).solidColor(), checkedHoverBg);
+        QVERIFY(restored.style.backgroundFill(StyleState::Focus).isEmpty());
+        QCOMPARE(restored.style.borderColor(ch), checkedHoverBorder);
+
+        // D-059 (round 2): HoverButton & HoverIconButton derive non-empty Checked background from theme
+        // backgroundColor + checkedIntensity even without explicit Checked declaration or Hover/Pressed fills.
+        const QColor globalBg(QStringLiteral("#3b82f6"));
+        Theme hoverCheckedTheme = Theme::create(QStringLiteral("HoverCheckedDerived"));
+        hoverCheckedTheme.setBackgroundColor(globalBg).setCheckedIntensity(0.2);
+
+        const QList<QStringList> hoverChains = {
+            QStringList{HoverButtonStyle::staticWidgetType(), ButtonStyle::staticWidgetType()},
+            QStringList{HoverIconButtonStyle::staticWidgetType(), HoverButtonStyle::staticWidgetType(),
+                        ButtonStyle::staticWidgetType()}
+        };
+        for (const QStringList& chain : hoverChains) {
+            WidgetStyleData hoverDefaults;
+            hoverDefaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+            hoverDefaults.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#3478f6")))));
+            hoverDefaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(SurfaceFill::none()));
+
+            WidgetStyleData clearedHoverPressed;
+            clearedHoverPressed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                                 QVariant::fromValue(SurfaceFill::none()));
+            clearedHoverPressed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                                 QVariant::fromValue(SurfaceFill::none()));
+
+            StyleResolveInputV2 hoverIn;
+            hoverIn.typeChain = chain;
+            hoverIn.defaults = hoverDefaults;
+            hoverIn.semanticBindings = StyleResolverV2::standardButtonBindings(chain.first());
+            hoverIn.supportedStates = allButtonStates;
+            hoverIn.derivableProperties = QStringList{StylePropertyNames::backgroundColor(),
+                                                      StylePropertyNames::borderColor()};
+            hoverIn.globalTheme = hoverCheckedTheme.snapshot();
+            hoverIn.instanceOverrides = clearedHoverPressed;
+            hoverIn.autoDerivation = AutoDerivationConfig::forButton(15);
+
+            const StyleResolveResultV2 hoverRes = StyleResolverV2::resolve(hoverIn);
+            QVERIFY(hoverRes.ok);
+            QVERIFY(hoverRes.style.backgroundFill().isEmpty());
+            QVERIFY(hoverRes.style.backgroundFill(StyleState::Hover).isEmpty());
+            QVERIFY(hoverRes.style.backgroundFill(StyleState::Pressed).isEmpty());
+            QVERIFY(hoverRes.style.backgroundFill(StyleState::Disabled).isEmpty());
+            QVERIFY(!hoverRes.style.declaredStatesForProperty(StylePropertyNames::backgroundColor())
+                         .contains(StateSet(StyleState::Checked)));
+
+            const SurfaceFill derivedChecked = hoverRes.style.backgroundFill(StyleState::Checked);
+            QVERIFY(!derivedChecked.isEmpty());
+            QCOMPARE(derivedChecked, SurfaceFill::solid(globalBg).withIntensity(0.2));
+
+            // Bulk clear suppresses derived Checked background; clearing overrides restores theme derivation.
+            WidgetStyleData bulkCleared = clearedHoverPressed;
+            bulkCleared.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+            for (const StyleState st : {StyleState::Hover, StyleState::Pressed, StyleState::Checked,
+                                        StyleState::Focus, StyleState::Disabled}) {
+                bulkCleared.setStateProperty(StateSet(st), StylePropertyNames::backgroundColor(),
+                                             QVariant::fromValue(SurfaceFill::none()));
+            }
+            hoverIn.instanceOverrides = bulkCleared;
+            const StyleResolveResultV2 bulkClearedRes = StyleResolverV2::resolve(hoverIn);
+            QVERIFY(bulkClearedRes.ok);
+            QVERIFY(bulkClearedRes.style.backgroundFill(StyleState::Checked).isEmpty());
+
+            hoverIn.instanceOverrides = clearedHoverPressed;
+            const StyleResolveResultV2 restoredHoverRes = StyleResolverV2::resolve(hoverIn);
+            QVERIFY(restoredHoverRes.ok);
+            QCOMPARE(restoredHoverRes.style.backgroundFill(StyleState::Checked), derivedChecked);
+        }
     }
 }
 

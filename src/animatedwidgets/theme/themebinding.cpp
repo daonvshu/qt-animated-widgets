@@ -355,6 +355,19 @@ void ThemeBinding::setAutoDerivation(const AutoDerivationConfig& config) {
     }
 }
 
+void ThemeBinding::setDerivableProperties(const QStringList& properties) {
+    if (m_spec.derivableProperties == properties)
+        return;
+
+    m_spec.derivableProperties = properties;
+    ++m_mutationCounter;
+    markLocalDirty();
+    if (m_hasAppliedStyle || hasAppliedResolvedSnapshot()) {
+        m_explicitRestoreRequested = true;
+        (void)syncNow(true);
+    }
+}
+
 QString ThemeBinding::selectorString() const {
     const QString primary = m_spec.typeChain.isEmpty() ? QString() : m_spec.typeChain.first();
     if (m_role.isEmpty())
@@ -398,6 +411,40 @@ void ThemeBinding::setDefaultGlass(const ResolvedGlass& glass) {
 
 const ResolvedStyleV2& ThemeBinding::lastAppliedStyle() const {
     return m_lastAppliedStyle;
+}
+
+ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
+    StyleResolveInputV2 input;
+    input.typeChain = m_spec.typeChain;
+    input.role = m_role;
+    input.defaults = m_defaults.style;
+    input.semanticBindings = m_spec.semanticBindings;
+    input.derivableProperties = m_spec.derivableProperties;
+    input.stateProperties = m_spec.stateProperties;
+    input.supportedStates = m_spec.supportedStates;
+    input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(m_appliedGlobalSnapshot);
+    input.scopes.reserve(m_appliedScopeLayers.size());
+    for (const ScopeLayerV2& layer : m_appliedScopeLayers) {
+        ScopeLayerV2 projectedLayer;
+        projectedLayer.mode = layer.mode;
+        projectedLayer.replaceTheme = LegacyThemeProjection::projectToV2Snapshot(layer.replaceTheme);
+        projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
+        input.scopes.append(std::move(projectedLayer));
+    }
+    input.instanceOverrides = m_explicitOverrides;
+    input.autoDerivation = m_spec.autoDerivation;
+    ThemeContext* ctx = context();
+    input.effectSchemas = ctx ? &ctx->effectSchemas() : nullptr;
+    input.defaultGlass = m_defaults.glass;
+    input.defaultShadow = m_defaults.shadow;
+    input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
+
+    StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
+    if (!m_explicitGlassOverrides.isEmpty())
+        resolved.style.glass = m_explicitGlassOverrides.applyTo(resolved.style.glass);
+    if (!m_explicitShadowOverrides.isEmpty())
+        resolved.style.shadow = m_explicitShadowOverrides.applyTo(resolved.style.shadow);
+    return resolved.style;
 }
 
 bool ThemeBinding::hasAppliedStyle() const {
@@ -716,6 +763,11 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
         }
 
+        // Capture the immutable global snapshot once for this pass so resolution and post-apply
+        // bookkeeping use the same snapshot and never dereference a destroyed ThemeContext (D-056).
+        const ThemeSnapshotPtr capturedGlobalSnapshot =
+            snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
+
         StyleResolveInputV2 input;
         input.typeChain = m_spec.typeChain;
         input.role = m_role;
@@ -724,8 +776,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         input.derivableProperties = m_spec.derivableProperties;
         input.stateProperties = m_spec.stateProperties;
         input.supportedStates = m_spec.supportedStates;
-        input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(
-            snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{});
+        input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(capturedGlobalSnapshot);
         input.scopes.reserve(snapshot.layers.size());
         for (const ScopeLayerV2& layer : snapshot.layers) {
             ScopeLayerV2 projectedLayer;
@@ -829,11 +880,16 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         }
 
         const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();
+        const quint64 postGlobalRev =
+            postApplySnapshot.context ? postApplySnapshot.context->themeManager().revision() : 0;
         if (m_resyncRequested || m_mutationCounter != preMutation
             || postApplySnapshot.context != snapshot.context
-            || postApplySnapshot.scopeHash != snapshot.scopeHash) {
+            || postApplySnapshot.scopeHash != snapshot.scopeHash
+            || (snapshot.dependsOnGlobalTheme && postGlobalRev != currentGlobalRev)) {
             if (appliedThisPass) {
                 m_lastAppliedStyle = resolved.style;
+                m_appliedGlobalSnapshot = capturedGlobalSnapshot;
+                m_appliedScopeLayers = snapshot.layers;
                 m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
                 m_forceFullSyncNextPass = true;
             }
@@ -841,6 +897,8 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         }
 
         m_lastAppliedStyle = resolved.style;
+        m_appliedGlobalSnapshot = capturedGlobalSnapshot;
+        m_appliedScopeLayers = snapshot.layers;
         m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
         m_appliedGlobalRevision = currentGlobalRev;
         m_appliedScopeHash = snapshot.scopeHash;

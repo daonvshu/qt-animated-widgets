@@ -1,22 +1,12 @@
 #include "animatedwidgets/buttons/hovericonbutton.h"
-#include "animatedwidgets/style/resolvedstylev2.h"
-#include "animatedwidgets/style/widgetstyledata.h"
-#include "animatedwidgets/utils/iconspin.h"
 
-#include "animatedwidgets/utils/buttonstatecolors.h"
+#include "animatedwidgets/utils/iconspin.h"
 
 namespace animatedwidgets {
 
 struct HoverIconButton::Private {
     IconSpin m_iconSpin;
-
-    QColor m_normalContent = QColor("#202124");
-    QColor m_hoverContent;
-    QColor m_pressedContent;
-    QColor m_disabledContent = QColor("#9298a2");
-    QColor m_checkedContent;
     Shape m_shape = Shape::Circle;
-    int m_cornerRadius = 6;
     double m_embeddedIconRotation = 0.0;
 };
 
@@ -24,7 +14,6 @@ HoverIconButton::HoverIconButton(QWidget* parent)
     : AnimatedButtonBase(parent)
     , d(new Private)
 {
-    refreshButtonState(true);
     initThemeBinding();
 }
 
@@ -58,112 +47,84 @@ void HoverIconButton::setEmbeddedIconRotation(double degrees) {
 }
 
 ButtonStateStyle HoverIconButton::normalStyle() const {
-    return {{}, {}, d->m_normalContent};
+    return {{}, {}, buttonContentColor(ButtonState::Normal)};
 }
 
 void HoverIconButton::setNormalStyle(const ButtonStateStyle& style) {
-    recordExplicitContentColor(ButtonState::Normal, style.content());
-    d->m_normalContent = style.content();
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Normal, style.content());
 }
 
 ButtonStateStyle HoverIconButton::hoverStyle() const {
-    return {backgroundColor(ButtonState::Hover), {}, d->m_hoverContent};
+    return {backgroundColor(ButtonState::Hover), {}, buttonContentColor(ButtonState::Hover)};
 }
 
 void HoverIconButton::setHoverStyle(const ButtonStateStyle& style) {
-    setSolidBackgroundColor(ButtonState::Hover, style.background());
-    recordExplicitContentColor(ButtonState::Hover, style.content());
-    d->m_hoverContent = style.content();
-    refreshButtonState();
+    applyButtonStateStyle(ButtonState::Hover, style, ButtonStateStyleMask::backgroundAndContent());
 }
 
 ButtonStateStyle HoverIconButton::pressedStyle() const {
-    return {backgroundColor(ButtonState::Pressed), {}, d->m_pressedContent};
+    return {backgroundColor(ButtonState::Pressed), {}, buttonContentColor(ButtonState::Pressed)};
 }
 
 void HoverIconButton::setPressedStyle(const ButtonStateStyle& style) {
-    setSolidBackgroundColor(ButtonState::Pressed, style.background());
-    recordExplicitContentColor(ButtonState::Pressed, style.content());
-    d->m_pressedContent = style.content();
-    refreshButtonState();
+    applyButtonStateStyle(ButtonState::Pressed, style, ButtonStateStyleMask::backgroundAndContent());
 }
 
 ButtonStateStyle HoverIconButton::disabledStyle() const {
     const QColor disabled = backgroundColor(ButtonState::Disabled);
-    return {disabled.isValid() ? disabled : QColor(Qt::transparent), {}, d->m_disabledContent};
+    return {disabled.isValid() ? disabled : QColor(Qt::transparent), {}, buttonContentColor(ButtonState::Disabled)};
 }
 
 void HoverIconButton::setDisabledStyle(const ButtonStateStyle& style) {
-    const QColor bg = style.background();
-    if (!bg.isValid() || bg.alpha() == 0)
-        clearBackgroundFill(ButtonState::Disabled);
-    else
-        setSolidBackgroundColor(ButtonState::Disabled, bg);
-    recordExplicitContentColor(ButtonState::Disabled, style.content());
-    d->m_disabledContent = style.content();
-    refreshButtonState();
+    applyButtonStateStyle(ButtonState::Disabled, style, ButtonStateStyleMask::hoverDisabled());
 }
 
 ButtonStateStyle HoverIconButton::checkedStyle() const {
-    return {backgroundColor(ButtonState::Checked), {}, d->m_checkedContent};
+    return {backgroundColor(ButtonState::Checked), {}, buttonContentColor(ButtonState::Checked)};
 }
 
 void HoverIconButton::setCheckedStyle(const ButtonStateStyle& style) {
-    setSolidBackgroundColor(ButtonState::Checked, style.background());
-    recordExplicitContentColor(ButtonState::Checked, style.content());
-    d->m_checkedContent = style.content();
-    refreshButtonState();
+    applyButtonStateStyle(ButtonState::Checked, style, ButtonStateStyleMask::backgroundAndContent());
 }
 
 QColor HoverIconButton::contentNormal() const {
-    return d->m_normalContent;
+    return buttonContentColor(ButtonState::Normal);
 }
 
 void HoverIconButton::setContentNormal(const QColor& color) {
-    recordExplicitContentColor(ButtonState::Normal, color);
-    d->m_normalContent = color;
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Normal, color);
 }
 
 QColor HoverIconButton::contentHover() const {
-    return d->m_hoverContent;
+    return buttonContentColor(ButtonState::Hover);
 }
 
 void HoverIconButton::setContentHover(const QColor& color) {
-    recordExplicitContentColor(ButtonState::Hover, color);
-    d->m_hoverContent = color;
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Hover, color);
 }
 
 QColor HoverIconButton::contentPressed() const {
-    return d->m_pressedContent;
+    return buttonContentColor(ButtonState::Pressed);
 }
 
 void HoverIconButton::setContentPressed(const QColor& color) {
-    recordExplicitContentColor(ButtonState::Pressed, color);
-    d->m_pressedContent = color;
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Pressed, color);
 }
 
 QColor HoverIconButton::contentDisabled() const {
-    return d->m_disabledContent;
+    return buttonContentColor(ButtonState::Disabled);
 }
 
 void HoverIconButton::setContentDisabled(const QColor& color) {
-    recordExplicitContentColor(ButtonState::Disabled, color);
-    d->m_disabledContent = color;
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Disabled, color);
 }
 
 QColor HoverIconButton::contentChecked() const {
-    return d->m_checkedContent;
+    return buttonContentColor(ButtonState::Checked);
 }
 
 void HoverIconButton::setContentChecked(const QColor& color) {
-    recordExplicitContentColor(ButtonState::Checked, color);
-    d->m_checkedContent = color;
-    refreshButtonState();
+    setButtonContentColor(ButtonState::Checked, color);
 }
 
 HoverIconButton::Shape HoverIconButton::shape() const {
@@ -177,34 +138,11 @@ void HoverIconButton::setShape(Shape shape) {
 }
 
 int HoverIconButton::cornerRadius() const {
-    return d->m_cornerRadius;
+    return buttonCornerRadius();
 }
 
 void HoverIconButton::setCornerRadius(int radius) {
-    const int clamped = qMax(0, radius);
-    recordExplicitCornerRadius(clamped);
-    d->m_cornerRadius = clamped;
-    updateGeometry();
-    update();
-}
-
-QColor HoverIconButton::backgroundForState(ButtonState state) const {
-    const QColor disabled = backgroundColor(ButtonState::Disabled);
-    return ButtonStateColorUtils::resolveHoverOnly(
-        {ButtonStateColorUtils::defaultActiveFill(), backgroundColor(ButtonState::Hover), backgroundColor(ButtonState::Pressed),
-         backgroundColor(ButtonState::Checked), disabled.isValid() ? disabled : QColor(Qt::transparent)},
-        state, darkerStep());
-}
-
-QColor HoverIconButton::contentForState(ButtonState state) const {
-    return ButtonStateColorUtils::resolve({d->m_normalContent, d->m_hoverContent, d->m_pressedContent, d->m_checkedContent, d->m_disabledContent}, state, darkerStep());
-}
-
-void HoverIconButton::updateAnimationTargets(bool immediate) {
-    const ButtonState state = buttonState();
-    animateBackgroundColor(backgroundForState(state), immediate);
-    const ButtonState contentState = animateContentColor() ? state : ButtonState::Normal;
-    animateContentColor(contentForState(contentState), immediate);
+    setButtonCornerRadius(radius);
 }
 
 void HoverIconButton::preparePaint() {
@@ -213,60 +151,31 @@ void HoverIconButton::preparePaint() {
 
 void HoverIconButton::initLayoutOption(ButtonLayoutOption& option) const {
     AnimatedButtonBase::initLayoutOption(option);
-    option.cornerRadius = d->m_cornerRadius;
     option.circle = d->m_shape == Shape::Circle;
-
     option.content.iconOnly = true;
     option.content.spacing = 0;
 }
 
 void HoverIconButton::initPaintOption(ButtonPaintOption& option) const {
     AnimatedButtonBase::initPaintOption(option);
-    option.surface.background = animatedBackgroundColor();
-    option.surface.drawBackground = true;
     option.content.iconRotation = d->m_iconSpin.angle(d->m_embeddedIconRotation);
+}
+
+AnimatedButtonBase::ButtonDefaults HoverIconButton::buttonDefaults() const {
+    ButtonDefaults defaults;
+    defaults.variant = themeVariant();
+    defaults.drawsBackground = true;
+    defaults.supportsIconSpacing = false;
+    defaults.normalBackground = SurfaceFill::none();
+    defaults.hoverBackground = SurfaceFill::solid(QColor(QStringLiteral("#3478f6")));
+    defaults.disabledBackground = SurfaceFill::none();
+    defaults.normalContent = QColor(QStringLiteral("#202124"));
+    defaults.disabledContent = QColor(QStringLiteral("#9298a2"));
+    return defaults;
 }
 
 QString HoverIconButton::themeVariant() const {
     return QStringLiteral("hover-icon");
-}
-
-void HoverIconButton::captureButtonThemeDefaults(WidgetStyleData& defaults) const {
-    auto captureColor = [&](StateSet state, const QColor& c) {
-        if (!c.isValid())
-            return;
-        if (state.isEmpty())
-            defaults.setProperty(StylePropertyNames::textColor(), c);
-        else
-            defaults.setStateProperty(state, StylePropertyNames::textColor(), c);
-    };
-    captureColor({}, d->m_normalContent);
-    captureColor(StateSet(StyleState::Hover), d->m_hoverContent);
-    captureColor(StateSet(StyleState::Pressed), d->m_pressedContent);
-    captureColor(StateSet(StyleState::Checked), d->m_checkedContent);
-    captureColor(StateSet(StyleState::Disabled), d->m_disabledContent);
-    defaults.setProperty(StylePropertyNames::cornerRadius(), d->m_cornerRadius);
-}
-
-void HoverIconButton::applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2&,
-                                              bool& geometryChanged, bool& visualChanged) {
-    const auto updateColor = [&](QColor& member, const QColor& next) {
-        if (member != next) {
-            member = next;
-            visualChanged = true;
-        }
-    };
-    updateColor(d->m_normalContent, target.textColor());
-    updateColor(d->m_hoverContent, target.textColor(StateSet(StyleState::Hover)));
-    updateColor(d->m_pressedContent, target.textColor(StateSet(StyleState::Pressed)));
-    updateColor(d->m_checkedContent, target.textColor(StateSet(StyleState::Checked)));
-    updateColor(d->m_disabledContent, target.textColor(StateSet(StyleState::Disabled)));
-
-    const int nextRadius = qMax(0, target.cornerRadius(d->m_cornerRadius));
-    if (d->m_cornerRadius != nextRadius) {
-        d->m_cornerRadius = nextRadius;
-        geometryChanged = true;
-    }
 }
 
 } // namespace animatedwidgets

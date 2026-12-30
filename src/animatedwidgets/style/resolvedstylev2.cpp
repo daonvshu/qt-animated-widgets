@@ -257,6 +257,22 @@ int ResolvedStyleV2::cachedStateCount() const {
     return statePlan ? statePlan->cachedStateCount() : 0;
 }
 
+QVector<StateSet> ResolvedStyleV2::declaredStatesForProperty(const QString& name) const {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+
+    if (statePlan)
+        return statePlan->collectDeclaredStatesForProperty(trimmed);
+
+    QVector<StateSet> declared;
+    for (auto it = states.constBegin(); it != states.constEnd(); ++it) {
+        if (it.value().hasProperty(trimmed))
+            declared.append(it.key());
+    }
+    return declared;
+}
+
 bool ResolvedStyleV2::hasProperty(const QString& name, StateSet stateSet) const {
     const QString trimmed = name.trimmed();
     const StateSet normalized = normalizeStates(stateSet, supportedStates);
@@ -313,6 +329,16 @@ QEasingCurve::Type ResolvedStyleV2::easingCurve(QEasingCurve::Type fallback) con
     return it != baseProperties.constEnd()
         ? static_cast<QEasingCurve::Type>(it.value().toInt())
         : fallback;
+}
+
+bool ResolvedStyleV2::iconHint(bool fallback) const {
+    const auto it = baseProperties.constFind(StylePropertyNames::iconHint());
+    return it != baseProperties.constEnd() ? it.value().toBool() : fallback;
+}
+
+int ResolvedStyleV2::iconSpacing(int fallback) const {
+    const auto it = baseProperties.constFind(StylePropertyNames::iconSpacing());
+    return it != baseProperties.constEnd() ? it.value().toInt() : fallback;
 }
 
 const ResolvedEffect* ResolvedStyleV2::findResolvedEffect(const QString& effectId) const {

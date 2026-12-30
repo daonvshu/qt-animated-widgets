@@ -147,6 +147,7 @@ public:
 
     const WidgetThemeSpec& widgetSpec() const;
     void setAutoDerivation(const AutoDerivationConfig& config);
+    void setDerivableProperties(const QStringList& properties);
     QString selectorString() const;
     QString role() const;
     void setRole(const QString& role);
@@ -155,6 +156,7 @@ public:
     void setDefaults(const ThemeWidgetDefaults& defaults);
     void setDefaultGlass(const ResolvedGlass& glass);
     const ResolvedStyleV2& lastAppliedStyle() const;
+    ResolvedStyleV2 resolveStyleForCurrentOverrides() const;
     bool hasAppliedStyle() const;
 
     const WidgetStyleData& explicitOverrides() const;
@@ -223,6 +225,8 @@ private:
     QString m_role;
     ThemeWidgetDefaults m_defaults;
     ResolvedStyleV2 m_lastAppliedStyle;
+    ThemeSnapshotPtr m_appliedGlobalSnapshot;
+    QVector<ScopeLayerV2> m_appliedScopeLayers;
     WidgetStyleData m_explicitOverrides;
     GlassFieldOverrides m_explicitGlassOverrides;
     ShadowFieldOverrides m_explicitShadowOverrides;

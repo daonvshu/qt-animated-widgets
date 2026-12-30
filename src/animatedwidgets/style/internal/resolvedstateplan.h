@@ -82,6 +82,8 @@ struct ResolvedStatePlan {
     bool copyCachedState(StateSet normalizedStates, ResolvedStateStyle& out) const;
     // Collects property names present in any state bag or derivable inputs for structural invalidation.
     QSet<QString> collectDeclaredStateProperties() const;
+    // Collects normalized sparse state keys explicitly declaring `propName` across compiled layers.
+    QVector<StateSet> collectDeclaredStatesForProperty(const QString& propName) const;
 };
 
 } // namespace animatedwidgets

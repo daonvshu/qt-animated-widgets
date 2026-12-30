@@ -23,12 +23,15 @@ struct SemanticPropertyBinding {
     QString globalProperty;
     QString fallbackGlobalProperty;
     bool wrapColorAsFill = false;
+    // When true, matches only active Hover/Pressed/Checked states (keeping Normal/Focus/Disabled at widget default).
+    bool interactiveStatesOnly = false;
 
     bool operator==(const SemanticPropertyBinding& other) const {
         return widgetProperty == other.widgetProperty
             && globalProperty == other.globalProperty
             && fallbackGlobalProperty == other.fallbackGlobalProperty
-            && wrapColorAsFill == other.wrapColorAsFill;
+            && wrapColorAsFill == other.wrapColorAsFill
+            && interactiveStatesOnly == other.interactiveStatesOnly;
     }
 
     bool operator!=(const SemanticPropertyBinding& other) const {
