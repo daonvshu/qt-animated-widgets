@@ -2,6 +2,129 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S05 复审
+
+### S05 第四轮结论
+
+**S05 已通过，S06 待开始。** 基线 `6b49b88`，沿用第三轮统计范围，77 个现存文件内容指纹 `2a47fd9b`。D-048、D-050、D-052 本轮核销，沿用第二轮 D-049、D-051、D-053 和第三轮 D-054、D-055 的结论。当前阶段无未关闭的阻塞项。
+
+| 编号 | 复核依据 |
+|---|---|
+| D-048 | thememanager.cpp:1305–1356 允许跨其他作用域查找重复请求，仅前序主题变更阻断本事务的尝试记录。两个独立作用域共用完成槽时，队列由 [A, B] 收敛至 [B] 再清空。修订号变化、隐藏绑定升级和已排队请求的完成通知均保留。 |
+| D-050 | themescope.cpp:256–315 的工厂在动态属性写入前持有对象与根控件的弱引用。同步回调移除并重建作用域时，原初始化流程检查存活后退出，原工厂返回 nullptr。第 337–365 行清理前核对注册项和属性归属。 |
+| D-052 | legacythemeprojection.cpp:295–338 对已移除 ID 跳过 Disable 和 Patch，仅由 Add 解除屏蔽。tstthemeresolver.cpp:3910–3926、3972–3987 验证显式启用仍受屏蔽，重新添加后采用新参数，其他特效继续继承。 |
+
+本轮完成针对性静态扫描、调用链推演、回归断言与差异格式核对。复用第四轮交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstthemecodec、tstthememanager 各配置 3/3 通过及四个主题 GUI 测试目标、编辑器、Gallery 的编译链接结果。未重复运行测试。多作用域直连回调和控件销毁路径仅静态复核，独立 demo 未单独构建。
+
+### S05 第三轮结论
+
+**待修正。** 基线 `6b49b88`，沿用第二轮统计范围，77 个现存文件内容指纹 `35d61ce9`。D-054、D-055 原反例通过，沿用 D-049、D-051、D-053 的结论。D-048、D-050 仍为 P1，D-052 仍为 P2。S06 待复审通过后启动。
+
+#### D-048 · P1 · 两个作用域共用完成槽时队列持续增长
+
+单作用域的持续失败重试已受事务记录保护。取同一管理器下两个独立作用域 A、B，各修改一次圆角，在自动刷新前通过一次有效全局主题切换触发 commitCompleted。该信号直连槽每次依次调用 A.apply()、B.apply()，无需绑定。首次回调后队列为 [A, B]。处理 A 后剩 B，回调又追加 A、B，得到 [B, A, B]。处理 B 后得到 [A, B, A, B]。即使配置已全部提交，出队短路仍会通知，队列每轮净增一项。
+
+src/animatedwidgets/theme/thememanager.cpp:1305–1336 遇到其他作用域就停止查重，且任何待处理作用域都会跳过本事务尝试记录。第 1019–1032 行的短路经第 903–906 行发出完成通知，第 1088 行持续排空。应在接收时按作用域及有效目标识别已覆盖请求，让无关作用域之间可以去重。保留真实目标变化、显式隐藏升级和已接收请求的完成通知。用有次数上限的推演检查首次提交、稳定阶段和新增修改。
+
+#### D-050 · P1 · 同根重建时动态属性回调可释放构造中的作用域
+
+原 ChildRemoved 递归移除已在解除父子关系前失效旧关联。src/animatedwidgets/theme/themescope.cpp:255–260 在构造期间先注册 this，再写入 _aw_themeScope。根控件的 DynamicPropertyChange 处理器在该属性变为有效时调用 remove(root)，第 428–431 行可找到并删除正在构造的作用域。返回后第 260 行继续访问 m_root。第 381、402 行的工厂弱引用要等 new 返回后才建立。此路径也可由 ChildRemoved 回调同根重建触发。
+
+将可同步分发事件的注册后初始化移至构造完成且工厂已持有弱引用之后。写入属性、同步子树等回调后检查对象及根关联，失效时停止初始化，保留替代对象的注册记录。核对两个 create 重载的首次创建及移除后重建。
+
+#### D-052 · P2 · Disable 提前撤销 Remove 的屏蔽标记
+
+tests/tstthemeresolver.cpp:3938–3953 已验证 Remove → Patch 和 Remove → Patch → Add。若族规则添加 sheen，变体依次 Remove → Disable → Patch(enabled=true)，src/animatedwidgets/style/internal/legacythemeprojection.cpp:323–325 的 Disable 会移除 removedIds 记录，后续 Patch 重新启用特效。旧 styleresolver.cpp:517–533 对已不存在的特效忽略 Disable 与 Patch。令已移除 ID 保持屏蔽直至 Add，补充插入 Disable 后的投影及解析断言。
+
+#### 已通过项与验证范围
+
+- D-054：themebinding.cpp:344–354、706、843 在已写回默认状态后利用解析计划触发强制恢复，覆盖先清除最后一项覆盖再修改步长的路径。
+- D-055：thememanager.cpp:572–573、903–906、941–946、1310–1324 保留跨管理器完成责任，连续同目标重复请求在接收时短路，已排队的短路与校验失败可发出完成通知。不同作用域间的重复接收见 D-048。
+
+本轮完成核心实现静态扫描、调用链和测试断言复核、差异格式检查。复用第三轮交付中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstthemecodec、tstthememanager 各配置 3/3 通过及受影响 GUI 目标编译结果。未重跑测试。上述反例为静态推演，GUI 运行行为及独立 demo 构建尚未验证。
+
+### S05 第二轮结论
+
+**待修正。** 基线 `6b49b88`，沿用第一轮统计范围，本轮 77 个现存文件内容指纹 `c7da616c`。D-049、D-051、D-053 通过。D-048、D-050 仍为 P1，D-052、D-054 仍为 P2，新增 D-055（P2）。S06 待复审通过后启动。
+
+| 编号 | 复核依据 |
+|---|---|
+| D-049 | themescope.cpp:344–370 两个 create 重载都在上下文回调后检查对象存活、挂接状态和根控件。 |
+| D-051 | thememanager.cpp:901–922、955–977 在校验前与 QSS 回调后核对上下文，保留显式同步标志转交当前管理器。原隐藏同步遗漏已修正，转交失败时的通知另见 D-055。 |
+| D-053 | legacythemeprojection.cpp:339 起将 Clear 显式投影为默认引用。tstthemeresolver.cpp:3881 起覆盖变体清除与其他变体继续继承。 |
+
+#### D-048 · P1 · 持续失败的绑定仍会让重入提交无限排队
+
+无变化的成功提交已短路。让一个适配器持续返回 PrecheckFailed，将 changed 或 commitCompleted 直连至同一作用域的 apply()。themebinding.cpp:802–813 保留失败标志，themescope.cpp:1260–1275 将该失败视为待处理工作。thememanager.cpp:990–993 清除失败标志后重试，1028–1036 再次通知，1215–1242 继续排队。作用域校验成功，因此 hasFailedValidationFor 无法阻止该循环。
+
+在同一事务内识别已尝试且目标未变的失败绑定，避免通知回调无条件重试。保留事务结束后的主动重试、目标变化后的新批次和隐藏绑定首次升级。验证两个直连入口的有界次数及失败诊断。
+
+#### D-050 · P1 · 解除 QObject 父子关系时仍可递归移除
+
+原 QSS 销毁根控件路径已修正。themescope.cpp:396–405 先调用 setParent(nullptr)，到第 300 行才在 detachFromRoot 内标记移除。旧根同步收到 ChildRemoved 时，若 childEvent 或事件过滤器再次调用 ThemeScope::remove(root)，仍能查到原对象并进入第二次移除。内层释放作用域后，外层第 403 行可能解引用已清空的 QPointer。
+
+在首个可重入调用前建立移除状态，保证嵌套 remove 幂等，父对象变更返回后复查存活。同步检查析构分支第 286–289 行以及同根重建时的注册表归属。
+
+#### D-052 · P2 · Remove 后接 Patch 会重新启用已移除的特效
+
+单独 Remove 及 Remove 后 Add 已修复。button 添加 sheen，button:filled 依次 removeEffect、patchEffect 同一 ID。legacythemeprojection.cpp:309–312 清除 removedIds 中的记录，并在找不到目标时创建启用项。旧 styleresolver.cpp:517–519 对不存在的目标忽略 Patch。保留移除标记直到显式 Add，补充 Remove → Patch 和 Remove → Patch → Add 的投影与 V2 解析断言。
+
+#### D-054 · P2 · 先清除最后一项覆盖再修改步长仍读取旧状态色
+
+先修改步长再清除覆盖已修复。反向操作时，无主题 FilledButton 设置并清除唯一圆角覆盖，animatedbuttonbase.cpp:244–246 将按 15 推导的 Hover 写回状态槽。themebinding.cpp:835 将 m_hasAppliedStyle 置为 false。随后 setDarkerStep(0) 在第 344–352 行跳过同步，第 697 行也会提前返回。animatedbuttonbase.cpp:300–302 优先读取非空旧填充。
+
+区分从未解析与已写回默认派生值的状态。步长变化时刷新已生成的状态值，保留显式颜色、主题系数和未初始化控件的默认行为。核对两个操作顺序。
+
+#### D-055 · P2 · 已返回 queued 的请求可能丢失完成报告
+
+设计稿第 815 行要求排队请求完成时发出 commitCompleted。thememanager.cpp:922、977 将 A 已排队的请求转交空闲 B，B 通过 runTopLevelOperation 以 fromQueue=false 执行。若 B 的 schema 拒绝配置，第 941–949 行仅返回错误。A 的 drainPendingOperations 在第 1046 行丢弃返回值，两端均未通知。另一路径是同一通知内连续两次提交同一待处理作用域，第二次已返回 queued，但第 998–1003 行短路时没有完成通知。
+
+明确排队请求的完成责任。跨管理器转交、校验失败和出队短路均应可观察，避免重复通知。可在接收重复请求时直接返回未排队的短路结果。与 D-048 共同验证回调不会形成循环。
+
+本轮完成核心实现静态扫描、源码调用链、非 GUI 回归断言与差异格式核对。复用第二轮交付中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstthemecodec、tstthememanager 各配置 3/3 通过和受影响 GUI 目标编译结果。未重复运行测试。上述反例为静态推演，GUI 路径未实跑，独立 demo 未单独构建。
+
+### S05 第一轮结论
+
+**待修正。** 基线 `6b49b88`，构建文件、源码、测试、未跟踪的 LegacyThemeProjection 源文件和独立示例共 75 个现存文件，内容指纹 `1f20f6b3`。D-048 至 D-050 为 P1，D-051 至 D-054 为 P2。S06 待复审通过后启动。
+
+静态核对作用域复用与移除、刷新队列、隐藏同步、绑定输入、按钮适配器和旧主题投影。核心实现已做针对性静态扫描，已跟踪源码差异格式检查通过。复用交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tstthemecodec、tstthememanager 各配置 3/3 通过及 GUI 目标编译结果。本轮未运行测试。下述反例为源码推演，控件级回调、销毁与隐藏同步尚无运行期验证。独立 demo 未单独构建。
+
+### D-048 · P1 · 无变化的重入 apply 可令事务队列无限循环
+
+src/animatedwidgets/theme/thememanager.cpp:951–975、1142–1151，themescope.cpp:915–924。将作用域 changed 直连到调用该作用域 apply() 的槽。首次提交触发槽入队，出队后即使没有绑定且 shortCircuited 为真，仍发出 changed 和 commitCompleted，槽持续补回队列。仅监听完成信号并再次提交也可形成循环。
+
+区分新修改、仍需同步的隐藏绑定和同一批次的重复提交。对已满足的重入请求直接短路，避免产生下一次相同通知。保留自动提交升级为显式隐藏同步及回调产生新批次时的 FIFO 行为。推演时给槽设置次数上限。
+
+### D-049 · P1 · 同根切换上下文后可能返回悬空指针
+
+src/animatedwidgets/theme/themescope.cpp:324–327、407–441。已有作用域的 changed 直连槽调用 ThemeScope::remove(root)，再调用 create(root, contextB)。setExplicitContext() 同步发出 changed，原作用域被移除并释放，外层仍返回 existing。参照带主题重载，回调之后检查弱引用和关联状态，已移除时返回 nullptr。
+
+### D-050 · P1 · 移除作用域时根控件销毁导致重复释放
+
+src/animatedwidgets/theme/themescope.cpp:245–246、285–316、375–376、983、1008–1047。作用域由根控件持有。移除外层作用域时，detachFromRoot(true) 仍保留 QObject 父对象并同步子作用域 QSS。若子作用域接管的样式表被外部改写，nativeStyleSheetConflict 直连槽销毁外层根控件，原作用域随父对象释放，remove() 返回后仍对旧指针执行 delete。
+
+明确移除期间的销毁责任，在可能销毁对象的同步调用后检查存活，确保根控件、作用域和已排队任务均只清理一次。核对清除动态属性及恢复 QSS 期间的再次进入。
+
+### D-051 · P2 · 作用域排队后切换上下文可能丢失隐藏同步
+
+src/animatedwidgets/theme/thememanager.cpp:884–946、1126–1152、1182–1190。A 的发布回调内先请求 scope->apply()，再切换到 B。切换引发的拓扑刷新默认跳过隐藏绑定，A 出队时仍按 A 的 schema 校验，接着过滤掉已属于 B 的绑定，可能返回成功短路。显式提交已经取消自动刷新，隐藏绑定没有完成同步。
+
+执行时及 QSS 回调返回后核对当前上下文。将仍有效的显式请求交给当前管理器执行并保留隐藏同步语义，或明确报告请求失效。验证最终报告、上下文及绑定目标值一致。
+
+### D-052 · P2 · V1 变体移除特效的语义在投影中丢失
+
+src/animatedwidgets/style/internal/legacythemeprojection.cpp:321–323、382–395。button 添加 sheen，button:filled 移除 sheen。每个选择器独立构造 WidgetStyleData，变体在自身空列表执行 removeEffect，无法屏蔽族规则。旧 styleresolver.cpp:535 从级联结果移除。投影应保留屏蔽语义，验证 FilledButton 不再继承该效果且其他变体仍继承。
+
+### D-053 · P2 · V1 显式清除渲染器被当作未配置
+
+src/animatedwidgets/style/internal/legacythemeprojection.cpp:329–332 对非 Set 值直接返回。stylerule.cpp:240 的 clearRenderer() 产生 Clear，旧 styleresolver.cpp:669 将其恢复为默认。button 指定渲染器且 button:filled 清除时，V2 仍会向上命中族渲染器。将 Clear 映射为显式默认引用，保留未配置时的继承。与 D-052 一起补投影到 V2 解析的非 GUI 回归。
+
+### D-054 · P2 · 按钮运行时修改 darkerStep 后重新解析沿用旧步长
+
+src/animatedwidgets/buttons/animatedbuttonbase.cpp:92、244–246、300、408–410、757–762、794 和 src/animatedwidgets/theme/themebinding.cpp:718。绑定初始化时将步长 15 写入解析配置，setDarkerStep(0) 仅更新控件成员。设置纯色 Normal 且没有显式 Hover 或主题推导系数时，清除圆角覆盖触发全量解析，旧步长推导出的 Hover 写回状态槽，优先于控件自身的动态计算。
+
+运行时修改步长后同步更新绑定的推导输入并使旧结果失效，保留显式状态色与主题系数的既有优先级。核对步长为零、再次修改和清除无关覆盖的结果。
+
 ## S04 复审
 
 ### S04 第三轮结论
@@ -478,6 +601,186 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S05 · 作用域、绑定与刷新（第四轮待复审交付）
+
+- **阶段与状态**：S05 · [已通过](#s05-第四轮结论)。以下保留第四轮交付记录。
+- **本轮修改范围**：
+  - `src/animatedwidgets/theme/thememanager.cpp`（允许跨其他作用域去重，并将前序状态变更屏障收敛至真正的主题变更操作，修正 D-048 多作用域共用完成槽队列持续增长）。
+  - `include/animatedwidgets/theme/themescope.h`、`src/animatedwidgets/theme/themescope.cpp`（将可同步派发事件的注册与初始化迁出构造函数，由 `createAndInitialize()` 在构造完成并建立 `QPointer` 弱引用后统一执行 `initializeAfterConstruct()`，修正 D-050）。
+  - `src/animatedwidgets/style/internal/legacythemeprojection.cpp`（`EffectOperation::Disable` 对已在 `removedIds` 中的特效直接忽略、不再解除移除标记，修正 D-052）。
+  - `tests/tstthemeresolver.cpp`（在 `v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()` 中补充 `Remove -> Disable -> Patch(enabled=true)`、`Remove -> Disable -> Patch -> Add` 及同规则 `Add -> Add -> Remove -> Disable -> Patch -> Add` 投影与 V2 解析回归断言；未新增或运行任何 GUI / 交互 / 离屏测试）。
+- **D-048、D-050、D-052 逐项修正与源码依据**：
+  - **D-048（P1 · 多个独立作用域共用 `commitCompleted` 直连槽时队列持续增长）**：
+    - `ThemeManager::commitScopeInternal()` 逆序扫描 `m_pendingOps` 去重时不再在遇到其他作用域的 `ApplyScope` 时提前停止，仅在遇到主题变更操作（`AddTheme`、`SetThemeSnapshot`、`SetThemeByName`、`ResetTheme`、`RemoveTheme`、`ClearThemes`）或同一作用域修订号不一致时停止；同作用域同修订号的重复显式请求直接返回 `queued = false`、`shortCircuited = true`，待执行的同修订号自动刷新则原地升级为 `ExplicitApply` + `EmitCommitCompleted` 并返回 `queued = true`。
+    - 将触发本事务尝试记录（`m_attemptedScopesInTransaction`）与 `hasPendingWorkFor()` 检查的前序屏障收敛为 `hasPrecedingThemeMutation`（仅检测上述主题变更操作），避免无关作用域的待执行请求屏蔽当前作用域已经在本事务尝试并满足的记录。
+    - 保留真实前序主题变更顺序（如 `[A, SetTheme(theme2), A]`）、作用域修订号变化、渲染器/特效注册表修订变化、新增子树绑定、单作用域持续失败保护、自动刷新升级为显式隐藏同步及已确认 `queued` 请求的 D-055 完成通知语义，未引入任何队列长度截断、循环次数硬编码或额外重入标志。
+  - **D-050（P1 · 构造期间动态属性回调可释放正在构造的 `ThemeScope`）**：
+    - `ThemeScope::ThemeScope(QWidget* root, Mode mode, const Theme& theme)` 收敛为纯成员初始化，不再在构造函数内注册 `scopeRegistry()`、绑定上下文、安装事件过滤器、写入 `_aw_themeScope`、同步子作用域 QSS 或重挂子树上下文。
+    - 两个 `ThemeScope::create()` 重载共用私有工厂 `ThemeScope::createAndInitialize()`：先完成 `new ThemeScope(...)` 并立即建立 `QPointer<ThemeScope> created` 与 `QPointer<QWidget> rootGuard`，再调用 `initializeAfterConstruct(explicitContext)`。
+    - `initializeAfterConstruct()` 入口先核对 `selfGuard` / `rootGuard` 存活与同根是否已被其他作用域占用；在 `rootGuard->setProperty("_aw_themeScope", ...)`、`syncDescendantInheritStyleSheets()`、`ThemeManager::rebindSubtreeContextsOnly()` 三个可触发同步回调的边界之后均立即校验 `selfGuard && rootGuard && !isDetached() && m_root.data() == rootGuard.data()`，一旦失效即中止初始化且不再访问成员，`createAndInitialize()` 返回 `nullptr`；末尾仅在无显式上下文、`Mode::Inherit` 且初始化回调期间未产生局部修改（`!m_hasPendingChanges && m_revision == 1`）时标记基线已提交。原有 `ChildRemoved` 递归移除防护、先脱离再解绑父子、按 `selfId` / 指针归属清理注册表与动态属性以及旧任务取消语义完整保留。
+  - **D-052（P2 · `LegacyThemeProjection` 中 `Disable` 提前撤销 `Remove` 标记）**：
+    - `LegacyThemeProjection::projectEffects()` 中 `EffectOperation::Disable` 改为 `if (removedIds.contains(id)) break; out.disableEffect(id);`，统一状态转换语义：
+      - `Remove` → `Remove`：保持已移除（仍位于 `removedIds`，遍历结束后输出 `disableEffect` 屏蔽族规则）。
+      - `Remove` → `Disable`：忽略 `Disable`，保持已移除。
+      - `Remove` → `Patch`：忽略 `Patch`，保持已移除。
+      - `Remove` → `Disable` → `Patch(enabled=true)`：依次忽略 `Disable` 与 `Patch`，保持已移除。
+      - `Remove` → `Disable` → `Patch` → `Add`：忽略中间 `Disable` / `Patch`，仅由显式 `Add` 清除 `removedIds` 并以 `Add` 参数重新建立特效。
+      - 无前置 `Remove` 时的独立 `Disable` 及 `Disable` → `Patch` 继续保持原有语义。
+    - 在 `tests/tstthemeresolver.cpp::v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()` 补充 `button:outline-icon`（`Remove -> Disable -> Patch(enabled=true)` 仍屏蔽 `sheen`）、`button:hover-icon`（`Remove -> Disable -> Patch -> Add` 以 `duration = 750` 重新启用）与同规则 `reorderDraft`（`Add -> Add -> Remove -> Disable -> Patch -> Add` 忽略中间项并将 `sheen` 置于声明顺序末尾）的纯非 GUI 断言。
+- **重点路径静态推演结论**：
+  - **D-048 多作用域共用 `commitCompleted` 队列逐步变化**：
+    - *两作用域无绑定（复现场景）*：A、B 各改圆角（`rev = 2`），全局 `setTheme(T1)` 触发 `commitCompleted` 直连槽（`A->apply(); B->apply();`）。
+      1. `setTheme(T1)` 完成通知：A 尚未尝试且 `rev 2 != 1` → 入队（`queued = true`）；B 尚未尝试且 `rev 2 != 1` → 入队（`queued = true`）；队列 `[A, B]`。
+      2. 出队 A（剩余 `[B]`）：A 标记已提交并写入 `m_attempted[A](rev=2, globalRev=1)`，发射 `A->changed` 与 `commitCompleted` → 槽内 `A->apply()` 跳过 B、无前序主题变更且命中 `m_attempted[A]` 短路（`queued = false`）；`B->apply()` 在队列中找到 `B(rev=2, ExplicitApply)` 去重短路（`queued = false`）；队列仍为 `[B]`。
+      3. 出队 B（剩余 `[]`）：B 标记已提交并写入 `m_attempted[B](rev=2, globalRev=1)`，发射 `B->changed` 与 `commitCompleted` → 槽内 `A->apply()` 命中 `m_attempted[A]` 短路，`B->apply()` 命中 `m_attempted[B]` 短路；队列 `[]`，事务结束清空 `m_attempted`。总通知 3 次，与 2 次 `queued = true` 一一对应。
+    - *多作用域含正常绑定与持续失败绑定（A 正常、B 持续失败、C 正常）*：初始队列 `[A, B, C]` → 出队 A 后剩余 `[B, C]`（A 命中 `m_attempted[A]`，B/C 命中队列去重）→ 出队 B 后 B 将失败绑定记入 `m_attempted[B].failedBindings` 并发射含 `partialFailure = true` 的 `commitCompleted`，剩余 `[C]`（A 命中 `m_attempted[A]`，B 命中 `m_attempted[B]` 且 `hasUnattemptedScopeBindings == false` 短路，C 命中队列去重）→ 出队 C 后剩余 `[]`，全部短路并收敛；事务结束后主动调用 `B->apply()` 正常重试失败绑定。
+    - *回调内新增修改或插入主题变更*：若在 B 的完成槽中修改 `A->setCornerRadius(24)`（`A.rev` 变为 `3`），`m_attempted[A].scopeRevision != 3`，A 正常入队新批次；若队列中存在 `SetTheme(T2)`，则 `SetTheme(T2)` 之后的 `A->apply()` 遇到主题变更屏障后按 FIFO 入队并在 `T2` 生效后执行。
+  - **D-050 动态属性回调期间存活与注册归属**：
+    - *首次创建 / 移除后重建*：构造函数仅初始化成员，构造完成并建立 `QPointer` 后进入 `initializeAfterConstruct()`；正常路径完成注册、事件过滤、属性写入、QSS 同步与上下文绑定并返回指针。
+    - *初始化期间 `DynamicPropertyChange` 调用 `ThemeScope::remove(root)`*：`remove()` 通过已注册的 `scopeRegistry()` 找到已构造完整的对象，走 `detachFromRoot(DetachOrigin::Remove, true)` 并释放对象，`selfGuard` 与工厂 `created` 同步置空；`setProperty()` 返回后首条检查即命中 `!selfGuard` 并立即退出，无任何失效成员访问，工厂返回 `nullptr`。
+    - *初始化期间 `DynamicPropertyChange` 移除并立即同根重建 `S2`*：`S1` 脱离并释放后 `S2` 写入自身注册表项与 `_aw_themeScope`；回到 `S1` 的 `initializeAfterConstruct()` 时 `selfGuard` 为空直接返回，不触碰 `root` 或 `scopeRegistry()`，`S2` 的注册与属性归属完全保留。
+    - *初始化期间销毁根控件*：`root` 的 `destroyed` 信号与子对象析构将 `rootGuard`、`selfGuard` 同步置空，回调返回后立即中止并返回 `nullptr`。
+- **Qt 5 / Qt 6 最终验证结果**（均基于本轮最终代码执行）：
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **模块依赖边界与格式核对**：`AnimatedWidgetsStyle` 头文件及实现文件静态扫描未引入 `Qt::Widgets` / `QWidget` / `QApplication`；`git diff --check` 无空白或冲突标记错误。
+- **待验证事项**：
+  - D-048 多作用域共用直连槽的运行期队列交互、D-050 `DynamicPropertyChange` / `ChildRemoved` 同步事件回调下的控件生命周期以及独立 `demo/` 的实际编译运行，按项目 GUI 验证约定仅完成静态路径推演、纯数据层非 GUI 回归断言及双 Qt 编译验证，运行期 GUI 行为与独立 demo 构建记为待验证。
+
+### S05 · 作用域、绑定与刷新（第三轮待复审交付）
+
+- **阶段与状态**：S05 · 第三轮待修正（源码起始基线 `6b49b88`，D-048、D-050、D-052 仍开放）。
+- **本轮修改范围**：
+  - `include/animatedwidgets/theme/thememanager.h`、`src/animatedwidgets/theme/thememanager.cpp`（统一事务内作用域尝试记录与排队完成责任，修正 D-048、D-055，保持 D-051 跨上下文隐藏绑定同步）。
+  - `include/animatedwidgets/theme/themescope.h`、`src/animatedwidgets/theme/themescope.cpp`（前置脱离状态并按移除/析构来源安全解绑父子与动态属性，修正 D-050；移除已被管理器事务记录取代的冗余校验失败字段）。
+  - `src/animatedwidgets/style/internal/legacythemeprojection.cpp`（`Remove` 后接 `Patch` 忽略而非复活特效，修正 D-052）。
+  - `include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`（复用 `m_lastAppliedStyle` 区分从未解析与已写回默认派生状态，修正 D-054）。
+  - `tests/tstthemeresolver.cpp`（在 `v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()` 中补充 D-052 `Remove -> Patch`、`Remove -> Patch -> Add` 与同规则重排断言，以及 D-054 无主题空覆盖 `15 -> 0 -> 30` 步长差异断言；未新增或运行任何 GUI / 交互 / 离屏测试）。
+- **D-048、D-050、D-052、D-054、D-055 逐项修正与源码依据**：
+  - **D-048（P1 · 绑定持续失败时重入 `apply()` 无限循环）**：
+    - `ThemeManager` 新增事务作用域尝试表 `m_attemptedScopesInTransaction`（键为 `const ThemeScope*`，值 `ScopeAttemptRecord` 通过 `QPointer<ThemeScope>` 防地址复用，记录 `scopeRevision`、`globalRevision`、`rendererRegistryRevision`、`effectRegistryRevision`、`explicitApply`、`validationFailed`、`partialFailure`、`failedCount` 与本轮已尝试仍失败的 `failedBindings`），在 `runTopLevelOperation()` 入口与退出时清空。
+    - `executeApplyScope()` 在发射 `scope->emitChanged()` 与 `commitCompleted(report)` **之前**写入 `m_attemptedScopesInTransaction`（涵盖校验失败、短路、成功及存在持续失败绑定的提交）。
+    - `commitScopeInternal()` 在 `m_inTransaction == true` 且无前序状态变更操作时，对照 `m_attemptedScopesInTransaction` 与 `hasUnattemptedScopeBindings()`：若版本、主题修订、渲染器与特效注册表修订均未变化，且触发级别已覆盖且子树无新增脏/未尝试失败绑定，则直接返回 `queued = false`、`shortCircuited = true` 并保留 `ok` / `partialFailure` / `failedCount`，不再入队。
+    - 事务结束后 `m_attemptedScopesInTransaction` 清空，用户主动再次 `apply()` 正常重试失败绑定；回调中若修改作用域配置、切换主题、更新注册表、新增子树绑定或将自动刷新升级为显式隐藏同步，均正常入队并保持 FIFO 顺序。
+  - **D-055（P2 · 已返回 `queued` 的请求丢失 `commitCompleted` 完成报告）**：
+    - 在 `ThemeManager` 中以显式枚举 `ScopeCommitTrigger`（`AutoFlush` / `ExplicitApply`）、`ScopeCompletionMode`（`CallerReadsReturn` / `EmitCommitCompleted`）与请求结构 `ScopeCommitRequest` 明确完成通知责任，消除连续布尔参数；`PendingOperation` 保存 `scopeRevision`、`scopeTrigger` 与 `completion`。
+    - 建立统一不变量：只要 `apply()` 向调用方返回 `queued = true`，对应操作即持有 `EmitCommitCompleted` 责任，直至由最终负责的管理器恰好发射一次 `commitCompleted`（或该管理器自身销毁）：
+      - **路径一（跨管理器转交 A → 空闲/忙碌 B）**：`executeApplyScope()` 在校验前或 QSS 同步后发现 `activeCtx != &m_context` 时不发射本端通知，而是携带原 `request.completion` 转交 `activeCtx->themeManager().commitScopeInternal(forwarded)`；空闲 B 在 `runTopLevelOperation()` 中按 `op.completion == EmitCommitCompleted` 传入完成责任，校验失败、上下文上限、作用域脱离、短路或正常应用均由 B 发射且仅发射一次 `commitCompleted`；若 B 正在执行事务，转交请求保留 `EmitCommitCompleted` 入队 B 的 `m_pendingOps`，待 B 排空时负责通知；若目标上下文缺失或正在销毁，则由当前管理器发射失败报告。
+      - **路径二（同一次事务连续两次调用同一作用域 `apply()`）**：`commitScopeInternal()` 接收直调重入请求时逆序扫描尾部队列（遇主题变更或其他作用域 `ApplyScope` 即停以维护 FIFO），若已有相同作用域且相同 `scopeRevision` 的显式排队请求，则第二次直接返回 `queued = false`、`shortCircuited = true` 不重复入队；若已有自动刷新排队请求则原地升级为 `ExplicitApply` + `EmitCommitCompleted` 并返回 `queued = true`。
+      - **出队短路与 D-048 防循环协同**：若已确认排队的请求在出队时因前序操作或作用域脱离而短路，`executeApplyScope()` 仍通过 `finishWithoutApply()` 发射一次 `commitCompleted(shortCircuit)`，同时先记录 `m_attemptedScopesInTransaction`，从而直连槽再次 `apply()` 在接收阶段即被 D-048 短路，不会重新入队形成循环。
+  - **D-050（P1 · `ThemeScope::remove()` 解除 QObject 父子关系时的重入窗口）**：
+    - `ThemeScope::detachFromRoot(DetachOrigin origin, bool notifySubtree)` 在调用任何可同步派发事件的 Qt API 之前先原子建立脱离状态：`m_detached = true`、`m_removing = true`、`cancelPendingFlush()`、按指针归属移除 `scopeRegistry()`、清空 `m_root`、向 `m_explicitManager` 注销并交换 `m_nativeStyleSheetController` 至局部对象。
+    - `ThemeScope::find(const QWidget* root)` 在局部注册表与 `_aw_themeScope` 动态属性回退两条路径均过滤 `isDetached()` 对象，确保脱离开始瞬间嵌套 `remove(root)` 幂等返回且不会命中原对象。
+    - `DetachOrigin::Remove`（由 `ThemeScope::remove()` 调用）在 `setParent(nullptr)` 前先移除事件过滤器并按 `selfId` 匹配清除 `_aw_themeScope`，避免 `ChildRemoved` 回调显式删除旧作用域后再调用 `find(root)` 触碰悬空属性；若 `DynamicPropertyChange` 销毁了 `root`，`QPointer<ThemeScope> selfGuard` 立即感知并跳过 `setParent(nullptr)` 与后续析构。`DetachOrigin::Destructor`（直接 `delete scope`）先 `setParent(nullptr)` 再清理属性，防止析构期间 `DynamicPropertyChange` 销毁 `root` 引发二次析构；`m_root` 的 `destroyed` 回调与属性清理均核对当前指针归属，避免覆盖同根重建的新作用域。
+  - **D-052（P2 · `LegacyThemeProjection` 中 `Remove` 后接 `Patch` 复活特效）**：
+    - `LegacyThemeProjection::projectEffects()` 在 `EffectOperation::Patch` 分支中先检查 `if (removedIds.contains(id)) break;`，保留 `Remove` 屏蔽语义直至显式 `EffectOperation::Add`（与旧 `StyleResolver` 对不存在特效忽略 `Patch` 一致）。
+    - 在 `tests/tstthemeresolver.cpp::v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()` 补充断言：`button:outline`（`Remove -> Patch`）继续屏蔽族 `sheen` 且保留继承 `spotlight`；`button:hover`（`Remove -> Patch -> Add`）忽略中间 `Patch` 的 `duration = 900` 并按 `Add` 的 `duration = 700` 重新启用；同规则 `reorderDraft`（`Add -> Add -> Remove -> Patch -> Add`）忽略 `Patch` 且将重新添加的 `sheen` 置于声明顺序末尾。
+  - **D-054（P2 · 清除最后一项实例覆盖后再修改 `darkerStep` 仍读取旧步长）**：
+    - `ThemeBinding` 复用既有 `m_lastAppliedStyle` 增加辅助方法 `hasAppliedResolvedSnapshot()`（检查 `statePlan != nullptr || !baseProperties.isEmpty() || !states.isEmpty()`），无需引入额外状态标志即可区分“从未解析的全新无主题控件”与“曾写回默认派生值的无主题控件”。
+    - `ThemeBinding::setAutoDerivation()` 在 `m_hasAppliedStyle || hasAppliedResolvedSnapshot()` 为真时设置 `m_explicitRestoreRequested = true` 并执行 `syncNow(true)`，使“无主题 FilledButton → 设置圆角覆盖 → 清除最后一项圆角覆盖 → `setDarkerStep(0)` → `setDarkerStep(30)`”与反向顺序均按最新步长刷新派生状态填充，同时保持未解析控件构造默认值、显式状态色及主题推导系数优先级不变。
+- **重点路径静态推演结论**：
+  - **持续绑定失败下直连 `apply()`**：首次 `executeApplyScope()` 将失败绑定记录于 `m_attemptedScopesInTransaction` 后发射 `changed` / `commitCompleted` → 直连槽调用 `scope->apply()` 在 `commitScopeInternal()` 命中同事务未变化记录并立即返回 `queued = false`、`shortCircuited = true`、`partialFailure = true` → 事务结束清空记录，后续用户主动 `apply()` 可正常重试。
+  - **`ChildRemoved` 回调递归 `remove()` / 同根重建 / 销毁根控件**：`m_detached`、注册表清理与 `_aw_themeScope` 清除均先于 `setParent(nullptr)`；递归 `remove(root)` 查得 `nullptr` 幂等返回；同根 `create(root)` 注册新指针且不被旧实例清理误删；销毁 `root` 或旧作用域由 `QPointer` 守卫且不再访问失效成员。
+  - **跨管理器转交后校验失败与忙碌目标**：A 排空 `EmitCommitCompleted` 请求并转交空闲 B 时，B 经 `runTopLevelOperation()` 保持 `EmitCommitCompleted`，B 校验失败时仅由 B 发射一次 `commitCompleted`；转交至忙碌 B 时入队 B 并在 B 排空时发射一次 `commitCompleted`。
+  - **同事务连续两次 `apply()`**：首次入队返回 `queued = true`；第二次命中队列尾部去重直接返回 `queued = false`、`shortCircuited = true`；若其间修改了配置导致两次均入队，第二次出队短路时仍通过 `finishWithoutApply()` 发射 `commitCompleted` 且不触发 D-048 循环。
+  - **无主题清除最后覆盖后动态改步长**：清除最后圆角覆盖后 `m_lastAppliedStyle.statePlan != nullptr`，后续 `setDarkerStep(0)` 与 `setDarkerStep(30)` 均触发 `syncNow(true)` 刷新派生状态槽；从未解析的新建按钮仍保持 `hasAppliedResolvedSnapshot() == false`，不提前写死状态槽。
+- **Qt 5 / Qt 6 最终验证结果**（均基于本轮最终代码执行）：
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **模块依赖边界与格式核对**：`AnimatedWidgetsStyle` 头文件及实现文件静态扫描未引入 `Qt::Widgets` / `QWidget` / `QApplication`；`git diff --check` 无空白或冲突标记错误。
+- **待验证事项**：
+  - D-048、D-050、D-054、D-055 涉及的 `QWidget` 事件过滤器（`ChildRemoved` / `DynamicPropertyChange`）、直连信号回调重入、跨上下文 `ThemeScope` 同步与按钮运行期 `setDarkerStep()` 状态刷新，按项目 GUI 验证约定仅完成静态路径推演、纯数据层非 GUI 回归断言及双 Qt 编译验证，运行期 GUI 行为记为待验证；独立 `demo/` 无既有构建配置，保持前序静态核对范围。
+
+### S05 · 作用域、绑定与刷新（第二轮待复审交付）
+
+- **阶段与状态**：S05 · 第二轮待修正（源码基线 `6b49b88`，D-048、D-050、D-052、D-054、D-055 仍开放）。
+- **本轮修改范围**：
+  - `include/animatedwidgets/theme/themescope.h`、`src/animatedwidgets/theme/themescope.cpp`（修正 D-048、D-049、D-050）。
+  - `include/animatedwidgets/theme/thememanager.h`、`src/animatedwidgets/theme/thememanager.cpp`（修正 D-048、D-051）。
+  - `src/animatedwidgets/style/widgetstyledata.cpp`、`src/animatedwidgets/style/internal/legacythemeprojection.cpp`（修正 D-052、D-053）。
+  - `include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`、`src/animatedwidgets/buttons/animatedbuttonbase.cpp`（修正 D-054）。
+  - `tests/CMakeLists.txt`、`tests/tstthemeresolver.cpp`（补充 D-052、D-053 投影到 `StyleResolverV2` 解析及 D-054 `AutoDerivationConfig` 步长切换的纯非 GUI 回归用例，无新增或运行任何 GUI / 交互 / 离屏测试）。
+- **D-048 至 D-054 逐项修正与源码依据**：
+  - **D-048（P1 · 无变化重入 `apply()` 事务无限循环）**：
+    - `ThemeScope` 新增已提交批次状态 `m_committedRevision`、`m_committedHiddenSynced` 与校验失败记录 `m_lastFailedValidationRevision` / `m_lastFailedSchemaRevision` / `m_hasFailedValidation`，并提供 `markCommitted()`、`markValidationFailed()`、`hasFailedValidationFor()`、`hasPendingWorkFor(ThemeContext*, bool explicitApply)`；纯 `Inherit` 且无显式上下文的新建作用域在构造完成时初始化为当前版本已满足状态。
+    - `ThemeManager::commitScopeInternal()` 在 `m_inTransaction == true` 且队列前序不含主题/作用域变更操作时，先检查是否存在重复校验失败或 `!scope->hasPendingWorkFor(&m_context, explicitApply)`；已满足的重入请求直接返回 `shortCircuited = true` 且不入队、不发射信号。
+    - `ThemeManager::executeApplyScope()` 在无脏/失败绑定、无新批次（`revision == committedRevision`）且不需要从自动延迟升级为显式隐藏同步时直接短路返回，不重复发射 `changed()` 与 `commitCompleted()`；对存在实际工作或新批次的提交，在同步绑定完成后、发射 `changed()` / `commitCompleted()` **之前**调用 `scope->markCommitted(targetRevision, allHiddenSynced)`，确保直连槽中无修改的二次 `apply()` 立即短路，同时保留自动提交升级为显式隐藏同步（`!committedHiddenSynced`）、前序队列有 `setTheme` 变更以及回调内修改配置产生新批次时的 FIFO 行为。
+  - **D-049（P1 · 同根切换上下文后返回悬空指针）**：
+    - `ThemeScope::create(QWidget* root, ThemeContext* explicitContext)` 在调用 `existing->setExplicitContext(explicitContext)` 前捕获 `QPointer<ThemeScope> existingGuard(existing)`，回调返回后核对 `existingGuard && !existingGuard->isDetached() && existingGuard->rootWidget() == root`，若 `changed()` 槽移除了原作用域则返回 `nullptr`；同步加固 `create(root, theme, explicitContext)` 及两处 `new ThemeScope(...)` 返回路径和构造函数在 `syncDescendantInheritStyleSheets()` 之后的存活检查。
+  - **D-050（P1 · 移除作用域时根控件销毁导致重复释放）**：
+    - `ThemeScope::remove(QWidget* root)` 先以 `QPointer<ThemeScope> existingGuard(find(root))` 捕获目标，在执行任何可能触发同步回调的清理前先调用 `existingGuard->setParent(nullptr)` 解除根控件父子所有权，再执行 `detachFromRoot(true)`，返回后仅在 `existingGuard` 仍存活时执行 `delete`；`~ThemeScope()` 入口在 `!m_rootDestroyed && parent()` 时同样先 `setParent(nullptr)`。
+    - `ThemeScope::detachFromRoot(bool notifySubtree)` 增加幂等状态 `m_detached`，先完成状态置位、`cancelPendingFlush()`、移除注册表项与管理器注册，并将 `m_nativeStyleSheetController` 交换至局部 `QScopedPointer`；随后仅通过 `QPointer<QWidget> rootGuard` 与局部变量执行 `removeEventFilter()`、清除 `_aw_themeScope` 动态属性、QSS 释放、子作用域样式表同步与子树拓扑通知，回调后不再访问失效成员，也不存在重入或根控件销毁导致的二次释放。
+  - **D-051（P2 · 排队后切换上下文丢失隐藏绑定同步）**：
+    - `ThemeManager::executeApplyScope()` 在校验前以及 `syncSelfAndDescendantStyleSheets()` 返回后两次核对 `scope->context()`。当作用域已切换至其他上下文 `activeCtx != &m_context` 时，不再使用旧上下文的 schema 校验或短路丢弃，而是转发至 `activeCtx->themeManager().commitScopeInternal(scope.data(), explicitApply, hopCount + 1)`，在当前管理器上按其 schema 校验并保留 `explicitApply` / `HiddenBindingPolicy::SyncHidden` 语义；引入转发上限 `kMaxScopeContextHops = 4` 防止对抗性上下文乒乓并报告明确 `context` 字段诊断。
+  - **D-052（P2 · V1 变体移除特效语义在投影中丢失）**：
+    - `LegacyThemeProjection::projectEffects()` 在处理 `EffectOperation::Remove` 时先从局部 `out` 移除（保留同规则内先 `remove` 后 `add` 移至声明序列末尾的顺序语义），并记录未再添加的 `removedIds`；遍历结束后对仍在 `removedIds` 中的特效调用 `out.disableEffect(id)`，使变体规则在 `StyleResolverV2` 中准确屏蔽来自族规则的继承特效，同时不影响其他未移除该特效的变体。
+  - **D-053（P2 · V1 显式 `clearRenderer()` 被当作未配置）**：
+    - `WidgetStyleData::setRenderer()` 改为直接保存 `renderer.detachedCopy()`（包括显式 `RendererRef::none()`），将“显式指定默认渲染器”与“未配置/恢复继承（`clearRenderer()`）”明确区分。
+    - `LegacyThemeProjection::projectRenderer()` 对 `renderer.isClear()` 显式写入 `out.setRenderer(RendererRef::none())`，使 `button:filled` 的 `clearRenderer()` 在 `StyleResolverV2` 中屏蔽 `button` 族渲染器并恢复默认渲染器，未配置时继续向上继承。
+    - 在 `tests/tstthemeresolver.cpp` 新增 `v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()`，纯非 GUI 验证 D-052（变体移除、其他变体继承、同规则先移除再添加顺序）与 D-053（`clearRenderer()` 屏蔽族渲染器、未配置继续继承）。
+  - **D-054（P2 · 运行时 `setDarkerStep()` 后重新解析沿用旧步长）**：
+    - `ThemeBinding` 新增 `setAutoDerivation(const AutoDerivationConfig& config)`：当配置变化时更新 `m_spec.autoDerivation`、递增 `m_mutationCounter` 并标记 `markLocalDirty()`；若已应用样式（`m_hasAppliedStyle == true`）则立即执行 `syncNow(true)` 刷新派生状态槽（`StyleDiffV2` 已按 `prevPlan.autoDerivation != nextPlan.autoDerivation` 标记 `statePlanChanged` 与 `Fill` 类别）。
+    - `AnimatedButtonBase::setDarkerStep(int step)` 在步长实际变化时通过 `QPointer<AnimatedButtonBase>` 保护同步调用 `d->m_themeBinding->setAutoDerivation(AutoDerivationConfig::forButton(d->m_darkerStep))`，随后刷新按钮状态；显式状态色及主题推导系数继续优先于 `autoDerivation`。在 `v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep()` 中补充步长 `15 -> 0 -> 30` 的 `StyleDiffV2` 失效及显式状态色/主题系数优先级回归断言。
+- **Qt 5 / Qt 6 最终验证结果**（均基于本轮最终代码执行）：
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含 `tststage5plugin` 与全部 12 个分类插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含 `tststage5plugin` 与全部 12 个分类插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+- **待验证事项**：
+  - D-048、D-049、D-050、D-051 及 D-054 涉及的 QWidget / 信号直连回调重入、根控件销毁、跨上下文隐藏同步与按钮控件运行期状态刷新，按项目 GUI 验证约定仅完成静态路径推演、纯数据层非 GUI 断言及双 Qt 编译验证，运行期 GUI 行为记为待验证；独立 `demo/` 无既有构建树，沿用第一轮静态核对结果。
+
+### S05 · 作用域、绑定与刷新（待复审交付）
+
+- **阶段与状态**：S05 · 第一轮待修正（起始提交基线 `6b49b88`，D-048 至 D-054）。
+- **新增与修改范围**：
+  - 新增（2）：`src/animatedwidgets/style/internal/legacythemeprojection.h`、`src/animatedwidgets/style/internal/legacythemeprojection.cpp`（过渡期纯数据投影器，将携带 V1 `LegacyThemePayload` 的不可变 `ThemeSnapshot` 投影为带弱引用缓存的 V2 `ThemeSnapshotPtr`，不引入 `Qt::Widgets` 依赖，随 V1 载荷在 S10 统一删除）。
+  - 修改（61 个已跟踪文件 + 2 个独立 `demo/` 文件同步）：
+    - 构建与基础数据：`CMakeLists.txt`、`include/animatedwidgets/style/rendererref.h`、`src/animatedwidgets/style/rendererref.cpp`（补充 `isNone()` / `isRuntimeHandle()` / `isTypeLookup()` 谓词）、`src/animatedwidgets/style/glassstyle.cpp`（支持过渡期 `enabled=false` 预置玻璃参数保留，同时保持 `disable<GlassStyle>()` 整体重置语义）。
+    - 主题核心层：`include/animatedwidgets/theme/themescope.h`、`src/animatedwidgets/theme/themescope.cpp`、`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`、`include/animatedwidgets/theme/thememanager.h`、`src/animatedwidgets/theme/thememanager.cpp`、`include/animatedwidgets/theme/rendererregistry.h`、`src/animatedwidgets/theme/rendererregistry.cpp`、`src/animatedwidgets/theme/internal/pipelineeffectsync.h`、`src/animatedwidgets/theme/internal/pipelineeffectsync.cpp`。
+    - 特效与全量已接入控件适配器：`src/animatedwidgets/effects/surfaceeffects.cpp`；按钮族 9 组头/实现文件（`animatedbuttonbase`、`filledbutton`、`fillediconbutton`、`outlinebutton`、`outlineiconbutton`、`borderedbutton`、`borderediconbutton`、`hoverbutton`、`hovericonbutton`）；阴影/卡片/弹出 3 组头/实现文件（`shadowwidget`、`cardbox`、`popupmenu`）；输入与下拉（`inputthemesync.h/.cpp`、`lineedit.cpp`、`multilineinputappearance.h/.cpp`、`combobox.cpp`）；其余已接入控件（`tagwidget.cpp`、`switch.cpp`、`scrollbar.cpp`、`progressbar2.cpp`、`sliderthemesync.h/.cpp`、`slider2.cpp`、`rangeslider.cpp`）。
+    - 编辑器与独立示例：`styleeditor/preview/stylepreviewcanvas.cpp`、`styleeditor/themes/stylethememanager.cpp`；独立参考示例 `demo/01_buttons.cpp`、`demo/10_containers.cpp`。
+    - 测试：`tests/tstthemeresolver.cpp`、`tests/tstthememanager.cpp`（新增纯非 GUI 回归用例）；`tests/tstbuttontheme.cpp`、`tests/tsteffecttheme.cpp`、`tests/tststage4theme.cpp`、`tests/tststage5theme.cpp`（仅做 S05 公开 API 切换与编译适配，未新增或运行任何 GUI/交互/离屏测试）。
+- **公开 API 切换与旧接口调用点清理**：
+  - `ThemeScope` 切换为唯一公开签名：`create(QWidget*, ThemeContext* = nullptr)`、`create(QWidget*, const Theme&, ThemeContext* = nullptr)`、`find(const QWidget*)`、`remove(QWidget*)`、`setExplicitContext(ThemeContext*)`、`apply()`，并提供直接公共属性 Setter、`Inherit` 单项恢复、`hover()/pressed()/checked()/disabled()/focus()/selected()/readOnly()/error()` 状态代理（`ThemeScopeGlobalStateProxy`）以及 `add()/disable()/remove()/contains()/clear()`；移除退出接口 `ensure()`、`updatePatch()`、`updatePatchFor()`、`clearPatch()`、`clearPatchFor()`、`setCustomizer()`、`fixedPatch()`、`themePatches()`、`setMode()`、`setTheme()`、`clearTheme()`。
+  - `ThemeBinding` 与 `IThemeStyleAdapter` 主路径切换至 `StyleResolverV2`、`ThemeWidgetDefaults`、`ResolvedStyleV2`、`StyleDiffV2`、`StyleApplyOptions` 与 `WidgetThemeSpec`；`RendererRegistry` 全部 9 组 `create*Renderer()` 切至 `RendererRef`；`SurfaceEffects` 与 `PipelineEffectSync` 彻底移除对 `GlassPatch` 的运行期依赖，改用 `GlassFieldOverrides` / `ShadowFieldOverrides` 维护单字段实例锁定与恢复。
+  - 全仓库静态检索确认 `include/`、`src/`、`styleeditor/`、`plugins/`、`examples/`、`tests/` 及 `demo/` 中已无任何 `ThemeScope::ensure`、`updatePatch`、`clearPatch`、`setCustomizer`、`notifyScopeChanged` 或 `RendererRegistry` 消费 `RendererSpec` 的残留调用点；`AnimatedWidgetsStyle` 保持零 `Qt::Widgets` / `QWidget` 依赖。旧版 `StyleRulePatch`、`ThemePatch`、`ThemeTokens`、`GlassPatch`、`RendererSpec` 及 V1 `ThemeCodec` 按 S00.2 计划保留至 S10 统一删除。
+- **D-003、D-005、D-008 解决方式及源码依据**：
+  - **D-003（实例覆盖清除后立即恢复，含未应用主题前恢复默认值）**：
+    - `ThemeBinding` 在构造时通过 `IThemeStyleAdapter::captureThemeDefaults()` 捕获只读的构造默认值 `m_defaults`，后续业务 Setter 与主题同步均不修改 `m_defaults`；各控件 Setter 均通过 `!m_themeBinding->isApplying()` 防止内部主题同步误写为实例覆盖。
+    - `ThemeBinding::editExplicitOverrides(..., true)`、`editExplicitGlassOverrides(..., true)`、`editExplicitShadowOverrides(..., true)` 及 `resetExplicitOverrides()`（`src/animatedwidgets/theme/themebinding.cpp`）设置 `m_explicitRestoreRequested = true` 并调用 `syncNow(true)`。当 `syncNow()` 处于无全局主题、无局部作用域且从未应用过样式的状态时，若 `m_explicitRestoreRequested` 为真则绕过未着色提前返回，走完整 `StyleResolverV2::resolve()`（基底为 `m_defaults`，叠加剩余未清除的显式覆盖）并立即写回控件，确保清除单项或全部覆盖后立即恢复下层解析值或控件构造默认值，同时保留未清除的其他显式覆盖。
+    - 输入与下拉控件（`LineEdit`、`MultilineInputAppearance`、`ComboBox`）原生使用 `StyleState::Focus` / `StyleState::Error`，`ShadowWidget` 完整承接 `ResolvedShadowV2` 的浮点半径、偏移与 `Qt::Edges` 并按 D-040 要求在调用 `DropShadowEffect` Setter 期间对宿主与阴影实例均加 `QPointer` 存活守卫。
+  - **D-005（作用域嵌套、重挂父节点、同根复用与上下文切换）**：
+    - `ThemeScope::create(root, explicitContext)` 对同一 `root` 复用唯一实例并保留已有 `Mode`、替换主题与局部配置，仅在显式传入不同非空 `explicitContext` 时切换上下文并重绑子树；`create(root, theme, explicitContext)` 复用已有实例并切换为 `Mode::Replace` 更新独立基底主题，同时保留局部稀疏配置。
+    - `ThemeScope::find(root)` 仅查直接作用域；`ThemeScope::remove(root)` 先立即将作用域从全局表与 `_aw_themeScope` 属性摘除并取消待处理刷新，再释放本地 QSS 并触发子树拓扑重算，保留嵌套子作用域自身规则。
+    - `ThemeBinding::syncNow()` 沿祖先链收集同上下文有效 `ThemeScope` 并由 `StyleResolverV2` 按最近 `Replace` 截断外层全局主题与外层作用域，内部 `Inherit` 作用域自动继承该 `Replace` 基底与局部覆盖；`ThemeScope::eventFilter()` 监听 `QEvent::ParentChange`，重挂父节点后同步刷新样式表与子树绑定上下文及作用域链。
+  - **D-008（合并刷新、显式 `apply()` 与统一发布事务）**：
+    - `ThemeScope` 的全部稀疏 Setter 与 `add()/disable()/remove()/clear()` 立即更新内部 `m_patch`、失效 `m_patchSnapshot`、递增修订号树（供 `ensureCurrent()` 同步读取最新值），并通过带单调令牌 `m_flushToken` 的 `QTimer::singleShot(0)` 将同轮连续修改合并为一次有效子树刷新；`apply()`、`remove()`、`detachFromRoot()` 及容器销毁均通过 `cancelPendingFlush()` 递增 `m_flushToken` 立即作废已排队任务。
+    - `ThemeManager` 新增 `HiddenBindingPolicy { DeferHidden, SyncHidden }` 与 `ThemeCommitOptions` 结构（消除 `commitTargets()` 连续匿名 `bool` 参数），并新增 `PendingOperation::Kind::ApplyScope` 与 `commitScope(ThemeScope*, bool explicitApply)`，使作用域自动刷新与显式 `apply()` 共用 S04 的单一 FIFO 发布事务队列，避免形成两套嵌套事务。
+    - 自动合并刷新采用 `HiddenBindingPolicy::DeferHidden`（允许延迟隐藏控件）；显式 `apply()` 先作废待执行定时刷新，再以 `HiddenBindingPolicy::SyncHidden` 同步提交全部受影响的可见及隐藏绑定并返回 `ThemeCommitReport`，提交后隐藏控件样式立即可读；事务期间重入调用 `apply()` 入队并立即返回 `queued = true` 报告，待当前事务完成后按 FIFO 顺序出队并重新校验作用域存活与最新快照。
+- **验收场景核对（20 项）**：
+  - 纯数据/非 GUI 已运行验证覆盖：场景 5（多层 `Inherit` 逐层继承）、6（`Replace` 截断外层主题与作用域）、7（`Replace` 内嵌 `Inherit` 继承独立基底）、8/9（实例覆盖优先、单项/全量清除恢复下层及未着色默认值的数据路径）、16（同名独立预览与全局主题隔离）、18（特效按类型整体覆盖、预置禁用玻璃参数保留与清除恢复）、19（S02 组合状态与角色优先级按需解析）、20（S03 静态特效与稳定顺序），以及 `RendererRef` 注册表查找与 `commitScope(nullptr)` 防御，均已纳入 `tstthemeresolver` 与 `tstthememanager` 非 GUI 回归并在双 Qt 下实测通过。
+  - GUI / QWidget 运行期交互场景（场景 1–4 同根复用/更新基底/保留模式/上下文切换、8–9 控件级构造默认值恢复、10–15 合并定时刷新/提前 `apply()` 作废队列/隐藏绑定同步可读/重入 `apply()` 排队/移除销毁取消刷新/重挂父节点、17 绑定失败与重试）：已通过源码实现核对、静态生命周期/重入推演及 4 个 GUI 测试目标双 Qt 编译链接验证；按项目 GUI 验证约定未运行 GUI/离屏测试，运行期行为列为待验证。
+- **Qt 5 / Qt 6 最终验证结果**（均基于最终代码版本执行）：
+  - **Qt 6.8.3（MSVC Debug，`cmake-build-debug-qt6`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含 `tststage5plugin` 与全部 12 个分类插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug，`cmake-build-debug-qt5`）**：
+    - 非 GUI 构建与测试：`tstthemeresolver`、`tstthemecodec`、`tstthememanager` 编译链接通过（`exitCode: 0`）；CTest `^(tstthemeresolver|tstthemecodec|tstthememanager)$` **3/3 Passed**。
+    - 受影响 GUI / 应用 / 插件目标（仅编译不运行）：`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`（含 `tststage5plugin` 与全部 12 个分类插件）、`animatedwidgets-styleeditor`、`animatedwidgets-gallery` 全部编译链接通过（`exitCode: 0`）。
+- **待验证事项与后续阶段衔接**：
+  - **待验证**：4 个 `QTEST_MAIN` 主题 GUI 测试（`tstbuttontheme`、`tsteffecttheme`、`tststage4theme`、`tststage5theme`）及上述 QWidget 级作用域合并刷新、重入 `apply()`、隐藏绑定即时同步、父子重挂与控件级 D-003 恢复的运行期行为，按项目规则未执行 GUI/离屏测试，待显式授权后运行验证；独立 `demo/` 未纳入根构建且无既有构建目录，已完成语法与接口同步静态核对，独立构建记为待验证。
+  - **留给后续阶段**：S06–S08 将逐控件族补齐强类型 `WidgetStyle` 与完整状态/派生/语义映射，移除对 `LegacyThemeProjection` 的依赖；S09 新增 `ThemeBinding::attach()` 与通用自定义控件/渲染器扩展；S10 实现完整 JSON V2 编解码并统一删除 `LegacyThemeProjection`、`StyleRulePatch`、`ThemePatch`、`ThemeTokens`、`GlassPatch`、`RendererSpec` 及 V1 `ThemeCodec`；S11 完成 StyleEditor 与独立 `demo/` 的全面新版 API 升级。
 
 ### S04 · 主题注册、发布与上下文隔离（第三轮待复审交付）
 
