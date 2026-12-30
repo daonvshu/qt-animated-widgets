@@ -854,4 +854,204 @@ public:
     SearchLineEditStyle&& setHighlightBold(InheritTag) &&;
 };
 
+class PlainTextEditStyle : public InputStyleBase<PlainTextEditStyle> {
+public:
+    explicit PlainTextEditStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class TextEditStyle : public InputStyleBase<TextEditStyle> {
+public:
+    explicit TextEditStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class TextBrowserStyle : public InputStyleBase<TextBrowserStyle> {
+public:
+    explicit TextBrowserStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+template <typename Derived>
+class SpinBoxStyleBase : public InputStyleBase<Derived> {
+public:
+    Derived& setIconHint(bool enabled) & {
+        this->storage().setProperty(StylePropertyNames::iconHint(), enabled);
+        return this->self();
+    }
+
+    Derived&& setIconHint(bool enabled) && {
+        setIconHint(enabled);
+        return std::move(this->self());
+    }
+
+    Derived& setIconHint(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::iconHint());
+        return this->self();
+    }
+
+    Derived&& setIconHint(InheritTag) && {
+        setIconHint(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonColor(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonColor(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonColor(const QColor& color) && {
+        setStepButtonColor(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonColor(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonColor());
+        return this->self();
+    }
+
+    Derived&& setStepButtonColor(InheritTag) && {
+        setStepButtonColor(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonHoverColor(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonHoverColor(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonHoverColor(const QColor& color) && {
+        setStepButtonHoverColor(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonHoverColor(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonHoverColor());
+        return this->self();
+    }
+
+    Derived&& setStepButtonHoverColor(InheritTag) && {
+        setStepButtonHoverColor(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonPressedColor(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonPressedColor(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonPressedColor(const QColor& color) && {
+        setStepButtonPressedColor(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonPressedColor(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonPressedColor());
+        return this->self();
+    }
+
+    Derived&& setStepButtonPressedColor(InheritTag) && {
+        setStepButtonPressedColor(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonDisabledColor(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonDisabledColor(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonDisabledColor(const QColor& color) && {
+        setStepButtonDisabledColor(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonDisabledColor(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonDisabledColor());
+        return this->self();
+    }
+
+    Derived&& setStepButtonDisabledColor(InheritTag) && {
+        setStepButtonDisabledColor(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonHoverBackground(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonHoverBackground(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonHoverBackground(const QColor& color) && {
+        setStepButtonHoverBackground(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonHoverBackground(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonHoverBackground());
+        return this->self();
+    }
+
+    Derived&& setStepButtonHoverBackground(InheritTag) && {
+        setStepButtonHoverBackground(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonPressedBackground(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonPressedBackground(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonPressedBackground(const QColor& color) && {
+        setStepButtonPressedBackground(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonPressedBackground(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonPressedBackground());
+        return this->self();
+    }
+
+    Derived&& setStepButtonPressedBackground(InheritTag) && {
+        setStepButtonPressedBackground(Inherit);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonDisabledBackground(const QColor& color) & {
+        this->storage().setProperty(StylePropertyNames::stepButtonDisabledBackground(), color);
+        return this->self();
+    }
+
+    Derived&& setStepButtonDisabledBackground(const QColor& color) && {
+        setStepButtonDisabledBackground(color);
+        return std::move(this->self());
+    }
+
+    Derived& setStepButtonDisabledBackground(InheritTag) & {
+        this->storage().clearProperty(StylePropertyNames::stepButtonDisabledBackground());
+        return this->self();
+    }
+
+    Derived&& setStepButtonDisabledBackground(InheritTag) && {
+        setStepButtonDisabledBackground(Inherit);
+        return std::move(this->self());
+    }
+
+protected:
+    SpinBoxStyleBase(const QString& widgetType, const QString& role = {})
+        : InputStyleBase<Derived>(widgetType, role)
+    {
+    }
+};
+
+class SpinBoxStyle : public SpinBoxStyleBase<SpinBoxStyle> {
+public:
+    explicit SpinBoxStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class DoubleSpinBoxStyle : public SpinBoxStyleBase<DoubleSpinBoxStyle> {
+public:
+    explicit DoubleSpinBoxStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
 } // namespace animatedwidgets

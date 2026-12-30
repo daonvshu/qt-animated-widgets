@@ -155,5 +155,12 @@ QString StylePropertyNames::trailingIconDisabledBackground() { return QStringLit
 QString StylePropertyNames::highlightEnabled() { return QStringLiteral("highlightEnabled"); }
 QString StylePropertyNames::highlightColor() { return QStringLiteral("highlightColor"); }
 QString StylePropertyNames::highlightBold() { return QStringLiteral("highlightBold"); }
+QString StylePropertyNames::stepButtonColor() { return QStringLiteral("stepButtonColor"); }
+QString StylePropertyNames::stepButtonHoverColor() { return QStringLiteral("stepButtonHoverColor"); }
+QString StylePropertyNames::stepButtonPressedColor() { return QStringLiteral("stepButtonPressedColor"); }
+QString StylePropertyNames::stepButtonDisabledColor() { return QStringLiteral("stepButtonDisabledColor"); }
+QString StylePropertyNames::stepButtonHoverBackground() { return QStringLiteral("stepButtonHoverBackground"); }
+QString StylePropertyNames::stepButtonPressedBackground() { return QStringLiteral("stepButtonPressedBackground"); }
+QString StylePropertyNames::stepButtonDisabledBackground() { return QStringLiteral("stepButtonDisabledBackground"); }
 
 } // namespace animatedwidgets

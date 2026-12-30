@@ -7,6 +7,7 @@
 #include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QTextDocument>
 
 #include <utility>
@@ -15,7 +16,10 @@ namespace animatedwidgets {
 
 struct TextEdit::Private {
     explicit Private(TextEdit* owner, std::function<void(const QMargins&)> applyMargin)
-        : m_appearance(owner, std::move(applyMargin))
+        : m_appearance(owner,
+                       {QStringLiteral("TextEdit"), QStringLiteral("MultilineInput"), QStringLiteral("Input")},
+                       [owner] { return owner->isReadOnly(); },
+                       std::move(applyMargin))
     {
     }
 
@@ -69,20 +73,76 @@ const ThemeBinding* TextEdit::themeBinding() const {
     return d->m_appearance.themeBinding();
 }
 
+const ResolvedStyleV2& TextEdit::resolvedStyle() const {
+    return d->m_appearance.resolvedStyle();
+}
+
+StateSet TextEdit::currentStyleStates() const {
+    return d->m_appearance.currentStyleStates();
+}
+
+SurfaceFill TextEdit::resolvedBackgroundFill(StateSet states) const {
+    return d->m_appearance.resolvedBackgroundFill(states);
+}
+
+QColor TextEdit::resolvedBorderColor(StateSet states) const {
+    return d->m_appearance.resolvedBorderColor(states);
+}
+
+qreal TextEdit::resolvedBorderWidth(StateSet states) const {
+    return d->m_appearance.resolvedBorderWidth(states);
+}
+
+QColor TextEdit::resolvedTextColor(StateSet states) const {
+    return d->m_appearance.resolvedTextColor(states);
+}
+
+void TextEdit::setBackgroundFill(StateSet states, const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFill(states, fill);
+}
+
+void TextEdit::setBorderColor(StateSet states, const QColor& color) {
+    d->m_appearance.setBorderColor(states, color);
+}
+
+void TextEdit::setDefaultTextColor(StateSet states, const QColor& color) {
+    d->m_appearance.setTextColor(states, color);
+}
+
 void TextEdit::resetThemeOverrides() {
     d->m_appearance.resetThemeOverrides();
+}
+
+void TextEdit::clearBackgroundOverride(StateSet states) {
+    d->m_appearance.clearBackgroundOverride(states);
+}
+
+void TextEdit::clearBorderOverride(StateSet states) {
+    d->m_appearance.clearBorderOverride(states);
+}
+
+void TextEdit::clearTextOverride(StateSet states) {
+    d->m_appearance.clearTextOverride(states);
 }
 
 void TextEdit::clearCornerRadiusOverride() {
     d->m_appearance.clearCornerRadiusOverride();
 }
 
-void TextEdit::clearBorderWidthOverride() {
-    d->m_appearance.clearBorderWidthOverride();
+void TextEdit::clearBorderWidthOverride(StateSet states) {
+    d->m_appearance.clearBorderWidthOverride(states);
+}
+
+void TextEdit::clearContentPaddingOverride() {
+    d->m_appearance.clearContentPaddingOverride();
 }
 
 void TextEdit::clearAnimationDurationOverride() {
     d->m_appearance.clearAnimationDurationOverride();
+}
+
+void TextEdit::clearEasingCurveOverride() {
+    d->m_appearance.clearEasingCurveOverride();
 }
 
 void TextEdit::clearRendererOverride() {
@@ -238,11 +298,11 @@ void TextEdit::setDisabledTextColor(const QColor& color) {
     d->m_appearance.setDisabledTextColor(color);
 }
 
-int TextEdit::borderWidth() const {
+qreal TextEdit::borderWidth() const {
     return d->m_appearance.borderWidth();
 }
 
-void TextEdit::setBorderWidth(int width) {
+void TextEdit::setBorderWidth(qreal width) {
     d->m_appearance.setBorderWidth(width);
 }
 
@@ -276,6 +336,14 @@ int TextEdit::animationDuration() const {
 
 void TextEdit::setAnimationDuration(int duration) {
     d->m_appearance.setAnimationDuration(duration);
+}
+
+QEasingCurve::Type TextEdit::easingCurve() const {
+    return d->m_appearance.easingCurve();
+}
+
+void TextEdit::setEasingCurve(QEasingCurve::Type curve) {
+    d->m_appearance.setEasingCurve(curve);
 }
 
 const ScrollBarStyle& TextEdit::scrollBarStyle() const {
@@ -475,8 +543,10 @@ bool TextEdit::event(QEvent* event) {
         return true;
     }
 
+    QPointer<TextEdit> selfGuard(this);
     const bool handled = QTextEdit::event(event);
-    d->m_appearance.handleEvent(event);
+    if (selfGuard)
+        d->m_appearance.handleEvent(event);
     return handled;
 }
 
@@ -485,6 +555,12 @@ void TextEdit::paintEvent(QPaintEvent* event) {
     d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QTextEdit::paintEvent(event);
+}
+
+void TextEdit::setupViewport(QWidget* viewport) {
+    QTextEdit::setupViewport(viewport);
+    if (d)
+        d->m_appearance.handleViewportChanged(viewport);
 }
 
 void TextEdit::initLayoutOption(InputLayoutOption& option) const {

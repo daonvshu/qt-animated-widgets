@@ -2,6 +2,7 @@
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
+#include "animatedwidgets/inputs/internal/inputpalettesync.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/styleresolverv2.h"
@@ -19,8 +20,6 @@
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPointer>
-#include <QScopeGuard>
-#include <QTimer>
 #include <QtMath>
 
 #include <memory>
@@ -83,6 +82,7 @@ struct LineEditDefaults {
 struct LineEdit::Private : public IThemeStyleAdapter {
     explicit Private(LineEdit* owner)
         : m_owner(owner)
+        , m_paletteSync(owner, InputPaletteSync::TargetMode::PrimaryOnly)
         , m_borderTransition(owner)
         , m_backgroundFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
@@ -363,106 +363,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         return anyApplied ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
     }
 
-    enum class PaletteSyncOrigin {
-        External,
-        Deferred
-    };
-
-    struct TextPaletteTargets {
-        QColor activeText;
-        QColor disabledText;
-    };
-
-    TextPaletteTargets resolveTextPaletteTargets(StateSet currentStates) const {
-        const StateSet enabledStates = currentStates.without(StyleState::Disabled);
-        const StateSet disabledStates = ResolvedStyleV2::normalizeStates(currentStates | StyleState::Disabled);
-
-        TextPaletteTargets targets;
-        targets.activeText = m_resolvedStyle.textColor(enabledStates);
-        if (!targets.activeText.isValid())
-            targets.activeText = m_defaults.normalText;
-        targets.disabledText = m_resolvedStyle.textColor(disabledStates);
-        if (!targets.disabledText.isValid())
-            targets.disabledText = m_defaults.disabledText;
-        return targets;
-    }
-
-    static bool paletteMatchesTargets(const QPalette& palette, const TextPaletteTargets& targets) {
-        const QColor transparent(0, 0, 0, 0);
-        return palette.color(QPalette::Active, QPalette::Base) == transparent
-            && palette.color(QPalette::Inactive, QPalette::Base) == transparent
-            && palette.color(QPalette::Disabled, QPalette::Base) == transparent
-            && palette.color(QPalette::Active, QPalette::Text) == targets.activeText
-            && palette.color(QPalette::Inactive, QPalette::Text) == targets.activeText
-            && palette.color(QPalette::Disabled, QPalette::Text) == targets.disabledText;
-    }
-
-    void syncTextPalette(PaletteSyncOrigin origin) {
-        if (m_updatingPalette) {
-            m_paletteSyncPending = true;
-            return;
-        }
-
-        if (origin == PaletteSyncOrigin::External)
-            m_deferredPalettePasses = 0;
-        else
-            ++m_deferredPalettePasses;
-
-        QPointer<LineEdit> ownerGuard(m_owner);
-        m_updatingPalette = true;
-        const auto resetFlag = qScopeGuard([this, ownerGuard] {
-            if (ownerGuard) {
-                m_updatingPalette = false;
-                m_paletteSyncPending = false;
-            }
-        });
-
-        // Coalesce reentrant text-color or state changes triggered synchronously during PaletteChange.
-        constexpr int kMaxPalettePasses = 4;
-        constexpr int kMaxDeferredPalettePasses = 2;
-        for (int pass = 0; pass < kMaxPalettePasses; ++pass) {
-            m_paletteSyncPending = false;
-
-            const TextPaletteTargets targets = resolveTextPaletteTargets(m_owner->currentStyleStates());
-            QPalette colors = m_owner->palette();
-            if (paletteMatchesTargets(colors, targets)) {
-                if (!m_paletteSyncPending) {
-                    m_deferredPalettePasses = 0;
-                    return;
-                }
-                continue;
-            }
-
-            const QColor transparent(0, 0, 0, 0);
-            colors.setColor(QPalette::Active, QPalette::Base, transparent);
-            colors.setColor(QPalette::Inactive, QPalette::Base, transparent);
-            colors.setColor(QPalette::Disabled, QPalette::Base, transparent);
-            colors.setColor(QPalette::Active, QPalette::Text, targets.activeText);
-            colors.setColor(QPalette::Inactive, QPalette::Text, targets.activeText);
-            colors.setColor(QPalette::Disabled, QPalette::Text, targets.disabledText);
-            m_owner->setPalette(colors);
-            if (!ownerGuard)
-                return;
-            if (!m_paletteSyncPending) {
-                m_deferredPalettePasses = 0;
-                return;
-            }
-        }
-
-        // Bound consecutive deferred retries per external update so persistent oscillation settles idle.
-        if (m_paletteSyncPending
-            && !m_deferredPaletteSyncScheduled
-            && m_deferredPalettePasses < kMaxDeferredPalettePasses
-            && !paletteMatchesTargets(m_owner->palette(), resolveTextPaletteTargets(m_owner->currentStyleStates()))) {
-            m_deferredPaletteSyncScheduled = true;
-            QTimer::singleShot(0, m_owner, [this] {
-                m_deferredPaletteSyncScheduled = false;
-                syncTextPalette(PaletteSyncOrigin::Deferred);
-            });
-        }
-    }
-
     LineEdit* m_owner = nullptr;
+    InputPaletteSync m_paletteSync;
     LineEditDefaults m_defaults;
     ResolvedStyleV2 m_resolvedStyle;
     bool m_hasResolvedStyle = false;
@@ -484,11 +386,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
     int m_animationDuration = 300;
     QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;
     bool m_hasError = false;
+    quint64 m_errorEpoch = 0;
     bool m_hovered = false;
-    bool m_updatingPalette = false;
-    bool m_paletteSyncPending = false;
-    bool m_deferredPaletteSyncScheduled = false;
-    int m_deferredPalettePasses = 0;
 };
 
 LineEdit::LineEdit(QWidget* parent)
@@ -844,9 +743,10 @@ void LineEdit::setHasError(bool error) {
     if (d->m_hasError == error)
         return;
     d->m_hasError = error;
+    const quint64 epoch = ++d->m_errorEpoch;
     QPointer<LineEdit> selfGuard(this);
     refreshInputState();
-    if (selfGuard)
+    if (selfGuard && d->m_errorEpoch == epoch && d->m_hasError == error)
         emit hasErrorChanged(error);
 }
 
@@ -1187,7 +1087,10 @@ void LineEdit::refreshInputState(bool immediate) {
 }
 
 void LineEdit::updateTextPalette() {
-    d->syncTextPalette(Private::PaletteSyncOrigin::External);
+    d->m_paletteSync.sync([this] {
+        return InputPaletteSync::resolveFromStyle(
+            d->m_resolvedStyle, currentStyleStates(), d->m_defaults.normalText, d->m_defaults.disabledText);
+    });
 }
 
 bool LineEdit::event(QEvent* event) {
@@ -1221,7 +1124,7 @@ bool LineEdit::event(QEvent* event) {
                 updateGeometry();
             break;
         case QEvent::PaletteChange:
-            if (!d->m_updatingPalette)
+            if (!d->m_paletteSync.isUpdating())
                 updateTextPalette();
             break;
         case QEvent::StyleChange:

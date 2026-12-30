@@ -762,6 +762,12 @@ void ThemeBinding::handleContextDestroyed(ThemeContext* dyingContext) {
         refreshContextBinding();
 }
 
+void ThemeBinding::syncAuxiliaryState() {
+    if (!m_widget || !m_adapter)
+        return;
+    m_adapter->syncAuxiliaryState();
+}
+
 ThemeBinding* ThemeBinding::find(QWidget* widget) {
     if (!widget)
         return nullptr;
@@ -777,8 +783,12 @@ ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(bool immediate) {
 
     refreshContextBinding();
     m_failedForCurrentTarget = false;
-    if (!isDirty())
-        return SyncOutcome::Unchanged;
+    if (!isDirty()) {
+        QPointer<ThemeBinding> selfGuard(this);
+        QPointer<QWidget> widgetGuard(m_widget);
+        m_adapter->syncAuxiliaryState();
+        return (selfGuard && widgetGuard) ? SyncOutcome::Unchanged : SyncOutcome::Destroyed;
+    }
 
     return syncNow(immediate);
 }
@@ -841,6 +851,13 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
             m_localDirty = false;
             m_failedForCurrentTarget = false;
+            if (immediate) {
+                m_adapter->syncAuxiliaryState();
+                if (!selfGuard || !widgetGuard)
+                    return SyncOutcome::Destroyed;
+                if (m_resyncRequested || m_mutationCounter != preMutation)
+                    continue;
+            }
             return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
         }
 
@@ -958,6 +975,10 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
                 anyApplied = true;
                 appliedThisPass = true;
             }
+        } else {
+            m_adapter->syncAuxiliaryState();
+            if (!selfGuard || !widgetGuard)
+                return SyncOutcome::Destroyed;
         }
 
         const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();

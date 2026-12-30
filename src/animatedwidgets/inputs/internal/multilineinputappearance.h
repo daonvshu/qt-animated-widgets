@@ -3,24 +3,29 @@
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
+#include "animatedwidgets/inputs/internal/inputpalettesync.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/inputsurfacefillstate.h"
 
 #include <QColor>
+#include <QEasingCurve>
 #include <QMargins>
 #include <QObject>
+#include <QPointer>
 #include <QSharedPointer>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <memory>
 
 class QAbstractScrollArea;
 class QEvent;
-class QPaintEvent;
 class QPainter;
 class QRect;
 class QWidget;
@@ -35,12 +40,16 @@ class MultilineInputAppearance : public IThemeStyleAdapter {
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
 
-    explicit MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(const QMargins&)> applyMargin);
+    explicit MultilineInputAppearance(QAbstractScrollArea* owner,
+                                      QStringList typeChain,
+                                      std::function<bool()> isReadOnly,
+                                      std::function<void(const QMargins&)> applyMargin);
     ~MultilineInputAppearance() override;
 
     void initialize();
     bool ensureThemeCurrent(bool immediate = true) const;
     void handleEvent(QEvent* event);
+    void handleViewportChanged(QWidget* viewport);
     void initLayoutOption(InputLayoutOption& option) const;
     void initPaintOption(InputPaintOption& option) const;
     void paintFrame(QPainter& painter, const InputPaintOption& option, const InputRenderer& renderer) const;
@@ -60,11 +69,27 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedTextColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setTextColor(StateSet states, const QColor& color);
 
     void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearTextOverride(StateSet states = {});
     void clearCornerRadiusOverride();
-    void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
     void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -109,8 +134,8 @@ public:
     QColor disabledTextColor() const;
     void setDisabledTextColor(const QColor& color);
 
-    int borderWidth() const;
-    void setBorderWidth(int width);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
     int cornerRadius() const;
@@ -119,6 +144,8 @@ public:
     void setContentPadding(int padding);
     int animationDuration() const;
     void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
 
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
@@ -126,13 +153,41 @@ public:
     void refreshGlassBackdrop() override;
 
 private:
+    struct Defaults {
+        SurfaceFill normalBackground = SurfaceFill::solid(QColor(Qt::white));
+        SurfaceFill focusBackground = SurfaceFill::solid(QColor(Qt::white));
+        SurfaceFill errorBackground = SurfaceFill::solid(QColor(Qt::white));
+        SurfaceFill disabledBackground = SurfaceFill::solid(QColor(QStringLiteral("#f5f7fa")));
+        QColor normalBorder = QColor(QStringLiteral("#c8cdd5"));
+        QColor hoverBorder = QColor(QStringLiteral("#8da3c0"));
+        QColor focusBorder = QColor(QStringLiteral("#3478f6"));
+        QColor errorBorder = QColor(QStringLiteral("#e5484d"));
+        QColor disabledBorder = QColor(QStringLiteral("#d5dae0"));
+        QColor normalText = QColor(QStringLiteral("#20242a"));
+        QColor disabledText = QColor(QStringLiteral("#9298a2"));
+        qreal borderWidth = 1.0;
+        int cornerRadius = 6;
+        int contentPadding = 10;
+        int animationDuration = 300;
+        QEasingCurve::Type easingCurve = QEasingCurve::OutCubic;
+    };
+
+    class ViewportEventWatcher;
+
     const EffectRegistry& effectRegistry() const;
     quint64 pipelineTopologyVersion() const override;
     bool hasActiveGlass() const override;
     ThemeWidgetDefaults captureThemeDefaults() const override;
     AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                           const StyleApplyOptions& options, QString* errorOut) override;
+
+    void applyTransitionsConfig(int duration, QEasingCurve::Type curve);
+    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged,
+                                       bool& scrollBarLayoutChanged, bool& visualChanged);
+    void recomputeLocalResolvedStyle(bool immediate = false);
     void updateVisuals();
+    void attachViewport(QWidget* viewport);
+    void refreshScrollBarContextBindings();
 
     void initializeScrollBars();
     void updateScrollBarStyles();
@@ -141,14 +196,23 @@ private:
     ScrollBarStyle fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const;
     static void makeScrollSurfaceTransparent(QWidget* widget);
 
-    QColor targetBorderColor() const;
     void refreshInputState(bool immediate = false);
     void updateTextPalette();
     void updateContentMargins();
+    void onThemeGlassChanged();
 
-    QAbstractScrollArea* m_owner;
+    QAbstractScrollArea* m_owner = nullptr;
+    QStringList m_typeChain;
+    std::function<bool()> m_isReadOnly;
     std::function<void(const QMargins&)> m_applyMargin;
 
+    Defaults m_defaults;
+    ResolvedStyleV2 m_resolvedStyle;
+    bool m_hasResolvedStyle = false;
+    StateSet m_appliedVisualStates;
+    bool m_hasAppliedVisualStates = false;
+
+    InputPaletteSync m_paletteSync;
     ScrollBarStyle m_scrollBarStyle;
 
     ValueTransition m_borderTransition;
@@ -160,24 +224,21 @@ private:
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
 
-    QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
-    QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
-    QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
-    QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
-    QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-
-    QColor m_textColor = QColor(QStringLiteral("#20242a"));
-    QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
-
-    int m_borderWidth = 1;
+    qreal m_borderWidth = 1.0;
+    qreal m_activeBorderWidth = 1.0;
     bool m_borderVisible = true;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
     int m_animationDuration = 300;
+    QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;
     bool m_hasError = false;
+    quint64 m_errorEpoch = 0;
+    quint64 m_contextChangeSerial = 0;
     bool m_hovered = false;
     bool m_hiddenScrollBarSyncPending = false;
 
+    QPointer<QWidget> m_observedViewport;
+    std::unique_ptr<ViewportEventWatcher> m_viewportWatcher;
     QObject m_connections;
 };
 

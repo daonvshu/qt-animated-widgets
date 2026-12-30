@@ -154,6 +154,7 @@ private slots:
     void v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep();
     void v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates();
     void v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides();
+    void v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrides();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -4923,6 +4924,278 @@ void TstThemeResolver::v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides(
         const StyleResolveResultV2 childRes = StyleResolverV2::resolve(childIn);
         QVERIFY(childRes.ok);
         QCOMPARE(childRes.style.iconHint(true), false);
+    }
+}
+
+void TstThemeResolver::v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrides() {
+    auto makeInputResolve = [](const QStringList& chain,
+                               const ThemeSnapshotPtr& globalTheme,
+                               const QVector<ScopeLayerV2>& scopes = {},
+                               const WidgetStyleData& overrides = {},
+                               const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = chain;
+        in.role = role;
+        in.supportedStates = StateSet(StyleState::Hover) | StyleState::Focus
+            | StyleState::ReadOnly | StyleState::Error | StyleState::Disabled;
+        in.semanticBindings = StyleResolverV2::standardInputBindings(chain.first());
+        in.derivableProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::textColor()
+        };
+        in.stateProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::borderWidth(),
+            StylePropertyNames::textColor()
+        };
+        in.autoDerivation = AutoDerivationConfig::forInput();
+        in.globalTheme = globalTheme;
+        in.scopes = scopes;
+        in.instanceOverrides = overrides;
+
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(),
+                                QVariant::fromValue(SurfaceFill::solid(QColor(Qt::white))));
+        in.defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                     QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#f5f7fa")))));
+        in.defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#c8cdd5")));
+        in.defaults.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(),
+                                     QColor(QStringLiteral("#8da3c0")));
+        in.defaults.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(),
+                                     QColor(QStringLiteral("#3478f6")));
+        in.defaults.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(),
+                                     QColor(QStringLiteral("#e5484d")));
+        in.defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(),
+                                     QColor(QStringLiteral("#d5dae0")));
+        in.defaults.setProperty(StylePropertyNames::textColor(), QColor(QStringLiteral("#20242a")));
+        in.defaults.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                     QColor(QStringLiteral("#9298a2")));
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        in.defaults.setProperty(StylePropertyNames::contentPadding(), 10);
+        in.defaults.setProperty(StylePropertyNames::animationDuration(), 300);
+        in.defaults.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(QEasingCurve::OutCubic));
+        in.defaults.setProperty(StylePropertyNames::iconHint(), false);
+        in.defaults.setProperty(StylePropertyNames::stepButtonColor(), QColor(QStringLiteral("#202124")));
+        in.defaults.setProperty(StylePropertyNames::stepButtonDisabledColor(), QColor(QStringLiteral("#9298a2")));
+        in.defaults.setProperty(StylePropertyNames::stepButtonHoverBackground(), QColor(QStringLiteral("#e9f1ff")));
+        in.defaults.setProperty(StylePropertyNames::stepButtonDisabledBackground(), QColor(0, 0, 0, 0));
+        return in;
+    };
+
+    const QStringList plainChain{PlainTextEditStyle::staticWidgetType(), QStringLiteral("MultilineInput"),
+                                 InputStyle::staticWidgetType()};
+    const QStringList textEditChain{TextEditStyle::staticWidgetType(), QStringLiteral("MultilineInput"),
+                                    InputStyle::staticWidgetType()};
+    const QStringList textBrowserChain{TextBrowserStyle::staticWidgetType(), QStringLiteral("MultilineInput"),
+                                       InputStyle::staticWidgetType()};
+    const QStringList spinChain{SpinBoxStyle::staticWidgetType(), InputStyle::staticWidgetType()};
+    const QStringList doubleSpinChain{DoubleSpinBoxStyle::staticWidgetType(), InputStyle::staticWidgetType()};
+
+    // 1. Five newly exposed concrete styles expose canonical widget types, role targets, and Inherit clearing.
+    {
+        QCOMPARE(PlainTextEditStyle::staticWidgetType(), QStringLiteral("PlainTextEdit"));
+        QCOMPARE(TextEditStyle::staticWidgetType(), QStringLiteral("TextEdit"));
+        QCOMPARE(TextBrowserStyle::staticWidgetType(), QStringLiteral("TextBrowser"));
+        QCOMPARE(SpinBoxStyle::staticWidgetType(), QStringLiteral("SpinBox"));
+        QCOMPARE(DoubleSpinBoxStyle::staticWidgetType(), QStringLiteral("DoubleSpinBox"));
+
+        SpinBoxStyle spinRole(QStringLiteral("compact"));
+        spinRole.setCornerRadius(10)
+            .setIconHint(true)
+            .setStepButtonColor(QColor(QStringLiteral("#1d4ed8")))
+            .setStepButtonHoverBackground(QColor(Qt::transparent))
+            .setStepButtonColor(Inherit);
+        QCOMPARE(spinRole.role(), QStringLiteral("compact"));
+        QVERIFY(!spinRole.styleData().hasProperty(StylePropertyNames::stepButtonColor()));
+        QVERIFY(spinRole.styleData().hasProperty(StylePropertyNames::stepButtonHoverBackground()));
+        QCOMPARE(spinRole.styleData().property(StylePropertyNames::iconHint()).toBool(), true);
+    }
+
+    // 2. Multiline type chains distinguish PlainTextEdit / TextEdit / TextBrowser, honor role-first & order-independence,
+    //    and preserve legacy input:multiline projection while allowing concrete V2 types to override.
+    {
+        const QColor plainBg(QStringLiteral("#f8fafc"));
+        const QColor richBg(QStringLiteral("#fefce8"));
+        const QColor browserBg(QStringLiteral("#f0fdf4"));
+        const QColor roleBorder(QStringLiteral("#9333ea"));
+
+        Theme orderA = Theme::create(QStringLiteral("MultilineOrderA"))
+            .setBackgroundColor(QColor(QStringLiteral("#ffffff")))
+            .setBorderColor(QColor(QStringLiteral("#64748b")))
+            .setAccentColor(QColor(QStringLiteral("#0284c7")))
+            .setErrorColor(QColor(QStringLiteral("#dc2626")))
+            .setTextColor(QColor(QStringLiteral("#0f172a")))
+            .add(InputStyle(QStringLiteral("code")).setBorderColor(roleBorder).setCornerRadius(12))
+            .add(PlainTextEditStyle().setBackgroundColor(plainBg).setCornerRadius(4))
+            .add(TextEditStyle().setBackgroundColor(richBg).setCornerRadius(8))
+            .add(TextBrowserStyle().setBackgroundColor(browserBg).setCornerRadius(10));
+
+        Theme orderB = Theme::create(QStringLiteral("MultilineOrderB"))
+            .setBackgroundColor(QColor(QStringLiteral("#ffffff")))
+            .setBorderColor(QColor(QStringLiteral("#64748b")))
+            .setAccentColor(QColor(QStringLiteral("#0284c7")))
+            .setErrorColor(QColor(QStringLiteral("#dc2626")))
+            .setTextColor(QColor(QStringLiteral("#0f172a")))
+            .add(TextBrowserStyle().setBackgroundColor(browserBg).setCornerRadius(10))
+            .add(TextEditStyle().setBackgroundColor(richBg).setCornerRadius(8))
+            .add(PlainTextEditStyle().setBackgroundColor(plainBg).setCornerRadius(4))
+            .add(InputStyle(QStringLiteral("code")).setBorderColor(roleBorder).setCornerRadius(12));
+
+        const StyleResolveResultV2 plainResA = StyleResolverV2::resolve(
+            makeInputResolve(plainChain, orderA.snapshot(), {}, {}, QStringLiteral("code")));
+        const StyleResolveResultV2 plainResB = StyleResolverV2::resolve(
+            makeInputResolve(plainChain, orderB.snapshot(), {}, {}, QStringLiteral("code")));
+        QCOMPARE(plainResA.style.backgroundFill(), SurfaceFill::solid(plainBg));
+        QCOMPARE(plainResA.style.borderColor(), roleBorder);
+        QCOMPARE(plainResA.style.cornerRadius(), 12);
+        QCOMPARE(plainResB.style.cornerRadius(), 12);
+        QCOMPARE(plainResB.style.borderColor(), roleBorder);
+
+        const StyleResolveResultV2 editRes = StyleResolverV2::resolve(makeInputResolve(textEditChain, orderA.snapshot()));
+        const StyleResolveResultV2 browserRes = StyleResolverV2::resolve(makeInputResolve(textBrowserChain, orderA.snapshot()));
+        QCOMPARE(editRes.style.backgroundFill(), SurfaceFill::solid(richBg));
+        QCOMPARE(editRes.style.cornerRadius(), 8);
+        QCOMPARE(browserRes.style.backgroundFill(), SurfaceFill::solid(browserBg));
+        QCOMPARE(browserRes.style.cornerRadius(), 10);
+        // Semantic defaults: Focus -> accentColor, Error -> errorColor.
+        QCOMPARE(browserRes.style.borderColor(StyleState::Focus), QColor(QStringLiteral("#0284c7")));
+        QCOMPARE(browserRes.style.borderColor(StyleState::Error), QColor(QStringLiteral("#dc2626")));
+
+        // Legacy input:multiline rule projects to MultilineInput and reaches all 3 multiline widgets.
+        LegacyThemeDraft legacyDraft = LegacyThemeDraft::light().setId(QStringLiteral("legacy-multiline"));
+        legacyDraft.rule(QStringLiteral("input")).surface().cornerRadius = 9;
+        legacyDraft.rule(QStringLiteral("input:multiline")).surface().cornerRadius = 15;
+        const Theme legacyTheme = legacyDraft.build();
+        QVERIFY(legacyTheme.isValid());
+        const ThemeSnapshotPtr projected = LegacyThemeProjection::projectToV2Snapshot(legacyTheme.snapshot());
+        QVERIFY(projected && projected->isValid());
+
+        QCOMPARE(StyleResolverV2::resolve(makeInputResolve(plainChain, projected)).style.cornerRadius(), 15);
+        QCOMPARE(StyleResolverV2::resolve(makeInputResolve(textEditChain, projected)).style.cornerRadius(), 15);
+        QCOMPARE(StyleResolverV2::resolve(makeInputResolve(textBrowserChain, projected)).style.cornerRadius(), 15);
+        QCOMPARE(StyleResolverV2::resolve(makeInputResolve(spinChain, projected)).style.cornerRadius(), 9);
+    }
+
+    // 3. SpinBox / DoubleSpinBox type isolation, step button colors, strict color validation,
+    //    and host-managed vs child user-override layering.
+    {
+        const QColor spinStepColor(QStringLiteral("#0f766e"));
+        const QColor spinStepHover(QStringLiteral("#14b8a6"));
+        const QColor spinStepHoverBg(QStringLiteral("#ccfbf1"));
+        const QColor doubleStepColor(QStringLiteral("#be123c"));
+
+        Theme spinTheme = Theme::create(QStringLiteral("SpinTheme"))
+            .setCornerRadius(7)
+            .setBorderWidth(1.5)
+            .add(InputStyle().setContentPadding(12))
+            .add(SpinBoxStyle()
+                     .setIconHint(true)
+                     .setStepButtonColor(spinStepColor)
+                     .setStepButtonHoverColor(spinStepHover)
+                     .setStepButtonHoverBackground(spinStepHoverBg))
+            .add(DoubleSpinBoxStyle()
+                     .setIconHint(false)
+                     .setStepButtonColor(doubleStepColor)
+                     .setStepButtonHoverBackground(QColor(Qt::transparent)));
+
+        const StyleResolveResultV2 spinRes = StyleResolverV2::resolve(makeInputResolve(spinChain, spinTheme.snapshot()));
+        const StyleResolveResultV2 doubleRes = StyleResolverV2::resolve(makeInputResolve(doubleSpinChain, spinTheme.snapshot()));
+        QVERIFY(spinRes.ok && doubleRes.ok);
+
+        QCOMPARE(spinRes.style.contentPadding(), 12);
+        QCOMPARE(spinRes.style.borderWidth({}, 1.0), 1.5);
+        QCOMPARE(spinRes.style.property(StylePropertyNames::iconHint()).toBool(), true);
+        QCOMPARE(spinRes.style.property(StylePropertyNames::stepButtonColor()).value<QColor>(), spinStepColor);
+        QCOMPARE(spinRes.style.property(StylePropertyNames::stepButtonHoverColor()).value<QColor>(), spinStepHover);
+        QCOMPARE(spinRes.style.property(StylePropertyNames::stepButtonHoverBackground()).value<QColor>(), spinStepHoverBg);
+
+        QCOMPARE(doubleRes.style.property(StylePropertyNames::iconHint()).toBool(), false);
+        QCOMPARE(doubleRes.style.property(StylePropertyNames::stepButtonColor()).value<QColor>(), doubleStepColor);
+        QCOMPARE(doubleRes.style.property(StylePropertyNames::stepButtonHoverBackground()).value<QColor>().alpha(), 0);
+
+        // Strict property validation rejects non-color stepButtonColor.
+        Theme invalidSpin = Theme::create(QStringLiteral("BadStepColor"));
+        WidgetStyleData badRule(StyleTargetKey::make(SpinBoxStyle::staticWidgetType()));
+        badRule.setProperty(StylePropertyNames::stepButtonColor(), 12345);
+        invalidSpin.addWidgetStyle(badRule);
+        const QVector<StyleValidationError> errs = StyleResolverV2::validateSnapshot(*invalidSpin.snapshot());
+        QVERIFY(!errs.isEmpty());
+
+        // Host-managed properties beat external HoverIconButtonStyle, while direct child overrides beat host-managed.
+        Theme conflictTheme = Theme::create(QStringLiteral("StepChildConflict"))
+            .add(HoverIconButtonStyle().setIconHint(true).setTextColor(QColor(QStringLiteral("#ef4444"))));
+
+        WidgetStyleData hostManaged;
+        hostManaged.setProperty(StylePropertyNames::iconHint(), false);
+        hostManaged.setProperty(StylePropertyNames::textColor(), spinStepColor);
+        hostManaged.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+
+        StyleResolveInputV2 childIn;
+        childIn.typeChain = QStringList{HoverIconButtonStyle::staticWidgetType(),
+                                        HoverButtonStyle::staticWidgetType(),
+                                        ButtonStyle::staticWidgetType()};
+        childIn.globalTheme = conflictTheme.snapshot();
+        childIn.instanceOverrides = hostManaged;
+
+        const StyleResolveResultV2 hostWins = StyleResolverV2::resolve(childIn);
+        QCOMPARE(hostWins.style.iconHint(true), false);
+        QCOMPARE(hostWins.style.textColor(), spinStepColor);
+        QCOMPARE(hostWins.style.backgroundFill(), SurfaceFill::none());
+
+        // User direct override on child button sits above host-managed properties.
+        const QColor childUserColor(QStringLiteral("#f59e0b"));
+        WidgetStyleData mergedWithChildUser = hostManaged.detachedCopy();
+        mergedWithChildUser.setProperty(StylePropertyNames::textColor(), childUserColor);
+        childIn.instanceOverrides = mergedWithChildUser;
+        const StyleResolveResultV2 childUserWins = StyleResolverV2::resolve(childIn);
+        QCOMPARE(childUserWins.style.textColor(), childUserColor);
+        QCOMPARE(childUserWins.style.iconHint(true), false);
+    }
+
+    // 4. Combined states (ReadOnly|Error|Focus, Disabled|ReadOnly, Disabled|Error), fractional border widths,
+    //    and blank-theme / instance-override clear recovery.
+    {
+        const StateSet ref = StateSet(StyleState::ReadOnly) | StyleState::Error | StyleState::Focus;
+        const StateSet dr = StateSet(StyleState::Disabled) | StyleState::ReadOnly;
+        const StateSet de = StateSet(StyleState::Disabled) | StyleState::Error;
+        const QColor refBorder(QStringLiteral("#be185d"));
+        const QColor drBorder(QStringLiteral("#94a3b8"));
+        const QColor deBorder(QStringLiteral("#fca5a5"));
+
+        Theme comboTheme = Theme::create(QStringLiteral("MultilineCombos"));
+        TextBrowserStyle browser;
+        browser.setBorderWidth(0.4);
+        browser.readOnly().focus().error().setBorderColor(refBorder).setBorderWidth(2.5);
+        browser.disabled().readOnly().setBorderColor(drBorder).setBorderWidth(0.0);
+        browser.disabled().error().setBorderColor(deBorder);
+        comboTheme.add(browser);
+
+        const StyleResolveResultV2 res = StyleResolverV2::resolve(makeInputResolve(textBrowserChain, comboTheme.snapshot()));
+        QVERIFY(res.ok);
+        QCOMPARE(res.style.borderWidth({}, 1.0), 0.4);
+        QCOMPARE(res.style.borderColor(ref), refBorder);
+        QCOMPARE(res.style.borderWidth(ref, 1.0), 2.5);
+        QCOMPARE(res.style.borderColor(dr | StyleState::Hover), drBorder);
+        QCOMPARE(res.style.borderWidth(dr | StyleState::Focus, 1.0), 0.0);
+        QCOMPARE(res.style.borderColor(de | StyleState::Focus), deBorder);
+
+        // Blank theme restores widget defaults; clearing a single override preserves remaining overrides.
+        const Theme blankTheme = Theme::create(QStringLiteral("Blank"));
+        WidgetStyleData overrides;
+        overrides.setProperty(StylePropertyNames::borderWidth(), 2.5);
+        overrides.setProperty(StylePropertyNames::cornerRadius(), 14);
+        const StyleResolveResultV2 withOverrides =
+            StyleResolverV2::resolve(makeInputResolve(spinChain, blankTheme.snapshot(), {}, overrides));
+        QCOMPARE(withOverrides.style.borderWidth({}, 1.0), 2.5);
+        QCOMPARE(withOverrides.style.cornerRadius(), 14);
+
+        overrides.clearProperty(StylePropertyNames::borderWidth());
+        const StyleResolveResultV2 afterClear =
+            StyleResolverV2::resolve(makeInputResolve(spinChain, blankTheme.snapshot(), {}, overrides));
+        QCOMPARE(afterClear.style.borderWidth({}, 1.0), 1.0);
+        QCOMPARE(afterClear.style.cornerRadius(), 14);
     }
 }
 

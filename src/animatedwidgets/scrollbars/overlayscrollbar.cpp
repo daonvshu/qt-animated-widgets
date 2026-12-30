@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/scrollbars/internal/scrollbarstylepainter.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
 
@@ -43,10 +44,11 @@ struct OverlayScrollBar::Private {
     }
 
     void attachAxis(OverlayScrollBar* owner, Axis& axis);
+    void syncViewportWatcher(OverlayScrollBar* owner);
     void syncAxis(Axis& axis);
     bool isAxisScrollable(const Axis& axis) const;
     int measureBarExtent(const Axis& axis, int maximumExtent) const;
-    void applyAxisVisibility(Axis& axis, bool visible, const QRect& geometry);
+    void applyAxisVisibility(OverlayScrollBar* owner, Axis& axis, quint64 serial, bool visible, const QRect& geometry);
     QRect viewportRectInHost() const;
 
     QPointer<QAbstractScrollArea> m_area;
@@ -59,6 +61,7 @@ struct OverlayScrollBar::Private {
     QString m_customStyleSheet;
     QString m_styleRole;
     QPointer<ThemeManager> m_explicitThemeManager;
+    quint64 m_geometrySerial = 0;
 
     Axis m_vertical;
     Axis m_horizontal;
@@ -82,6 +85,8 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
     axis.overlayBar = new ScrollBar(axis.orientation, m_host);
     axis.overlayBar->setFocusPolicy(Qt::NoFocus);
     axis.overlayBar->hide();
+    if (ThemeBinding* binding = ThemeBinding::find(axis.overlayBar))
+        binding->setAnchorWidget(m_area);
 
     const QPointer<OverlayScrollBar> ownerGuard(owner);
     if (m_explicitThemeManager)
@@ -195,17 +200,50 @@ int OverlayScrollBar::Private::measureBarExtent(const Axis& axis, int maximumExt
     return qBound(1, extent, maximumExtent);
 }
 
-void OverlayScrollBar::Private::applyAxisVisibility(Axis& axis, bool visible, const QRect& geometry) {
-    if (!axis.overlayBar)
+void OverlayScrollBar::Private::syncViewportWatcher(OverlayScrollBar* owner) {
+    QWidget* liveViewport = m_area ? m_area->viewport() : nullptr;
+    if (m_viewport.data() == liveViewport)
+        return;
+    if (m_viewport && owner)
+        m_viewport->removeEventFilter(owner);
+    m_viewport = liveViewport;
+    if (m_viewport && owner)
+        m_viewport->installEventFilter(owner);
+}
+
+void OverlayScrollBar::Private::applyAxisVisibility(OverlayScrollBar* owner,
+                                                    Axis& axis,
+                                                    quint64 serial,
+                                                    bool visible,
+                                                    const QRect& geometry) {
+    const QPointer<OverlayScrollBar> ownerGuard(owner);
+    const QPointer<ScrollBar> barGuard(axis.overlayBar);
+    if (!ownerGuard || !barGuard)
         return;
 
     if (visible && geometry.isValid() && !geometry.isEmpty()) {
-        axis.overlayBar->setGeometry(geometry);
-        if (axis.overlayBar->isHidden())
-            axis.overlayBar->show();
-        axis.overlayBar->raise();
-    } else if (!axis.overlayBar->isHidden()) {
-        axis.overlayBar->hide();
+        if (barGuard->isHidden()) {
+            ThemeBinding::ensureCurrent(barGuard.data(), m_area, true);
+            if (!ownerGuard || !barGuard)
+                return;
+            if (m_geometrySerial != serial || axis.overlayBar.data() != barGuard.data())
+                return;
+        }
+        barGuard->setGeometry(geometry);
+        if (!ownerGuard || !barGuard)
+            return;
+        if (m_geometrySerial != serial || axis.overlayBar.data() != barGuard.data())
+            return;
+        if (barGuard->isHidden()) {
+            barGuard->show();
+            if (!ownerGuard || !barGuard)
+                return;
+            if (m_geometrySerial != serial || axis.overlayBar.data() != barGuard.data())
+                return;
+        }
+        barGuard->raise();
+    } else if (!barGuard->isHidden()) {
+        barGuard->hide();
     }
 }
 
@@ -414,6 +452,10 @@ void OverlayScrollBar::setBoundsProvider(BoundsProvider boundsProvider) {
 }
 
 void OverlayScrollBar::updateGeometry() {
+    const QPointer<OverlayScrollBar> selfGuard(this);
+    const quint64 serial = ++d->m_geometrySerial;
+    d->syncViewportWatcher(this);
+
     const bool areaReady = d->m_area && d->m_host && !d->m_area->isHidden()
         && d->m_area->width() > 0 && d->m_area->height() > 0;
     if (areaReady) {
@@ -493,8 +535,10 @@ void OverlayScrollBar::updateGeometry() {
         }
     }
 
-    d->applyAxisVisibility(d->m_vertical, showVertical && !verticalRect.isEmpty(), verticalRect);
-    d->applyAxisVisibility(d->m_horizontal, showHorizontal && !horizontalRect.isEmpty(), horizontalRect);
+    d->applyAxisVisibility(this, d->m_vertical, serial, showVertical && !verticalRect.isEmpty(), verticalRect);
+    if (!selfGuard || d->m_geometrySerial != serial)
+        return;
+    d->applyAxisVisibility(this, d->m_horizontal, serial, showHorizontal && !horizontalRect.isEmpty(), horizontalRect);
 }
 
 bool OverlayScrollBar::containsGlobal(const QPoint& globalPos) const {
@@ -523,6 +567,23 @@ bool OverlayScrollBar::eventFilter(QObject* watched, QEvent* event) {
 
     if (watched == d->m_area || watched == d->m_viewport || watched == d->m_host) {
         switch (event->type()) {
+            case QEvent::ParentChange: {
+                const QPointer<OverlayScrollBar> selfGuard(this);
+                for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
+                    if (axis->overlayBar) {
+                        if (ThemeBinding* binding = ThemeBinding::find(axis->overlayBar)) {
+                            binding->markLocalDirty();
+                            binding->refreshContextBinding();
+                            if (axis->overlayBar->isVisible())
+                                binding->syncNow(true);
+                        }
+                    }
+                    if (!selfGuard)
+                        return false;
+                }
+                updateGeometry();
+                break;
+            }
             case QEvent::Move:
             case QEvent::Resize:
             case QEvent::Show:

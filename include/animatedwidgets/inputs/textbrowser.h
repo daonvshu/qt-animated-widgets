@@ -3,9 +3,11 @@
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
+#include <QEasingCurve>
 #include <QScopedPointer>
 #include <QSharedPointer>
 #include <QString>
@@ -16,6 +18,7 @@ namespace animatedwidgets {
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
+struct ResolvedStyleV2;
 
 class TextBrowser : public QTextBrowser {
     Q_OBJECT
@@ -33,11 +36,12 @@ class TextBrowser : public QTextBrowser {
     Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(QColor defaultTextColor READ defaultTextColor WRITE setDefaultTextColor)
     Q_PROPERTY(QColor disabledTextColor READ disabledTextColor WRITE setDisabledTextColor)
-    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
 
     Q_PROPERTY(QString scrollBarHandleNormal READ scrollBarHandleNormal WRITE setScrollBarHandleNormal)
     Q_PROPERTY(QString scrollBarHandleHover READ scrollBarHandleHover WRITE setScrollBarHandleHover)
@@ -70,11 +74,27 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedTextColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setDefaultTextColor(StateSet states, const QColor& color);
 
     void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearTextOverride(StateSet states = {});
     void clearCornerRadiusOverride();
-    void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
     void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -119,8 +139,8 @@ public:
     QColor disabledTextColor() const;
     void setDisabledTextColor(const QColor& color);
 
-    int borderWidth() const;
-    void setBorderWidth(int width);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
     int cornerRadius() const;
@@ -129,6 +149,8 @@ public:
     void setContentPadding(int padding);
     int animationDuration() const;
     void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
 
     const ScrollBarStyle& scrollBarStyle() const;
     void setScrollBarStyle(const ScrollBarStyle& style);
@@ -178,6 +200,7 @@ signals:
 protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void setupViewport(QWidget* viewport) override;
     // Call the base implementation first. Both measurement and painting use these layout inputs.
     virtual void initLayoutOption(InputLayoutOption& option) const;
     // Extend the base paint state after insets have been resolved. Keep layout fields intact.

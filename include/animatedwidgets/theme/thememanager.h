@@ -222,6 +222,8 @@ private:
                                     bool* styleSheetChangedOut = nullptr);
     void releaseApplicationStyleSheet();
     void syncInheritScopeStyleSheets();
+    void syncAuxiliaryStates(const QVector<QPointer<ThemeBinding>>& bindings);
+    void syncSubtreeAuxiliaryState(QWidget* root);
     void detachAllOnContextDestroy();
     ThemeCommitReport commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
                                     const ThemeCommitOptions& options,

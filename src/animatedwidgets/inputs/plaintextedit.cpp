@@ -6,6 +6,7 @@
 #include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QTextDocument>
 
 #include <utility>
@@ -14,7 +15,10 @@ namespace animatedwidgets {
 
 struct PlainTextEdit::Private {
     explicit Private(PlainTextEdit* owner, std::function<void(const QMargins&)> applyMargin)
-        : m_appearance(owner, std::move(applyMargin))
+        : m_appearance(owner,
+                       {QStringLiteral("PlainTextEdit"), QStringLiteral("MultilineInput"), QStringLiteral("Input")},
+                       [owner] { return owner->isReadOnly(); },
+                       std::move(applyMargin))
     {
     }
 
@@ -67,20 +71,76 @@ const ThemeBinding* PlainTextEdit::themeBinding() const {
     return d->m_appearance.themeBinding();
 }
 
+const ResolvedStyleV2& PlainTextEdit::resolvedStyle() const {
+    return d->m_appearance.resolvedStyle();
+}
+
+StateSet PlainTextEdit::currentStyleStates() const {
+    return d->m_appearance.currentStyleStates();
+}
+
+SurfaceFill PlainTextEdit::resolvedBackgroundFill(StateSet states) const {
+    return d->m_appearance.resolvedBackgroundFill(states);
+}
+
+QColor PlainTextEdit::resolvedBorderColor(StateSet states) const {
+    return d->m_appearance.resolvedBorderColor(states);
+}
+
+qreal PlainTextEdit::resolvedBorderWidth(StateSet states) const {
+    return d->m_appearance.resolvedBorderWidth(states);
+}
+
+QColor PlainTextEdit::resolvedTextColor(StateSet states) const {
+    return d->m_appearance.resolvedTextColor(states);
+}
+
+void PlainTextEdit::setBackgroundFill(StateSet states, const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFill(states, fill);
+}
+
+void PlainTextEdit::setBorderColor(StateSet states, const QColor& color) {
+    d->m_appearance.setBorderColor(states, color);
+}
+
+void PlainTextEdit::setTextColor(StateSet states, const QColor& color) {
+    d->m_appearance.setTextColor(states, color);
+}
+
 void PlainTextEdit::resetThemeOverrides() {
     d->m_appearance.resetThemeOverrides();
+}
+
+void PlainTextEdit::clearBackgroundOverride(StateSet states) {
+    d->m_appearance.clearBackgroundOverride(states);
+}
+
+void PlainTextEdit::clearBorderOverride(StateSet states) {
+    d->m_appearance.clearBorderOverride(states);
+}
+
+void PlainTextEdit::clearTextOverride(StateSet states) {
+    d->m_appearance.clearTextOverride(states);
 }
 
 void PlainTextEdit::clearCornerRadiusOverride() {
     d->m_appearance.clearCornerRadiusOverride();
 }
 
-void PlainTextEdit::clearBorderWidthOverride() {
-    d->m_appearance.clearBorderWidthOverride();
+void PlainTextEdit::clearBorderWidthOverride(StateSet states) {
+    d->m_appearance.clearBorderWidthOverride(states);
+}
+
+void PlainTextEdit::clearContentPaddingOverride() {
+    d->m_appearance.clearContentPaddingOverride();
 }
 
 void PlainTextEdit::clearAnimationDurationOverride() {
     d->m_appearance.clearAnimationDurationOverride();
+}
+
+void PlainTextEdit::clearEasingCurveOverride() {
+    d->m_appearance.clearEasingCurveOverride();
 }
 
 void PlainTextEdit::clearRendererOverride() {
@@ -236,11 +296,11 @@ void PlainTextEdit::setDisabledTextColor(const QColor& color) {
     d->m_appearance.setDisabledTextColor(color);
 }
 
-int PlainTextEdit::borderWidth() const {
+qreal PlainTextEdit::borderWidth() const {
     return d->m_appearance.borderWidth();
 }
 
-void PlainTextEdit::setBorderWidth(int width) {
+void PlainTextEdit::setBorderWidth(qreal width) {
     d->m_appearance.setBorderWidth(width);
 }
 
@@ -274,6 +334,14 @@ int PlainTextEdit::animationDuration() const {
 
 void PlainTextEdit::setAnimationDuration(int duration) {
     d->m_appearance.setAnimationDuration(duration);
+}
+
+QEasingCurve::Type PlainTextEdit::easingCurve() const {
+    return d->m_appearance.easingCurve();
+}
+
+void PlainTextEdit::setEasingCurve(QEasingCurve::Type curve) {
+    d->m_appearance.setEasingCurve(curve);
 }
 
 const ScrollBarStyle& PlainTextEdit::scrollBarStyle() const {
@@ -473,8 +541,10 @@ bool PlainTextEdit::event(QEvent* event) {
         return true;
     }
 
+    QPointer<PlainTextEdit> selfGuard(this);
     const bool handled = QPlainTextEdit::event(event);
-    d->m_appearance.handleEvent(event);
+    if (selfGuard)
+        d->m_appearance.handleEvent(event);
     return handled;
 }
 
@@ -483,6 +553,12 @@ void PlainTextEdit::paintEvent(QPaintEvent* event) {
     d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QPlainTextEdit::paintEvent(event);
+}
+
+void PlainTextEdit::setupViewport(QWidget* viewport) {
+    QPlainTextEdit::setupViewport(viewport);
+    if (d)
+        d->m_appearance.handleViewportChanged(viewport);
 }
 
 void PlainTextEdit::initLayoutOption(InputLayoutOption& option) const {

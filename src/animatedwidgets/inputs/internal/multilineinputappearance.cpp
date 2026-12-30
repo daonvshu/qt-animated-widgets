@@ -3,20 +3,22 @@
 #include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
-#include "animatedwidgets/inputs/internal/inputthemesync.h"
+#include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
-#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleresolverv2.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/widgetmarginutils.h"
 
 #include <QAbstractScrollArea>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QFontMetrics>
-#include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QStyle>
@@ -26,36 +28,108 @@
 #include <utility>
 
 namespace animatedwidgets {
+namespace {
 
-MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner, std::function<void(const QMargins&)> applyMargin)
+class MultilineStateMapUtils final {
+public:
+    static InputState toLegacyInputState(StateSet states) {
+        if (states.contains(StyleState::Disabled))
+            return InputState::Disabled;
+        if (states.contains(StyleState::Error))
+            return InputState::Error;
+        if (states.contains(StyleState::Focus))
+            return InputState::Focus;
+        if (states.contains(StyleState::Hover))
+            return InputState::Hover;
+        return InputState::Normal;
+    }
+
+    static WidgetThemeSpec buildMultilineSpec(const QStringList& typeChain) {
+        WidgetThemeSpec spec;
+        spec.typeChain = typeChain;
+        spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Focus
+            | StyleState::ReadOnly | StyleState::Error | StyleState::Disabled;
+        const QString primaryType = typeChain.isEmpty() ? QStringLiteral("MultilineInput") : typeChain.first();
+        spec.semanticBindings = StyleResolverV2::standardInputBindings(primaryType);
+        spec.derivableProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::textColor()
+        };
+        spec.stateProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::borderWidth(),
+            StylePropertyNames::textColor()
+        };
+        spec.autoDerivation = AutoDerivationConfig::forInput();
+        return spec;
+    }
+};
+
+} // namespace
+
+class MultilineInputAppearance::ViewportEventWatcher final : public QObject {
+public:
+    explicit ViewportEventWatcher(MultilineInputAppearance* owner)
+        : m_appearance(owner)
+    {
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (!m_appearance || !event)
+            return false;
+
+        if (watched == m_appearance->m_observedViewport.data()) {
+            switch (event->type()) {
+                case QEvent::PaletteChange:
+                    if (!m_appearance->m_paletteSync.isUpdating())
+                        m_appearance->updateTextPalette();
+                    break;
+                case QEvent::FocusIn:
+                case QEvent::FocusOut:
+                    m_appearance->refreshInputState();
+                    break;
+                default:
+                    break;
+            }
+        }
+        return false;
+    }
+
+private:
+    MultilineInputAppearance* m_appearance = nullptr;
+};
+
+MultilineInputAppearance::MultilineInputAppearance(QAbstractScrollArea* owner,
+                                                   QStringList typeChain,
+                                                   std::function<bool()> isReadOnly,
+                                                   std::function<void(const QMargins&)> applyMargin)
     : m_owner(owner)
+    , m_typeChain(std::move(typeChain))
+    , m_isReadOnly(std::move(isReadOnly))
     , m_applyMargin(std::move(applyMargin))
-    , m_backgroundFill(owner, [this] {
-        if (!m_owner)
-            return;
-        m_owner->update();
-        if (m_owner->viewport())
-            m_owner->viewport()->update();
-    })
+    , m_paletteSync(owner, InputPaletteSync::TargetMode::PrimaryAndSecondary,
+                    [this]() -> QWidget* { return m_owner ? m_owner->viewport() : nullptr; })
+    , m_backgroundFill(owner, [this] { updateVisuals(); })
     , m_pipeline(std::make_unique<SurfacePipeline>(owner))
     , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
+    , m_viewportWatcher(std::make_unique<ViewportEventWatcher>(this))
 {
     SurfaceEffectsBridge::Options opts;
     opts.effectSync = &m_effectSync;
     opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
-    opts.onGlassChanged = [this] { updateVisuals(); };
+    opts.onGlassChanged = [this] { onThemeGlassChanged(); };
     SurfaceEffectsBridge::configure(m_effects.get(), std::move(opts));
 
     QObject::connect(m_pipeline.get(), &SurfacePipeline::updated, &m_connections, [this] {
-        if (!m_owner)
-            return;
-        m_owner->update();
-        if (m_owner->viewport())
-            m_owner->viewport()->update();
+        updateVisuals();
     });
 }
 
 MultilineInputAppearance::~MultilineInputAppearance() {
+    if (m_observedViewport && m_viewportWatcher)
+        m_observedViewport->removeEventFilter(m_viewportWatcher.get());
     delete m_themeBinding;
     m_themeBinding = nullptr;
 }
@@ -68,25 +142,26 @@ void MultilineInputAppearance::initialize() {
     policy.setVerticalPolicy(QSizePolicy::Preferred);
     m_owner->setSizePolicy(policy);
     m_owner->setAutoFillBackground(false);
-    m_owner->viewport()->setAutoFillBackground(false);
-    m_owner->viewport()->setAttribute(Qt::WA_OpaquePaintEvent, false);
+    attachViewport(m_owner->viewport());
 
     initializeScrollBars();
     updateContentMargins();
     ColorTransitionUtils::configure(m_borderTransition);
     m_borderTransition.setDuration(m_animationDuration);
-    m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    m_borderTransition.setEasingCurve(m_easingCurve);
     QObject::connect(&m_borderTransition, &ValueTransition::valueChanged, &m_connections, [this] {
-        m_owner->update();
-        m_owner->viewport()->update();
+        updateVisuals();
     });
     m_backgroundFill.setAnimationDuration(m_animationDuration);
+    m_backgroundFill.setEasingCurve(m_easingCurve);
 
-    updateTextPalette();
-    refreshInputState(true);
-    m_themeBinding = new ThemeBinding(
-        m_owner, InputThemeSync::buildWidgetSpec({QStringLiteral("MultilineInput"), QStringLiteral("Input")}), this);
+    m_themeBinding = new ThemeBinding(m_owner, MultilineStateMapUtils::buildMultilineSpec(m_typeChain), this);
     SurfaceEffectsBridge::setThemeBinding(m_effects.get(), m_themeBinding);
+    if (!m_hasResolvedStyle) {
+        m_resolvedStyle = m_themeBinding->resolveStyleForCurrentOverrides();
+        m_hasResolvedStyle = true;
+    }
+    refreshInputState(true);
 }
 
 bool MultilineInputAppearance::ensureThemeCurrent(bool immediate) const {
@@ -114,29 +189,167 @@ void MultilineInputAppearance::updateVisuals() {
     if (!m_owner)
         return;
     m_owner->update();
-    if (m_owner->viewport())
-        m_owner->viewport()->update();
+    if (QWidget* viewport = m_owner->viewport())
+        viewport->update();
+}
+
+void MultilineInputAppearance::attachViewport(QWidget* viewport) {
+    if (m_observedViewport.data() == viewport)
+        return;
+    if (m_observedViewport && m_viewportWatcher)
+        m_observedViewport->removeEventFilter(m_viewportWatcher.get());
+    m_observedViewport = viewport;
+    if (m_observedViewport) {
+        m_observedViewport->setAutoFillBackground(false);
+        m_observedViewport->setAttribute(Qt::WA_OpaquePaintEvent, false);
+        if (m_viewportWatcher)
+            m_observedViewport->installEventFilter(m_viewportWatcher.get());
+    }
+}
+
+void MultilineInputAppearance::handleViewportChanged(QWidget* viewport) {
+    if (!m_owner)
+        return;
+
+    QWidget* activeViewport = viewport ? viewport : m_owner->viewport();
+    attachViewport(activeViewport);
+    if (!m_themeBinding)
+        return;
+
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    updateContentMargins();
+    if (!ownerGuard)
+        return;
+    refreshInputState(true);
+    if (!ownerGuard)
+        return;
+    if (auto* overlay = OverlayScrollBar::find(*m_owner)) {
+        overlay->updateGeometry();
+        if (!ownerGuard)
+            return;
+    }
+    updateVisuals();
+}
+
+void MultilineInputAppearance::onThemeGlassChanged() {
+    updateVisuals();
 }
 
 ThemeWidgetDefaults MultilineInputAppearance::captureThemeDefaults() const {
-    InputThemeDefaultsInput input;
-    input.backgroundFill = &m_backgroundFill;
-    input.normalBorderColor = m_normalBorderColor;
-    input.hoverBorderColor = m_hoverBorderColor;
-    input.focusBorderColor = m_focusBorderColor;
-    input.errorBorderColor = m_errorBorderColor;
-    input.disabledBorderColor = m_disabledBorderColor;
-    input.textColor = m_textColor;
-    input.disabledTextColor = m_disabledTextColor;
-    input.borderWidth = m_borderWidth;
-    input.cornerRadius = m_cornerRadius;
-    input.animationDuration = m_animationDuration;
-    input.pipeline = m_pipeline.get();
-    return InputThemeSync::captureDefaults(input);
+    ThemeWidgetDefaults defaults;
+    defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                               QVariant::fromValue(m_defaults.normalBackground));
+    defaults.style.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(m_defaults.focusBackground));
+    defaults.style.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(m_defaults.errorBackground));
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(m_defaults.disabledBackground));
+
+    defaults.style.setProperty(StylePropertyNames::borderColor(), m_defaults.normalBorder);
+    defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(),
+                                    m_defaults.hoverBorder);
+    defaults.style.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(),
+                                    m_defaults.focusBorder);
+    defaults.style.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(),
+                                    m_defaults.errorBorder);
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(),
+                                    m_defaults.disabledBorder);
+
+    defaults.style.setProperty(StylePropertyNames::textColor(), m_defaults.normalText);
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                    m_defaults.disabledText);
+
+    defaults.style.setProperty(StylePropertyNames::borderWidth(), m_defaults.borderWidth);
+    defaults.style.setProperty(StylePropertyNames::cornerRadius(), m_defaults.cornerRadius);
+    defaults.style.setProperty(StylePropertyNames::contentPadding(), m_defaults.contentPadding);
+    defaults.style.setProperty(StylePropertyNames::animationDuration(), m_defaults.animationDuration);
+    defaults.style.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(m_defaults.easingCurve));
+
+    defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
+    return defaults;
 }
 
-AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
-                                                                const StyleApplyOptions& options, QString* errorOut) {
+void MultilineInputAppearance::applyTransitionsConfig(int duration, QEasingCurve::Type curve) {
+    const int clampedDuration = qMax(0, duration);
+    if (m_animationDuration != clampedDuration) {
+        m_animationDuration = clampedDuration;
+        m_borderTransition.setDuration(m_animationDuration);
+        m_backgroundFill.setAnimationDuration(m_animationDuration);
+    }
+    if (m_easingCurve != curve) {
+        m_easingCurve = curve;
+        m_borderTransition.setEasingCurve(m_easingCurve);
+        m_backgroundFill.setEasingCurve(m_easingCurve);
+    }
+}
+
+void MultilineInputAppearance::syncScalarPropertiesFromStyle(const ResolvedStyleV2& style,
+                                                             bool& geometryChanged,
+                                                             bool& scrollBarLayoutChanged,
+                                                             bool& visualChanged) {
+    const int nextDuration = qMax(0, style.animationDuration(m_defaults.animationDuration));
+    const QEasingCurve::Type nextCurve = style.easingCurve(m_defaults.easingCurve);
+    applyTransitionsConfig(nextDuration, nextCurve);
+
+    const int nextRadius = qMax(0, style.cornerRadius(m_defaults.cornerRadius));
+    if (m_cornerRadius != nextRadius) {
+        m_cornerRadius = nextRadius;
+        geometryChanged = true;
+        scrollBarLayoutChanged = true;
+        visualChanged = true;
+    }
+
+    const qreal nextBorderWidth = qMax(qreal(0.0), style.borderWidth({}, m_defaults.borderWidth));
+    if (!qFuzzyCompare(m_borderWidth + 1.0, nextBorderWidth + 1.0)) {
+        m_borderWidth = nextBorderWidth;
+        geometryChanged = true;
+        scrollBarLayoutChanged = true;
+        visualChanged = true;
+    }
+
+    const int nextPadding = qMax(0, style.contentPadding(m_defaults.contentPadding));
+    if (m_contentPadding != nextPadding) {
+        m_contentPadding = nextPadding;
+        geometryChanged = true;
+        visualChanged = true;
+    }
+}
+
+void MultilineInputAppearance::recomputeLocalResolvedStyle(bool immediate) {
+    if (!m_themeBinding || !m_owner)
+        return;
+
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    m_resolvedStyle = m_themeBinding->resolveStyleForCurrentOverrides();
+    m_hasResolvedStyle = true;
+
+    bool geometryChanged = false;
+    bool scrollBarLayoutChanged = false;
+    bool visualChanged = false;
+    syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, scrollBarLayoutChanged, visualChanged);
+
+    const bool immediateRefresh = immediate || !m_owner->isVisible() || m_animationDuration == 0;
+    if (geometryChanged) {
+        updateContentMargins();
+        if (!ownerGuard)
+            return;
+        if (scrollBarLayoutChanged) {
+            updateScrollBarStyles();
+            if (!ownerGuard)
+                return;
+        }
+        m_owner->updateGeometry();
+    }
+    if (visualChanged || geometryChanged)
+        updateVisuals();
+    refreshInputState(immediateRefresh);
+}
+
+AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedStyleV2& target,
+                                                                const StyleDiffV2& diff,
+                                                                const StyleApplyOptions& options,
+                                                                QString* errorOut) {
     const ThemeApplyContext applyCtx{target, diff, options, errorOut};
     bool rendererUpdated = false;
     RendererPtr nextRenderer = m_renderer;
@@ -182,6 +395,10 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
 
     QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     ThemeApplyChanges changes;
+    const bool firstApply = !m_hasResolvedStyle;
+    const ResolvedStyleV2 previousStyle = m_resolvedStyle;
+    m_resolvedStyle = applyCtx.target;
+    m_hasResolvedStyle = true;
 
     {
         SurfacePipeline::BatchGuard batch(m_pipeline.get());
@@ -199,16 +416,29 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
                 changes.visualChanged = true;
         }
 
-        InputThemeStateRefs stateRefs{
-            m_backgroundFill, m_borderTransition, m_normalBorderColor, m_hoverBorderColor,
-            m_focusBorderColor, m_errorBorderColor, m_disabledBorderColor, m_textColor,
-            m_disabledTextColor, m_borderWidth, m_cornerRadius, m_animationDuration
-        };
-        InputThemeSync::applySurfaceFields(applyCtx, stateRefs, changes);
+        if (applyCtx.forceFullSync() || firstApply
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
+            syncScalarPropertiesFromStyle(
+                applyCtx.target, changes.geometryChanged, changes.scrollBarLayoutChanged, changes.visualChanged);
+        }
+
+        if (applyCtx.forceFullSync() || firstApply
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Color)
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
+            || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)
+            || applyCtx.diff.statePlanChanged
+            || previousStyle != applyCtx.target) {
+            changes.stateRefreshNeeded = true;
+            changes.visualChanged = true;
+        }
 
         if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-            if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync()))
+            if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync())) {
+                changes.glassChanged = true;
                 changes.visualChanged = true;
+            }
         }
 
         if (rendererUpdated) {
@@ -224,20 +454,56 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
     if (!ownerGuard)
         return AdapterApplyResult::Destroyed;
 
-    if (changes.paletteChanged)
-        updateTextPalette();
+    const bool anyApplied = changes.anyApplied();
+    const bool immediateRefresh = applyCtx.immediate() || !m_owner->isVisible() || m_animationDuration == 0;
+    const bool refreshNeeded = changes.stateRefreshNeeded;
+    const bool glassChanged = changes.glassChanged;
+    const bool scrollBarLayoutChanged = changes.scrollBarLayoutChanged;
+
     if (changes.geometryChanged) {
         updateContentMargins();
-        if (changes.scrollBarLayoutChanged)
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+        if (scrollBarLayoutChanged) {
             updateScrollBarStyles();
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
         m_owner->updateGeometry();
     }
-    if (changes.stateRefreshNeeded)
-        refreshInputState(applyCtx.immediate() || !m_owner->isVisible() || m_animationDuration == 0);
     if (changes.visualChanged || changes.geometryChanged)
         updateVisuals();
+    if (refreshNeeded) {
+        refreshInputState(immediateRefresh);
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+    }
+    if (glassChanged) {
+        onThemeGlassChanged();
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+    }
 
-    return changes.anyApplied() ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
+    return anyApplied ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
+}
+
+void MultilineInputAppearance::refreshScrollBarContextBindings() {
+    if (!m_owner)
+        return;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {
+        if (auto* scrollBar = qobject_cast<ScrollBar*>(bar)) {
+            if (ThemeBinding* binding = ThemeBinding::find(scrollBar)) {
+                binding->markLocalDirty();
+                binding->refreshContextBinding();
+                if (scrollBar->isVisible())
+                    binding->syncNow(true);
+            }
+            if (!ownerGuard)
+                return;
+        }
+    }
+    syncHiddenScrollBarTheme(false);
 }
 
 void MultilineInputAppearance::initializeScrollBars() {
@@ -251,6 +517,8 @@ void MultilineInputAppearance::initializeScrollBars() {
     for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {
         if (auto* scrollBar = qobject_cast<ScrollBar*>(bar)) {
             scrollBar->setManagedByMultilineInput();
+            if (ThemeBinding* barBinding = ThemeBinding::find(scrollBar))
+                barBinding->setAnchorWidget(m_owner);
             QObject::connect(scrollBar, &ScrollBar::scrollBarStyleChanged, &m_connections, [this] { updateScrollBarStyles(); });
         }
 
@@ -263,9 +531,13 @@ void MultilineInputAppearance::initializeScrollBars() {
 }
 
 void MultilineInputAppearance::updateScrollBarStyles() {
+    if (!m_owner)
+        return;
     auto* horizontal = qobject_cast<ScrollBar*>(m_owner->horizontalScrollBar());
     bool extentChanged = false;
     for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {
+        if (!bar)
+            continue;
         const auto* scrollBar = qobject_cast<ScrollBar*>(bar);
         // The native vertical bar in QPlainTextEdit shares the theme of the custom horizontal bar.
         if (!scrollBar && bar->orientation() == Qt::Vertical)
@@ -276,7 +548,9 @@ void MultilineInputAppearance::updateScrollBarStyles() {
         const QSize oldSizeHint = bar->sizeHint();
         ScrollBar::applyStyleSheet(*bar, fitScrollBarStyle(style, orientation));
         const QSize newSizeHint = bar->sizeHint();
-        extentChanged |= orientation == Qt::Vertical ? oldSizeHint.width() != newSizeHint.width() : oldSizeHint.height() != newSizeHint.height();
+        extentChanged |= orientation == Qt::Vertical
+            ? oldSizeHint.width() != newSizeHint.width()
+            : oldSizeHint.height() != newSizeHint.height();
     }
 
     if (extentChanged)
@@ -284,11 +558,17 @@ void MultilineInputAppearance::updateScrollBarStyles() {
 }
 
 void MultilineInputAppearance::syncHiddenScrollBarTheme(bool repolish) {
-    if (qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
+    if (!m_owner || qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
         return;
 
     auto* horizontal = qobject_cast<ScrollBar*>(m_owner->horizontalScrollBar());
     if (!horizontal)
+        return;
+
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    QPointer<ScrollBar> barGuard(horizontal);
+    ThemeBinding::ensureCurrent(horizontal, m_owner, true);
+    if (!ownerGuard || !barGuard)
         return;
 
     if (repolish && !horizontal->isVisible() && horizontal->testAttribute(Qt::WA_WState_Polished)) {
@@ -300,11 +580,12 @@ void MultilineInputAppearance::syncHiddenScrollBarTheme(bool repolish) {
         horizontal->ensurePolished();
     }
 
-    updateScrollBarStyles();
+    if (ownerGuard)
+        updateScrollBarStyles();
 }
 
 void MultilineInputAppearance::scheduleHiddenScrollBarThemeSync() {
-    if (m_hiddenScrollBarSyncPending || qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
+    if (!m_owner || m_hiddenScrollBarSyncPending || qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()))
         return;
 
     m_hiddenScrollBarSyncPending = true;
@@ -322,7 +603,8 @@ ScrollBarStyle MultilineInputAppearance::fitScrollBarStyle(const ScrollBarStyle&
     const int extent = qMax(1, style.extent);
     const int thickness = qBound(1, style.handleThickness, extent);
     const int availableBorder = qMax(0, (qMin(size.width(), size.height()) - thickness) / 2);
-    const int border = m_borderVisible ? qMin(availableBorder, m_borderWidth) : 0;
+    const int borderInt = qCeil(m_borderWidth);
+    const int border = m_borderVisible ? qMin(availableBorder, borderInt) : 0;
     const int minimumSideInset = qMin(availableBorder, border + (m_cornerRadius > 0 ? 1 : 0));
 
     ScrollBarStyle effectiveStyle = style;
@@ -381,11 +663,16 @@ void MultilineInputAppearance::setInputRenderer(const RendererPtr& renderer) {
     }
     const auto previous = inputRenderer();
     m_renderer = renderer;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     if (previous != inputRenderer()) {
         updateContentMargins();
+        if (!ownerGuard)
+            return;
         m_owner->updateGeometry();
         updateVisuals();
     }
+    if (ownerGuard)
+        recomputeLocalResolvedStyle(false);
 }
 
 MultilineInputAppearance::RendererPtr MultilineInputAppearance::inputRenderer() const {
@@ -410,12 +697,167 @@ ThemeContext* MultilineInputAppearance::themeContext() const {
 }
 
 void MultilineInputAppearance::setThemeContext(ThemeContext* context) {
+    if (!m_owner)
+        return;
+
+    const bool hadTargetContext = (context != nullptr);
+    const QPointer<ThemeManager> targetManager(context ? &context->themeManager() : nullptr);
+    const quint64 serial = ++m_contextChangeSerial;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+
     if (m_themeBinding)
         m_themeBinding->setExplicitContext(context);
+
+    auto resolveValidTarget = [&](ThemeContext*& outContext) -> bool {
+        if (!ownerGuard || m_contextChangeSerial != serial)
+            return false;
+        if (!hadTargetContext) {
+            if (m_themeBinding && m_themeBinding->explicitContext() != nullptr)
+                return false;
+            outContext = nullptr;
+            return true;
+        }
+        if (!targetManager)
+            return false;
+        ThemeContext* liveTarget = &targetManager->context();
+        if (m_themeBinding && m_themeBinding->explicitContext() != liveTarget)
+            return false;
+        outContext = liveTarget;
+        return true;
+    };
+
+    ThemeContext* activeTarget = nullptr;
+    if (!resolveValidTarget(activeTarget))
+        return;
+
+    const QPointer<ScrollBar> verticalBar(qobject_cast<ScrollBar*>(m_owner->verticalScrollBar()));
+    const QPointer<ScrollBar> horizontalBar(qobject_cast<ScrollBar*>(m_owner->horizontalScrollBar()));
+    for (const QPointer<ScrollBar>& bar : {verticalBar, horizontalBar}) {
+        if (!resolveValidTarget(activeTarget))
+            return;
+        if (bar)
+            bar->setThemeContext(activeTarget);
+    }
+
+    if (!resolveValidTarget(activeTarget))
+        return;
+    if (auto* overlay = OverlayScrollBar::find(*m_owner)) {
+        overlay->setThemeContext(activeTarget);
+        if (!resolveValidTarget(activeTarget))
+            return;
+    }
+    syncHiddenScrollBarTheme(false);
 }
 
 const ThemeBinding* MultilineInputAppearance::themeBinding() const {
     return m_themeBinding;
+}
+
+const ResolvedStyleV2& MultilineInputAppearance::resolvedStyle() const {
+    return m_resolvedStyle;
+}
+
+StateSet MultilineInputAppearance::currentStyleStates() const {
+    StateSet states;
+    if (m_owner && !m_owner->isEnabled())
+        states |= StyleState::Disabled;
+    if (m_isReadOnly && m_isReadOnly())
+        states |= StyleState::ReadOnly;
+    if (m_hasError)
+        states |= StyleState::Error;
+    const bool hasFocus = m_owner
+        && (m_owner->hasFocus() || (m_owner->viewport() && m_owner->viewport()->hasFocus()));
+    if (hasFocus)
+        states |= StyleState::Focus;
+    if (m_hovered)
+        states |= StyleState::Hover;
+    return ResolvedStyleV2::normalizeStates(states);
+}
+
+SurfaceFill MultilineInputAppearance::resolvedBackgroundFill(StateSet states) const {
+    return m_resolvedStyle.backgroundFill(states);
+}
+
+QColor MultilineInputAppearance::resolvedBorderColor(StateSet states) const {
+    const QColor color = m_resolvedStyle.borderColor(states);
+    if (color.isValid())
+        return color;
+    if (states.contains(StyleState::Disabled))
+        return m_defaults.disabledBorder;
+    if (states.contains(StyleState::Error))
+        return m_defaults.errorBorder;
+    if (states.contains(StyleState::Focus))
+        return m_defaults.focusBorder;
+    if (states.contains(StyleState::Hover))
+        return m_defaults.hoverBorder;
+    return m_defaults.normalBorder;
+}
+
+qreal MultilineInputAppearance::resolvedBorderWidth(StateSet states) const {
+    return qMax(qreal(0.0), m_resolvedStyle.borderWidth(states, m_defaults.borderWidth));
+}
+
+QColor MultilineInputAppearance::resolvedTextColor(StateSet states) const {
+    const QColor color = m_resolvedStyle.textColor(states);
+    if (color.isValid())
+        return color;
+    return states.contains(StyleState::Disabled) ? m_defaults.disabledText : m_defaults.normalText;
+}
+
+void MultilineInputAppearance::setBackgroundFill(StateSet states, const SurfaceFill& fill) {
+    if (m_themeBinding && !m_themeBinding->isApplying()) {
+        m_themeBinding->editExplicitOverrides(
+            [states, fill](WidgetStyleData& overrides) {
+                if (states.isEmpty())
+                    overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+                else
+                    overrides.setStateProperty(states, StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!m_owner || !m_owner->isVisible());
+}
+
+void MultilineInputAppearance::setBorderColor(StateSet states, const QColor& color) {
+    if (m_themeBinding && !m_themeBinding->isApplying()) {
+        m_themeBinding->editExplicitOverrides(
+            [states, color](WidgetStyleData& overrides) {
+                if (states.isEmpty()) {
+                    if (color.isValid())
+                        overrides.setProperty(StylePropertyNames::borderColor(), color);
+                    else
+                        overrides.clearProperty(StylePropertyNames::borderColor());
+                } else {
+                    if (color.isValid())
+                        overrides.setStateProperty(states, StylePropertyNames::borderColor(), color);
+                    else
+                        overrides.clearStateProperty(states, StylePropertyNames::borderColor());
+                }
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!m_owner || !m_owner->isVisible());
+}
+
+void MultilineInputAppearance::setTextColor(StateSet states, const QColor& color) {
+    if (m_themeBinding && !m_themeBinding->isApplying()) {
+        m_themeBinding->editExplicitOverrides(
+            [states, color](WidgetStyleData& overrides) {
+                if (states.isEmpty()) {
+                    if (color.isValid())
+                        overrides.setProperty(StylePropertyNames::textColor(), color);
+                    else
+                        overrides.clearProperty(StylePropertyNames::textColor());
+                } else {
+                    if (color.isValid())
+                        overrides.setStateProperty(states, StylePropertyNames::textColor(), color);
+                    else
+                        overrides.clearStateProperty(states, StylePropertyNames::textColor());
+                }
+            },
+            false);
+    }
+    recomputeLocalResolvedStyle(!m_owner || !m_owner->isVisible());
 }
 
 void MultilineInputAppearance::resetThemeOverrides() {
@@ -433,12 +875,59 @@ void MultilineInputAppearance::resetThemeOverrides() {
         } else if ((hadRenderer || hadEffectOverrides) && m_themeBinding->hasAppliedStyle()) {
             m_themeBinding->markLocalDirty();
             m_themeBinding->syncNow(true);
+        } else if (hadRenderer) {
+            m_renderer.reset();
+            updateContentMargins();
+            if (!ownerGuard)
+                return;
+            m_owner->updateGeometry();
+            updateVisuals();
+            recomputeLocalResolvedStyle(true);
         }
         if (!ownerGuard)
             return;
     }
     if (hadEffectOverrides && (!m_themeBinding || !m_themeBinding->hasAppliedStyle()))
         m_pipeline->clearThemeManagedEffects();
+}
+
+void MultilineInputAppearance::clearBackgroundOverride(StateSet states) {
+    if (!m_themeBinding)
+        return;
+    m_themeBinding->editExplicitOverrides(
+        [states](WidgetStyleData& overrides) {
+            if (states.isEmpty())
+                overrides.clearProperty(StylePropertyNames::backgroundColor());
+            else
+                overrides.clearStateProperty(states, StylePropertyNames::backgroundColor());
+        },
+        true);
+}
+
+void MultilineInputAppearance::clearBorderOverride(StateSet states) {
+    if (!m_themeBinding)
+        return;
+    m_themeBinding->editExplicitOverrides(
+        [states](WidgetStyleData& overrides) {
+            if (states.isEmpty())
+                overrides.clearProperty(StylePropertyNames::borderColor());
+            else
+                overrides.clearStateProperty(states, StylePropertyNames::borderColor());
+        },
+        true);
+}
+
+void MultilineInputAppearance::clearTextOverride(StateSet states) {
+    if (!m_themeBinding)
+        return;
+    m_themeBinding->editExplicitOverrides(
+        [states](WidgetStyleData& overrides) {
+            if (states.isEmpty())
+                overrides.clearProperty(StylePropertyNames::textColor());
+            else
+                overrides.clearStateProperty(states, StylePropertyNames::textColor());
+        },
+        true);
 }
 
 void MultilineInputAppearance::clearCornerRadiusOverride() {
@@ -448,10 +937,23 @@ void MultilineInputAppearance::clearCornerRadiusOverride() {
     }
 }
 
-void MultilineInputAppearance::clearBorderWidthOverride() {
+void MultilineInputAppearance::clearBorderWidthOverride(StateSet states) {
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
-            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); }, true);
+            [states](WidgetStyleData& overrides) {
+                if (states.isEmpty())
+                    overrides.clearProperty(StylePropertyNames::borderWidth());
+                else
+                    overrides.clearStateProperty(states, StylePropertyNames::borderWidth());
+            },
+            true);
+    }
+}
+
+void MultilineInputAppearance::clearContentPaddingOverride() {
+    if (m_themeBinding) {
+        m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::contentPadding()); }, true);
     }
 }
 
@@ -459,6 +961,13 @@ void MultilineInputAppearance::clearAnimationDurationOverride() {
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
             [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); }, true);
+    }
+}
+
+void MultilineInputAppearance::clearEasingCurveOverride() {
+    if (m_themeBinding) {
+        m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::easingCurve()); }, true);
     }
 }
 
@@ -486,11 +995,11 @@ void MultilineInputAppearance::initLayoutOption(InputLayoutOption& option) const
 void MultilineInputAppearance::initPaintOption(InputPaintOption& option) const {
     option.rect = m_owner ? QRectF(m_owner->rect()) : QRectF();
     option.contentRect = m_owner ? WidgetMarginUtils::contentRectF(*m_owner) : QRectF();
-    const bool enabled = m_owner && m_owner->isEnabled();
-    const bool focused = m_owner && m_owner->hasFocus();
-    option.state = InputStylePainter::resolveState(enabled, m_hasError, focused, m_hovered);
+    option.states = currentStyleStates();
+    option.state = MultilineStateMapUtils::toLegacyInputState(option.states);
+    option.borderWidth = m_activeBorderWidth;
     option.surface.border = currentBorderColor();
-    option.surface.drawBorder = m_borderVisible;
+    option.surface.drawBorder = m_borderVisible && m_activeBorderWidth > 0.0;
 }
 
 QMargins MultilineInputAppearance::rendererInsets() const {
@@ -509,90 +1018,54 @@ bool MultilineInputAppearance::setHasError(bool error) {
         return false;
 
     m_hasError = error;
+    const quint64 epoch = ++m_errorEpoch;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     refreshInputState();
-    return true;
+    return ownerGuard && m_errorEpoch == epoch && m_hasError == error;
 }
 
 QColor MultilineInputAppearance::borderNormal() const {
-    return m_normalBorderColor;
+    return resolvedBorderColor({});
 }
 
 void MultilineInputAppearance::setBorderNormal(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::borderColor(), color); },
-            false);
-    }
-    m_normalBorderColor = color;
-    refreshInputState();
+    setBorderColor({}, color);
 }
 
 QColor MultilineInputAppearance::borderHover() const {
-    return m_hoverBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Hover));
 }
 
 void MultilineInputAppearance::setBorderHover(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    m_hoverBorderColor = color;
-    refreshInputState();
+    setBorderColor(StateSet(StyleState::Hover), color);
 }
 
 QColor MultilineInputAppearance::borderFocus() const {
-    return m_focusBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Focus));
 }
 
 void MultilineInputAppearance::setBorderFocus(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    m_focusBorderColor = color;
-    refreshInputState();
+    setBorderColor(StateSet(StyleState::Focus), color);
 }
 
 QColor MultilineInputAppearance::borderError() const {
-    return m_errorBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Error));
 }
 
 void MultilineInputAppearance::setBorderError(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    m_errorBorderColor = color;
-    refreshInputState();
+    setBorderColor(StateSet(StyleState::Error), color);
 }
 
 QColor MultilineInputAppearance::borderDisabled() const {
-    return m_disabledBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Disabled));
 }
 
 void MultilineInputAppearance::setBorderDisabled(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    m_disabledBorderColor = color;
-    refreshInputState();
+    setBorderColor(StateSet(StyleState::Disabled), color);
 }
 
 QString MultilineInputAppearance::backgroundNormal() const {
-    return m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+    return resolvedBackgroundFill({}).toCssString();
 }
 
 void MultilineInputAppearance::setBackgroundNormal(const QString& css) {
@@ -607,19 +1080,11 @@ void MultilineInputAppearance::setBackgroundNormal(const QColor& color) {
 }
 
 void MultilineInputAppearance::setBackgroundNormal(const SurfaceFill& fill) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
-        refreshInputState();
+    setBackgroundFill({}, fill);
 }
 
 QString MultilineInputAppearance::backgroundHover() const {
-    return m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+    return resolvedBackgroundFill(StateSet(StyleState::Hover)).toCssString();
 }
 
 void MultilineInputAppearance::setBackgroundHover(const QString& css) {
@@ -634,20 +1099,11 @@ void MultilineInputAppearance::setBackgroundHover(const QColor& color) {
 }
 
 void MultilineInputAppearance::setBackgroundHover(const SurfaceFill& fill) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
-        refreshInputState();
+    setBackgroundFill(StateSet(StyleState::Hover), fill);
 }
 
 QString MultilineInputAppearance::backgroundFocus() const {
-    return m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+    return resolvedBackgroundFill(StateSet(StyleState::Focus)).toCssString();
 }
 
 void MultilineInputAppearance::setBackgroundFocus(const QString& css) {
@@ -662,20 +1118,11 @@ void MultilineInputAppearance::setBackgroundFocus(const QColor& color) {
 }
 
 void MultilineInputAppearance::setBackgroundFocus(const SurfaceFill& fill) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
-        refreshInputState();
+    setBackgroundFill(StateSet(StyleState::Focus), fill);
 }
 
 QString MultilineInputAppearance::backgroundError() const {
-    return m_backgroundFill.css(InputSurfaceFillState::State::Error);
+    return resolvedBackgroundFill(StateSet(StyleState::Error)).toCssString();
 }
 
 void MultilineInputAppearance::setBackgroundError(const QString& css) {
@@ -690,20 +1137,11 @@ void MultilineInputAppearance::setBackgroundError(const QColor& color) {
 }
 
 void MultilineInputAppearance::setBackgroundError(const SurfaceFill& fill) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
-        refreshInputState();
+    setBackgroundFill(StateSet(StyleState::Error), fill);
 }
 
 QString MultilineInputAppearance::backgroundDisabled() const {
-    return m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+    return resolvedBackgroundFill(StateSet(StyleState::Disabled)).toCssString();
 }
 
 void MultilineInputAppearance::setBackgroundDisabled(const QString& css) {
@@ -718,66 +1156,53 @@ void MultilineInputAppearance::setBackgroundDisabled(const QColor& color) {
 }
 
 void MultilineInputAppearance::setBackgroundDisabled(const SurfaceFill& fill) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
-        refreshInputState();
+    setBackgroundFill(StateSet(StyleState::Disabled), fill);
 }
 
 QColor MultilineInputAppearance::textColor() const {
-    return m_textColor;
+    return resolvedTextColor({});
 }
 
 void MultilineInputAppearance::setTextColor(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::textColor(), color); },
-            false);
-    }
-    m_textColor = color;
-    updateTextPalette();
+    setTextColor({}, color);
 }
 
 QColor MultilineInputAppearance::disabledTextColor() const {
-    return m_disabledTextColor;
+    return resolvedTextColor(StateSet(StyleState::Disabled));
 }
 
 void MultilineInputAppearance::setDisabledTextColor(const QColor& color) {
-    if (m_themeBinding && !m_themeBinding->isApplying()) {
-        m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
-            },
-            false);
-    }
-    m_disabledTextColor = color;
-    updateTextPalette();
+    setTextColor(StateSet(StyleState::Disabled), color);
 }
 
-int MultilineInputAppearance::borderWidth() const {
+qreal MultilineInputAppearance::borderWidth() const {
     return m_borderWidth;
 }
 
-void MultilineInputAppearance::setBorderWidth(int width) {
-    const int clamped = qMax(0, width);
+void MultilineInputAppearance::setBorderWidth(qreal width) {
+    const qreal clamped = qMax(qreal(0.0), width);
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
             [clamped](WidgetStyleData& overrides) {
-                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(clamped));
+                overrides.setProperty(StylePropertyNames::borderWidth(), clamped);
             },
             false);
     }
+    const bool changed = !qFuzzyCompare(m_borderWidth + 1.0, clamped + 1.0);
     m_borderWidth = clamped;
-    updateContentMargins();
-    updateScrollBarStyles();
-    m_owner->updateGeometry();
-    m_owner->update();
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    if (changed) {
+        updateContentMargins();
+        if (!ownerGuard)
+            return;
+        updateScrollBarStyles();
+        if (!ownerGuard)
+            return;
+        m_owner->updateGeometry();
+        updateVisuals();
+    }
+    if (ownerGuard)
+        recomputeLocalResolvedStyle(false);
 }
 
 bool MultilineInputAppearance::isBorderVisible() const {
@@ -788,10 +1213,15 @@ void MultilineInputAppearance::setBorderVisible(bool visible) {
     if (m_borderVisible == visible)
         return;
     m_borderVisible = visible;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     updateContentMargins();
+    if (!ownerGuard)
+        return;
     updateScrollBarStyles();
+    if (!ownerGuard)
+        return;
     m_owner->updateGeometry();
-    m_owner->update();
+    updateVisuals();
 }
 
 int MultilineInputAppearance::cornerRadius() const {
@@ -805,11 +1235,21 @@ void MultilineInputAppearance::setCornerRadius(int radius) {
             [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::cornerRadius(), clamped); },
             false);
     }
+    const bool changed = m_cornerRadius != clamped;
     m_cornerRadius = clamped;
-    updateContentMargins();
-    updateScrollBarStyles();
-    m_owner->updateGeometry();
-    m_owner->update();
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    if (changed) {
+        updateContentMargins();
+        if (!ownerGuard)
+            return;
+        updateScrollBarStyles();
+        if (!ownerGuard)
+            return;
+        m_owner->updateGeometry();
+        updateVisuals();
+    }
+    if (ownerGuard)
+        recomputeLocalResolvedStyle(false);
 }
 
 int MultilineInputAppearance::contentPadding() const {
@@ -817,9 +1257,25 @@ int MultilineInputAppearance::contentPadding() const {
 }
 
 void MultilineInputAppearance::setContentPadding(int padding) {
-    m_contentPadding = qMax(0, padding);
-    updateContentMargins();
-    m_owner->updateGeometry();
+    const int clamped = qMax(0, padding);
+    if (m_themeBinding && !m_themeBinding->isApplying()) {
+        m_themeBinding->editExplicitOverrides(
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::contentPadding(), clamped);
+            },
+            false);
+    }
+    const bool changed = m_contentPadding != clamped;
+    m_contentPadding = clamped;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
+    if (changed) {
+        updateContentMargins();
+        if (!ownerGuard)
+            return;
+        m_owner->updateGeometry();
+    }
+    if (ownerGuard)
+        recomputeLocalResolvedStyle(false);
 }
 
 int MultilineInputAppearance::animationDuration() const {
@@ -835,11 +1291,24 @@ void MultilineInputAppearance::setAnimationDuration(int duration) {
             },
             false);
     }
-    m_animationDuration = clamped;
-    m_borderTransition.setDuration(m_animationDuration);
-    m_backgroundFill.setAnimationDuration(m_animationDuration);
-    if (m_animationDuration == 0)
-        refreshInputState(true);
+    applyTransitionsConfig(clamped, m_easingCurve);
+    recomputeLocalResolvedStyle(m_animationDuration == 0);
+}
+
+QEasingCurve::Type MultilineInputAppearance::easingCurve() const {
+    return m_easingCurve;
+}
+
+void MultilineInputAppearance::setEasingCurve(QEasingCurve::Type curve) {
+    if (m_themeBinding && !m_themeBinding->isApplying()) {
+        m_themeBinding->editExplicitOverrides(
+            [curve](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(curve));
+            },
+            false);
+    }
+    applyTransitionsConfig(m_animationDuration, curve);
+    recomputeLocalResolvedStyle(false);
 }
 
 const ScrollBarStyle& MultilineInputAppearance::scrollBarStyle() const {
@@ -848,9 +1317,13 @@ const ScrollBarStyle& MultilineInputAppearance::scrollBarStyle() const {
 
 void MultilineInputAppearance::setScrollBarStyle(const ScrollBarStyle& style) {
     m_scrollBarStyle = style;
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {
-        if (auto* scrollBar = qobject_cast<ScrollBar*>(bar))
+        if (auto* scrollBar = qobject_cast<ScrollBar*>(bar)) {
             scrollBar->setScrollBarStyle(style);
+            if (!ownerGuard)
+                return;
+        }
     }
 
     updateScrollBarStyles();
@@ -861,42 +1334,53 @@ void MultilineInputAppearance::refreshGlassBackdrop() {
         m_effects->refreshGlassBackdrop();
 }
 
-QColor MultilineInputAppearance::targetBorderColor() const {
-    if (!m_owner->isEnabled())
-        return m_disabledBorderColor;
-    if (m_hasError)
-        return m_errorBorderColor;
-    if (m_owner->hasFocus())
-        return m_focusBorderColor;
-    if (m_hovered)
-        return m_hoverBorderColor;
-    return m_normalBorderColor;
-}
-
 void MultilineInputAppearance::refreshInputState(bool immediate) {
-    ColorTransitionUtils::setTarget(m_borderTransition, targetBorderColor(), immediate || !m_owner->isVisible());
-    m_backgroundFill.refresh(m_owner->isEnabled(), m_hasError, m_owner->hasFocus(), m_hovered, immediate);
+    if (!m_owner)
+        return;
+
+    const StateSet states = currentStyleStates();
+    m_appliedVisualStates = states;
+    m_hasAppliedVisualStates = true;
+    const bool instant = immediate || !m_owner->isVisible() || m_animationDuration == 0;
+
+    const QColor targetBorder = resolvedBorderColor(states);
+    ColorTransitionUtils::setTarget(
+        m_borderTransition,
+        targetBorder.isValid() ? targetBorder : QColor(Qt::transparent),
+        instant);
+
+    const SurfaceFill targetFill = m_resolvedStyle.backgroundFill(states);
+    m_backgroundFill.setTargetFill(targetFill, instant);
+
+    const qreal nextActiveBorderWidth = qMax(qreal(0.0), m_resolvedStyle.borderWidth(states, m_defaults.borderWidth));
+    if (!qFuzzyCompare(m_activeBorderWidth + 1.0, nextActiveBorderWidth + 1.0)) {
+        m_activeBorderWidth = nextActiveBorderWidth;
+        updateVisuals();
+    }
+
+    updateTextPalette();
 }
 
 void MultilineInputAppearance::updateTextPalette() {
-    QPalette colors = m_owner->palette();
-    const QColor transparent(0, 0, 0, 0);
-    for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
-        colors.setColor(group, QPalette::Base, transparent);
-    colors.setColor(QPalette::Active, QPalette::Text, m_textColor);
-    colors.setColor(QPalette::Inactive, QPalette::Text, m_textColor);
-    colors.setColor(QPalette::Disabled, QPalette::Text, m_disabledTextColor);
-    m_owner->setPalette(colors);
-    m_owner->viewport()->setPalette(colors);
+    m_paletteSync.sync([this] {
+        return InputPaletteSync::resolveFromStyle(
+            m_resolvedStyle, currentStyleStates(), m_defaults.normalText, m_defaults.disabledText);
+    });
 }
 
 void MultilineInputAppearance::updateContentMargins() {
-    const int base = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    if (!m_owner)
+        return;
+    const int base = m_contentPadding + (m_borderVisible ? qCeil(m_borderWidth) : 0);
     const QMargins extra = rendererInsets();
     m_applyMargin(QMargins(base + extra.left(), base + extra.top(), base + extra.right(), base + extra.bottom()));
 }
 
 void MultilineInputAppearance::handleEvent(QEvent* event) {
+    if (!m_owner || !event)
+        return;
+
+    QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     switch (event->type()) {
         case QEvent::Enter:
         case QEvent::Leave:
@@ -906,21 +1390,54 @@ void MultilineInputAppearance::handleEvent(QEvent* event) {
         case QEvent::FocusIn:
         case QEvent::FocusOut:
         case QEvent::EnabledChange:
+        case QEvent::ReadOnlyChange:
             refreshInputState();
+            break;
+        case QEvent::Show:
+            if (!m_hasAppliedVisualStates || m_appliedVisualStates != currentStyleStates())
+                refreshInputState();
+            break;
+        case QEvent::ChildAdded:
+            if (m_owner->viewport() != m_observedViewport.data())
+                handleViewportChanged(m_owner->viewport());
+            break;
+        case QEvent::ParentChange:
+            refreshScrollBarContextBindings();
             break;
         case QEvent::LayoutDirectionChange:
             updateContentMargins();
-            m_owner->updateGeometry();
+            if (ownerGuard)
+                m_owner->updateGeometry();
             break;
         case QEvent::Resize:
             updateScrollBarStyles();
             break;
+        case QEvent::PaletteChange:
+            if (!m_paletteSync.isUpdating())
+                updateTextPalette();
+            break;
         case QEvent::Polish:
             updateTextPalette();
+            if (!ownerGuard)
+                break;
+            updateContentMargins();
+            if (!ownerGuard)
+                break;
+            refreshInputState();
+            if (!ownerGuard)
+                break;
             syncHiddenScrollBarTheme(false);
             break;
         case QEvent::StyleChange:
             updateTextPalette();
+            if (!ownerGuard)
+                break;
+            updateContentMargins();
+            if (!ownerGuard)
+                break;
+            refreshInputState();
+            if (!ownerGuard)
+                break;
             scheduleHiddenScrollBarThemeSync();
             break;
         default:
@@ -939,9 +1456,27 @@ void MultilineInputAppearance::paintFrame(QPainter& painter, const InputPaintOpt
 
 void MultilineInputAppearance::paintViewportBackground(QPainter& painter, const QRect& rect) const {
     // Skip re-filling the viewport when non-solid, translucent, glass-backed, custom-rendered, or layered with active visual effects.
-    if (m_renderer || m_pipeline->isGlassEnabled() || m_pipeline->hasActiveEffects() || !m_backgroundFill.isOpaqueSolid())
+    if (!m_owner || m_renderer || m_pipeline->isGlassEnabled() || m_pipeline->hasActiveEffects() || !m_backgroundFill.isOpaqueSolid())
         return;
+
+    QWidget* viewport = m_owner->viewport();
+    if (!viewport)
+        return;
+
+    // Clip to the host's rounded surface mapped into viewport coordinates so large radii never bleed outside corners.
+    const QRectF hostSurface = WidgetMarginUtils::contentRectF(*m_owner).translated(-viewport->pos());
+    const qreal inset = m_borderVisible ? m_activeBorderWidth : 0.0;
+    const QRectF innerRect = hostSurface.adjusted(inset, inset, -inset, -inset);
+    if (innerRect.isEmpty())
+        return;
+
+    const qreal radius = qMax<qreal>(0.0, qMin<qreal>(m_cornerRadius, qMin(hostSurface.width(), hostSurface.height()) / 2.0) - inset);
+    QPainterPath clipPath;
+    clipPath.addRoundedRect(innerRect, radius, radius);
+    painter.save();
+    painter.setClipPath(clipPath, Qt::IntersectClip);
     painter.fillRect(rect, currentBackgroundColor());
+    painter.restore();
 }
 
 QColor MultilineInputAppearance::currentBorderColor() const {
@@ -962,7 +1497,7 @@ QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& t
             textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
     }
     const QMargins extra = rendererInsets();
-    const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    const int frameInset = m_contentPadding + (m_borderVisible ? qCeil(m_borderWidth) : 0);
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
     const int width = textWidth + 2 * frameInset + margins.left() + margins.right() + extra.left() + extra.right() + 4;
     const int height = baseHint.height() + extra.top() + extra.bottom();
@@ -971,7 +1506,7 @@ QSize MultilineInputAppearance::sizeHint(const QSize& baseHint, const QString& t
 
 QSize MultilineInputAppearance::minimumSizeHint(const QSize& baseHint) const {
     const QMargins extra = rendererInsets();
-    const int frameInset = m_contentPadding + (m_borderVisible ? m_borderWidth : 0);
+    const int frameInset = m_contentPadding + (m_borderVisible ? qCeil(m_borderWidth) : 0);
     const QMargins margins = WidgetMarginUtils::contentMargins(*m_owner);
     const int width = 2 * frameInset + margins.left() + margins.right() + extra.left() + extra.right() + 4;
     const int height = baseHint.height() + extra.top() + extra.bottom();

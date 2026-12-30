@@ -222,4 +222,49 @@ SearchLineEditStyle&& SearchLineEditStyle::setHighlightBold(InheritTag) && {
     return std::move(self());
 }
 
+PlainTextEditStyle::PlainTextEditStyle(const QString& role)
+    : InputStyleBase<PlainTextEditStyle>(staticWidgetType(), role)
+{
+}
+
+QString PlainTextEditStyle::staticWidgetType() {
+    return QStringLiteral("PlainTextEdit");
+}
+
+TextEditStyle::TextEditStyle(const QString& role)
+    : InputStyleBase<TextEditStyle>(staticWidgetType(), role)
+{
+}
+
+QString TextEditStyle::staticWidgetType() {
+    return QStringLiteral("TextEdit");
+}
+
+TextBrowserStyle::TextBrowserStyle(const QString& role)
+    : InputStyleBase<TextBrowserStyle>(staticWidgetType(), role)
+{
+}
+
+QString TextBrowserStyle::staticWidgetType() {
+    return QStringLiteral("TextBrowser");
+}
+
+SpinBoxStyle::SpinBoxStyle(const QString& role)
+    : SpinBoxStyleBase<SpinBoxStyle>(staticWidgetType(), role)
+{
+}
+
+QString SpinBoxStyle::staticWidgetType() {
+    return QStringLiteral("SpinBox");
+}
+
+DoubleSpinBoxStyle::DoubleSpinBoxStyle(const QString& role)
+    : SpinBoxStyleBase<DoubleSpinBoxStyle>(staticWidgetType(), role)
+{
+}
+
+QString DoubleSpinBoxStyle::staticWidgetType() {
+    return QStringLiteral("DoubleSpinBox");
+}
+
 } // namespace animatedwidgets

@@ -6,6 +6,7 @@
 #include <QMargins>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QTextDocument>
 
 #include <utility>
@@ -14,7 +15,10 @@ namespace animatedwidgets {
 
 struct TextBrowser::Private {
     explicit Private(TextBrowser* owner, std::function<void(const QMargins&)> applyMargin)
-        : m_appearance(owner, std::move(applyMargin))
+        : m_appearance(owner,
+                       {QStringLiteral("TextBrowser"), QStringLiteral("MultilineInput"), QStringLiteral("Input")},
+                       [owner] { return owner->isReadOnly(); },
+                       std::move(applyMargin))
     {
     }
 
@@ -66,20 +70,76 @@ const ThemeBinding* TextBrowser::themeBinding() const {
     return d->m_appearance.themeBinding();
 }
 
+const ResolvedStyleV2& TextBrowser::resolvedStyle() const {
+    return d->m_appearance.resolvedStyle();
+}
+
+StateSet TextBrowser::currentStyleStates() const {
+    return d->m_appearance.currentStyleStates();
+}
+
+SurfaceFill TextBrowser::resolvedBackgroundFill(StateSet states) const {
+    return d->m_appearance.resolvedBackgroundFill(states);
+}
+
+QColor TextBrowser::resolvedBorderColor(StateSet states) const {
+    return d->m_appearance.resolvedBorderColor(states);
+}
+
+qreal TextBrowser::resolvedBorderWidth(StateSet states) const {
+    return d->m_appearance.resolvedBorderWidth(states);
+}
+
+QColor TextBrowser::resolvedTextColor(StateSet states) const {
+    return d->m_appearance.resolvedTextColor(states);
+}
+
+void TextBrowser::setBackgroundFill(StateSet states, const SurfaceFill& fill) {
+    d->m_appearance.setBackgroundFill(states, fill);
+}
+
+void TextBrowser::setBorderColor(StateSet states, const QColor& color) {
+    d->m_appearance.setBorderColor(states, color);
+}
+
+void TextBrowser::setDefaultTextColor(StateSet states, const QColor& color) {
+    d->m_appearance.setTextColor(states, color);
+}
+
 void TextBrowser::resetThemeOverrides() {
     d->m_appearance.resetThemeOverrides();
+}
+
+void TextBrowser::clearBackgroundOverride(StateSet states) {
+    d->m_appearance.clearBackgroundOverride(states);
+}
+
+void TextBrowser::clearBorderOverride(StateSet states) {
+    d->m_appearance.clearBorderOverride(states);
+}
+
+void TextBrowser::clearTextOverride(StateSet states) {
+    d->m_appearance.clearTextOverride(states);
 }
 
 void TextBrowser::clearCornerRadiusOverride() {
     d->m_appearance.clearCornerRadiusOverride();
 }
 
-void TextBrowser::clearBorderWidthOverride() {
-    d->m_appearance.clearBorderWidthOverride();
+void TextBrowser::clearBorderWidthOverride(StateSet states) {
+    d->m_appearance.clearBorderWidthOverride(states);
+}
+
+void TextBrowser::clearContentPaddingOverride() {
+    d->m_appearance.clearContentPaddingOverride();
 }
 
 void TextBrowser::clearAnimationDurationOverride() {
     d->m_appearance.clearAnimationDurationOverride();
+}
+
+void TextBrowser::clearEasingCurveOverride() {
+    d->m_appearance.clearEasingCurveOverride();
 }
 
 void TextBrowser::clearRendererOverride() {
@@ -235,11 +295,11 @@ void TextBrowser::setDisabledTextColor(const QColor& color) {
     d->m_appearance.setDisabledTextColor(color);
 }
 
-int TextBrowser::borderWidth() const {
+qreal TextBrowser::borderWidth() const {
     return d->m_appearance.borderWidth();
 }
 
-void TextBrowser::setBorderWidth(int width) {
+void TextBrowser::setBorderWidth(qreal width) {
     d->m_appearance.setBorderWidth(width);
 }
 
@@ -273,6 +333,14 @@ int TextBrowser::animationDuration() const {
 
 void TextBrowser::setAnimationDuration(int duration) {
     d->m_appearance.setAnimationDuration(duration);
+}
+
+QEasingCurve::Type TextBrowser::easingCurve() const {
+    return d->m_appearance.easingCurve();
+}
+
+void TextBrowser::setEasingCurve(QEasingCurve::Type curve) {
+    d->m_appearance.setEasingCurve(curve);
 }
 
 const ScrollBarStyle& TextBrowser::scrollBarStyle() const {
@@ -472,8 +540,10 @@ bool TextBrowser::event(QEvent* event) {
         return true;
     }
 
+    QPointer<TextBrowser> selfGuard(this);
     const bool handled = QTextBrowser::event(event);
-    d->m_appearance.handleEvent(event);
+    if (selfGuard)
+        d->m_appearance.handleEvent(event);
     return handled;
 }
 
@@ -482,6 +552,12 @@ void TextBrowser::paintEvent(QPaintEvent* event) {
     d->m_appearance.paintViewportBackground(painter, event->rect());
     painter.end();
     QTextBrowser::paintEvent(event);
+}
+
+void TextBrowser::setupViewport(QWidget* viewport) {
+    QTextBrowser::setupViewport(viewport);
+    if (d)
+        d->m_appearance.handleViewportChanged(viewport);
 }
 
 void TextBrowser::initLayoutOption(InputLayoutOption& option) const {

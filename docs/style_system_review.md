@@ -2,6 +2,126 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S07.2 复审
+
+### S07.2 第五轮结论
+
+**S07.2 已通过，S07.3 待开始。** 基线 `e52a7b3`，沿用第四轮统计范围，31 个新增或修改文件内容指纹 `b3f8c61a`。D-073 本轮核销，沿用前序 D-067 至 D-072 的结论。当前阶段无未关闭的阻塞项。
+
+**D-073 通过。** src/animatedwidgets/inputs/spinbox.cpp 与 doublespinbox.cpp:28–29 统一使用 QPointer 保存两个按钮。第 538–548 行在方向同步后确认宿主存活，再返回对应弱引用的当前值。第 411–479、630–655 行分别检查两个方向，图标尺寸可回落到存活的下按钮，连续设置尺寸、可见性和位置时在首侧调用后确认宿主存活并重新读取另一侧。
+
+#### D-074 · 非阻塞 · 上按钮单独销毁后宿主颜色读值与下按钮不一致
+
+src/animatedwidgets/inputs/internal/spinboxappearance.cpp:409–425 会向仍存活的下按钮同步宿主属性，但第 1516–1640 行的七个颜色和背景 getter 只读取上按钮。单独移除上按钮后调用 setStepButtonNormalColor(Qt::red)，下按钮常态内容为红色，宿主 stepButtonNormalColor() 回退到默认值 #202124。建议沿用 stepIconSize() 的顺序，优先读取上按钮，缺失时读取下按钮，两侧均缺失时再使用约定的回退值。该差异仅涉及单侧缺失后的公开读值。
+
+本轮复核两个宿主的按钮引用、公开入口和连续写入路径，完成针对性静态扫描及已跟踪源码差异格式检查。复用第五轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过和 tststage4theme 编译结果。未重跑测试。子按钮独立销毁及颜色查询仅静态推演，真实 GUI 交互与独立 demo 构建仍待验证。
+
+### S07.2 第四轮结论
+
+**待修正。** 基线 `e52a7b3`，沿用第三轮统计范围，31 个新增或修改文件内容指纹 `0361dde6`。D-072 通过，沿用前序 D-067 至 D-071 的结论。D-073 仍有一处 P1 缺口，S07.3 待复审通过后启动。
+
+**D-072 通过。** src/animatedwidgets/inputs/internal/spinboxappearance.cpp:639–705 将嵌套读取与 valueChanged 引发的同步合并到外层。上按钮写入后重新读取方向，下按钮写入或收到重入请求时再次查询，最后核对两个按钮。先读取下按钮再恢复范围、仅切换 wrapping 及恢复范围并修改值的原反例均能在有界循环内更新。显式作用域提交仍通过辅助同步覆盖隐藏控件的缓存指针。
+
+#### D-073 · P1 · 单独销毁步进按钮后，宿主仍可能返回或解引用悬空指针
+
+spinboxappearance.cpp:615–637 在查询前复制回调，返回后先检查宿主；第 643–645 行阻止 getter 递归调用 stepEnabled()。原宿主销毁和嵌套查询路径通过。但 spinbox.cpp 与 doublespinbox.cpp:28–29 仍分别持有两个裸指针。第 515–525 行的 getter 只检查宿主，无法识别子按钮已释放。
+
+先缓存上按钮，构造完成后启用一次性 stepEnabled() 回调。再次读取 stepUpButton() 时，让回调只销毁缓存的上按钮并保留宿主。外观类的弱引用已清空，外层 getter 仍返回原地址。随后调整尺寸时，第 608 行的非空判断无法识别悬空指针，第 624 行继续访问该地址。若只销毁下按钮，第 625 行同样存在风险。第 412–434、453–454 行的图标和可见性入口也直接访问这些成员。
+
+统一宿主和外观类对子按钮存活状态的判断。同步后 getter 对已失效的方向返回 nullptr，布局、图标及可见性入口分别处理缺失的方向，连续更新两侧时核对首个回调后宿主和另一侧的存活。覆盖整数、浮点控件分别单独销毁上、下按钮，保留已有的宿主销毁保护和方向同步逻辑。
+
+本轮完成调用链静态推演、核心实现扫描及已跟踪源码差异格式检查。复用第四轮交付记录中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme 编译结果。未重跑测试。上述反例为静态推演，实际 GUI 回调和独立 demo 构建尚未验证。
+
+### S07.2 第三轮结论
+
+**待修正。** 基线 `e52a7b3`，沿用前两轮统计范围，31 个新增或修改文件内容指纹 `9f5611ea`。D-069 通过，沿用第二轮 D-067、D-068、D-070、D-071 结论。D-072 仍有 P2 缺口，新增 D-073（P1）。S07.3 待复审通过后启动。
+
+**D-069 通过。** src/animatedwidgets/inputs/internal/spinboxappearance.cpp:815–826 在读取按钮成员前先检查宿主存活、切换序号与目标管理器。向每个按钮传播前再次验证显式上下文，保留清除显式绑定后的继承语义。
+
+#### D-073 · P1 · 步进方向查询返回后可能解引用失效按钮
+
+spinbox.cpp 和 doublespinbox.cpp:21 将可重写的 stepEnabled() 作为查询回调。spinboxappearance.cpp:606–641 在调用前判断按钮是否存在，返回后直接调用按钮的 isEnabled()。派生步进框构造完成后启用一次性通知，在 stepEnabled() 中发信号，由直连槽销毁宿主，然后返回 StepNone。已同步的作用域再次 apply() 可通过辅助同步进入此路径。宿主和按钮已销毁，第 616 行仍解引用清空的弱引用。末尾匹配检查还将弱引用访问与虚调用放进同一表达式。
+
+将方向查询与子控件读写分开。调用前保留必要的局部快照，返回后首先检查宿主，再核对按钮、当前请求和可用状态，最后才访问成员。核对首次查询、下方向查询与写后复核中的销毁。若 stepEnabled() 内查询 stepUpButton() 或 stepDownButton()，获取函数会再次进入同步，需避免递归调用同一查询。
+
+#### D-072 · P2 · 嵌套读取按钮后才改变范围，外层跳过最终复核
+
+上轮缓存指针和 valueChanged 重入反例已修正。thememanager.cpp:1039–1055、1088–1092 让干净绑定也参与显式辅助同步，themebinding.cpp:975–982 覆盖无样式差异的路径。
+
+隐藏步进框范围 0 至 99、值为 0，完成作用域同步并缓存上按钮。将范围缩至 0 至 0，显式 apply()。上按钮禁用时，一次性 EnabledChange 过滤器先调用 stepDownButton()，再恢复范围 0 至 99，值保持 0。spinbox.cpp、doublespinbox.cpp:515–525 的读取入口触发嵌套同步，按旧范围完成并递增 m_stepButtonsEpoch。后续范围变化不触发 valueChanged。外层 spinboxappearance.cpp:619–620 发现序号变化就退出，跳过第 638–644 行的最终复核。此时缓存的上按钮仍禁用。
+
+让最外层同步在回调返回后按最新范围做有界复核。嵌套读取可合并为复核请求，避免仅因进入内层就认定最终方向已正确。验证读取后改范围、读取后切换 wrapping、改值引发重入以及无回调的干净绑定路径。验收使用原缓存指针，避免重新获取时的刷新掩盖结果。
+
+本轮完成核心实现静态扫描、共享绑定及作用域调用链复核、已跟踪源码差异格式检查。复用第三轮交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tstthememanager、tsticonproperties 各配置均通过及 tststage4theme、tststage5theme 和关联插件的编译结果。本轮未重跑测试。上述反例为静态推演，实际 GUI 交互与独立 demo 构建仍待验证。
+
+### S07.2 第二轮结论
+
+**待修正。** 基线 `e52a7b3`，沿用第一轮统计范围，27 个新增或修改文件内容指纹 `226e0852`。D-067、D-068、D-070、D-071 通过。D-069 仍为 P1，D-072 仍为 P2。S07.3 待复审通过后启动。
+
+| 编号 | 复核依据 |
+|---|---|
+| D-067 | multilineinputappearance.cpp:1016–1024、spinboxappearance.cpp:1061–1068 刷新后先检查宿主存活，再核对错误状态变更序号及最终值，阻止过期通知。 |
+| D-068 | overlayscrollbar.cpp:213–247、538–541 在主题同步、几何和显示回调后先检查控制器及滚动条，再核对几何更新序号和轴归属。两轴之间也有保护。 |
+| D-070 | plaintextedit.cpp:558、textedit.cpp:560、textbrowser.cpp:557 通过 setupViewport 进入 multilineinputappearance.cpp:196–231，替换同父级视口时也会转移监听、刷新调色板和浮动滚动条关联。 |
+| D-071 | spinbox.cpp、doublespinbox.cpp:545–548 及 spinboxappearance.cpp:211–241、1561–1577 查询当前编辑器，转移事件过滤器和连接，并在调色板和边距更新时重新确认目标。 |
+
+#### D-069 · P1 · 步进框在确认宿主存活前读取按钮成员
+
+src/animatedwidgets/inputs/internal/spinboxappearance.cpp:720–756。可见步进框切换到文字色不同的显式上下文，第 730 行 setExplicitContext() 可触发同步 PaletteChange。若一次性过滤器销毁步进框并消费事件，第 751 行范围循环会先从已释放的外观对象复制 m_upButton、m_downButton，之后第 752 行才执行 resolveValidTarget()。按钮成员使用弱引用仍要求其所在对象存活。
+
+参照 multilineinputappearance.cpp:729–734，在构造按钮列表之前先检查宿主、请求序号与目标管理器，保留逐个子按钮传播前的复核。分别推演 SpinBox 和 DoubleSpinBox 在宿主同步期间销毁、目标上下文销毁及切换至 B 的路径。
+
+#### D-072 · P2 · 隐藏控件的缓存按钮和重入后的方向状态仍可能过期
+
+- **缓存指针。** 先完成隐藏步进框所在作用域的同步，在范围 0 至 99、值为 0 时保存上按钮指针。将范围缩为 0 至 0，数值及主题配置均未变化。立即调用 scope->apply() 并通过原指针读取 isEnabled()。thememanager.cpp:1011 仅收集脏绑定和显式重试目标，themebinding.cpp:926–937 也可能跳过无差异的适配器应用。spinbox.cpp 和 doublespinbox.cpp:515–525 的获取函数只有再次调用时才刷新方向，原指针仍可观察到上按钮启用。
+- **同步重入。** 两个控件的 updateStepButtons() 在第 631–641 行预先计算两个方向。初始值为 0，范围收为 0 至 0 后调用 stepDownButton()。上按钮禁用时的 EnabledChange 一次性回调恢复范围 0 至 99 并设值为 1，valueChanged 触发内层刷新，使两个方向都可用。外层恢复后仍用旧的 downEnabled=false 覆盖下按钮，读取入口本身也可能返回错误结果。
+
+让显式同步能在样式无差异时核对实际方向。上按钮回调返回后按最新状态重新判定后续写入，或停止过期操作。验收时同时检查缓存指针与重新获取的指针，覆盖范围收放、wrapping、只读和禁用。避免轮询及全库无条件重解析。
+
+本轮完成调用链静态推演、核心文件扫描和已跟踪源码差异格式检查。复用第二轮交付记录中 Qt 5.15.2、Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme、编辑器、插件和 Gallery 编译结果。未重跑测试。以上反例为静态推演，GUI 运行行为与独立 demo 构建尚未验证。
+
+### S07.2 第一轮结论
+
+**待修正。** 基线 `e52a7b3`，CMakeLists.txt、include、src、tests 下 27 个新增或修改文件（含 inputpalettesync.h 和 inputpalettesync.cpp），内容指纹 `3236230e`。D-067 至 D-069 为 P1，D-070 至 D-072 为 P2。S07.3 待复审通过后启动。
+
+静态核对五种控件的错误状态、共享调色板、编辑器与 viewport 绑定、步进按钮及滚动条同步，执行核心实现扫描和已跟踪源码差异格式检查。复用交付记录中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tsticonproperties 各配置 2/2 通过及 tststage4theme、编辑器、插件和 Gallery 的编译结果。本轮未重跑测试。以下反例为源码推演，实际 GUI 交互、富文本显示及独立 demo 构建尚未验证。
+
+### D-067 · P1 · 错误状态刷新后可能向已销毁的控件或以过期状态发信号
+
+src/animatedwidgets/inputs/ 下 plaintextedit.cpp:158、textedit.cpp:160、textbrowser.cpp:157、spinbox.cpp:369 和 doublespinbox.cpp:369 在外观对象返回 true 后直接发出 hasErrorChanged(error)。internal/multilineinputappearance.cpp:966–972 和 internal/spinboxappearance.cpp:978–983 在写入状态后刷新调色板。为错误态配置不同文字色，调用 setHasError(true)，让 PaletteChange 过滤器在 internal/inputpalettesync.cpp:117 同步销毁宿主并消费事件。内部保护返回后外层仍会访问失效的 this。若过滤器只回设 false，外层又会发出过期的 true。
+
+五个公开入口均需在刷新后检查存活和最终状态，确保只通知仍有效的变更。核对回调销毁、回设及正常单次通知，避免外层过期信号污染组合输入框。
+
+### D-068 · P1 · 浮动滚动条首次显示时可能访问已释放的轴
+
+src/animatedwidgets/scrollbars/overlayscrollbar.cpp:205–209、274–286、503–504。使隐藏轴的主题变脏，连接 scrollBarStyleChanged 直连槽销毁 OverlayScrollBar，再扩大滚动范围触发首次显示。ensureCurrent() 可经 scrollbar.cpp:216 同步发信号。析构后轴所属的 Private 已释放，读取 axis.overlayBar 本身就不安全，外层仍会继续处理另一轴。
+
+在同步前保留控制器弱引用，返回后先确认控制器仍存活再访问轴。核对两轴之间及几何、显示回调后的访问顺序。覆盖纵轴首次显示时销毁、单独移除轴及正常双轴显示。
+
+### D-069 · P1 · 上下文切换回调后仍向子控件传递旧裸指针
+
+src/animatedwidgets/inputs/internal/spinboxappearance.cpp:663–674、multilineinputappearance.cpp:465–481、693–699。可见控件切换到上下文 A 时，themebinding.cpp:291–301 会立即同步。若 A 的文字色触发 PaletteChange，回调释放 A 但保留控件，外层仅检查宿主，继续把原参数传给步进按钮或滚动条。子绑定会再次通过失效的 context 获取管理器。若回调改为切到 B，外层则可能把子控件重新绑回 A。
+
+在进入回调前记录目标管理器的弱引用并核对宿主最新的显式绑定。宿主或任一子控件同步返回后，目标失效或请求被替代时停止旧传播。区分清除显式上下文和固定当前继承上下文。验证 A 被销毁、A 重入切到 B、恢复继承及后续重挂父节点。
+
+### D-070 · P2 · 替换同父级 viewport 时遗漏透明属性与事件监听
+
+src/animatedwidgets/inputs/internal/multilineinputappearance.cpp:144、195–205、1348–1353。先创建以编辑器为父对象的 QWidget 并开启 autoFillBackground，再调用 setViewport()。ChildAdded 在构造子控件时已发出，当时 viewport() 仍是旧对象。安装同父级 viewport 时无需重新设置父对象，因而可能漏掉 attachViewport()。新视口保留不透明背景，后续调色板和焦点变更也缺少监听。
+
+通过实际 viewport 安装路径接入三个多行控件，例如覆盖 setupViewport 并保留 Qt 基类行为。安全解除旧监听，初始化新视口的透明属性和调色板，核对同父级、不同父级、重复替换及相关浮动滚动条监听。
+
+### D-071 · P2 · 步进框替换内部编辑器后仍依赖初始化时的缓存
+
+spinbox.cpp:55、doublespinbox.cpp:55 只在初始化时传入 lineEdit()。internal/spinboxappearance.cpp:170–171、208–222、1483–1489 的调色板提供器和边距更新都读取 m_editor。派生控件通过 QAbstractSpinBox::setLineEdit() 安装带显式调色板的新编辑器后，旧弱引用失效。再修改文字色或内边距时，新编辑器缺少同步和事件监听。
+
+通过宿主查询当前编辑器，替换后更新监听、调色板、边距和必要的连接。避免重复创建主题绑定或重复连接。覆盖整数与浮点控件的替换和再次切换主题。
+
+### D-072 · P2 · 隐藏步进框在值不变时可能保留过期的方向状态
+
+spinbox.cpp 和 doublespinbox.cpp:59–60、548–554、607–610。既有启用路径依赖 valueChanged、启用或只读事件及绘制。初值为 0 的隐藏控件执行 setRange(0, 0)，数值未变也没有绘制，上按钮可仍处于启用状态。此时显式 scope->apply() 仅同步外观，读取的按钮状态与 stepEnabled() 不一致。边界切换 wrapping 也需核对。
+
+在显式同步或读取方向状态的有效入口按当前 stepEnabled() 更新上下按钮，保持用户数值和范围。核对隐藏控件范围收窄与放宽、wrapping、只读和禁用，避免依赖首次绘制完成同步。
+
 ## S07.1 复审
 
 ### S07.1 第四轮结论
@@ -754,6 +874,267 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S07.2 · 多行输入框与步进数值框完整原生接入（第五轮待复审交付）
+
+- **阶段与状态**：S07.2 · [已通过](#s072-第五轮结论)。以下保留第五轮交付记录。
+- **本轮增量修改范围（2 个控件实现文件 + 2 个文档文件；无新增或删除文件，无公开头、外观类或主题层变更）**：
+  - 步进数值框控件实现：`src/animatedwidgets/inputs/spinbox.cpp`、`src/animatedwidgets/inputs/doublespinbox.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-073（P1 · 单独销毁步进按钮后宿主仍可能返回或解引用悬空指针）修正说明**：
+  - **根因**：`SpinBoxAppearance` 已使用 `QPointer<HoverIconButton>` 追踪上下按钮，但 `SpinBox::Private` 与 `DoubleSpinBox::Private` 仍保存裸指针 `HoverIconButton* m_upButton / m_downButton`。若派生步进框在 `stepEnabled()` 查询回调或子按钮同步事件中单独销毁上按钮或下按钮而保留宿主，`stepUpButton()` / `stepDownButton()` 仅校验宿主存活从而返回悬空地址，后续 `updateStepButtonGeometry()`、图标读写与可见性设置亦会解引用已释放对象。
+  - **修正方案**：
+    1. 将 `SpinBox::Private` 与 `DoubleSpinBox::Private` 的 `m_upButton`、`m_downButton` 统一改为 `QPointer<HoverIconButton>`，保持既有 `QObject` 父子所有权、方向同步、主题绑定及宿主管理属性不变，不自动重建被外部移除的子按钮。
+    2. 逐项加固十个公开/内部入口（`SpinBox` 与 `DoubleSpinBox` 保持完全一致）：
+       - `stepUpButton()` / `stepDownButton()`（`:538–548`）：同步返回后通过 `selfGuard ? d->m_upButton.data() : nullptr` / `d->m_downButton.data()` 返回，已销毁方向自动返回 `nullptr`。
+       - `stepIconSize()`（`:411–417`）：优先读取存活的 `m_upButton->iconSize()`，若仅上按钮销毁则回落至 `m_downButton->iconSize()`，两侧均失效返回空 `QSize{}`。
+       - `setStepIconSize()`（`:419–429`）：分别判空跳过失效按钮，更新 `upButton` 后检查 `selfGuard` 再读取 `d->m_downButton`（若首个回调销毁宿主或下按钮则安全中止/跳过）。
+       - `stepUpIcon()` / `stepDownIcon()`（`:431–443`）：缺失方向返回空 `QIcon()`；`setStepUpIcon()` / `setStepDownIcon()`（`:435–447`）：判空跳过失效方向。
+       - `setStepButtonsVisible()`（`:461–479`）：两侧分别判空调用 `setVisible()`，每次同步事件返回后均检查 `if (!selfGuard || d->m_stepButtonsVisible != visible) return;`，避免访问已释放宿主或被重入切换覆盖，再更新尾部边距与 `updateGeometry()`。
+       - `updateStepButtonGeometry()`（`:630–654`）：改为 `if (!d->m_upButton && !d->m_downButton) return;`，分别布局存活的上下按钮并在 `upButton->setGeometry()` 返回后检查 `selfGuard` 再访问 `d->m_downButton`。
+  - **关键源码位置**：`src/animatedwidgets/inputs/spinbox.cpp:28–29`、`50–62`、`411–479`、`538–548`、`630–654`；`src/animatedwidgets/inputs/doublespinbox.cpp:28–29`、`50–62`、`411–479`、`538–548`、`630–654`。
+- **重点静态反例推演（覆盖 `SpinBox` 与 `DoubleSpinBox`）**：
+  1. **`stepEnabled()` 查询期间单独销毁上按钮（保留宿主）**：`SpinBoxAppearance::m_upButton` 与 `Private::m_upButton` 同步置空，`stepUpButton()` 返回 `nullptr`，`stepDownButton()` 仍返回有效下按钮；`stepUpIcon()` 返回空 `QIcon()`，`stepIconSize()` 回落读取下按钮尺寸，`updateStepButtonGeometry()` 跳过上按钮并正常定位下按钮。
+  2. **`stepEnabled()` 查询期间单独销毁下按钮（保留宿主）**：`stepDownButton()` 返回 `nullptr`，`stepDownIcon()` 返回空 `QIcon()`，`setStepDownIcon()` / `setStepIconSize()` / `setStepButtonsVisible()` / `updateStepButtonGeometry()` 均跳过下按钮且正常处理上按钮。
+  3. **`stepEnabled()` 查询期间销毁整个宿主**：沿用第四轮通过的 `ownerGuard` 与 `StepButtonsSyncGuard` 防护，外层 `stepUpButton()` / `stepDownButton()` 检测到 `!selfGuard` 直接返回 `nullptr`，不访问 `d`。
+  4. **首个按钮同步事件销毁宿主或另一按钮**：在 `setStepIconSize()`、`setStepButtonsVisible()`、`updateStepButtonGeometry()` 中，`upButton` 调用返回后先校验 `selfGuard`，再经 `QPointer` 读取 `d->m_downButton`，销毁宿主立即退出、销毁下按钮自动跳过。
+  5. **正常双按钮使用**：构造、信号连接、`SpinBoxAppearance::initialize()`、方向状态同步与主题同步行为与前序完全一致。
+- **最小双 Qt 验证结果（本轮最终代码版本）**：
+  - **静态检查**：`git diff --check -- src/animatedwidgets/inputs/spinbox.cpp src/animatedwidgets/inputs/doublespinbox.cpp` 零空白/格式错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `spinbox.cpp`、`doublespinbox.cpp` 及 `AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.94s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `spinbox.cpp`、`doublespinbox.cpp` 及 `AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`1.05s`，`exitCode: 0`）。
+  - **沿用的未失效前序结果**：本轮仅修改 `spinbox.cpp` 与 `doublespinbox.cpp`，未修改 `AnimatedWidgetsStyle`、`ThemeManager`、`ThemeBinding`、`SpinBoxAppearance` 或测试源码；前序双 Qt `tstthemeresolver`、`tstthememanager` 及 `tststage5theme` / 插件编译结果继续有效。
+- **待验证边界**：遵循项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试；运行期在 `stepEnabled()` 或子按钮事件回调中单独销毁步进按钮的 GUI 场景及独立 `demo/` 构建仍记为待验证。
+
+### S07.2 · 多行输入框与步进数值框完整原生接入（第四轮待复审交付）
+
+- **阶段与状态**：S07.2 · 第四轮待修正（源码起始基线 `e52a7b3`，D-073 的子按钮独立销毁路径仍开放）。
+- **本轮增量修改范围（2 个内部源码/头文件 + 2 个文档文件；无新增或删除文件，无公开头或主题层接口变更）**：
+  - 步进数值框共享外观：`src/animatedwidgets/inputs/internal/spinboxappearance.h`、`src/animatedwidgets/inputs/internal/spinboxappearance.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-073 与 D-072 逐项修正说明**：
+  - **D-073（P1 · `stepEnabled()` 虚函数返回后可能访问失效的宿主或按钮）**：
+    - **根因**：`SpinBoxAppearance::syncStepButtonStates()` 中的 `desiredEnabled()` 通过 `m_callbacks.stepEnabledProvider()` 调用可重写虚函数 `QAbstractSpinBox::stepEnabled()`；此前在调用前检查按钮非空，返回后未验证宿主与按钮存活便直接访问 `upButton->isEnabled()` / `downButton->isEnabled()`，且末尾匹配判断将弱引用访问与虚调用放在同一表达式中。此外若派生类 `stepEnabled()` 内部调用 `stepUpButton()` / `stepDownButton()`，获取函数会再次进入方向同步导致递归调用同一虚函数。
+    - **修正方案**：
+      1. 抽出独立辅助方法 `SpinBoxAppearance::queryStepButtonStates()`（`spinboxappearance.cpp:615–637`），将方向查询与子控件读取、比较、写入彻底分离。调用前先确认 `ownerGuard` 存活；若控件禁用或只读直接输出 `(false, false)` 跳过虚调用；否则将 `m_callbacks.stepEnabledProvider` 复制到局部栈变量后执行 `provider()`，返回后**第一时间检查 `if (!ownerGuard) return false;`**，再按实时 `isEnabled() && !isReadOnly()` 计算 `upEnabledOut` / `downEnabledOut`，全程不访问任何按钮成员。
+      2. 在 `SpinBoxAppearance::syncStepButtonStates()`（`spinboxappearance.cpp:639–705`）中，每次 `queryStepButtonStates()` 或 `setEnabled()` 返回后均优先确认 `ownerGuard` 存活，再以局部 `const QPointer<HoverIconButton>` 重新读取对应按钮并单独判断 `isEnabled()` / 调用 `setEnabled()`，绝不在包含虚查询的表达式中访问按钮；同步期 RAII 守卫 `StepButtonsSyncGuard`（`spinboxappearance.cpp:133–153`）析构时同样先验证 `owner` 存活再复位状态标志。
+      3. 入口通过 `m_syncingStepButtons` 拦截所有同步中的嵌套进入（包括派生类 `stepEnabled()` 内调用 `stepUpButton()` / `stepDownButton()`），将其合并记录为 `m_stepButtonsResyncPending = true` 并立即返回，彻底消除虚查询递归。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/spinboxappearance.h:211–213`、`258–259`；`src/animatedwidgets/inputs/internal/spinboxappearance.cpp:133–153`、`615–705`。
+  - **D-072（P2 · 嵌套读取按钮后再改变范围，外层跳过最终复核）**：
+    - **根因**：此前通过递增 `m_stepButtonsEpoch` 判断外层是否过期，当隐藏步进框在 `EnabledChange` 回调中先调用 `stepDownButton()`（触发内层按旧范围完成同步并递增 `m_stepButtonsEpoch`），再调用 `setRange(0, 99)`（值保持 0、不触发 `valueChanged`）时，外层返回发现序号变化直接退出，跳过了最终方向复核，导致缓存的上按钮仍保持禁用。
+    - **修正方案**：
+      1. 移除 `m_stepButtonsEpoch`，改为由最外层 `syncStepButtonStates()` 统一负责有界收敛（`kMaxPasses = 4`），配合两个轻量标志 `m_syncingStepButtons` 与 `m_stepButtonsResyncPending`（由 `StepButtonsSyncGuard` 托管）。
+      2. 嵌套进入的 `stepUpButton()` / `stepDownButton()` / `valueChanged` / `EnabledChange` / `ReadOnlyChange` 统一合并为 `m_stepButtonsResyncPending = true` 返回，不再打断外层收敛循环。
+      3. 单轮内：先查最新方向并按需更新上按钮；若发生上按钮写入则清除待复核标记并立即重查最新方向再决定下按钮；若双按钮均无写入且无待复核请求则直接走轻量快路径返回；若发生下按钮写入或期间出现待复核请求则再次重查最新方向；最后将实时 `liveUp` / `liveDown` 与最新方向逐一核对，一致即退出，不一致则进入下一轮收敛（最多 4 轮），保留 `syncAuxiliaryState()` 与干净绑定显式 `scope->apply()` 路径及 S04/S05 事务语义不变。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/spinboxappearance.h:258–259`；`src/animatedwidgets/inputs/internal/spinboxappearance.cpp:615–705`（`SpinBox` 与 `DoubleSpinBox` 共享同一实现）。
+- **重点静态反例推演（均覆盖 `SpinBox` 与 `DoubleSpinBox`）**：
+  1. **`stepEnabled()` 回调销毁宿主（首查、次查与写后复核）**：`provider()` 销毁宿主后 `ownerGuard` 立即置空，`queryStepButtonStates()` 返回 `false`，外层立刻退出，`~StepButtonsSyncGuard()` 检测到 `!owner` 不写回标志，全程零悬垂访问。
+  2. **`stepEnabled()` 内部读取 `stepUpButton()` / `stepDownButton()`**：获取函数经 `updateStepButtons()` 进入 `syncStepButtonStates()`，命中 `m_syncingStepButtons == true` 后置 `m_stepButtonsResyncPending = true` 立即返回，不递归调用 `stepEnabled()`；外层单轮结束复核匹配后即退出。
+  3. **`EnabledChange` 内先调用 `stepDownButton()` 再 `setRange(0, 99)`（值不变）**：隐藏步进框缓存上按钮 `up` 后收窄为 `0–0` 并 `scope->apply()` → 外层第 0 轮禁用 `up` → 回调内 `stepDownButton()` 合并为待复核请求并返回按钮，随后 `setRange(0, 99)` 生效 → 回调返回外层后 `if (upWrote)` 立即重查 `stepEnabled()` 得到 `(true, false)` → 末尾核对发现 `liveUp (false) != true`，自动进入第 1 轮将 `up` 恢复为启用并匹配退出；直接读取原缓存指针 `up->isEnabled()` 为 `true`。
+  4. **`EnabledChange` 内仅修改 `wrapping`**：外层写后重查 `stepEnabled()` 读取新 `wrapping` 下的双方向状态并在有界轮次内收敛，缓存指针即时一致。
+  5. **`EnabledChange` 内修改数值引发 `valueChanged`**：内层 `valueChanged` 触发的 `syncStepButtonStates()` 合并为待复核请求，外层在写后重查最新方向（`range 0–99, value = 1` → `(true, true)`），依次启用下按钮与上按钮并收敛，不会用旧值覆盖下按钮。
+  6. **隐藏控件缓存按钮指针后显式 `scope->apply()`（无样式差异与无主题路径）**：继续沿用第三轮通过的 `ThemeManager::syncAuxiliaryStates()` / `ThemeBinding::syncAuxiliaryState()` 链路进入 `SpinBoxAppearance::syncAuxiliaryState()` → `syncStepButtonStates()`，不重解析样式、不轮询。
+  7. **结束重入后的正常独立方向同步**：`~StepButtonsSyncGuard()` 在宿主存活时清零 `m_syncingStepButtons` 与 `m_stepButtonsResyncPending`，后续独立的范围、数值、`wrapping`、只读与禁用变更均走轻量正常同步路径。
+- **最小双 Qt 验证结果（本轮最终代码版本）**：
+  - **静态检查**：`git diff --check -- src/animatedwidgets/inputs/internal/spinboxappearance.h src/animatedwidgets/inputs/internal/spinboxappearance.cpp` 零空白/格式错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `spinbox.cpp`、`doublespinbox.cpp`、`spinboxappearance.cpp` 及 `AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`1.49s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `spinbox.cpp`、`doublespinbox.cpp`、`spinboxappearance.cpp` 及 `AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.24s`，`exitCode: 0`）。
+  - **沿用的未失效前序结果**：本轮仅修改内部文件 `spinboxappearance.{h,cpp}`，未修改 `AnimatedWidgetsStyle`、`ThemeManager`、`ThemeBinding`、编辑器插件或测试源码；第一轮双 Qt `tstthemeresolver`（1/1 Passed）、第三轮双 Qt `tstthememanager`（1/1 Passed）及第三轮 `tststage5theme` / 编辑器插件编译结果均持续有效。
+- **待验证边界**：遵循项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试；D-072、D-073 对应的真实运行期事件回调与虚函数覆写路径及独立 `demo/` 构建仍记为待验证。
+
+### S07.2 · 多行输入框与步进数值框完整原生接入（第三轮待复审交付）
+
+- **阶段与状态**：S07.2 · 第三轮待修正（源码起始基线 `e52a7b3`，D-072、D-073 仍开放）。
+- **本轮增量修改范围（8 个源码/头文件 + 2 个文档文件；无新增或删除文件）**：
+  - 主题绑定与管理器：`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`、`include/animatedwidgets/theme/thememanager.h`、`src/animatedwidgets/theme/thememanager.cpp`。
+  - 步进数值框共享外观与控件：`src/animatedwidgets/inputs/internal/spinboxappearance.h`、`src/animatedwidgets/inputs/internal/spinboxappearance.cpp`、`src/animatedwidgets/inputs/spinbox.cpp`、`src/animatedwidgets/inputs/doublespinbox.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-069 与 D-072 逐项修正说明**：
+  - **D-069（P1 · 步进框在确认宿主存活前读取按钮成员）**：
+    - **根因**：`SpinBoxAppearance::setThemeContext()` 在 `m_themeBinding->setExplicitContext(context)` 返回后直接进入 `for (const QPointer<HoverIconButton>& button : {m_upButton, m_downButton})`，范围循环的初始化列表会在循环体首次执行 `resolveValidTarget(activeTarget)` 之前读取已释放的 `SpinBoxAppearance` 成员 `m_upButton` 与 `m_downButton`。
+    - **修正方案**：参照 `MultilineInputAppearance::setThemeContext()`（`src/animatedwidgets/inputs/internal/multilineinputappearance.cpp:730–749`），在 `SpinBoxAppearance::setThemeContext()` 读取按钮成员之前先执行 `if (!resolveValidTarget(activeTarget)) return;` 校验宿主存活、请求序号 `m_contextChangeSerial` 及目标管理器 `targetManager`；校验通过后再将 `m_upButton`、`m_downButton` 复制为局部 `QPointer<HoverIconButton>`，并在每次子按钮传播前保留 `resolveValidTarget(activeTarget)` 复核。同时在 `syncStepButtonsFromStyle()` 与 `handleEvent(QEvent::ParentChange)` 中统一使用局部 `QPointer<HoverIconButton>` 快照，避免跨回调读取裸指针。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/spinboxappearance.cpp:786–827`（主修正）、`392–406`、`678–693`。
+    - **反例推演与验收（覆盖 `SpinBox` 与 `DoubleSpinBox`）**：
+      1. `setExplicitContext(ctxA)` 触发 `PaletteChange` 同步销毁步进框：`resolveValidTarget()` 在第 817 行检测到 `!ownerGuard` 立即返回，不访问任何 `SpinBoxAppearance` 成员。
+      2. 回调销毁目标上下文 A 而保留宿主：`targetManager` 置空，`resolveValidTarget()` 在第 817 行或子按钮传播前返回 `false`，不向步进按钮传递失效指针。
+      3. 回调重入切至上下文 B：内层递增 `m_contextChangeSerial` 并完成宿主及双按钮向 B 的同步，外层在第 817 行或下一次循环前因序号及 `explicitContext()` 不匹配直接返回，不回写 A。
+      4. `upButton->setThemeContext()` 触发回调销毁宿主/上下文或重入切至 B：循环进入 `downButton` 前第 823 行再次复核 `resolveValidTarget()` 并中止传播。
+      5. 传入 `nullptr`：`resolveValidTarget()` 输出 `nullptr` 给双按钮，恢复自动作用域/父节点继承，不固定当前解析上下文。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本受影响目标编译通过 + 完整调用链静态推演。
+    - **尚未验证**：真实 GUI 窗口下在 `PaletteChange` 回调中销毁步进框或切换上下文的运行期验证。
+  - **D-072（P2 · 隐藏控件的缓存按钮和重入后的方向状态仍可能过期）**：
+    - **根因**：
+      1. **缓存按钮指针缺口（场景 A）**：隐藏步进框完成作用域首次同步后，绑定处于干净状态且 `committedHiddenSynced() == true`；随后调用 `setRange(0, 0)`（值不变、无绘制、不触发 `valueChanged`）并调用 `scope->apply()` 时，`ThemeManager::executeApplyScope()` 在无脏绑定、无新批次且已隐藏同步时短路返回，或在有其他脏绑定时仅同步脏绑定；即使步进框绑定进入 `ThemeBinding::syncNow()`，无主题早退或 `StyleDiffV2` 为空时也会跳过 `applyResolvedStyle()`，导致缓存的 `stepUpButton()` 指针仍保持旧的启用状态。
+      2. **同步重入缺口（场景 B）**：`SpinBox::updateStepButtons()` 与 `DoubleSpinBox::updateStepButtons()` 在首次 `setEnabled()` 前预先计算了 `upEnabled` 与 `downEnabled`；若上按钮的 `EnabledChange` 回调恢复 `setRange(0, 99)` 并设置 `value = 1`，`valueChanged` 引发内层 `updateStepButtons()` 将双方向恢复启用，外层返回后仍以过期的 `downEnabled = false` 覆盖下按钮；若 `EnabledChange` 仅修改范围或 `wrapping` 而不触发 `valueChanged`，同样会残留过期方向状态。
+    - **修正方案**：
+      1. **轻量非样式辅助状态同步钩子（覆盖场景 A，零轮询、零定时器、不重解析样式、不破坏事务与队列语义）**：
+         - 在 `IThemeStyleAdapter` 增加默认空实现虚函数 `virtual void syncAuxiliaryState() {}`（其他控件适配器零开销），`ThemeBinding` 提供转发方法 `syncAuxiliaryState()`。
+         - 在 `ThemeBinding::ensureCurrentOutcome()` 干净早退分支、`ThemeBinding::syncNow()` 无主题早退分支（`immediate == true` 时，带存活与 `m_resyncRequested`/`m_mutationCounter` 复查）及 `diff.isEmpty()` 跳过 `applyResolvedStyle()` 的分支中，调用 `m_adapter->syncAuxiliaryState()` 并在返回后复核 `selfGuard && widgetGuard`。
+         - 在 `ThemeManager` 新增受 `QPointer<ThemeManager>` 与 `QPointer<ThemeBinding>` 保护的 `syncAuxiliaryStates()` / `syncSubtreeAuxiliaryState()`：在 `executeApplyScope()` 中收集本上下文内未进入 `affected` 的 `cleanBindings`，当 `explicitApply == true` 时无论走短路返回还是正常提交分支，均对 `cleanBindings` 执行 `syncAuxiliaryStates()`（不改变 `ThemeCommitReport` 计数、不额外排队、不触发重解析）；在 `commitScopeInternal()` 事务内显式 `apply()` 的非待执行短路分支中同步调用 `syncSubtreeAuxiliaryState(scope->rootWidget())`，完整保留 D-048 多作用域去重与 D-055 完成通知契约。
+         - `SpinBoxAppearance::syncAuxiliaryState()` 覆写该钩子，按 `ownerGuard` 依次执行 `syncActiveEditor(false)` 与 `syncStepButtonStates()`。
+      2. **共享重入安全的方向状态同步（覆盖场景 B，统一 `SpinBox` 与 `DoubleSpinBox`）**：
+         - 将 `SpinBoxAppearance::Callbacks::onSyncStepButtons` 替换为 `std::function<QAbstractSpinBox::StepEnabled()> stepEnabledProvider`，由 `SpinBox::Private` 与 `DoubleSpinBox::Private` 统一提供 `[owner] { return owner->stepEnabled(); }`；两控件的 `updateStepButtons()` 统一委托 `d->appearance.syncStepButtonStates()`。
+         - `SpinBoxAppearance::syncStepButtonStates()` 维护单调递增序号 `quint64 m_stepButtonsEpoch = 0;` 与 `QPointer<QAbstractSpinBox> ownerGuard`，并在写入每个按钮前实时重新计算 `m_owner->isEnabled() && !m_owner->isReadOnly() && stepEnabledProvider().testFlag(...)`。
+         - 每次 `setEnabled()` 返回后优先检查 `if (!ownerGuard || m_stepButtonsEpoch != epoch) return;`：若回调销毁控件则立刻退出且不读成员；若回调通过 `valueChanged` / `ReadOnlyChange` / `EnabledChange` 触发内层 `syncStepButtonStates()`，外层立即识别 `m_stepButtonsEpoch != epoch` 并停止过期的剩余写入。
+         - 在有界轮次（`kMaxPasses = 4`）内，若写回后双按钮实时状态仍与最新 `stepEnabled()` 不一致（例如 `EnabledChange` 仅调用 `setRange`/`setWrapping` 而未触发 `valueChanged`），在原调用内自动收敛并在匹配后立即退出。
+    - **关键源码位置**：
+      - `include/animatedwidgets/theme/themebinding.h:122`、`198`；`src/animatedwidgets/theme/themebinding.cpp:765–792`、`853–860`、`978–982`。
+      - `include/animatedwidgets/theme/thememanager.h:225–226`；`src/animatedwidgets/theme/thememanager.cpp:453–476`、`1026–1093`、`1401–1414`。
+      - `src/animatedwidgets/inputs/internal/spinboxappearance.h:42–55`、`174`、`243`；`src/animatedwidgets/inputs/internal/spinboxappearance.cpp:422`、`553`、`593–657`。
+      - `src/animatedwidgets/inputs/spinbox.cpp:17–22`、`628–631`；`src/animatedwidgets/inputs/doublespinbox.cpp:17–22`、`628–631`。
+    - **反例推演与验收（覆盖 `SpinBox` 与 `DoubleSpinBox`）**：
+      1. **场景 A（缓存指针 + 干净隐藏绑定 + 显式 `scope->apply()`）**：隐藏步进框初始范围 `0–99`、值 `0`，首次 `scope->apply()` 后绑定干净；缓存 `auto* up = spinBox.stepUpButton()`（启用），调用 `spinBox.setRange(0, 0)` 后调用 `scope->apply()` → `executeApplyScope()` 在短路分支或正常分支均对 `cleanBindings` 执行 `syncAuxiliaryStates()` → `SpinBoxAppearance::syncAuxiliaryState()` → `syncStepButtonStates()` → `up->setEnabled(false)`；随后无论直接读取缓存 `up->isEnabled()` 还是重新调用 `spinBox.stepUpButton()->isEnabled()` 均返回 `false`。同理验证范围放宽 `setRange(0, 10)`、边界切换 `setWrapping(true)`、只读、禁用及样式无差异脏绑定路径。
+      2. **场景 B（`EnabledChange` 重入恢复范围并改值）**：范围 `0–99`、值 `0` 收窄为 `0–0` 后进入 `syncStepButtonStates()`（`epoch = 1`），`upButton->setEnabled(false)` 的一次性 `EnabledChange` 回调恢复 `setRange(0, 99)` 并设 `value = 1` → `valueChanged` 执行内层 `syncStepButtonStates()`（`epoch = 2`）将上下按钮均设为启用；外层返回后检查 `m_stepButtonsEpoch (2) != epoch (1)` 立即返回，不再以旧 `downEnabled = false` 覆盖下按钮；移除过滤器后后续范围/数值/`wrapping` 变更均正常独立同步。
+      3. **场景 B 扩展（`EnabledChange` 仅改范围/`wrapping` 不触发 `valueChanged`）**：外层在更新下按钮前重新求值 `stepEnabled()`，写后复核发现上按钮与新范围不一致，进入第 2 轮收敛至最新状态并停止；持续振荡时受 `kMaxPasses = 4` 有界保护。
+      4. **D-048 / D-055 兼容性**：辅助同步不入队、不发射信号、不标脏绑定，多作用域共享 `commitCompleted` 直连槽时队列不增长，事务通知契约保持不变。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译及非 GUI 单元测试（`tstthememanager`、`tsticonproperties`）全部通过 + 上述路径静态推演。
+    - **尚未验证**：真实 GUI 窗口下隐藏步进框缓存指针与 `EnabledChange` 过滤器的运行期行为验证。
+- **最小双 Qt 验证结果（本轮最终代码版本）**：
+  - **静态检查**：`git diff --check -- include/ src/ tests/` 零空白/格式错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tstthememanager`（重编 `AnimatedWidgetsWidgets` 受影响目标）、`tsticonproperties`、`tststage4theme`（仅编译）、`tststage5theme`（仅编译，含全部样式编辑器插件与测试插件），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tstthememanager$"` **1/1 Passed**（`0.53s`，`exitCode: 0`）；`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.89s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tstthememanager`（重编 `AnimatedWidgetsWidgets` 受影响目标）、`tsticonproperties`、`tststage4theme`（仅编译）、`tststage5theme`（仅编译，含全部样式编辑器插件与测试插件），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tstthememanager$"` **1/1 Passed**（`0.28s`，`exitCode: 0`）；`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.27s`，`exitCode: 0`）。
+  - **沿用的未失效前序结果**：第一轮双 Qt 的 `tstthemeresolver`（1/1 Passed，本轮未改动 `AnimatedWidgetsStyle` 与 `tstthemeresolver.cpp`，结果持续有效）以及第二轮双 Qt 的 `animatedwidgets-styleeditor`、`animatedwidgets-gallery` 依赖验证结果（本轮所有编辑器插件已随 `tststage5theme` 同步重编通过）。
+- **待验证边界**：遵循项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试；D-069 与 D-072 对应的真实运行期事件回调路径及独立 `demo/` 构建均记为待验证。
+
+### S07.2 · 多行输入框与步进数值框完整原生接入（第二轮待复审交付）
+
+- **阶段与状态**：S07.2 · 第二轮待修正（源码起始基线 `e52a7b3`，D-069、D-072 仍开放）。
+- **本轮增量修改范围（16 个源码/头文件 + 2 个文档文件；保留既有新增文件，无新增或删除文件）**：
+  - 公开头文件：`include/animatedwidgets/inputs/plaintextedit.h`、`include/animatedwidgets/inputs/textedit.h`、`include/animatedwidgets/inputs/textbrowser.h`、`include/animatedwidgets/inputs/spinbox.h`、`include/animatedwidgets/inputs/doublespinbox.h`。
+  - 控件与共享外观实现：`src/animatedwidgets/inputs/lineedit.cpp`、`src/animatedwidgets/inputs/internal/multilineinputappearance.h`、`src/animatedwidgets/inputs/internal/multilineinputappearance.cpp`、`src/animatedwidgets/inputs/plaintextedit.cpp`、`src/animatedwidgets/inputs/textedit.cpp`、`src/animatedwidgets/inputs/textbrowser.cpp`、`src/animatedwidgets/inputs/internal/spinboxappearance.h`、`src/animatedwidgets/inputs/internal/spinboxappearance.cpp`、`src/animatedwidgets/inputs/spinbox.cpp`、`src/animatedwidgets/inputs/doublespinbox.cpp`、`src/animatedwidgets/scrollbars/overlayscrollbar.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-067 至 D-072 逐项修正说明**：
+  - **D-067（P1 · 错误状态刷新后可能向已销毁的控件或以过期状态发信号）**：
+    - **根因**：`MultilineInputAppearance::setHasError()` 与 `SpinBoxAppearance::setHasError()` 在修改 `m_hasError` 后调用 `refreshInputState()`（触发 `InputPaletteSync` → `setPalette()` → 同步 `PaletteChange` 事件），随后无条件返回 `true`，导致外层在宿主已销毁或回调重入回设/多次修改 `hasError` 时仍向失效对象或以过期状态发出 `hasErrorChanged(error)`；`LineEdit::setHasError()` 虽已检查 `selfGuard`，但同样未防护回调回设或嵌套修改引发的过期/重复通知。
+    - **修正方案**：在 `MultilineInputAppearance`、`SpinBoxAppearance` 与 `LineEdit::Private` 中增加单调递增版本计数 `quint64 m_errorEpoch = 0;`。进入 `setHasError(bool error)` 时先判相等返回，再更新 `m_hasError = error`、记录 `epoch = ++m_errorEpoch` 并建立宿主 `QPointer` 守卫；`refreshInputState()` 返回后优先检查 `ownerGuard` 存活（失效时不访问任何成员变量直接返回），仅当 `ownerGuard && m_errorEpoch == epoch && m_hasError == error` 时才由外层发出 `hasErrorChanged(error)`。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/multilineinputappearance.h` / `.cpp:1016–1025`、`src/animatedwidgets/inputs/internal/spinboxappearance.h` / `.cpp:1061–1069`、`src/animatedwidgets/inputs/lineedit.cpp:742–751`，以及 `plaintextedit.cpp:158`、`textedit.cpp:160`、`textbrowser.cpp:157`、`spinbox.cpp:373`、`doublespinbox.cpp:373`。
+    - **反例推演与验收**：
+      1. 正常单次 `setHasError(true)`：`epoch` 匹配且宿主存活，准确发出 1 次 `hasErrorChanged(true)`。
+      2. `PaletteChange` 回调同步销毁宿主：`ownerGuard` 失效，立即返回 `false`、不解引用失效 `this`、不发射信号。
+      3. `PaletteChange` 回调回设 `setHasError(false)`：内层 `epoch+1` 生效并完成最终态 `false` 通知，外层返回发现 `m_errorEpoch != epoch` 直接跳过，不发出过期的 `true` 污染组合输入框。
+      4. 多次嵌套修改（`false -> true -> false -> true`）：仅最后一次生效的变更满足 `m_errorEpoch == epoch`，无过期或重复通知。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + 完整调用链静态推演。
+    - **尚未验证**：真实 GUI 窗口下安装 `PaletteChange` 过滤器销毁宿主或回设 `hasError` 的运行期观测。
+  - **D-068（P1 · 浮动滚动条首次显示时可能访问已释放的轴）**：
+    - **根因**：`OverlayScrollBar::Private::applyAxisVisibility()` 在隐藏轴首次显示前调用 `ThemeBinding::ensureCurrent()`，可能同步触发 `ScrollBar::scrollBarStyleChanged` 直连槽销毁整个 `OverlayScrollBar`（释放 `Private` 及纵横两轴），返回后继续访问 `axis.overlayBar` 且外层 `updateGeometry()` 继续处理另一轴；同时 `ensureCurrent()` 若触发重入 `updateGeometry()`，`setGeometry()` / `show()` 后也可能销毁对象或以旧几何覆盖新布局。
+    - **修正方案**：在 `OverlayScrollBar::Private` 中增加 `quint64 m_geometrySerial = 0;`，`updateGeometry()` 开头捕获 `QPointer<OverlayScrollBar> selfGuard(this)` 与 `serial = ++d->m_geometrySerial`；`applyAxisVisibility()` 接收控制器指针与 `serial`，入口即以栈上 `QPointer<OverlayScrollBar> ownerGuard` 和 `QPointer<ScrollBar> barGuard` 捕获弱引用，在 `ThemeBinding::ensureCurrent()`、`setGeometry()`、`show()` 每次同步事件边界后**优先检查 `ownerGuard` 与 `barGuard` 存活**，再核对 `m_geometrySerial == serial` 与轴归属 `axis.overlayBar.data() == barGuard.data()`；`updateGeometry()` 在纵轴返回后检查 `if (!selfGuard || d->m_geometrySerial != serial) return;` 再处理横轴。
+    - **关键源码位置**：`src/animatedwidgets/scrollbars/overlayscrollbar.cpp:47–65`、`214–247`、`425–430`、`536–541`。
+    - **反例推演与验收**：
+      1. 纵轴首次显示触发 `scrollBarStyleChanged` 销毁 `OverlayScrollBar`：`!ownerGuard` 立即返回，绝不访问已释放 `Private`/`Axis`，外层 `updateGeometry()` 亦因 `!selfGuard` 立即退出，不碰横轴。
+      2. 回调仅删除单轴 `overlayBar` 或触发重入 `updateGeometry()`：`!barGuard` 或 `m_geometrySerial != serial` 立即中止旧几何写回。
+      3. 正常双轴显示：两轴均在首次 `show()` 前完成最新主题同步并按最新几何展示。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + 纵横双轴调用链静态推演。
+    - **尚未验证**：运行期在 `scrollBarStyleChanged` 槽中销毁 `OverlayScrollBar` 的 GUI 场景。
+  - **D-069（P1 · 上下文切换回调后仍向子控件传递旧裸指针）**：
+    - **根因**：`SpinBoxAppearance::setThemeContext()` 与 `MultilineInputAppearance::setThemeContext()` 在 `m_themeBinding->setExplicitContext(context)` 同步触发主题应用及 `PaletteChange` 后，仅检查宿主存活，仍将原 `ThemeContext* context` 裸指针继续传给步进按钮或内嵌/浮动滚动条；若回调销毁原上下文 A 或重入切至上下文 B，子控件会解引用已销毁指针或被重新绑回 A。
+    - **修正方案**：在 `MultilineInputAppearance` 与 `SpinBoxAppearance` 中增加 `quint64 m_contextChangeSerial = 0;`。进入 `setThemeContext(ThemeContext* context)` 时，在首次可能重入的调用前记录 `hadTargetContext = (context != nullptr)`、目标管理器弱引用 `QPointer<ThemeManager> targetManager(context ? &context->themeManager() : nullptr)` 以及请求序号 `serial = ++m_contextChangeSerial`。在宿主 `setExplicitContext()` 返回后以及每个子控件（垂直/水平 `ScrollBar`、`OverlayScrollBar`、上下 `HoverIconButton`）同步前后，均通过 `resolveValidTarget()` 核对：宿主存活、`m_contextChangeSerial == serial`；若为非空请求则要求 `targetManager` 仍存活且 `m_themeBinding->explicitContext() == &targetManager->context()`；若传入 `nullptr` 则要求 `m_themeBinding->explicitContext() == nullptr` 并向子控件显式传入 `nullptr` 以恢复自动继承（不固定当前继承到的上下文）。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/multilineinputappearance.h` / `.cpp:699–749`、`src/animatedwidgets/inputs/internal/spinboxappearance.h` / `.cpp:720–754`。
+    - **反例推演与验收**：
+      1. 切至 A 时回调销毁 A、宿主存活：`targetManager` 随 `ThemeContext::~ThemeContext()` 置空，`resolveValidTarget()` 返回 `false`，停止向子控件传播。
+      2. 切至 A 时回调重入切至 B：内层递增 `m_contextChangeSerial` 并完成宿主及子控件向 B 的同步，外层返回发现序号不匹配直接停止，绝不将子控件绑回 A。
+      3. 子控件同步期间再次切换上下文或销毁目标：进入下一子控件前再次校验 `resolveValidTarget()` 立即停止旧传播。
+      4. 传入 `nullptr` 清除显式上下文后重挂至另一父节点：宿主及子控件 `explicitContext()` 均为 `nullptr`，`ParentChange` 自动沿新父节点作用域链解析上下文。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + 四条路径静态推演。
+    - **尚未验证**：运行期在 `PaletteChange` 中销毁 `ThemeContext` 或嵌套切换上下文的 GUI 场景。
+  - **D-070（P2 · 替换同父级 viewport 时遗漏透明属性与事件监听）**：
+    - **根因**：对已以编辑器为父对象创建的 `QWidget` 调用 `setViewport(v)` 时，`ChildAdded` 已在构造 `v` 时发出（当时 `viewport()` 仍是旧视口），安装新视口不一定会再触发 `ChildAdded`，导致 `MultilineInputAppearance` 遗漏 `attachViewport()`，新视口保留不透明背景且缺失事件过滤器和调色板/滚动条监听转移。
+    - **修正方案**：在 `PlainTextEdit`、`TextEdit`、`TextBrowser` 中覆写 `setupViewport(QWidget* viewport) override`（先调用对应 Qt 基类 `setupViewport(viewport)` 保留原生初始化行为，再通知 `d->m_appearance.handleViewportChanged(viewport)`）；`MultilineInputAppearance::handleViewportChanged()` 解除旧 `m_observedViewport` 监听、为新 viewport 设置透明属性（`setAutoFillBackground(false)`、`WA_OpaquePaintEvent=false`）并安装 `ViewportEventWatcher`，随后在已初始化状态下依次刷新边距、`refreshInputState(true)`（同步新视口调色板与状态）、通知 `OverlayScrollBar::updateGeometry()`（通过新增的 `OverlayScrollBar::Private::syncViewportWatcher()` 同步转移对新 viewport 的事件过滤器）并重绘；保留 `ChildAdded` 兜底检查，且不触碰 `QTextDocument` 富文本格式。
+    - **关键源码位置**：`include/animatedwidgets/inputs/{plaintextedit,textedit,textbrowser}.h`、`src/animatedwidgets/inputs/plaintextedit.cpp:558–562`、`textedit.cpp:560–564`、`textbrowser.cpp:557–561`、`src/animatedwidgets/inputs/internal/multilineinputappearance.cpp:195–232`、`src/animatedwidgets/scrollbars/overlayscrollbar.cpp:203–212`、`428`。
+    - **反例推演与验收**：构造期先走基类默认视口再经 `initialize()` 挂接；运行期无论同父级（`new QWidget(edit)` 后 `setViewport`）、不同父级或连续多次替换，`QAbstractScrollArea::setViewport()` 必然调用虚函数 `setupViewport()`，完整解除旧监听、清透明背景、同步调色板并刷新 `OverlayScrollBar` 监听。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + `setupViewport` / `OverlayScrollBar` 调用链静态推演。
+    - **尚未验证**：真实 GUI 窗口下替换同父级 viewport 后的视觉绘制与滚动行为。
+  - **D-071（P2 · 步进框替换内部编辑器后仍依赖初始化时的缓存）**：
+    - **根因**：`SpinBoxAppearance` 仅在 `initialize()` 缓存一次 `lineEdit()`，当派生控件调用 `QAbstractSpinBox::setLineEdit()` 替换内部编辑器后，旧弱引用失效，新编辑器缺少透明属性、文本边距、调色板及事件过滤器同步。
+    - **修正方案**：`SpinBoxAppearance` 通过 `Callbacks::editorProvider`（`[owner] { return owner->lineEdit(); }`）动态查询宿主当前有效编辑器；`InputPaletteSync` 次级提供器、`currentStyleStates()` 与 `sizeHintWithControls()` 均直接查询 `currentEditor()`；新增 `SpinBoxAppearance::syncActiveEditor(bool refreshAfterAttach)` 负责在编辑器变化时断开旧 `m_editorReturnConnection` 与旧 `m_editorWatcher` 过滤器，为新编辑器一次性安装上下文菜单、无边框/透明属性、过滤器、`returnPressed -> clearFocus` 连接及文本边距，并按需刷新调色板和状态（不重复创建 `ThemeBinding`、不重捕获默认值、不修改业务数值/范围/精度）；同时在 `SpinBox`/`DoubleSpinBox` 提供 `protected void setLineEdit(QLineEdit*)` 同步入口，并在 `handleEvent(ChildAdded/ChildRemoved/ChildPolished/Show/StyleChange/Polish/...)`、`applyResolvedStyle()`、`recomputeLocalResolvedStyle()`、`updateEditorPalette()`、`updateEditorMargins()` 中统一调用 `syncActiveEditor()` 覆盖直接调用与基类调用两种路径。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/spinboxappearance.h:40–55`、`.cpp:210–254`、`390–400`、`531–540`、`560–590`、`include/animatedwidgets/inputs/{spinbox,doublespinbox}.h:193`、`src/animatedwidgets/inputs/{spinbox,doublespinbox}.cpp:545–549`。
+    - **反例推演与验收**：派生整数/浮点步进框无论通过派生类 `setLineEdit()` 还是强转基类 `QAbstractSpinBox::setLineEdit()` 替换带显式调色板的同/异父级编辑器，随后修改文字色、内边距或切换主题均立即作用于新编辑器，无旧连接残留与重复绑定。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + 派生与基类替换调用链静态推演。
+    - **尚未验证**：运行期派生步进框替换内部 `QLineEdit` 后的 GUI 焦点与文本绘制观测。
+  - **D-072（P2 · 隐藏步进框在值不变时可能保留过期的方向状态）**：
+    - **根因**：原步进按钮启用状态仅在 `valueChanged`、`EnabledChange`、`ReadOnlyChange` 与 `paintEvent` 刷新；在隐藏控件上 `value == 0` 时调用 `setRange(0, 0)` 或切换 `wrapping`，因数值未变且未发生绘制，外部调用 `scope->apply()` 或读取 `stepUpButton()->isEnabled()` 会观察到过期的按钮启用状态。
+    - **修正方案**：在 `SpinBoxAppearance::Callbacks` 中增加 `onSyncStepButtons`（`[owner] { owner->updateStepButtons(); }`），并在 `applyResolvedStyle()`、`recomputeLocalResolvedStyle()` 同步完成后调用；在 `SpinBox` 与 `DoubleSpinBox` 的 `stepUpButton()` / `stepDownButton()` 读取入口（带 `QPointer<const Self>` 防护）以及 `event()` 的 `Show`、`EnabledChange`、`ReadOnlyChange`、`LayoutRequest` 分支和 `paintEvent()`（带 `selfGuard` 防护）均调用 `updateStepButtons()`；`updateStepButtons()` 按 `isEnabled() && !isReadOnly() && (stepEnabled() & StepUp/DownEnabled)` 仅在状态实际变化时更新对应按钮（带 `selfGuard` 保护），零轮询、零定时器、不遮蔽 Qt 非虚范围/wrapping setter、不触碰业务数值与范围。
+    - **关键源码位置**：`src/animatedwidgets/inputs/internal/spinboxappearance.cpp:395–398`、`531–534`、`src/animatedwidgets/inputs/{spinbox,doublespinbox}.cpp:515–525`、`560–569`、`573–576`、`628–641`。
+    - **反例推演与验收**：隐藏的 `SpinBox`/`DoubleSpinBox`（`value=0`）在范围收窄 `setRange(0, 0)`、放宽、切换 `wrapping`、切换只读/禁用、显式 `scope->apply()`、读取 `stepUpButton()`/`stepDownButton()` 或 `show()` 时，上下按钮独立启用状态均立即与 `stepEnabled()` 一致，不依赖首次绘制。
+    - **实际验证**：Qt 5.15.2 / Qt 6.8.3 双版本编译通过 + 全入口静态推演。
+    - **尚未验证**：运行期隐藏步进框执行 `setRange(0, 0)` / `setWrapping(true)` / `scope->apply()` 的真实 GUI 行为验证。
+- **最小双 Qt 验证结果（本轮最终代码版本）**：
+  - **静态检查**：`git diff --check -- include/ src/ tests/` 零空白/格式错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `AnimatedWidgetsWidgets` 受影响目标）、`tststage4theme`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.56s`，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过：`tsticonproperties`（重编 `AnimatedWidgetsWidgets` 受影响目标）、`tststage4theme`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.34s`，`exitCode: 0`）。
+  - **沿用的未失效前序结果**：第一轮双 Qt 的 `tstthemeresolver`（1/1 Passed，本轮未改动 `AnimatedWidgetsStyle` 与 `tstthemeresolver.cpp`，结果持续有效）。
+- **待验证边界**：遵循项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试；D-067 至 D-072 对应的真实运行期事件回调路径及独立 `demo/` 构建均记为待验证。
+
+### S07.2 · 多行输入框与步进数值框完整原生接入（第一轮待复审交付）
+
+- **复审状态**：第一轮待修正，见 [D-067 至 D-072](#s072-第一轮结论)。
+
+- **1. 实施起始基线与修改范围**：
+  - 起始基线：`e52a7b3`（`refactor(inputs,style,theme): migrate single-line inputs to native v2 style resolution`）。
+  - 源码与测试变更范围（2 个新增 + 25 个修改，共 27 个文件，无删除文件；不含 2 个文档文件及工作区既有未提交修改）：
+    - 构建配置：`CMakeLists.txt`（注册 `inputpalettesync.h/.cpp`）。
+    - 样式层（`AnimatedWidgetsStyle`，保持零 `Qt::Widgets` 依赖）：`include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`、`include/animatedwidgets/style/inputstyles.h`、`src/animatedwidgets/style/inputstyles.cpp`、`src/animatedwidgets/style/styleresolverv2.cpp`。
+    - 共享调色板同步辅助：`src/animatedwidgets/inputs/internal/inputpalettesync.h`（新增）、`src/animatedwidgets/inputs/internal/inputpalettesync.cpp`（新增）、`src/animatedwidgets/inputs/lineedit.cpp`（切换复用）。
+    - 多行输入框族与滚动条衔接：`src/animatedwidgets/inputs/internal/multilineinputappearance.h/.cpp`、`include/animatedwidgets/inputs/plaintextedit.h`、`src/animatedwidgets/inputs/plaintextedit.cpp`、`include/animatedwidgets/inputs/textedit.h`、`src/animatedwidgets/inputs/textedit.cpp`、`include/animatedwidgets/inputs/textbrowser.h`、`src/animatedwidgets/inputs/textbrowser.cpp`、`src/animatedwidgets/scrollbars/overlayscrollbar.cpp`。
+    - 步进数值框族：`src/animatedwidgets/inputs/internal/spinboxappearance.h/.cpp`、`include/animatedwidgets/inputs/spinbox.h`、`src/animatedwidgets/inputs/spinbox.cpp`、`include/animatedwidgets/inputs/doublespinbox.h`、`src/animatedwidgets/inputs/doublespinbox.cpp`。
+    - 测试：`tests/tstthemeresolver.cpp`、`tests/tsticonproperties.cpp`、`tests/tststage4theme.cpp`。
+    - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **2. 五个控件与新增强类型样式接入矩阵**：
+  - `PlainTextEdit` ↔ 首次公开 `PlainTextEditStyle`（`InputStyleBase<PlainTextEditStyle>`，类型名 `PlainTextEdit`）：完整 V2 `ThemeBinding`、背景 `SurfaceFill`、边框色、`qreal` 边框宽、文字色、圆角、内边距、动画时长、缓动曲线、自动推导、`InputRenderer`、`GlassStyle`、`VisualEffect`、组合状态、单项/状态覆盖清除与恢复、内嵌滚动条联动。
+  - `TextEdit` ↔ 首次公开 `TextEditStyle`（`InputStyleBase<TextEditStyle>`，类型名 `TextEdit`）：同上；状态文字覆盖接口命名为 `setDefaultTextColor(StateSet, QColor)` 避免遮蔽 `QTextEdit::setTextColor(QColor)`，保留富文本格式与浏览器/编辑交互。
+  - `TextBrowser` ↔ 首次公开 `TextBrowserStyle`（`InputStyleBase<TextBrowserStyle>`，类型名 `TextBrowser`）：同 `TextEdit`；天然只读参与 `ReadOnly` / `ReadOnly+Focus` / `ReadOnly+Error+Focus` / `Disabled+ReadOnly` 组合解析，保留超链接与浏览语义。
+  - `SpinBox` ↔ 首次公开 `SpinBoxStyle`（`SpinBoxStyleBase<SpinBoxStyle>`，类型名 `SpinBox`）：新增完整 `ThemeBinding` + `IThemeStyleAdapter`，除输入框公共属性外新增 `iconHint` 与 7 项步进按钮颜色/背景属性（`stepButtonColor` / `stepButtonHoverColor` / `stepButtonPressedColor` / `stepButtonDisabledColor` / `stepButtonHoverBackground` / `stepButtonPressedBackground` / `stepButtonDisabledBackground`，均已在 `StyleResolverV2` 注册为 `ColorOnly` 严格类型校验），通过 `hostManagedProperties` 驱动上下 `HoverIconButton`。
+  - `DoubleSpinBox` ↔ 首次公开 `DoubleSpinBoxStyle`（`SpinBoxStyleBase<DoubleSpinBoxStyle>`，类型名 `DoubleSpinBox`）：同 `SpinBox`，与 `SpinBox` 独立匹配且共享 `InputStyle` 基类规则与默认语义。
+- **3. 默认值、类型链与旧版 `input:multiline` 过渡**：
+  - 多行输入框类型链：`PlainTextEdit -> MultilineInput -> Input`、`TextEdit -> MultilineInput -> Input`、`TextBrowser -> MultilineInput -> Input`。保留内部 `MultilineInput` 节点承接 `LegacyThemeProjection` 对旧版 `input:multiline` 的投影，不新增未约定的公开 `MultilineInputStyle`；V2 具体类型规则可精确覆盖 `MultilineInput` 与 `InputStyle`，同层仍遵守角色优先及添加顺序无关规则。
+  - 步进数值框类型链：`SpinBox -> Input`、`DoubleSpinBox -> Input`；类型链通过构造函数静态传入 `MultilineInputAppearance` / `SpinBoxAppearance`，无构造期虚函数分派风险，每实例仅持有一个 `ThemeBinding`。
+  - 不可变构造默认值独立存储于 `Defaults` 结构体（白色常态背景、`#f5f7fa` 禁用背景、`#c8cdd5`/`#8da3c0`/`#3478f6`/`#e5484d`/`#d5dae0` 边框、`#20242a`/`#9298a2` 文字、`borderWidth=1.0`、`cornerRadius=6`、`contentPadding=10`、`animationDuration=300`、`OutCubic`；步进框另含 `iconHint=false`、`stepButtonColor=#202124`、`stepButtonDisabledColor=#9298a2`、`stepButtonHoverBackground=#e9f1ff`、`stepButtonDisabledBackground=transparent`），永不被主题或用户 setter 污染。
+  - 全部 5 个控件统一复用 `StyleResolverV2::standardInputBindings()`（背景←`backgroundColor`、常态边框←`borderColor`、聚焦边框←`accentColor`、错误边框←`errorColor`、文字←`textColor`、圆角/线宽/时长/缓动←全局）和 `AutoDerivationConfig::forInput()`。
+- **4. 实际 `StateSet` 到绘制的数据流**：
+  - `Theme / ThemeScope / InstanceOverrides -> ThemeBinding -> StyleResolverV2 -> ResolvedStyleV2（不可变按需状态计划）-> currentStyleStates()（采集中性/Hover/Focus/ReadOnly/Error/Disabled 并经 ResolvedStyleV2::normalizeStates 规范化）-> refreshInputState()（查询背景 SurfaceFill、边框色、qreal 活跃线宽 m_activeBorderWidth 与文字目标色，驱动 ValueTransition / InputSurfaceFillState 动画及 InputPaletteSync）-> initLayoutOption()（稳定基础 qreal m_borderWidth）+ initPaintOption()（状态 StateSet、m_activeBorderWidth、动画视觉值）-> InputStylePainter::draw() -> InputRenderer / SurfacePipeline`。
+  - 移除多行输入及步进框内旧五状态槽位与二次颜色推导；不新增组合状态枚举，不枚举状态笛卡尔积；绘制热路径不重建主题与样式树；`qreal borderWidth` 贯穿解析与绘制，仅在整数边距/尺寸处 `qCeil()` 取整。
+- **5. Viewport、Palette、富文本与滚动条处理**：
+  - Viewport：`MultilineInputAppearance::attachViewport()` 跟踪当前 `viewport()`（通过 `QPointer` + `ViewportEventWatcher`），在 `ChildAdded` 检测到 `viewport()` 替换时自动转移透明属性、事件过滤器与调色板同步；`paintViewportBackground()` 仅在不透明纯色且无自定义渲染器/毛玻璃/视觉特效时重填，并以宿主内圆角路径映射到 viewport 坐标执行 `IntersectClip`，避免大圆角漏白、渐变断裂及 Glass/特效重复绘制。
+  - 富文本与 `TextBrowser`：主题文字色仅写入 `QPalette::Text` 作为默认外观，绝不遍历 `QTextDocument` 改写 `QTextCharFormat`，保留 HTML 显式样式、超链接、正文、光标、选区、撤销栈、文档 `modified` 状态与滚动位置。
+  - 内嵌滚动条与 `OverlayScrollBar`：`MultilineInputAppearance` 为内嵌 `ScrollBar` 绑定 `anchorWidget(m_owner)`，在 `setThemeContext()` 与 `ParentChange` 时同步传播上下文与重绑，并在 `syncHiddenScrollBarTheme()` 中调用 `ThemeBinding::ensureCurrent(horizontal, m_owner, true)` 确保 `PlainTextEdit` 隐藏水平滚动条驱动的原生垂直滚动条拿到最新主题；`OverlayScrollBar` 在 `attachAxis()` 为 `overlayBar` 绑定 `anchorWidget(m_area)`、在隐藏转显示前调用 `ThemeBinding::ensureCurrent()`、在 `ParentChange` 时刷新两轴上下文绑定（带 `QPointer` 存活守卫），不误写滚动条用户实例覆盖。
+- **6. SpinBox 原生编辑器与上下步进按钮同步**：
+  - `SpinBoxAppearance::initialize()` 接管原生 `QLineEdit` 编辑器（透明背景、无边框、上下文菜单、`EditorEventWatcher` 监听 `FocusIn/FocusOut/ReadOnlyChange/PaletteChange`）与 `m_upButton`/`m_downButton` 两个 `HoverIconButton`（`setAnchorWidget(m_owner)`、`setThemeContext()` 透传、`ParentChange` 刷新）。
+  - 上下步进按钮启用状态继续完全由 `SpinBox::updateStepButtons()` / `DoubleSpinBox::updateStepButtons()` 按 `isEnabled() && (stepEnabled() & StepUp/DownEnabled)` 维护（并在 `EnabledChange`/`ReadOnlyChange` 同步刷新），主题同步不触碰子按钮 `setEnabled()`；步进按钮与内部编辑器边距均补齐 RTL 对称布局。
+- **7. 宿主管理属性与子控件用户实例覆盖分工**：
+  - 复用 S07.1 D-066 建立的 `ThemeBinding::setHostManagedProperties()`：构造与主题同步期间绝不对步进按钮调用普通主题 setter（原构造期的 `setCornerRadius(3)` 与 `setBackgroundHover("#e9f1ff")` 已迁入 `buildStepButtonManagedProperties()`），完整显式下发 `iconHint`（含 `false`）、`cornerRadius=3`、`animationDuration`、`easingCurve`、常态/交互图标色及常态透明/交互背景色（含显式透明色），彻底阻断外部 `HoverIconButtonStyle` 规则渗入；同时保留用户直接对 `stepUpButton()`/`stepDownButton()` 写入的 `explicitOverrides()` 最高优先级。
+  - 父控件调用 `clearIconHintOverride()` / `clearStepButtonColorsOverride()` / `resetThemeOverrides()` 后立即同步恢复步进按钮至下层主题或默认值。
+- **8. 原有 API 改动及调用方迁移**：
+  - 5 个控件统一将 `borderWidth` 属性及 getter/setter 由 `int` 升级为 `qreal`（延续 S07.1 D-064），新增 `easingCurve`、`resolvedStyle()`、`currentStyleStates()`、`resolved*()`、组合状态覆盖 setter 及全套单字段 `clear*Override()`；`SpinBox` / `DoubleSpinBox` 新增 `styleRole`、`themeContext()` / `setThemeContext()`、`themeBinding()`、`resetThemeOverrides()`、`clearIconHintOverride()`、`clearStepButtonColorsOverride()`。
+  - 同步更新 `tests/tststage4theme.cpp:723–725` 的 `qreal(2.0)` 断言；保留 `tststage4theme` 全部既有测量销毁（LR-03）、Palette 同步及 `input:multiline` 验收逻辑；保留 `InputThemeSync` 供未迁移的 `ComboBox` 继续使用。
+- **9. 共享辅助模块调整及对 S07.1 的影响**：
+  - 提取 `src/animatedwidgets/inputs/internal/inputpalettesync.h/.cpp`，复用 S07.1 第四轮已通过复审的有界同步（`kMaxPalettePasses=4`）+ 有界延迟合并补刷（`kMaxDeferredPalettePasses=2`）+ `QPointer` 存活守卫逻辑，支持 `PrimaryOnly`（`LineEdit`）与 `PrimaryAndSecondary`（多行输入 `owner + dynamic viewport()`、步进框 `owner + lineEdit()`）。
+  - `src/animatedwidgets/inputs/lineedit.cpp` 切换调用 `InputPaletteSync`（`PrimaryOnly`），净精简约 99 行重复代码，完整保持 S07.1 D-062/D-063 既有行为契约。
+- **10. 最小双 Qt 编译及非 GUI 验证结果**：
+  - **静态检查**：`git diff --check` 零空白/格式错误；扫描 `include/animatedwidgets/style/` 与 `src/animatedwidgets/style/` 确认零 `QtWidgets` / `QWidget` / `QApplication` 依赖。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 编译通过（最终代码版本）：`tstthemeresolver`、`tsticonproperties`（含 `AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含 `AnimatedWidgetsPreviewCatalog` 及含 `animatedwidgets-styleeditor-inputs.dll` 在内的全部编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^(tstthemeresolver|tsticonproperties)$"` **2/2 Passed**（`tstthemeresolver` 0.99s、`tsticonproperties` 0.31s，`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 编译通过（最终代码版本）：`tstthemeresolver`、`tsticonproperties`（含 `AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+    - 非 GUI 测试：`ctest -R "^(tstthemeresolver|tsticonproperties)$"` **2/2 Passed**（`tstthemeresolver` 1.65s、`tsticonproperties` 0.34s，`exitCode: 0`）。
+- **11. 尚未验证事项与后续阶段衔接**：
+  - 按项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试；多行输入真实滚动/viewport 替换/富文本编辑/内嵌滚动条交互、`SpinBox` 键盘滚轮自动重复/步进按钮真实点击与 RTL 像素呈现、以及独立 `demo/` 构建均记为待验证。
+  - `CompositePlainTextEdit` / `CompositeSpinBox` / `CompositeDoubleSpinBox` 的外框主题绑定与非锁定编辑器同步通道留待 **S07.3** 实施；`ScrollBarStyle` 原位重构为 `ScrollBarAppearance` 与完整滚动条新公开样式留待 **S08** 实施。
 
 ### S07.1 · 单行输入框族完整原生接入（第四轮待复审交付）
 

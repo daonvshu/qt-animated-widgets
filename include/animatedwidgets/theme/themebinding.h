@@ -119,6 +119,8 @@ public:
     }
     virtual void refreshGlassBackdrop() {
     }
+    virtual void syncAuxiliaryState() {
+    }
 };
 
 // Tracks a single widget's V2 style spec, ancestor ThemeScope chain, instance overrides, and sync state.
@@ -193,6 +195,7 @@ public:
     void refreshContextBinding();
     void handleContextDestroyed(ThemeContext* dyingContext);
     void scheduleDeferredGlassRefresh();
+    void syncAuxiliaryState();
 
     // Synchronously brings this widget up to date (used before sizeHint/show/popup positioning).
     static ThemeBinding* find(QWidget* widget);

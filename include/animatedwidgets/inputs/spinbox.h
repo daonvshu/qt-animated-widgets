@@ -2,8 +2,10 @@
 
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
+#include <QEasingCurve>
 #include <QIcon>
 #include <QScopedPointer>
 #include <QSharedPointer>
@@ -12,11 +14,15 @@
 
 namespace animatedwidgets {
 
-class SurfaceEffects;
 class HoverIconButton;
+class SurfaceEffects;
+class ThemeBinding;
+class ThemeContext;
+struct ResolvedStyleV2;
 
 class SpinBox : public QSpinBox {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool hasError READ hasError WRITE setHasError NOTIFY hasErrorChanged)
     Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
     Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
@@ -30,11 +36,12 @@ class SpinBox : public QSpinBox {
     Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
     Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
     Q_PROPERTY(QColor disabledTextColor READ disabledTextColor WRITE setDisabledTextColor)
-    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
     Q_PROPERTY(QSize stepButtonSize READ stepButtonSize WRITE setStepButtonSize)
     Q_PROPERTY(int stepButtonSpacing READ stepButtonSpacing WRITE setStepButtonSpacing)
     Q_PROPERTY(int stepButtonRightMargin READ stepButtonRightMargin WRITE setStepButtonRightMargin)
@@ -61,6 +68,36 @@ public:
     void setInputRenderer(const RendererPtr& renderer);
     RendererPtr inputRenderer() const;
     void resetInputRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedTextColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setTextColor(StateSet states, const QColor& color);
+
+    void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearTextOverride(StateSet states = {});
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
+    void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
+    void clearRendererOverride();
+    void clearIconHintOverride();
+    void clearStepButtonColorsOverride();
 
     bool hasError() const;
     void setHasError(bool error);
@@ -99,8 +136,8 @@ public:
     void setTextColor(const QColor& color);
     QColor disabledTextColor() const;
     void setDisabledTextColor(const QColor& color);
-    int borderWidth() const;
-    void setBorderWidth(int width);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
     int cornerRadius() const;
@@ -108,6 +145,9 @@ public:
     int contentPadding() const;
     void setContentPadding(int padding);
     int animationDuration() const;
+    void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
 
     QSize stepButtonSize() const;
     void setStepButtonSize(const QSize& size);
@@ -141,7 +181,6 @@ public:
     void setStepButtonBackgroundDisabled(const QColor& color);
     HoverIconButton* stepUpButton() const;
     HoverIconButton* stepDownButton() const;
-    void setAnimationDuration(int duration);
 
     SurfaceEffects* effects() const;
     QSize sizeHint() const override;
@@ -151,6 +190,7 @@ signals:
     void hasErrorChanged(bool error);
 
 protected:
+    void setLineEdit(QLineEdit* edit);
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     // Call the base implementation first. Both measurement and painting use these layout inputs.

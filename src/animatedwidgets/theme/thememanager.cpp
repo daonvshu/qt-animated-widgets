@@ -450,6 +450,31 @@ void ThemeManager::syncInheritScopeStyleSheets() {
     ThemeScope::syncNativeStyleSheetsForContext(&m_context);
 }
 
+void ThemeManager::syncAuxiliaryStates(const QVector<QPointer<ThemeBinding>>& bindings) {
+    QPointer<ThemeManager> selfGuard(this);
+    for (const QPointer<ThemeBinding>& binding : bindings) {
+        if (!selfGuard || m_destroying)
+            return;
+        if (!binding || binding->context() != &m_context)
+            continue;
+        binding->syncAuxiliaryState();
+    }
+}
+
+void ThemeManager::syncSubtreeAuxiliaryState(QWidget* root) {
+    if (!root || m_destroying)
+        return;
+
+    const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(root);
+    QVector<QPointer<ThemeBinding>> guarded;
+    guarded.reserve(subtreeBindings.size());
+    for (ThemeBinding* binding : subtreeBindings) {
+        if (binding && binding->context() == &m_context)
+            guarded.append(binding);
+    }
+    syncAuxiliaryStates(guarded);
+}
+
 ThemeCommitReport ThemeManager::setTheme(const Theme& theme) {
     if (!isGuiThread())
         return makeOffThreadReport(QStringLiteral("setTheme"), theme.name());
@@ -1001,7 +1026,10 @@ ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& requ
     QPointer<QWidget> rootGuard(scope->rootWidget());
     const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(rootGuard);
     QVector<QPointer<ThemeBinding>> affected;
+    QVector<QPointer<ThemeBinding>> cleanBindings;
     affected.reserve(subtreeBindings.size());
+    if (explicitApply)
+        cleanBindings.reserve(subtreeBindings.size());
     for (ThemeBinding* binding : subtreeBindings) {
         if (!binding)
             continue;
@@ -1011,24 +1039,37 @@ ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& requ
         if (binding->isDirty() || (explicitApply && binding->isFailedForCurrentTarget())) {
             binding->clearFailureState();
             affected.append(binding);
+        } else if (explicitApply) {
+            cleanBindings.append(binding);
         }
     }
 
     const bool hasNewBatch = (scope->revision() != scope->committedRevision());
     const bool needsHiddenUpgrade = (explicitApply && !scope->committedHiddenSynced());
     if (affected.isEmpty() && !hasNewBatch && !needsHiddenUpgrade) {
-        ScopeAttemptRecord attempt;
-        attempt.scope = scope;
-        attempt.scopeRevision = targetRevision;
-        attempt.globalRevision = m_revision;
-        attempt.rendererRegistryRevision = rendererRev;
-        attempt.effectRegistryRevision = schemaRev;
-        attempt.explicitApply = explicitApply || scope->committedHiddenSynced();
-        m_attemptedScopesInTransaction.insert(scope.data(), std::move(attempt));
+        if (explicitApply && !cleanBindings.isEmpty()) {
+            syncAuxiliaryStates(cleanBindings);
+            if (!selfGuard || m_destroying)
+                return report;
+        }
+
+        if (scope && !scope->isDetached() && scope->context() == &m_context) {
+            ScopeAttemptRecord attempt;
+            attempt.scope = scope;
+            attempt.scopeRevision = targetRevision;
+            attempt.globalRevision = m_revision;
+            attempt.rendererRegistryRevision = rendererRev;
+            attempt.effectRegistryRevision = schemaRev;
+            attempt.explicitApply = explicitApply || scope->committedHiddenSynced();
+            m_attemptedScopesInTransaction.insert(scope.data(), std::move(attempt));
+
+            if (const ThemeSnapshotPtr effective = scope->effectiveThemeSnapshot();
+                effective && effective->isValid()) {
+                report.themeName = effective->name();
+            }
+        }
 
         report.shortCircuited = true;
-        if (const ThemeSnapshotPtr effective = scope->effectiveThemeSnapshot(); effective && effective->isValid())
-            report.themeName = effective->name();
         return finishWithoutApply(std::move(report));
     }
 
@@ -1042,6 +1083,12 @@ ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& requ
             return report;
     } else {
         report.shortCircuited = true;
+    }
+
+    if (explicitApply && !cleanBindings.isEmpty()) {
+        syncAuxiliaryStates(cleanBindings);
+        if (!selfGuard || m_destroying)
+            return report;
     }
 
     if (const ThemeSnapshotPtr effective = scope ? scope->effectiveThemeSnapshot() : ThemeSnapshotPtr{};
@@ -1351,6 +1398,8 @@ ThemeCommitReport ThemeManager::commitScopeInternal(const ScopeCommitRequest& re
                         shortCircuit.failedCount = attempted.failedCount;
                         shortCircuit.revision = m_revision;
                         shortCircuit.themeName = targetName;
+                        if (explicitApply && !attempted.validationFailed)
+                            syncSubtreeAuxiliaryState(scope->rootWidget());
                         return shortCircuit;
                     }
                 } else if (!scope->hasPendingWorkFor(&m_context, explicitApply)) {
@@ -1359,6 +1408,8 @@ ThemeCommitReport ThemeManager::commitScopeInternal(const ScopeCommitRequest& re
                     shortCircuit.shortCircuited = true;
                     shortCircuit.revision = m_revision;
                     shortCircuit.themeName = targetName;
+                    if (explicitApply)
+                        syncSubtreeAuxiliaryState(scope->rootWidget());
                     return shortCircuit;
                 }
             }

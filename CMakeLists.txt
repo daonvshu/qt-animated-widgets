@@ -329,6 +329,8 @@ set(animatedwidgets_inputs_sources
     include/animatedwidgets/inputs/textedit.h
     src/animatedwidgets/inputs/textedit.cpp
 
+    src/animatedwidgets/inputs/internal/inputpalettesync.cpp
+    src/animatedwidgets/inputs/internal/inputpalettesync.h
     src/animatedwidgets/inputs/internal/inputstylepainter.cpp
     src/animatedwidgets/inputs/internal/inputstylepainter.h
     src/animatedwidgets/inputs/internal/inputthemesync.cpp

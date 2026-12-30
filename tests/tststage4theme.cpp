@@ -720,9 +720,9 @@ void TstStage4Theme::lineEditAndMultilineInputsThemeAndPalette() {
     QCOMPARE(textBrowser.cornerRadius(), 15);
 
     QCOMPARE(lineEdit.borderWidth(), qreal(2.0));
-    QCOMPARE(plainEdit.borderWidth(), 2);
-    QCOMPARE(textEdit.borderWidth(), 2);
-    QCOMPARE(textBrowser.borderWidth(), 2);
+    QCOMPARE(plainEdit.borderWidth(), qreal(2.0));
+    QCOMPARE(textEdit.borderWidth(), qreal(2.0));
+    QCOMPARE(textBrowser.borderWidth(), qreal(2.0));
 
     // QPalette text colors synchronized across single-line and multiline inputs + viewports.
     QCOMPARE(lineEdit.palette().color(QPalette::Active, QPalette::Text), QColor(QStringLiteral("#111827")));

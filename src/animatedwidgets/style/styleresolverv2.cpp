@@ -88,7 +88,14 @@ public:
             || name == StylePropertyNames::trailingIconHoverBackground()
             || name == StylePropertyNames::trailingIconPressedBackground()
             || name == StylePropertyNames::trailingIconDisabledBackground()
-            || name == StylePropertyNames::highlightColor()) {
+            || name == StylePropertyNames::highlightColor()
+            || name == StylePropertyNames::stepButtonColor()
+            || name == StylePropertyNames::stepButtonHoverColor()
+            || name == StylePropertyNames::stepButtonPressedColor()
+            || name == StylePropertyNames::stepButtonDisabledColor()
+            || name == StylePropertyNames::stepButtonHoverBackground()
+            || name == StylePropertyNames::stepButtonPressedBackground()
+            || name == StylePropertyNames::stepButtonDisabledBackground()) {
             return BuiltInPropertyKind::ColorOnly;
         }
         if (name == StylePropertyNames::hoverIntensity()

@@ -690,7 +690,7 @@ Value: #123XYZ
 
 ## 变更设计与分阶段实施计划
 
-当前阶段为 S07.2（待开始）。按编号顺序交付，每次只领取一个阶段。各阶段以本节的范围、本文对应设计条款和下方行为验收场景为准。问题编号沿用[样式系统审查记录](style_system_review.md)。
+当前阶段为 S07.3（待开始）。按编号顺序交付，每次只领取一个阶段。各阶段以本节的范围、本文对应设计条款和下方行为验收场景为准。问题编号沿用[样式系统审查记录](style_system_review.md)。
 
 ### 推进与复审
 
@@ -703,7 +703,7 @@ Value: #123XYZ
 | S04 | 主题注册、发布与上下文隔离 | 已通过 | D-001、D-012、[D-041 至 D-047 第三轮结论](style_system_review.md#s04-第三轮结论) |
 | S05 | 作用域、绑定与刷新 | 已通过 | D-003、D-005、D-008、[D-048 至 D-055 第四轮结论](style_system_review.md#s05-第四轮结论) |
 | S06 | 按钮族完整接入 | 已通过 | D-002、D-003、D-006、D-007、D-010、[D-056 至 D-061 第三轮结论](style_system_review.md#s06-第三轮结论) |
-| S07 | 输入、选择、弹出及容器控件 | 实施中（S07.2 待开始） | S00 能力清单、[S07.1 第四轮结论](style_system_review.md#s071-第四轮结论) |
+| S07 | 输入、选择、弹出及容器控件 | 实施中（S07.3 待开始） | S00 能力清单、[S07.2 第五轮结论](style_system_review.md#s072-第五轮结论) |
 | S08 | 其余控件与内置预设 | 待开始 | S00 能力清单、D-004 |
 | S09 | 自定义控件、特效和渲染器 | 待开始 | D-011 |
 | S10 | JSON V2、文件与批量读写 | 待开始 | D-009、D-011、D-013 |
@@ -715,7 +715,7 @@ Value: #123XYZ
 | 子阶段 | 交付内容 | 状态 | 复审依据 |
 | --- | --- | --- | --- |
 | S07.1 | 单行输入框（`LineEdit`、`IconLineEdit`、`PasswordLineEdit`、`SearchLineEdit`）与 `InputStyle` / `LineEditStyle` / `IconLineEditStyle` / `PasswordLineEditStyle` / `SearchLineEditStyle` | 已通过 | [D-062 至 D-066 第四轮结论](style_system_review.md#s071-第四轮结论) |
-| S07.2 | 多行输入框及步进数值框（`PlainTextEdit`、`TextEdit`、`TextBrowser`、`SpinBox`、`DoubleSpinBox`） | 待开始 | S00 能力清单 |
+| S07.2 | 多行输入框及步进数值框（`PlainTextEdit`、`TextEdit`、`TextBrowser`、`SpinBox`、`DoubleSpinBox`） | 已通过 | [第五轮结论及非阻塞项 D-074](style_system_review.md#s072-第五轮结论) |
 | S07.3 | 组合输入框（`CompositeInputBase`、`CompositeLineEdit`、`CompositePlainTextEdit`、`CompositeSpinBox`、`CompositeDoubleSpinBox`） | 待开始 | S00 能力清单 |
 | S07.4 | 勾选与单选（`CheckBox`、`RadioButton`） | 待开始 | S00 能力清单 |
 | S07.5 | 阴影与卡片容器（`ShadowWidget`、`CardBox`） | 待开始 | S00 能力清单 |
