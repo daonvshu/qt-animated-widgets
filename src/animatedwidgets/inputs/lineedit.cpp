@@ -4,7 +4,7 @@
 #include "animatedwidgets/effects/surfacepipeline.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/inputthemesync.h"
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
 #include "animatedwidgets/theme/rendererregistry.h"
@@ -59,7 +59,7 @@ struct LineEdit::Private : public IThemeStyleAdapter {
             m_effects->refreshGlassBackdrop();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
+    ThemeWidgetDefaults captureThemeDefaults() const override {
         InputThemeDefaultsInput input;
         input.backgroundFill = &m_backgroundFill;
         input.normalBorderColor = m_normalBorderColor;
@@ -76,22 +76,19 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         return InputThemeSync::captureDefaults(input);
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
-                                          bool immediate, bool forceFullSync,
-                                          bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        const ThemeApplyContext applyCtx{
-            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-        };
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
+        const ThemeApplyContext applyCtx{target, diff, options, errorOut};
         bool rendererUpdated = false;
         RendererPtr nextRenderer = m_renderer;
-        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind || applyCtx.diff.renderer.has_value()) {
-            if (applyCtx.target.renderer.isDefault()) {
+        if (applyCtx.forceFullSync() || applyCtx.forceRendererRebind() || applyCtx.diff.rendererChanged) {
+            const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+            if (ref.isNone()) {
                 nextRenderer.reset();
                 rendererUpdated = true;
-            } else if (applyCtx.target.renderer.runtimeIdentity != 0) {
+            } else if (ref.isRuntimeHandle()) {
                 if (m_explicitRenderer
-                    && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == applyCtx.target.renderer.runtimeIdentity) {
+                    && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == ref.runtimeIdentity()) {
                     nextRenderer = m_explicitRenderer;
                     rendererUpdated = true;
                 } else {
@@ -103,8 +100,7 @@ struct LineEdit::Private : public IThemeStyleAdapter {
                 ThemeContext* ctx = m_themeBinding ? m_themeBinding->context() : &ThemeContext::defaultContext();
                 QPointer<LineEdit> ownerGuard(m_owner);
                 bool ok = false;
-                const RendererPtr created = ctx->rendererRegistry().createInputRenderer(
-                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                const RendererPtr created = ctx->rendererRegistry().createInputRenderer(ref, &ok, applyCtx.errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -115,11 +111,11 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         }
 
         const bool shouldSyncEffects =
-            applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+            applyCtx.forceFullSync() || applyCtx.forceEffectsRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects);
         PipelineEffectSync::EffectSyncPlan effectPlan;
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                               &effectPlan, applyCtx.errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -151,8 +147,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
             };
             InputThemeSync::applySurfaceFields(applyCtx, stateRefs, changes);
 
-            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync())) {
                     changes.visualChanged = true;
                     changes.glassChanged = true;
                 }
@@ -178,7 +174,7 @@ struct LineEdit::Private : public IThemeStyleAdapter {
             m_owner->updateGeometry();
         }
         if (changes.stateRefreshNeeded)
-            m_owner->refreshInputState(applyCtx.immediate || !m_owner->isVisible() || m_animationDuration == 0);
+            m_owner->refreshInputState(applyCtx.immediate() || !m_owner->isVisible() || m_animationDuration == 0);
         if (changes.glassChanged) {
             m_owner->onThemeGlassChanged();
             if (!ownerGuard)
@@ -236,7 +232,8 @@ LineEdit::LineEdit(QWidget* parent)
     d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     updateTextPalette();
     refreshInputState(true);
-    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("input"), QStringLiteral("line")), d.data());
+    d->m_themeBinding = new ThemeBinding(
+        this, InputThemeSync::buildWidgetSpec({QStringLiteral("LineEdit"), QStringLiteral("Input")}), d.data());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -251,13 +248,11 @@ void LineEdit::setInputRenderer(const RendererPtr& renderer) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_explicitRenderer = renderer;
         d->m_themeBinding->editExplicitOverrides(
-            [&renderer](StyleRulePatch& patch) {
-                if (renderer) {
-                    patch.setRenderer(
-                        RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
-                } else {
-                    patch.setRenderer(RendererSpec::defaultRenderer());
-                }
+            [&renderer](WidgetStyleData& overrides) {
+                if (renderer)
+                    overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                else
+                    overrides.setRenderer(RendererRef::none());
             },
             false);
     }
@@ -308,8 +303,9 @@ void LineEdit::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+            || !d->m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -325,21 +321,21 @@ void LineEdit::resetThemeOverrides() {
 void LineEdit::clearCornerRadiusOverride() {
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); }, true);
     }
 }
 
 void LineEdit::clearBorderWidthOverride() {
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); }, true);
     }
 }
 
 void LineEdit::clearAnimationDurationOverride() {
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().animationDuration = StylePatchValue<int>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); }, true);
     }
 }
 
@@ -347,7 +343,7 @@ void LineEdit::clearRendererOverride() {
     d->m_explicitRenderer.reset();
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.renderer() = PatchValue<RendererSpec>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearRenderer(); }, true);
     }
 }
 
@@ -374,7 +370,8 @@ QColor LineEdit::borderNormal() const {
 void LineEdit::setBorderNormal(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.normal = color; }, false);
+            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::borderColor(), color); },
+            false);
     }
     d->m_normalBorderColor = color;
     refreshInputState();
@@ -387,7 +384,10 @@ QColor LineEdit::borderHover() const {
 void LineEdit::setBorderHover(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.hover = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     d->m_hoverBorderColor = color;
     refreshInputState();
@@ -400,7 +400,10 @@ QColor LineEdit::borderFocus() const {
 void LineEdit::setBorderFocus(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.pressed = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     d->m_focusBorderColor = color;
     refreshInputState();
@@ -413,7 +416,10 @@ QColor LineEdit::borderError() const {
 void LineEdit::setBorderError(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.checked = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     d->m_errorBorderColor = color;
     refreshInputState();
@@ -426,7 +432,10 @@ QColor LineEdit::borderDisabled() const {
 void LineEdit::setBorderDisabled(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.disabled = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     d->m_disabledBorderColor = color;
     refreshInputState();
@@ -450,7 +459,10 @@ void LineEdit::setBackgroundNormal(const QColor& color) {
 void LineEdit::setBackgroundNormal(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.normal = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
         refreshInputState();
@@ -474,7 +486,11 @@ void LineEdit::setBackgroundHover(const QColor& color) {
 void LineEdit::setBackgroundHover(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.hover = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
         refreshInputState();
@@ -498,7 +514,11 @@ void LineEdit::setBackgroundFocus(const QColor& color) {
 void LineEdit::setBackgroundFocus(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.pressed = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
         refreshInputState();
@@ -522,7 +542,11 @@ void LineEdit::setBackgroundError(const QColor& color) {
 void LineEdit::setBackgroundError(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.checked = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
         refreshInputState();
@@ -546,7 +570,11 @@ void LineEdit::setBackgroundDisabled(const QColor& color) {
 void LineEdit::setBackgroundDisabled(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.disabled = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
         refreshInputState();
@@ -559,7 +587,8 @@ QColor LineEdit::textColor() const {
 void LineEdit::setTextColor(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.normal = color; }, false);
+            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::textColor(), color); },
+            false);
     }
     d->m_textColor = color;
     updateTextPalette();
@@ -572,7 +601,10 @@ QColor LineEdit::disabledTextColor() const {
 void LineEdit::setDisabledTextColor(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.disabled = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     d->m_disabledTextColor = color;
     updateTextPalette();
@@ -586,7 +618,10 @@ void LineEdit::setBorderWidth(int width) {
     const int clamped = qMax(0, width);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().borderWidth = qreal(clamped); }, false);
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(clamped));
+            },
+            false);
     }
     d->m_borderWidth = clamped;
     updateContentMargins();
@@ -615,7 +650,8 @@ void LineEdit::setCornerRadius(int radius) {
     const int clamped = qMax(0, radius);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().cornerRadius = clamped; }, false);
+            [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::cornerRadius(), clamped); },
+            false);
     }
     d->m_cornerRadius = clamped;
     updateContentMargins();
@@ -657,7 +693,10 @@ void LineEdit::setAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().animationDuration = clamped; }, false);
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::animationDuration(), clamped);
+            },
+            false);
     }
     d->m_animationDuration = clamped;
     d->m_borderTransition.setDuration(d->m_animationDuration);

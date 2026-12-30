@@ -15,7 +15,7 @@
 #include "animatedwidgets/popups/popupmenurowtype.h"
 #include "animatedwidgets/scrollbars/overlayscrollbar.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/paintutils.h"
@@ -303,37 +303,43 @@ void PopupMenu::setPopupStyle(PopupMenuStyle* style) {
             d->m_styleObjectPopupFields = nextObjectFields;
 
             const bool syncNow = binding->hasAppliedStyle();
-            const ThemeBinding::SyncOutcome outcome = binding->editExplicitOverrides(
-                [snapshot, staleFields, applyFields](StyleRulePatch& patch) {
-                    if (staleFields & Private::PopupFieldBackground)
-                        patch.surface().background.normal = StylePatchValue<SurfaceFill>::inherit();
-                    if (staleFields & Private::PopupFieldBorder)
-                        patch.surface().border.normal = StylePatchValue<QColor>::inherit();
-                    if (staleFields & Private::PopupFieldBorderWidth)
-                        patch.surface().borderWidth = StylePatchValue<qreal>::inherit();
-                    if (staleFields & Private::PopupFieldCornerRadius)
-                        patch.surface().cornerRadius = StylePatchValue<int>::inherit();
+            binding->editExplicitShadowOverrides(
+                [snapshot, staleFields, applyFields](ShadowFieldOverrides& shadow) {
                     if (staleFields & Private::PopupFieldShadowVis)
-                        patch.shadow().visible = StylePatchValue<bool>::inherit();
+                        shadow.visible.reset();
                     if (staleFields & Private::PopupFieldShadowColor)
-                        patch.shadow().color = StylePatchValue<QColor>::inherit();
+                        shadow.color.reset();
                     if (staleFields & Private::PopupFieldShadowRadius)
-                        patch.shadow().radius = StylePatchValue<int>::inherit();
+                        shadow.blurRadius.reset();
+
+                    if (applyFields & Private::PopupFieldShadowVis)
+                        shadow.visible = snapshot.shadowVisible;
+                    if (applyFields & Private::PopupFieldShadowColor)
+                        shadow.color = snapshot.shadowColor;
+                    if (applyFields & Private::PopupFieldShadowRadius)
+                        shadow.blurRadius = qreal(qMax(0, snapshot.shadowRadius));
+                },
+                false);
+            const ThemeBinding::SyncOutcome outcome = binding->editExplicitOverrides(
+                [snapshot, staleFields, applyFields](WidgetStyleData& overrides) {
+                    if (staleFields & Private::PopupFieldBackground)
+                        overrides.clearProperty(StylePropertyNames::backgroundColor());
+                    if (staleFields & Private::PopupFieldBorder)
+                        overrides.clearProperty(StylePropertyNames::borderColor());
+                    if (staleFields & Private::PopupFieldBorderWidth)
+                        overrides.clearProperty(StylePropertyNames::borderWidth());
+                    if (staleFields & Private::PopupFieldCornerRadius)
+                        overrides.clearProperty(StylePropertyNames::cornerRadius());
 
                     if (applyFields & Private::PopupFieldBackground)
-                        patch.surface().background.normal = snapshot.resolvedBackgroundFill();
+                        overrides.setProperty(StylePropertyNames::backgroundColor(),
+                                              QVariant::fromValue(snapshot.resolvedBackgroundFill()));
                     if (applyFields & Private::PopupFieldBorder)
-                        patch.surface().border.normal = snapshot.popupBorder;
+                        overrides.setProperty(StylePropertyNames::borderColor(), snapshot.popupBorder);
                     if (applyFields & Private::PopupFieldBorderWidth)
-                        patch.surface().borderWidth = qreal(qMax(0, snapshot.popupBorderWidth));
+                        overrides.setProperty(StylePropertyNames::borderWidth(), qreal(qMax(0, snapshot.popupBorderWidth)));
                     if (applyFields & Private::PopupFieldCornerRadius)
-                        patch.surface().cornerRadius = qMax(0, snapshot.popupCornerRadius);
-                    if (applyFields & Private::PopupFieldShadowVis)
-                        patch.shadow().visible = snapshot.shadowVisible;
-                    if (applyFields & Private::PopupFieldShadowColor)
-                        patch.shadow().color = snapshot.shadowColor;
-                    if (applyFields & Private::PopupFieldShadowRadius)
-                        patch.shadow().radius = qMax(0, snapshot.shadowRadius);
+                        overrides.setProperty(StylePropertyNames::cornerRadius(), qMax(0, snapshot.popupCornerRadius));
                 },
                 syncNow);
             if (outcome == ThemeBinding::SyncOutcome::Destroyed)
@@ -400,36 +406,45 @@ void PopupMenu::setListStyle(PopupMenuListStyle* style) {
 
             const bool syncNow = binding->hasAppliedStyle();
             const ThemeBinding::SyncOutcome outcome = binding->editExplicitOverrides(
-                [snapshot, staleFields, applyFields](StyleRulePatch& patch) {
+                [snapshot, staleFields, applyFields](WidgetStyleData& overrides) {
                     if (staleFields & Private::ListFieldHoverBg)
-                        patch.surface().background.hover = StylePatchValue<SurfaceFill>::inherit();
+                        overrides.clearStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor());
                     if (staleFields & Private::ListFieldSelectedBg)
-                        patch.surface().background.checked = StylePatchValue<SurfaceFill>::inherit();
+                        overrides.clearStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor());
                     if (staleFields & Private::ListFieldItemText)
-                        patch.surface().content.normal = StylePatchValue<QColor>::inherit();
+                        overrides.clearProperty(StylePropertyNames::textColor());
                     if (staleFields & Private::ListFieldHoverText)
-                        patch.surface().content.hover = StylePatchValue<QColor>::inherit();
+                        overrides.clearStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor());
                     if (staleFields & Private::ListFieldSelectedText)
-                        patch.surface().content.checked = StylePatchValue<QColor>::inherit();
+                        overrides.clearStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor());
                     if (staleFields & Private::ListFieldDisabledText)
-                        patch.surface().content.disabled = StylePatchValue<QColor>::inherit();
+                        overrides.clearStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor());
 
                     if (applyFields & Private::ListFieldHoverBg) {
-                        patch.surface().background.hover = snapshot.itemHoverBackground.isValid()
+                        const SurfaceFill fill = snapshot.itemHoverBackground.isValid()
                             ? SurfaceFill::solid(snapshot.itemHoverBackground) : SurfaceFill::none();
+                        overrides.setStateProperty(StateSet(StyleState::Hover),
+                                                   StylePropertyNames::backgroundColor(),
+                                                   QVariant::fromValue(fill));
                     }
                     if (applyFields & Private::ListFieldSelectedBg) {
-                        patch.surface().background.checked = snapshot.itemSelectedBackground.isValid()
+                        const SurfaceFill fill = snapshot.itemSelectedBackground.isValid()
                             ? SurfaceFill::solid(snapshot.itemSelectedBackground) : SurfaceFill::none();
+                        overrides.setStateProperty(StateSet(StyleState::Checked),
+                                                   StylePropertyNames::backgroundColor(),
+                                                   QVariant::fromValue(fill));
                     }
                     if (applyFields & Private::ListFieldItemText)
-                        patch.surface().content.normal = snapshot.itemText;
+                        overrides.setProperty(StylePropertyNames::textColor(), snapshot.itemText);
                     if (applyFields & Private::ListFieldHoverText)
-                        patch.surface().content.hover = snapshot.itemHoverText;
+                        overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(),
+                                                   snapshot.itemHoverText);
                     if (applyFields & Private::ListFieldSelectedText)
-                        patch.surface().content.checked = snapshot.itemSelectedText;
+                        overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(),
+                                                   snapshot.itemSelectedText);
                     if (applyFields & Private::ListFieldDisabledText)
-                        patch.surface().content.disabled = snapshot.itemDisabledText;
+                        overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                                   snapshot.itemDisabledText);
                 },
                 syncNow);
             if (outcome == ThemeBinding::SyncOutcome::Destroyed)
@@ -490,7 +505,10 @@ void PopupMenu::setPopupBackgroundFill(const SurfaceFill& fill) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldBackground;
         binding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.normal = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || (style->hasPopupBackgroundFill && style->popupBackgroundFill == fill))
@@ -511,7 +529,10 @@ void PopupMenu::setPopupBorder(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldBorder;
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.normal = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->popupBorder == color)
@@ -530,8 +551,8 @@ void PopupMenu::setPopupShadowColor(const QColor& color) {
         return;
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldShadowColor;
-        binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.shadow().color = color; }, false);
+        binding->editExplicitShadowOverrides(
+            [color](ShadowFieldOverrides& shadow) { shadow.color = color; }, false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->shadowColor == color)
@@ -552,7 +573,10 @@ void PopupMenu::setPopupBorderWidth(int width) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldBorderWidth;
         binding->editExplicitOverrides(
-            [bounded](StyleRulePatch& patch) { patch.surface().borderWidth = qreal(bounded); }, false);
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(bounded));
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->popupBorderWidth == bounded)
@@ -573,7 +597,10 @@ void PopupMenu::setPopupCornerRadius(int radius) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldCornerRadius;
         binding->editExplicitOverrides(
-            [bounded](StyleRulePatch& patch) { patch.surface().cornerRadius = bounded; }, false);
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::cornerRadius(), bounded);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->popupCornerRadius == bounded)
@@ -593,8 +620,8 @@ void PopupMenu::setPopupShadowRadius(int radius) {
     const int bounded = qMax(0, radius);
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldShadowRadius;
-        binding->editExplicitOverrides(
-            [bounded](StyleRulePatch& patch) { patch.shadow().radius = bounded; }, false);
+        binding->editExplicitShadowOverrides(
+            [bounded](ShadowFieldOverrides& shadow) { shadow.blurRadius = qreal(bounded); }, false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->shadowRadius == bounded)
@@ -613,8 +640,8 @@ void PopupMenu::setPopupShadowVisible(bool visible) {
         return;
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directPopupFields |= Private::PopupFieldShadowVis;
-        binding->editExplicitOverrides(
-            [visible](StyleRulePatch& patch) { patch.shadow().visible = visible; }, false);
+        binding->editExplicitShadowOverrides(
+            [visible](ShadowFieldOverrides& shadow) { shadow.visible = visible; }, false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style);
     if (!style || style->shadowVisible == visible)
@@ -680,7 +707,11 @@ void PopupMenu::setItemHoverBackground(const QColor& color) {
         d->m_directListFields |= Private::ListFieldHoverBg;
         const SurfaceFill fill = color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none();
         binding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.hover = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemHoverBackground == color)
@@ -701,7 +732,11 @@ void PopupMenu::setItemSelectedBackground(const QColor& color) {
         d->m_directListFields |= Private::ListFieldSelectedBg;
         const SurfaceFill fill = color.isValid() ? SurfaceFill::solid(color) : SurfaceFill::none();
         binding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.checked = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemSelectedBackground == color)
@@ -721,7 +756,10 @@ void PopupMenu::setItemText(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directListFields |= Private::ListFieldItemText;
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.normal = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemText == color)
@@ -741,7 +779,10 @@ void PopupMenu::setItemHoverText(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directListFields |= Private::ListFieldHoverText;
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.hover = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemHoverText == color)
@@ -761,7 +802,10 @@ void PopupMenu::setItemSelectedText(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directListFields |= Private::ListFieldSelectedText;
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.checked = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemSelectedText == color)
@@ -781,7 +825,10 @@ void PopupMenu::setItemDisabledText(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         d->m_directListFields |= Private::ListFieldDisabledText;
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.disabled = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     auto* style = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle);
     if (!style || style->itemDisabledText == color)
@@ -1201,29 +1248,36 @@ bool PopupMenu::eventFilter(QObject* watched, QEvent* event) {
     return BasePopupDlg::eventFilter(watched, event);
 }
 
-void PopupMenu::captureSurfaceThemeDefaults(ResolvedStyle& defaults) const {
+void PopupMenu::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
     if (const auto* style = dynamic_cast<const DefaultPopupMenuStyle*>(popupStyle())) {
-        defaults.surface.background.normal = style->resolvedBackgroundFill();
-        defaults.surface.border.normal = style->popupBorder;
-        defaults.surface.borderWidth = qreal(style->popupBorderWidth);
-        defaults.surface.cornerRadius = style->popupCornerRadius;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(style->resolvedBackgroundFill()));
+        defaults.style.setProperty(StylePropertyNames::borderColor(), style->popupBorder);
+        defaults.style.setProperty(StylePropertyNames::borderWidth(), qreal(style->popupBorderWidth));
+        defaults.style.setProperty(StylePropertyNames::cornerRadius(), style->popupCornerRadius);
         defaults.shadow.visible = style->shadowVisible;
         defaults.shadow.color = style->shadowColor;
-        defaults.shadow.radius = style->shadowRadius;
+        defaults.shadow.blurRadius = qreal(style->shadowRadius);
     }
     if (const auto* list = dynamic_cast<const DefaultPopupMenuListStyle*>(listStyle())) {
-        defaults.surface.background.hover = list->itemHoverBackground.isValid()
-            ? SurfaceFill::solid(list->itemHoverBackground) : SurfaceFill::none();
-        defaults.surface.background.checked = list->itemSelectedBackground.isValid()
-            ? SurfaceFill::solid(list->itemSelectedBackground) : SurfaceFill::none();
-        defaults.surface.content.normal = list->itemText;
-        defaults.surface.content.hover = list->itemHoverText;
-        defaults.surface.content.checked = list->itemSelectedText;
-        defaults.surface.content.disabled = list->itemDisabledText;
+        defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(list->itemHoverBackground.isValid()
+                                            ? SurfaceFill::solid(list->itemHoverBackground) : SurfaceFill::none()));
+        defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(list->itemSelectedBackground.isValid()
+                                            ? SurfaceFill::solid(list->itemSelectedBackground) : SurfaceFill::none()));
+        if (list->itemText.isValid())
+            defaults.style.setProperty(StylePropertyNames::textColor(), list->itemText);
+        if (list->itemHoverText.isValid())
+            defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(), list->itemHoverText);
+        if (list->itemSelectedText.isValid())
+            defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(), list->itemSelectedText);
+        if (list->itemDisabledText.isValid())
+            defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), list->itemDisabledText);
     }
 }
 
-bool PopupMenu::precheckSurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+bool PopupMenu::precheckSurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                      bool forceFullSync, QString* errorOut) const {
     if (d->m_parentMenu)
         return true;
@@ -1233,14 +1287,17 @@ bool PopupMenu::precheckSurfaceTheme(const ResolvedStyle& target, const StyleDif
         auto isSupportedListFill = [](const SurfaceFill& fill) {
             return fill.type() == SurfaceFill::Type::None || fill.type() == SurfaceFill::Type::Solid;
         };
-        if (!isSupportedListFill(target.surface.background.hover)) {
+        if (!isSupportedListFill(target.backgroundFill(StateSet(StyleState::Hover)))) {
             if (errorOut) {
                 *errorOut = QStringLiteral(
                     "PopupMenu item hover background only supports Solid or None fills");
             }
             return false;
         }
-        if (!isSupportedListFill(target.surface.background.checked)) {
+        const SurfaceFill selectedBg = target.hasProperty(StylePropertyNames::backgroundColor(), StateSet(StyleState::Selected))
+            ? target.backgroundFill(StateSet(StyleState::Selected))
+            : target.backgroundFill(StateSet(StyleState::Checked));
+        if (!isSupportedListFill(selectedBg)) {
             if (errorOut) {
                 *errorOut = QStringLiteral(
                     "PopupMenu item selected background only supports Solid or None fills");
@@ -1252,7 +1309,7 @@ bool PopupMenu::precheckSurfaceTheme(const ResolvedStyle& target, const StyleDif
     return true;
 }
 
-void PopupMenu::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+void PopupMenu::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                   bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
     if (d->m_parentMenu)
         return;
@@ -1260,30 +1317,30 @@ void PopupMenu::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& 
     bool needsApplyStyle = false;
     if (auto* style = dynamic_cast<DefaultPopupMenuStyle*>(d->m_style)) {
         if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
-            if (!ResolvedSurface::fillsEqual(style->resolvedBackgroundFill(), target.surface.background.normal)) {
-                style->setPopupBackgroundFillValue(target.surface.background.normal);
+            const SurfaceFill nextBg = target.backgroundFill();
+            if (!ResolvedSurface::fillsEqual(style->resolvedBackgroundFill(), nextBg)) {
+                style->setPopupBackgroundFillValue(nextBg);
                 needsApplyStyle = true;
                 visualChanged = true;
             }
         }
         if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Color)) {
-            if (style->popupBorder != target.surface.border.normal) {
-                style->popupBorder = target.surface.border.normal;
+            const QColor nextBorder = target.borderColor();
+            if (nextBorder.isValid() && style->popupBorder != nextBorder) {
+                style->popupBorder = nextBorder;
                 needsApplyStyle = true;
                 visualChanged = true;
             }
         }
-        if (forceFullSync || diff.borderWidth.has_value()) {
-            const int nextWidth = qMax(0, qRound(target.surface.borderWidth));
+        if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+            const int nextWidth = qMax(0, qRound(target.borderWidth({}, qreal(style->popupBorderWidth))));
             if (style->popupBorderWidth != nextWidth) {
                 style->popupBorderWidth = nextWidth;
                 needsApplyStyle = true;
                 geometryChanged = true;
                 visualChanged = true;
             }
-        }
-        if (forceFullSync || diff.cornerRadius.has_value()) {
-            const int nextRadius = qMax(0, target.surface.cornerRadius);
+            const int nextRadius = qMax(0, target.cornerRadius(style->popupCornerRadius));
             if (style->popupCornerRadius != nextRadius) {
                 style->popupCornerRadius = nextRadius;
                 needsApplyStyle = true;
@@ -1292,7 +1349,7 @@ void PopupMenu::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& 
             }
         }
         if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Shadow)) {
-            const int nextShadowRadius = qMax(0, target.shadow.radius);
+            const int nextShadowRadius = qMax(0, qRound(target.shadow.blurRadius));
             if (style->shadowVisible != target.shadow.visible
                 || style->shadowColor != target.shadow.color
                 || style->shadowRadius != nextShadowRadius) {
@@ -1308,10 +1365,12 @@ void PopupMenu::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& 
 
     if (auto* list = dynamic_cast<DefaultPopupMenuListStyle*>(d->m_listStyle)) {
         if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
-            const QColor hoverBg = target.surface.background.hover.type() == SurfaceFill::Type::Solid
-                ? target.surface.background.hover.solidColor() : QColor();
-            const QColor checkedBg = target.surface.background.checked.type() == SurfaceFill::Type::Solid
-                ? target.surface.background.checked.solidColor() : QColor();
+            const SurfaceFill hoverFill = target.backgroundFill(StateSet(StyleState::Hover));
+            const SurfaceFill selectedFill = target.hasProperty(StylePropertyNames::backgroundColor(), StateSet(StyleState::Selected))
+                ? target.backgroundFill(StateSet(StyleState::Selected))
+                : target.backgroundFill(StateSet(StyleState::Checked));
+            const QColor hoverBg = hoverFill.type() == SurfaceFill::Type::Solid ? hoverFill.solidColor() : QColor();
+            const QColor checkedBg = selectedFill.type() == SurfaceFill::Type::Solid ? selectedFill.solidColor() : QColor();
             if (list->itemHoverBackground != hoverBg) {
                 list->itemHoverBackground = hoverBg;
                 needsApplyStyle = true;
@@ -1324,24 +1383,29 @@ void PopupMenu::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& 
             }
         }
         if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Color)) {
-            if (target.surface.content.normal.isValid() && list->itemText != target.surface.content.normal) {
-                list->itemText = target.surface.content.normal;
+            const QColor normalText = target.textColor();
+            const QColor hoverText = target.textColor(StateSet(StyleState::Hover));
+            const QColor selectedText = target.hasProperty(StylePropertyNames::textColor(), StateSet(StyleState::Selected))
+                ? target.textColor(StateSet(StyleState::Selected))
+                : target.textColor(StateSet(StyleState::Checked));
+            const QColor disabledText = target.textColor(StateSet(StyleState::Disabled));
+            if (normalText.isValid() && list->itemText != normalText) {
+                list->itemText = normalText;
                 needsApplyStyle = true;
                 visualChanged = true;
             }
-            if (list->itemHoverText != target.surface.content.hover) {
-                list->itemHoverText = target.surface.content.hover;
+            if (list->itemHoverText != hoverText) {
+                list->itemHoverText = hoverText;
                 needsApplyStyle = true;
                 visualChanged = true;
             }
-            if (list->itemSelectedText != target.surface.content.checked) {
-                list->itemSelectedText = target.surface.content.checked;
+            if (list->itemSelectedText != selectedText) {
+                list->itemSelectedText = selectedText;
                 needsApplyStyle = true;
                 visualChanged = true;
             }
-            if (target.surface.content.disabled.isValid()
-                && list->itemDisabledText != target.surface.content.disabled) {
-                list->itemDisabledText = target.surface.content.disabled;
+            if (disabledText.isValid() && list->itemDisabledText != disabledText) {
+                list->itemDisabledText = disabledText;
                 needsApplyStyle = true;
                 visualChanged = true;
             }

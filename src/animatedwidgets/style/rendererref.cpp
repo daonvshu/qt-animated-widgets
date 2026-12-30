@@ -44,6 +44,18 @@ bool RendererRef::isEmpty() const {
     return m_kind == Kind::None;
 }
 
+bool RendererRef::isNone() const {
+    return m_kind == Kind::None;
+}
+
+bool RendererRef::isRuntimeHandle() const {
+    return m_kind == Kind::RuntimeHandle;
+}
+
+bool RendererRef::isTypeLookup() const {
+    return m_kind == Kind::TypeLookup;
+}
+
 bool RendererRef::isSerializable() const {
     return m_kind != Kind::RuntimeHandle;
 }

@@ -18,8 +18,9 @@ class DropShadowEffect;
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
-struct ResolvedStyle;
-struct StyleDiff;
+struct ResolvedStyleV2;
+struct StyleDiffV2;
+struct ThemeWidgetDefaults;
 
 class ShadowWidget : public QWidget {
     Q_OBJECT
@@ -82,10 +83,10 @@ protected:
 
     virtual QString themeFamily() const;
     virtual QString themeVariant() const;
-    virtual void captureSurfaceThemeDefaults(ResolvedStyle& defaults) const;
-    virtual bool precheckSurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+    virtual void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const;
+    virtual bool precheckSurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                       bool forceFullSync, QString* errorOut) const;
-    virtual void applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+    virtual void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                    bool forceFullSync, bool& geometryChanged, bool& visualChanged);
     virtual void onThemeGeometryChanged();
     virtual void onThemeGlassChanged();

@@ -1,6 +1,6 @@
 #include "animatedwidgets/containers/cardbox.h"
 
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 #include "animatedwidgets/theme/themebinding.h"
 
@@ -64,7 +64,10 @@ SurfaceFill CardBox::backgroundFill() const {
 void CardBox::setBackgroundFill(const SurfaceFill& fill) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         binding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.normal = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
     }
     if (d->m_backgroundFill == fill)
         return;
@@ -80,7 +83,10 @@ QColor CardBox::borderColor() const {
 void CardBox::setBorderColor(const QColor& color) {
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         binding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.normal = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     if (d->m_borderColor == color)
         return;
@@ -96,7 +102,10 @@ void CardBox::setBorderWidth(int width) {
     const int bounded = qMax(0, width);
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         binding->editExplicitOverrides(
-            [bounded](StyleRulePatch& patch) { patch.surface().borderWidth = qreal(bounded); }, false);
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(bounded));
+            },
+            false);
     }
     if (d->m_borderWidth == bounded)
         return;
@@ -127,7 +136,10 @@ void CardBox::setCornerRadius(int radius) {
     const int bounded = qMax(0, radius);
     if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
         binding->editExplicitOverrides(
-            [bounded](StyleRulePatch& patch) { patch.surface().cornerRadius = bounded; }, false);
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::cornerRadius(), bounded);
+            },
+            false);
     }
     if (d->m_cornerRadius == bounded)
         return;
@@ -210,7 +222,7 @@ QSize CardBox::minimumSizeHint() const {
 void CardBox::clearBackgroundOverride() {
     if (ThemeBinding* binding = mutableThemeBinding()) {
         binding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().background.normal = StylePatchValue<SurfaceFill>::inherit(); },
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::backgroundColor()); },
             true);
     }
 }
@@ -218,7 +230,7 @@ void CardBox::clearBackgroundOverride() {
 void CardBox::clearBorderOverride() {
     if (ThemeBinding* binding = mutableThemeBinding()) {
         binding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().border.normal = StylePatchValue<QColor>::inherit(); },
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderColor()); },
             true);
     }
 }
@@ -226,7 +238,7 @@ void CardBox::clearBorderOverride() {
 void CardBox::clearCornerRadiusOverride() {
     if (ThemeBinding* binding = mutableThemeBinding()) {
         binding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); },
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); },
             true);
     }
 }
@@ -234,7 +246,7 @@ void CardBox::clearCornerRadiusOverride() {
 void CardBox::clearBorderWidthOverride() {
     if (ThemeBinding* binding = mutableThemeBinding()) {
         binding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); },
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); },
             true);
     }
 }
@@ -243,41 +255,41 @@ QString CardBox::themeFamily() const {
     return QStringLiteral("card");
 }
 
-void CardBox::captureSurfaceThemeDefaults(ResolvedStyle& defaults) const {
-    defaults.surface.background.normal = d->m_backgroundFill;
-    defaults.surface.border.normal = d->m_borderColor;
-    defaults.surface.borderWidth = qreal(d->m_borderWidth);
-    defaults.surface.cornerRadius = d->m_cornerRadius;
+void CardBox::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
+    defaults.style.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(d->m_backgroundFill));
+    defaults.style.setProperty(StylePropertyNames::borderColor(), d->m_borderColor);
+    defaults.style.setProperty(StylePropertyNames::borderWidth(), qreal(d->m_borderWidth));
+    defaults.style.setProperty(StylePropertyNames::cornerRadius(), d->m_cornerRadius);
 }
 
-void CardBox::applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+void CardBox::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                 bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
     if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
-        if (!ResolvedSurface::fillsEqual(d->m_backgroundFill, target.surface.background.normal)) {
-            d->m_backgroundFill = target.surface.background.normal;
+        const SurfaceFill nextFill = target.backgroundFill();
+        if (!ResolvedSurface::fillsEqual(d->m_backgroundFill, nextFill)) {
+            d->m_backgroundFill = nextFill;
             d->m_fillCache.clear();
             visualChanged = true;
         }
     }
 
     if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Color)) {
-        if (d->m_borderColor != target.surface.border.normal) {
-            d->m_borderColor = target.surface.border.normal;
+        const QColor nextBorder = target.borderColor();
+        if (nextBorder.isValid() && d->m_borderColor != nextBorder) {
+            d->m_borderColor = nextBorder;
             visualChanged = true;
         }
     }
 
-    if (forceFullSync || diff.borderWidth.has_value()) {
-        const int nextBorderWidth = qMax(0, qRound(target.surface.borderWidth));
+    if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+        const int nextBorderWidth = qMax(0, qRound(target.borderWidth({}, qreal(d->m_borderWidth))));
         if (d->m_borderWidth != nextBorderWidth) {
             d->m_borderWidth = nextBorderWidth;
             geometryChanged = true;
             visualChanged = true;
         }
-    }
 
-    if (forceFullSync || diff.cornerRadius.has_value()) {
-        const int nextRadius = qMax(0, target.surface.cornerRadius);
+        const int nextRadius = qMax(0, target.cornerRadius(d->m_cornerRadius));
         if (d->m_cornerRadius != nextRadius) {
             d->m_cornerRadius = nextRadius;
             ShadowWidget::setShadowCornerRadius(nextRadius);

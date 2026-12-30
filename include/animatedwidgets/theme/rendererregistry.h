@@ -8,7 +8,7 @@
 #include "animatedwidgets/scrollbars/scrollbarrenderer.h"
 #include "animatedwidgets/shadow/shadowsurfacerenderer.h"
 #include "animatedwidgets/sliders/sliderrenderer.h"
-#include "animatedwidgets/style/rendererspec.h"
+#include "animatedwidgets/style/rendererref.h"
 #include "animatedwidgets/switches/switchrenderer.h"
 
 #include <QHash>
@@ -21,7 +21,7 @@
 
 namespace animatedwidgets {
 
-// Per-family strongly-typed registry mapping serializable RendererSpec IDs to shared Renderer instances.
+// Per-family strongly-typed registry mapping serializable RendererRef IDs to shared Renderer instances.
 class RendererRegistry {
 public:
     using ButtonRendererPtr = QSharedPointer<const ButtonRenderer>;
@@ -55,63 +55,63 @@ public:
     bool unregisterButtonRenderer(const QString& rendererId);
     bool hasButtonRenderer(const QString& rendererId) const;
     QStringList registeredButtonRendererIds() const;
-    ButtonRendererPtr createButtonRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    ButtonRendererPtr createButtonRenderer(const RendererRef& ref, bool* ok = nullptr,
                                            QString* errorOut = nullptr) const;
 
     bool registerShadowSurfaceRenderer(const QString& rendererId, ShadowSurfaceRendererFactory factory);
     bool unregisterShadowSurfaceRenderer(const QString& rendererId);
     bool hasShadowSurfaceRenderer(const QString& rendererId) const;
     QStringList registeredShadowSurfaceRendererIds() const;
-    ShadowSurfaceRendererPtr createShadowSurfaceRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    ShadowSurfaceRendererPtr createShadowSurfaceRenderer(const RendererRef& ref, bool* ok = nullptr,
                                                          QString* errorOut = nullptr) const;
 
     bool registerInputRenderer(const QString& rendererId, InputRendererFactory factory);
     bool unregisterInputRenderer(const QString& rendererId);
     bool hasInputRenderer(const QString& rendererId) const;
     QStringList registeredInputRendererIds() const;
-    InputRendererPtr createInputRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    InputRendererPtr createInputRenderer(const RendererRef& ref, bool* ok = nullptr,
                                          QString* errorOut = nullptr) const;
 
     bool registerComboBoxRenderer(const QString& rendererId, ComboBoxRendererFactory factory);
     bool unregisterComboBoxRenderer(const QString& rendererId);
     bool hasComboBoxRenderer(const QString& rendererId) const;
     QStringList registeredComboBoxRendererIds() const;
-    ComboBoxRendererPtr createComboBoxRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    ComboBoxRendererPtr createComboBoxRenderer(const RendererRef& ref, bool* ok = nullptr,
                                                QString* errorOut = nullptr) const;
 
     bool registerTagRenderer(const QString& rendererId, TagRendererFactory factory);
     bool unregisterTagRenderer(const QString& rendererId);
     bool hasTagRenderer(const QString& rendererId) const;
     QStringList registeredTagRendererIds() const;
-    TagRendererPtr createTagRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    TagRendererPtr createTagRenderer(const RendererRef& ref, bool* ok = nullptr,
                                      QString* errorOut = nullptr) const;
 
     bool registerSwitchRenderer(const QString& rendererId, SwitchRendererFactory factory);
     bool unregisterSwitchRenderer(const QString& rendererId);
     bool hasSwitchRenderer(const QString& rendererId) const;
     QStringList registeredSwitchRendererIds() const;
-    SwitchRendererPtr createSwitchRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    SwitchRendererPtr createSwitchRenderer(const RendererRef& ref, bool* ok = nullptr,
                                            QString* errorOut = nullptr) const;
 
     bool registerProgressBarRenderer(const QString& rendererId, ProgressBarRendererFactory factory);
     bool unregisterProgressBarRenderer(const QString& rendererId);
     bool hasProgressBarRenderer(const QString& rendererId) const;
     QStringList registeredProgressBarRendererIds() const;
-    ProgressBarRendererPtr createProgressBarRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    ProgressBarRendererPtr createProgressBarRenderer(const RendererRef& ref, bool* ok = nullptr,
                                                      QString* errorOut = nullptr) const;
 
     bool registerSliderRenderer(const QString& rendererId, SliderRendererFactory factory);
     bool unregisterSliderRenderer(const QString& rendererId);
     bool hasSliderRenderer(const QString& rendererId) const;
     QStringList registeredSliderRendererIds() const;
-    SliderRendererPtr createSliderRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    SliderRendererPtr createSliderRenderer(const RendererRef& ref, bool* ok = nullptr,
                                            QString* errorOut = nullptr) const;
 
     bool registerScrollBarRenderer(const QString& rendererId, ScrollBarRendererFactory factory);
     bool unregisterScrollBarRenderer(const QString& rendererId);
     bool hasScrollBarRenderer(const QString& rendererId) const;
     QStringList registeredScrollBarRendererIds() const;
-    ScrollBarRendererPtr createScrollBarRenderer(const RendererSpec& spec, bool* ok = nullptr,
+    ScrollBarRendererPtr createScrollBarRenderer(const RendererRef& ref, bool* ok = nullptr,
                                                  QString* errorOut = nullptr) const;
 
     quint64 revision() const;

@@ -27,40 +27,74 @@ bool extractSliderColorExtra(const QVariant& value, QColor* out) {
 
 } // namespace
 
-ResolvedStyle SliderThemeSync::captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline) {
-    ResolvedStyle defaults;
-    defaults.surface.background.normal = style.rail.resolvedNormalFill();
-    defaults.surface.background.hover = style.rail.resolvedHoverFill();
-    defaults.surface.background.disabled = style.rail.resolvedDisabledFill();
-    defaults.surface.border.normal = style.handle.borderNormal;
-    defaults.surface.border.hover = style.handle.borderHover;
-    defaults.surface.border.pressed = style.handle.borderPressed;
-    defaults.surface.border.disabled = style.handle.borderDisabled;
-    defaults.surface.content.normal = style.mark.labelColor;
-    defaults.surface.content.checked = style.mark.activeLabelColor;
-    defaults.surface.content.disabled = style.mark.disabledLabelColor;
-    defaults.surface.animationDuration = style.stateAnimationDuration;
+WidgetThemeSpec SliderThemeSync::buildWidgetSpec(const QStringList& typeChain) {
+    WidgetThemeSpec spec;
+    spec.typeChain = typeChain;
+    spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
+        | StyleState::Checked | StyleState::Disabled;
+    return spec;
+}
 
-    defaults.extras.insert(QStringLiteral("trackNormal"), QVariant::fromValue(style.track.resolvedNormalFill()));
-    defaults.extras.insert(QStringLiteral("trackHover"), QVariant::fromValue(style.track.resolvedHoverFill()));
-    defaults.extras.insert(QStringLiteral("trackPressed"), QVariant::fromValue(style.track.resolvedPressedFill()));
-    defaults.extras.insert(QStringLiteral("trackDisabled"), QVariant::fromValue(style.track.resolvedDisabledFill()));
-    defaults.extras.insert(QStringLiteral("handleNormal"), QVariant::fromValue(style.handle.resolvedNormalFill()));
-    defaults.extras.insert(QStringLiteral("handleHover"), QVariant::fromValue(style.handle.resolvedHoverFill()));
-    defaults.extras.insert(QStringLiteral("handlePressed"), QVariant::fromValue(style.handle.resolvedPressedFill()));
-    defaults.extras.insert(QStringLiteral("handleDisabled"), QVariant::fromValue(style.handle.resolvedDisabledFill()));
-    defaults.extras.insert(QStringLiteral("handleFocusRing"), style.handle.focusRingColor);
-    defaults.extras.insert(QStringLiteral("tooltipBackground"), QVariant::fromValue(style.tooltip.resolvedBackgroundFill()));
-    defaults.extras.insert(QStringLiteral("tooltipText"), style.tooltip.textColor);
+ThemeWidgetDefaults SliderThemeSync::captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline) {
+    ThemeWidgetDefaults defaults;
+    const StateSet hover(StyleState::Hover);
+    const StateSet pressed(StyleState::Pressed);
+    const StateSet checked(StyleState::Checked);
+    const StateSet disabled(StyleState::Disabled);
 
+    defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                               QVariant::fromValue(style.rail.resolvedNormalFill()));
+    defaults.style.setStateProperty(hover, StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(style.rail.resolvedHoverFill()));
+    defaults.style.setStateProperty(disabled, StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(style.rail.resolvedDisabledFill()));
+
+    defaults.style.setProperty(StylePropertyNames::borderColor(), style.handle.borderNormal);
+    defaults.style.setStateProperty(hover, StylePropertyNames::borderColor(), style.handle.borderHover);
+    defaults.style.setStateProperty(pressed, StylePropertyNames::borderColor(), style.handle.borderPressed);
+    defaults.style.setStateProperty(disabled, StylePropertyNames::borderColor(), style.handle.borderDisabled);
+
+    defaults.style.setProperty(StylePropertyNames::textColor(), style.mark.labelColor);
+    defaults.style.setStateProperty(checked, StylePropertyNames::textColor(), style.mark.activeLabelColor);
+    defaults.style.setStateProperty(disabled, StylePropertyNames::textColor(), style.mark.disabledLabelColor);
+    defaults.style.setProperty(StylePropertyNames::animationDuration(), style.stateAnimationDuration);
+
+    defaults.style.setProperty(QStringLiteral("trackNormal"), QVariant::fromValue(style.track.resolvedNormalFill()));
+    defaults.style.setProperty(QStringLiteral("trackHover"), QVariant::fromValue(style.track.resolvedHoverFill()));
+    defaults.style.setProperty(QStringLiteral("trackPressed"), QVariant::fromValue(style.track.resolvedPressedFill()));
+    defaults.style.setProperty(QStringLiteral("trackDisabled"), QVariant::fromValue(style.track.resolvedDisabledFill()));
+    defaults.style.setProperty(QStringLiteral("handleNormal"), QVariant::fromValue(style.handle.resolvedNormalFill()));
+    defaults.style.setProperty(QStringLiteral("handleHover"), QVariant::fromValue(style.handle.resolvedHoverFill()));
+    defaults.style.setProperty(QStringLiteral("handlePressed"), QVariant::fromValue(style.handle.resolvedPressedFill()));
+    defaults.style.setProperty(QStringLiteral("handleDisabled"), QVariant::fromValue(style.handle.resolvedDisabledFill()));
+    defaults.style.setProperty(QStringLiteral("handleFocusRing"), style.handle.focusRingColor);
+    defaults.style.setProperty(QStringLiteral("tooltipBackground"), QVariant::fromValue(style.tooltip.resolvedBackgroundFill()));
+    defaults.style.setProperty(QStringLiteral("tooltipText"), style.tooltip.textColor);
+
+    defaults.style.setRenderer(RendererRef::none());
     defaults.glass = PipelineEffectSync::captureGlassDefaults(pipeline);
-    defaults.renderer = RendererSpec::defaultRenderer();
     return defaults;
 }
 
 void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
                                        SliderStyle& style,
                                        ThemeApplyChanges& changes) {
+    const bool full = context.options.forceFullSync || context.diff.statePlanChanged
+        || context.diff.replaceStates;
+    const auto propChanged = [&](const QString& name) {
+        return full || context.diff.updatedBaseProperties.contains(name)
+            || context.diff.removedBaseProperties.contains(name);
+    };
+    const auto statePropChanged = [&](const StateSet& state, const QString& name) {
+        if (propChanged(name) || context.diff.removedStates.contains(state))
+            return true;
+        const auto updIt = context.diff.updatedStateProperties.constFind(state);
+        if (updIt != context.diff.updatedStateProperties.constEnd() && updIt.value().contains(name))
+            return true;
+        const auto remIt = context.diff.removedStateProperties.constFind(state);
+        return remIt != context.diff.removedStateProperties.constEnd() && remIt.value().contains(name);
+    };
+
     const auto applyFill = [&](bool dirty, const SurfaceFill& current, const SurfaceFill& next, auto setter) {
         if (!dirty)
             return;
@@ -80,34 +114,39 @@ void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
         }
     };
 
-    applyFill(context.forceFullSync || context.diff.background.normal.has_value(),
-              style.rail.resolvedNormalFill(), context.target.surface.background.normal,
+    const StateSet hover(StyleState::Hover);
+    const StateSet pressed(StyleState::Pressed);
+    const StateSet checked(StyleState::Checked);
+    const StateSet disabled(StyleState::Disabled);
+
+    applyFill(propChanged(StylePropertyNames::backgroundColor()),
+              style.rail.resolvedNormalFill(), context.target.backgroundFill(),
               [&](const SurfaceFill& f) { style.rail.setNormalFillValue(f); });
-    applyFill(context.forceFullSync || context.diff.background.hover.has_value(),
-              style.rail.resolvedHoverFill(), context.target.surface.background.hover,
+    applyFill(statePropChanged(hover, StylePropertyNames::backgroundColor()),
+              style.rail.resolvedHoverFill(), context.target.backgroundFill(hover),
               [&](const SurfaceFill& f) { style.rail.setHoverFillValue(f); });
-    applyFill(context.forceFullSync || context.diff.background.disabled.has_value(),
-              style.rail.resolvedDisabledFill(), context.target.surface.background.disabled,
+    applyFill(statePropChanged(disabled, StylePropertyNames::backgroundColor()),
+              style.rail.resolvedDisabledFill(), context.target.backgroundFill(disabled),
               [&](const SurfaceFill& f) { style.rail.setDisabledFillValue(f); });
 
-    applyColor(context.forceFullSync || context.diff.border.normal.has_value(),
-               style.handle.borderNormal, context.target.surface.border.normal);
-    applyColor(context.forceFullSync || context.diff.border.hover.has_value(),
-               style.handle.borderHover, context.target.surface.border.hover);
-    applyColor(context.forceFullSync || context.diff.border.pressed.has_value(),
-               style.handle.borderPressed, context.target.surface.border.pressed);
-    applyColor(context.forceFullSync || context.diff.border.disabled.has_value(),
-               style.handle.borderDisabled, context.target.surface.border.disabled);
+    applyColor(propChanged(StylePropertyNames::borderColor()),
+               style.handle.borderNormal, context.target.borderColor());
+    applyColor(statePropChanged(hover, StylePropertyNames::borderColor()),
+               style.handle.borderHover, context.target.borderColor(hover));
+    applyColor(statePropChanged(pressed, StylePropertyNames::borderColor()),
+               style.handle.borderPressed, context.target.borderColor(pressed));
+    applyColor(statePropChanged(disabled, StylePropertyNames::borderColor()),
+               style.handle.borderDisabled, context.target.borderColor(disabled));
 
-    applyColor(context.forceFullSync || context.diff.content.normal.has_value(),
-               style.mark.labelColor, context.target.surface.content.normal);
-    applyColor(context.forceFullSync || context.diff.content.checked.has_value(),
-               style.mark.activeLabelColor, context.target.surface.content.checked);
-    applyColor(context.forceFullSync || context.diff.content.disabled.has_value(),
-               style.mark.disabledLabelColor, context.target.surface.content.disabled);
+    applyColor(propChanged(StylePropertyNames::textColor()),
+               style.mark.labelColor, context.target.textColor());
+    applyColor(statePropChanged(checked, StylePropertyNames::textColor()),
+               style.mark.activeLabelColor, context.target.textColor(checked));
+    applyColor(statePropChanged(disabled, StylePropertyNames::textColor()),
+               style.mark.disabledLabelColor, context.target.textColor(disabled));
 
-    if (context.forceFullSync || context.diff.animationDuration.has_value()) {
-        const int dur = qMax(0, context.target.surface.animationDuration);
+    if (propChanged(StylePropertyNames::animationDuration())) {
+        const int dur = qMax(0, context.target.animationDuration());
         if (style.stateAnimationDuration != dur) {
             style.stateAnimationDuration = dur;
             changes.stateRefreshNeeded = true;
@@ -115,34 +154,26 @@ void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
     }
 
     const auto applyExtraFill = [&](const QString& key, auto getCurrent, auto setFill) {
-        if (!context.forceFullSync && !context.diff.updatedExtras.contains(key)
-            && !context.diff.removedExtras.contains(key)) {
+        if (!propChanged(key))
             return;
-        }
-        const auto it = context.target.extras.constFind(key);
-        if (it != context.target.extras.cend()) {
-            SurfaceFill parsed;
-            if (extractSliderFillExtra(it.value(), &parsed)
-                && !ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
-                setFill(parsed);
-                changes.stateRefreshNeeded = true;
-                changes.visualChanged = true;
-            }
+        const QVariant val = context.target.property(key);
+        SurfaceFill parsed;
+        if (val.isValid() && extractSliderFillExtra(val, &parsed)
+            && !ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
+            setFill(parsed);
+            changes.stateRefreshNeeded = true;
+            changes.visualChanged = true;
         }
     };
     const auto applyExtraColor = [&](const QString& key, QColor& dest) {
-        if (!context.forceFullSync && !context.diff.updatedExtras.contains(key)
-            && !context.diff.removedExtras.contains(key)) {
+        if (!propChanged(key))
             return;
-        }
-        const auto it = context.target.extras.constFind(key);
-        if (it != context.target.extras.cend()) {
-            QColor parsed;
-            if (extractSliderColorExtra(it.value(), &parsed) && dest != parsed) {
-                dest = parsed;
-                changes.stateRefreshNeeded = true;
-                changes.visualChanged = true;
-            }
+        const QVariant val = context.target.property(key);
+        QColor parsed;
+        if (val.isValid() && extractSliderColorExtra(val, &parsed) && dest != parsed) {
+            dest = parsed;
+            changes.stateRefreshNeeded = true;
+            changes.visualChanged = true;
         }
     };
 
@@ -273,58 +304,70 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
     if (const auto eff = tracker.tooltipTextColor.effective())
         style.tooltip.textColor = *eff;
 
-    if (!binding)
+    if (!binding || binding->isApplying())
         return ThemeBinding::SyncOutcome::Unchanged;
 
-    binding->editExplicitOverrides([&](StyleRulePatch& patch) {
-        const auto writeFill = [](StylePatchValue<SurfaceFill>& slot, const std::optional<SurfaceFill>& eff) {
-            slot = eff.has_value() ? StylePatchValue<SurfaceFill>::set(*eff) : StylePatchValue<SurfaceFill>::inherit();
-        };
-        const auto writeColor = [](StylePatchValue<QColor>& slot, const std::optional<QColor>& eff) {
-            slot = eff.has_value() ? StylePatchValue<QColor>::set(*eff) : StylePatchValue<QColor>::inherit();
-        };
-        const auto writeExtraFill = [&](const QString& key, const std::optional<SurfaceFill>& eff) {
+    binding->editExplicitOverrides([&](WidgetStyleData& patch) {
+        const auto writeBaseFill = [&](const QString& name, const std::optional<SurfaceFill>& eff) {
             if (eff.has_value())
-                patch.setExtraValue(key, QVariant::fromValue(*eff));
+                patch.setProperty(name, QVariant::fromValue(*eff));
             else
-                patch.setExtra(key, StylePatchValue<QVariant>::inherit());
+                patch.clearProperty(name);
         };
-        const auto writeExtraColor = [&](const QString& key, const std::optional<QColor>& eff) {
+        const auto writeStateFill = [&](const StateSet& state, const QString& name, const std::optional<SurfaceFill>& eff) {
             if (eff.has_value())
-                patch.setExtraValue(key, *eff);
+                patch.setStateProperty(state, name, QVariant::fromValue(*eff));
             else
-                patch.setExtra(key, StylePatchValue<QVariant>::inherit());
+                patch.clearStateProperty(state, name);
+        };
+        const auto writeBaseColor = [&](const QString& name, const std::optional<QColor>& eff) {
+            if (eff.has_value())
+                patch.setProperty(name, *eff);
+            else
+                patch.clearProperty(name);
+        };
+        const auto writeStateColor = [&](const StateSet& state, const QString& name, const std::optional<QColor>& eff) {
+            if (eff.has_value())
+                patch.setStateProperty(state, name, *eff);
+            else
+                patch.clearStateProperty(state, name);
         };
 
-        writeFill(patch.surface().background.normal, tracker.railNormal.effective());
-        writeFill(patch.surface().background.hover, tracker.railHover.effective());
-        writeFill(patch.surface().background.disabled, tracker.railDisabled.effective());
+        const StateSet hover(StyleState::Hover);
+        const StateSet pressed(StyleState::Pressed);
+        const StateSet checked(StyleState::Checked);
+        const StateSet disabled(StyleState::Disabled);
 
-        writeColor(patch.surface().border.normal, tracker.handleBorderNormal.effective());
-        writeColor(patch.surface().border.hover, tracker.handleBorderHover.effective());
-        writeColor(patch.surface().border.pressed, tracker.handleBorderPressed.effective());
-        writeColor(patch.surface().border.disabled, tracker.handleBorderDisabled.effective());
+        writeBaseFill(StylePropertyNames::backgroundColor(), tracker.railNormal.effective());
+        writeStateFill(hover, StylePropertyNames::backgroundColor(), tracker.railHover.effective());
+        writeStateFill(disabled, StylePropertyNames::backgroundColor(), tracker.railDisabled.effective());
 
-        writeColor(patch.surface().content.normal, tracker.markLabelColor.effective());
-        writeColor(patch.surface().content.checked, tracker.markActiveLabelColor.effective());
-        writeColor(patch.surface().content.disabled, tracker.markDisabledLabelColor.effective());
-        patch.surface().animationDuration = tracker.stateAnimationDuration.effective().has_value()
-            ? StylePatchValue<int>::set(*tracker.stateAnimationDuration.effective())
-            : StylePatchValue<int>::inherit();
+        writeBaseColor(StylePropertyNames::borderColor(), tracker.handleBorderNormal.effective());
+        writeStateColor(hover, StylePropertyNames::borderColor(), tracker.handleBorderHover.effective());
+        writeStateColor(pressed, StylePropertyNames::borderColor(), tracker.handleBorderPressed.effective());
+        writeStateColor(disabled, StylePropertyNames::borderColor(), tracker.handleBorderDisabled.effective());
 
-        writeExtraFill(QStringLiteral("trackNormal"), tracker.trackNormal.effective());
-        writeExtraFill(QStringLiteral("trackHover"), tracker.trackHover.effective());
-        writeExtraFill(QStringLiteral("trackPressed"), tracker.trackPressed.effective());
-        writeExtraFill(QStringLiteral("trackDisabled"), tracker.trackDisabled.effective());
+        writeBaseColor(StylePropertyNames::textColor(), tracker.markLabelColor.effective());
+        writeStateColor(checked, StylePropertyNames::textColor(), tracker.markActiveLabelColor.effective());
+        writeStateColor(disabled, StylePropertyNames::textColor(), tracker.markDisabledLabelColor.effective());
+        if (tracker.stateAnimationDuration.effective().has_value())
+            patch.setProperty(StylePropertyNames::animationDuration(), *tracker.stateAnimationDuration.effective());
+        else
+            patch.clearProperty(StylePropertyNames::animationDuration());
 
-        writeExtraFill(QStringLiteral("handleNormal"), tracker.handleNormal.effective());
-        writeExtraFill(QStringLiteral("handleHover"), tracker.handleHover.effective());
-        writeExtraFill(QStringLiteral("handlePressed"), tracker.handlePressed.effective());
-        writeExtraFill(QStringLiteral("handleDisabled"), tracker.handleDisabled.effective());
+        writeBaseFill(QStringLiteral("trackNormal"), tracker.trackNormal.effective());
+        writeBaseFill(QStringLiteral("trackHover"), tracker.trackHover.effective());
+        writeBaseFill(QStringLiteral("trackPressed"), tracker.trackPressed.effective());
+        writeBaseFill(QStringLiteral("trackDisabled"), tracker.trackDisabled.effective());
 
-        writeExtraColor(QStringLiteral("handleFocusRing"), tracker.handleFocusRing.effective());
-        writeExtraFill(QStringLiteral("tooltipBackground"), tracker.tooltipBackground.effective());
-        writeExtraColor(QStringLiteral("tooltipText"), tracker.tooltipTextColor.effective());
+        writeBaseFill(QStringLiteral("handleNormal"), tracker.handleNormal.effective());
+        writeBaseFill(QStringLiteral("handleHover"), tracker.handleHover.effective());
+        writeBaseFill(QStringLiteral("handlePressed"), tracker.handlePressed.effective());
+        writeBaseFill(QStringLiteral("handleDisabled"), tracker.handleDisabled.effective());
+
+        writeBaseColor(QStringLiteral("handleFocusRing"), tracker.handleFocusRing.effective());
+        writeBaseFill(QStringLiteral("tooltipBackground"), tracker.tooltipBackground.effective());
+        writeBaseColor(QStringLiteral("tooltipText"), tracker.tooltipTextColor.effective());
     });
 
     if (binding->hasAppliedStyle() || binding->isDirty()) {

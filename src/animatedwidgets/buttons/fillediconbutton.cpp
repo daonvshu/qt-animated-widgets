@@ -1,6 +1,7 @@
 #include "animatedwidgets/buttons/fillediconbutton.h"
 
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/widgetstyledata.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
 
 namespace animatedwidgets {
@@ -191,16 +192,24 @@ QString FilledIconButton::themeVariant() const {
     return QStringLiteral("filled-icon");
 }
 
-void FilledIconButton::captureButtonThemeDefaults(ResolvedStyle& defaults) const {
-    defaults.surface.content.normal = d->m_normalContent;
-    defaults.surface.content.hover = d->m_hoverContent;
-    defaults.surface.content.pressed = d->m_pressedContent;
-    defaults.surface.content.checked = d->m_checkedContent;
-    defaults.surface.content.disabled = d->m_disabledContent;
-    defaults.surface.cornerRadius = d->m_cornerRadius;
+void FilledIconButton::captureButtonThemeDefaults(WidgetStyleData& defaults) const {
+    auto captureColor = [&](StateSet state, const QColor& c) {
+        if (!c.isValid())
+            return;
+        if (state.isEmpty())
+            defaults.setProperty(StylePropertyNames::textColor(), c);
+        else
+            defaults.setStateProperty(state, StylePropertyNames::textColor(), c);
+    };
+    captureColor({}, d->m_normalContent);
+    captureColor(StateSet(StyleState::Hover), d->m_hoverContent);
+    captureColor(StateSet(StyleState::Pressed), d->m_pressedContent);
+    captureColor(StateSet(StyleState::Checked), d->m_checkedContent);
+    captureColor(StateSet(StyleState::Disabled), d->m_disabledContent);
+    defaults.setProperty(StylePropertyNames::cornerRadius(), d->m_cornerRadius);
 }
 
-void FilledIconButton::applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff&,
+void FilledIconButton::applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2&,
                                                bool& geometryChanged, bool& visualChanged) {
     const auto updateColor = [&](QColor& member, const QColor& next) {
         if (member != next) {
@@ -208,13 +217,13 @@ void FilledIconButton::applyButtonThemeSurface(const ResolvedStyle& target, cons
             visualChanged = true;
         }
     };
-    updateColor(d->m_normalContent, target.surface.content.normal);
-    updateColor(d->m_hoverContent, target.surface.content.hover);
-    updateColor(d->m_pressedContent, target.surface.content.pressed);
-    updateColor(d->m_checkedContent, target.surface.content.checked);
-    updateColor(d->m_disabledContent, target.surface.content.disabled);
+    updateColor(d->m_normalContent, target.textColor());
+    updateColor(d->m_hoverContent, target.textColor(StateSet(StyleState::Hover)));
+    updateColor(d->m_pressedContent, target.textColor(StateSet(StyleState::Pressed)));
+    updateColor(d->m_checkedContent, target.textColor(StateSet(StyleState::Checked)));
+    updateColor(d->m_disabledContent, target.textColor(StateSet(StyleState::Disabled)));
 
-    const int nextRadius = qMax(0, target.surface.cornerRadius);
+    const int nextRadius = qMax(0, target.cornerRadius(d->m_cornerRadius));
     if (d->m_cornerRadius != nextRadius) {
         d->m_cornerRadius = nextRadius;
         geometryChanged = true;

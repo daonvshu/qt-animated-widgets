@@ -76,15 +76,29 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
         return activeThemeContext().effectRegistry();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
-        ResolvedStyle defaults;
-        defaults.surface.background.normal = m_scrollBarStyle.resolvedHandleNormalFill();
-        defaults.surface.background.hover = m_scrollBarStyle.resolvedHandleHoverFill();
-        defaults.surface.background.pressed = m_scrollBarStyle.resolvedHandlePressedFill();
-        defaults.surface.background.disabled = m_scrollBarStyle.resolvedHandleDisabledFill();
-        defaults.surface.cornerRadius = m_scrollBarStyle.cornerRadius;
-        defaults.surface.animationDuration = m_scrollBarStyle.animationDuration;
-        defaults.renderer = RendererSpec::defaultRenderer();
+    static WidgetThemeSpec buildWidgetSpec() {
+        WidgetThemeSpec spec;
+        spec.typeChain = QStringList{QStringLiteral("ScrollBar")};
+        spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Disabled;
+        spec.semanticBindings = {
+            {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
+            {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false},
+        };
+        return spec;
+    }
+
+    ThemeWidgetDefaults captureThemeDefaults() const override {
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(m_scrollBarStyle.resolvedHandleNormalFill()));
+        defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_scrollBarStyle.resolvedHandleHoverFill()));
+        defaults.style.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_scrollBarStyle.resolvedHandlePressedFill()));
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_scrollBarStyle.resolvedHandleDisabledFill()));
+        defaults.style.setProperty(StylePropertyNames::cornerRadius(), m_scrollBarStyle.cornerRadius);
+        defaults.style.setProperty(StylePropertyNames::animationDuration(), m_scrollBarStyle.animationDuration);
         return defaults;
     }
 
@@ -92,24 +106,22 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
         return m_pipeline ? m_pipeline->effectTopologyVersion() : 0;
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
-                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        const ThemeApplyContext applyCtx{
-            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-        };
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
+        const ThemeApplyContext applyCtx{target, diff, options, errorOut};
         QPointer<ScrollBar> ownerGuard(m_owner);
 
         bool rendererUpdated = false;
         RendererPtr nextRenderer;
-        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+        if (applyCtx.forceFullSync() || applyCtx.forceRendererRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
-            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+            const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+            if (ref.isRuntimeHandle()) {
                 nextRenderer = m_explicitRenderer;
             } else {
                 bool ok = false;
                 nextRenderer = activeThemeContext().rendererRegistry().createScrollBarRenderer(
-                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                    ref, &ok, applyCtx.errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -119,11 +131,11 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
         }
 
         PipelineEffectSync::EffectSyncPlan effectPlan;
-        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+        const bool shouldSyncEffects = applyCtx.forceFullSync() || applyCtx.forceEffectsRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
             || m_effectSync.hasAnyOverrides();
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                               &effectPlan, applyCtx.errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -148,39 +160,37 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
-            if (applyCtx.forceFullSync || applyCtx.diff.background.normal.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleNormalFill(), applyCtx.target.surface.background.normal)) {
-                    m_scrollBarStyle.setHandleNormalFillValue(applyCtx.target.surface.background.normal);
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)) {
+                const SurfaceFill nextNormal = applyCtx.target.backgroundFill();
+                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleNormalFill(), nextNormal)) {
+                    m_scrollBarStyle.setHandleNormalFillValue(nextNormal);
+                    changes.visualChanged = true;
+                }
+                const SurfaceFill nextHover = applyCtx.target.backgroundFill(StateSet(StyleState::Hover));
+                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleHoverFill(), nextHover)) {
+                    m_scrollBarStyle.setHandleHoverFillValue(nextHover);
+                    changes.visualChanged = true;
+                }
+                const SurfaceFill nextPressed = applyCtx.target.backgroundFill(StateSet(StyleState::Pressed));
+                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandlePressedFill(), nextPressed)) {
+                    m_scrollBarStyle.setHandlePressedFillValue(nextPressed);
+                    changes.visualChanged = true;
+                }
+                const SurfaceFill nextDisabled = applyCtx.target.backgroundFill(StateSet(StyleState::Disabled));
+                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleDisabledFill(), nextDisabled)) {
+                    m_scrollBarStyle.setHandleDisabledFillValue(nextDisabled);
                     changes.visualChanged = true;
                 }
             }
-            if (applyCtx.forceFullSync || applyCtx.diff.background.hover.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleHoverFill(), applyCtx.target.surface.background.hover)) {
-                    m_scrollBarStyle.setHandleHoverFillValue(applyCtx.target.surface.background.hover);
-                    changes.visualChanged = true;
-                }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.background.pressed.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandlePressedFill(), applyCtx.target.surface.background.pressed)) {
-                    m_scrollBarStyle.setHandlePressedFillValue(applyCtx.target.surface.background.pressed);
-                    changes.visualChanged = true;
-                }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.background.disabled.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_scrollBarStyle.resolvedHandleDisabledFill(), applyCtx.target.surface.background.disabled)) {
-                    m_scrollBarStyle.setHandleDisabledFillValue(applyCtx.target.surface.background.disabled);
-                    changes.visualChanged = true;
-                }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.cornerRadius.has_value()) {
-                const int cr = qMax(0, applyCtx.target.surface.cornerRadius);
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+                const int cr = qMax(0, applyCtx.target.cornerRadius(m_scrollBarStyle.cornerRadius));
                 if (m_scrollBarStyle.cornerRadius != cr) {
                     m_scrollBarStyle.cornerRadius = cr;
                     changes.visualChanged = true;
                 }
             }
-            if (applyCtx.forceFullSync || applyCtx.diff.animationDuration.has_value()) {
-                const int dur = qMax(0, applyCtx.target.surface.animationDuration);
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
+                const int dur = qMax(0, applyCtx.target.animationDuration(m_scrollBarStyle.animationDuration));
                 if (m_scrollBarStyle.animationDuration != dur) {
                     m_scrollBarStyle.animationDuration = dur;
                     changes.visualChanged = true;
@@ -246,7 +256,7 @@ ScrollBar::ScrollBar(Qt::Orientation orientation, QWidget* parent)
         update();
     });
     applyStyleSheet(*this, d->m_scrollBarStyle);
-    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("scrollbar")), d.get());
+    d->m_themeBinding = new ThemeBinding(this, Private::buildWidgetSpec(), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -256,13 +266,13 @@ ScrollBar::~ScrollBar() {
 }
 
 void ScrollBar::setScrollBarRenderer(const RendererPtr& renderer) {
-    d->m_explicitRenderer = renderer;
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_explicitRenderer = renderer;
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             if (renderer)
-                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
             else
-                patch.setRenderer(RendererSpec::defaultRenderer());
+                overrides.setRenderer(RendererRef::none());
         });
     }
 
@@ -320,8 +330,8 @@ void ScrollBar::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -337,22 +347,18 @@ void ScrollBar::resetThemeOverrides() {
 void ScrollBar::clearCornerRadiusOverride() {
     d->m_fieldTracker.cornerRadius.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().cornerRadius = StylePatchValue<int>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); },
+            true);
     }
 }
 
 void ScrollBar::clearAnimationDurationOverride() {
     d->m_fieldTracker.animationDuration.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); },
+            true);
     }
 }
 
@@ -361,12 +367,11 @@ void ScrollBar::clearRendererOverride() {
     d->m_explicitRenderer.clear();
     d->m_renderer.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.renderer() = PatchValue<RendererSpec>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+        if (d->m_themeBinding->editExplicitOverrides(
+                [](WidgetStyleData& overrides) { overrides.clearRenderer(); }, true)
+            == ThemeBinding::SyncOutcome::Destroyed) {
             return;
+        }
     }
     if (previous != scrollBarRenderer()) {
         if (d->m_managedByMultilineInput)
@@ -433,14 +438,17 @@ void ScrollBar::applyInheritedBaseStyle(const ScrollBar& source) {
     else if (!sourceThemed)
         inheritedBase.animationDuration = qMax(0, srcStyle.animationDuration);
 
-    ResolvedStyle nextDefaults;
-    nextDefaults.surface.background.normal = inheritedBase.resolvedHandleNormalFill();
-    nextDefaults.surface.background.hover = inheritedBase.resolvedHandleHoverFill();
-    nextDefaults.surface.background.pressed = inheritedBase.resolvedHandlePressedFill();
-    nextDefaults.surface.background.disabled = inheritedBase.resolvedHandleDisabledFill();
-    nextDefaults.surface.cornerRadius = inheritedBase.cornerRadius;
-    nextDefaults.surface.animationDuration = inheritedBase.animationDuration;
-    nextDefaults.renderer = RendererSpec::defaultRenderer();
+    ThemeWidgetDefaults nextDefaults;
+    nextDefaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(inheritedBase.resolvedHandleNormalFill()));
+    nextDefaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(inheritedBase.resolvedHandleHoverFill()));
+    nextDefaults.style.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(inheritedBase.resolvedHandlePressedFill()));
+    nextDefaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(inheritedBase.resolvedHandleDisabledFill()));
+    nextDefaults.style.setProperty(StylePropertyNames::cornerRadius(), inheritedBase.cornerRadius);
+    nextDefaults.style.setProperty(StylePropertyNames::animationDuration(), inheritedBase.animationDuration);
 
     const bool selfThemed = d->m_themeBinding && d->m_themeBinding->hasAppliedStyle();
     if (!selfThemed) {
@@ -535,22 +543,40 @@ void ScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
     if (const auto eff = ft.animationDuration.effective())
         d->m_scrollBarStyle.animationDuration = *eff;
 
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            const auto writeFill = [](StylePatchValue<SurfaceFill>& slot, const std::optional<SurfaceFill>& eff) {
-                slot = eff.has_value() ? StylePatchValue<SurfaceFill>::set(*eff) : StylePatchValue<SurfaceFill>::inherit();
-            };
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            if (const auto eff = ft.handleNormal.effective())
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(*eff));
+            else
+                overrides.clearProperty(StylePropertyNames::backgroundColor());
 
-            writeFill(patch.surface().background.normal, ft.handleNormal.effective());
-            writeFill(patch.surface().background.hover, ft.handleHover.effective());
-            writeFill(patch.surface().background.pressed, ft.handlePressed.effective());
-            writeFill(patch.surface().background.disabled, ft.handleDisabled.effective());
-            patch.surface().cornerRadius = ft.cornerRadius.effective().has_value()
-                ? StylePatchValue<int>::set(*ft.cornerRadius.effective())
-                : StylePatchValue<int>::inherit();
-            patch.surface().animationDuration = ft.animationDuration.effective().has_value()
-                ? StylePatchValue<int>::set(*ft.animationDuration.effective())
-                : StylePatchValue<int>::inherit();
+            if (const auto eff = ft.handleHover.effective())
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(*eff));
+            else
+                overrides.clearStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor());
+
+            if (const auto eff = ft.handlePressed.effective())
+                overrides.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(*eff));
+            else
+                overrides.clearStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor());
+
+            if (const auto eff = ft.handleDisabled.effective())
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(*eff));
+            else
+                overrides.clearStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor());
+
+            if (const auto eff = ft.cornerRadius.effective())
+                overrides.setProperty(StylePropertyNames::cornerRadius(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::cornerRadius());
+
+            if (const auto eff = ft.animationDuration.effective())
+                overrides.setProperty(StylePropertyNames::animationDuration(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::animationDuration());
         });
         if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
             d->m_themeBinding->markLocalDirty();
@@ -585,9 +611,9 @@ SurfaceFill ScrollBar::handleNormalFill() const {
 
 void ScrollBar::setHandleNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleNormal.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_scrollBarStyle.resolvedHandleNormalFill() == fill && d->m_scrollBarStyle.hasHandleNormalFill)
@@ -615,9 +641,10 @@ SurfaceFill ScrollBar::handleHoverFill() const {
 
 void ScrollBar::setHandleHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleHover.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.hover = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(fill));
         });
     }
     if (d->m_scrollBarStyle.resolvedHandleHoverFill() == fill && d->m_scrollBarStyle.hasHandleHoverFill)
@@ -645,9 +672,10 @@ SurfaceFill ScrollBar::handlePressedFill() const {
 
 void ScrollBar::setHandlePressedFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handlePressed.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.pressed = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(fill));
         });
     }
     if (d->m_scrollBarStyle.resolvedHandlePressedFill() == fill && d->m_scrollBarStyle.hasHandlePressedFill)
@@ -675,9 +703,10 @@ SurfaceFill ScrollBar::handleDisabledFill() const {
 
 void ScrollBar::setHandleDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleDisabled.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(fill));
         });
     }
     if (d->m_scrollBarStyle.resolvedHandleDisabledFill() == fill && d->m_scrollBarStyle.hasHandleDisabledFill)
@@ -718,9 +747,9 @@ int ScrollBar::cornerRadius() const {
 void ScrollBar::setCornerRadius(int value) {
     const int clamped = qMax(0, value);
     d->m_fieldTracker.cornerRadius.setDirect(clamped);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.surface().cornerRadius = StylePatchValue<int>::set(clamped);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([clamped](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::cornerRadius(), clamped);
         });
     }
     setStyleValue(d->m_scrollBarStyle.cornerRadius, clamped);
@@ -741,9 +770,9 @@ int ScrollBar::animationDuration() const {
 void ScrollBar::setAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
     d->m_fieldTracker.animationDuration.setDirect(clamped);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::set(clamped);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([clamped](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::animationDuration(), clamped);
         });
     }
     setStyleValue(d->m_scrollBarStyle.animationDuration, clamped);

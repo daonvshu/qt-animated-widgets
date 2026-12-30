@@ -2,6 +2,7 @@
 #include "animatedwidgets/style/effectschema.h"
 #include "animatedwidgets/style/effectspec.h"
 #include "animatedwidgets/style/effectstyledata.h"
+#include "animatedwidgets/style/internal/legacythemeprojection.h"
 #include "animatedwidgets/style/glasspatch.h"
 #include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/patchvalue.h"
@@ -148,6 +149,8 @@ private slots:
     void v2OnDemandCombinedStatesAutoFallbackImageOverlayStrictValidationAndTrace();
     void v2PlanStructuralDiffModeSwitchAndZeroSpeculativeCache();
     void v2EffectsWholeReplacementDisableInheritStableOrderAndGlass();
+    void v2NestedReplaceInheritScopesAndInstanceOverrideRestore();
+    void v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -3713,6 +3716,392 @@ void TstThemeResolver::v2EffectsWholeReplacementDisableInheritStableOrderAndGlas
         const StyleResolveResultV2 badRes = StyleResolverV2::resolve(badIn);
         QVERIFY(!badRes.ok);
         QCOMPARE(badRes.errors.size(), 2);
+    }
+}
+
+void TstThemeResolver::v2NestedReplaceInheritScopesAndInstanceOverrideRestore() {
+    // 1. Multi-layer Inherit -> Replace -> Inherit scope chain + truncation + effect whole replacement.
+    Theme globalTheme = Theme::create(QStringLiteral("Global"))
+        .setCornerRadius(6)
+        .setBorderWidth(1.0)
+        .setAnimationDuration(180);
+    globalTheme.add(ButtonStyle()
+                        .setBackgroundColor(QColor(QStringLiteral("#2563eb")))
+                        .add(SheenStyle().setColor(QColor(QStringLiteral("#111111"))).setDuration(300)));
+
+    Theme outerInheritPatch = Theme::create(QStringLiteral("__outer__"));
+    outerInheritPatch.setCornerRadius(10);
+    outerInheritPatch.setBorderWidth(2.0);
+    outerInheritPatch.add(ButtonStyle().add(SpotlightStyle().setRadius(90.0)));
+
+    Theme replaceBase = Theme::create(QStringLiteral("PreviewBase"))
+        .setCornerRadius(4)
+        .setAnimationDuration(260);
+    replaceBase.add(ButtonStyle()
+                        .setBackgroundColor(QColor(QStringLiteral("#059669")))
+                        .add(SheenStyle().setColor(QColor(QStringLiteral("#22c55e"))).setDuration(500)));
+
+    Theme replaceLocalPatch = Theme::create(QStringLiteral("__replace__"));
+    replaceLocalPatch.setBorderWidth(3.0);
+
+    Theme innerInheritPatch = Theme::create(QStringLiteral("__inner__"));
+    innerInheritPatch.add(FilledButtonStyle().setCornerRadius(14));
+
+    auto makeInput = [&]() {
+        StyleResolveInputV2 in;
+        in.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        in.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
+            | StyleState::Checked | StyleState::Disabled;
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(),
+                                QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#3478f6")))));
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 8);
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.5);
+        in.defaults.setProperty(StylePropertyNames::animationDuration(), 200);
+        in.semanticBindings = {
+            {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
+            {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false},
+            {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false},
+        };
+        return in;
+    };
+
+    // Multi-layer Inherit without Replace merges global + outerInherit + innerInherit.
+    {
+        StyleResolveInputV2 in = makeInput();
+        in.globalTheme = globalTheme.snapshot();
+
+        ScopeLayerV2 outerLayer;
+        outerLayer.mode = ScopeMode::Inherit;
+        outerLayer.patch = outerInheritPatch.snapshot();
+
+        ScopeLayerV2 innerLayer;
+        innerLayer.mode = ScopeMode::Inherit;
+        innerLayer.patch = innerInheritPatch.snapshot();
+
+        in.scopes = {outerLayer, innerLayer};
+
+        const StyleResolveResultV2 res = StyleResolverV2::resolve(in);
+        QVERIFY(res.ok);
+        QCOMPARE(res.style.cornerRadius(), 14);
+        QCOMPARE(res.style.borderWidth(), 2.0);
+        QCOMPARE(res.style.animationDuration(), 180);
+        QCOMPARE(res.style.backgroundFill(), SurfaceFill::solid(QColor(QStringLiteral("#2563eb"))));
+        QCOMPARE(res.style.resolvedEffects.size(), 2);
+    }
+
+    // Replace truncates outer global + outer Inherit, while inner Inherit inherits PreviewBase + replaceLocalPatch.
+    {
+        StyleResolveInputV2 in = makeInput();
+        in.globalTheme = globalTheme.snapshot();
+
+        ScopeLayerV2 outerLayer;
+        outerLayer.mode = ScopeMode::Inherit;
+        outerLayer.patch = outerInheritPatch.snapshot();
+
+        ScopeLayerV2 replaceLayer;
+        replaceLayer.mode = ScopeMode::Replace;
+        replaceLayer.replaceTheme = replaceBase.snapshot();
+        replaceLayer.patch = replaceLocalPatch.snapshot();
+
+        ScopeLayerV2 innerLayer;
+        innerLayer.mode = ScopeMode::Inherit;
+        innerLayer.patch = innerInheritPatch.snapshot();
+
+        in.scopes = {outerLayer, replaceLayer, innerLayer};
+
+        const StyleResolveResultV2 res = StyleResolverV2::resolve(in);
+        QVERIFY(res.ok);
+        QCOMPARE(res.effectiveThemeName, QStringLiteral("PreviewBase"));
+        QCOMPARE(res.style.cornerRadius(), 14);
+        QCOMPARE(res.style.borderWidth(), 3.0);
+        QCOMPARE(res.style.animationDuration(), 260);
+        QCOMPARE(res.style.backgroundFill(), SurfaceFill::solid(QColor(QStringLiteral("#059669"))));
+        // Spotlight from truncated outerLayer must NOT leak through Replace boundary.
+        QCOMPARE(res.style.resolvedEffects.size(), 1);
+        QCOMPARE(res.style.resolvedEffects.first().effectId, SheenStyle::staticEffectId());
+        QCOMPARE(res.style.resolvedEffects.first().properties.value(QStringLiteral("duration")).toInt(), 500);
+    }
+
+    // 2. D-003 data-layer restore: unthemed instance override clear restores constructor defaults
+    //    while keeping untouched explicit overrides intact.
+    {
+        StyleResolveInputV2 in = makeInput();
+        in.instanceOverrides.setProperty(StylePropertyNames::cornerRadius(), 24);
+        in.instanceOverrides.setProperty(StylePropertyNames::borderWidth(), 4.0);
+
+        const StyleResolveResultV2 overridden = StyleResolverV2::resolve(in);
+        QVERIFY(overridden.ok);
+        QCOMPARE(overridden.style.cornerRadius(), 24);
+        QCOMPARE(overridden.style.borderWidth(), 4.0);
+
+        // Clear cornerRadius only -> restores default (8), borderWidth stays locked (4.0).
+        in.instanceOverrides.clearProperty(StylePropertyNames::cornerRadius());
+        const StyleResolveResultV2 partialRestored = StyleResolverV2::resolve(in);
+        QVERIFY(partialRestored.ok);
+        QCOMPARE(partialRestored.style.cornerRadius(), 8);
+        QCOMPARE(partialRestored.style.borderWidth(), 4.0);
+
+        const StyleDiffV2 diff = StyleDiffV2::compute(overridden.style, partialRestored.style);
+        QVERIFY(!diff.isEmpty());
+        QVERIFY(diff.updatedBaseProperties.contains(StylePropertyNames::cornerRadius()));
+        QVERIFY(!diff.updatedBaseProperties.contains(StylePropertyNames::borderWidth()));
+
+        // Clear all remaining overrides -> restores every default cleanly.
+        in.instanceOverrides = {};
+        const StyleResolveResultV2 fullRestored = StyleResolverV2::resolve(in);
+        QVERIFY(fullRestored.ok);
+        QCOMPARE(fullRestored.style.cornerRadius(), 8);
+        QCOMPARE(fullRestored.style.borderWidth(), 1.5);
+    }
+
+    // 3. Preconfigured disabled glass retains blurRadius/tint for lazy enablement, while disable<GlassStyle>() resets.
+    {
+        EffectStyleData preconfiguredDisabled = EffectStyleData::enabled(GlassStyle::staticEffectId());
+        preconfiguredDisabled.setProperty(QStringLiteral("enabled"), false);
+        preconfiguredDisabled.setProperty(QStringLiteral("blurRadius"), 22.0);
+        preconfiguredDisabled.setProperty(QStringLiteral("tint"), QColor(12, 34, 56, 180));
+
+        QVector<StyleValidationError> errs;
+        QVERIFY(GlassStyle::validateEffectData(preconfiguredDisabled, QStringLiteral("T"), QStringLiteral("Button"), errs));
+        QVERIFY(errs.isEmpty());
+
+        const ResolvedGlass resolved = GlassStyle::resolveFromEffectData(preconfiguredDisabled);
+        QVERIFY(!resolved.enabled);
+        QCOMPARE(resolved.blurRadius, 22.0);
+        QCOMPARE(resolved.tint, QColor(12, 34, 56, 180));
+
+        const ResolvedGlass hardDisabled =
+            GlassStyle::resolveFromEffectData(EffectStyleData::disabled(GlassStyle::staticEffectId()));
+        QVERIFY(!hardDisabled.enabled);
+        QCOMPARE(hardDisabled.blurRadius, GlassStyle{}.blurRadius);
+        QCOMPARE(hardDisabled.tint, GlassStyle{}.tint);
+    }
+}
+
+void TstThemeResolver::v2LegacyProjectionRemoveEffectClearRendererAndAutoDerivationStep() {
+    // 1. D-052 & D-053: V1 family adds effect & renderer, variant removes effect & clears renderer.
+    {
+        EffectSchemaTable schemas;
+        QVERIFY(TestThemeFixtures::buildEffectSchemas(&schemas));
+
+        LegacyThemeDraft draft = LegacyThemeDraft::light().setId(QStringLiteral("v1-proj-mask"));
+        draft.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
+            r.addEffect(EffectSpec::add(QStringLiteral("sheen")).setProperty(QStringLiteral("duration"), 450));
+            r.addEffect(EffectSpec::add(QStringLiteral("spotlight")).setProperty(QStringLiteral("radius"), 110.0));
+            r.setRenderer(RendererSpec::registered(QStringLiteral("family.button")));
+        });
+        draft.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
+            r.removeEffect(QStringLiteral("sheen"));
+            r.clearRenderer();
+        });
+        draft.rule(QStringLiteral("button:outline"), [](StyleRulePatch& r) {
+            // D-052: Remove followed by Patch must keep the effect blocked (matching V1 StyleResolver).
+            r.removeEffect(QStringLiteral("sheen"));
+            r.patchEffect(EffectSpec::patch(QStringLiteral("sheen"))
+                              .setProperty(QStringLiteral("duration"), 900)
+                              .setEnabled(true));
+        });
+        draft.rule(QStringLiteral("button:hover"), [](StyleRulePatch& r) {
+            // D-052: Remove -> Patch -> Add ignores the Patch and re-enables with the Add config.
+            r.removeEffect(QStringLiteral("sheen"));
+            r.patchEffect(EffectSpec::patch(QStringLiteral("sheen")).setProperty(QStringLiteral("duration"), 900));
+            r.addEffect(EffectSpec::add(QStringLiteral("sheen")).setProperty(QStringLiteral("duration"), 700));
+        });
+        draft.rule(QStringLiteral("button:outline-icon"), [](StyleRulePatch& r) {
+            // D-052: Remove -> Disable -> Patch(enabled=true) must keep the effect blocked.
+            r.removeEffect(QStringLiteral("sheen"));
+            r.disableEffect(QStringLiteral("sheen"));
+            r.patchEffect(EffectSpec::patch(QStringLiteral("sheen"))
+                              .setProperty(QStringLiteral("duration"), 900)
+                              .setEnabled(true));
+        });
+        draft.rule(QStringLiteral("button:hover-icon"), [](StyleRulePatch& r) {
+            // D-052: Remove -> Disable -> Patch -> Add ignores Disable/Patch and re-enables with Add config.
+            r.removeEffect(QStringLiteral("sheen"));
+            r.disableEffect(QStringLiteral("sheen"));
+            r.patchEffect(EffectSpec::patch(QStringLiteral("sheen"))
+                              .setProperty(QStringLiteral("duration"), 900)
+                              .setEnabled(true));
+            r.addEffect(EffectSpec::add(QStringLiteral("sheen")).setProperty(QStringLiteral("duration"), 750));
+        });
+        draft.rule(QStringLiteral("button:bordered"), [](StyleRulePatch& r) {
+            // Leaves both effect and renderer unset -> must inherit family effect and renderer.
+            r.surface().cornerRadius = 11;
+        });
+
+        const Theme v1Theme = draft.build(&schemas);
+        QVERIFY(v1Theme.isValid());
+        const ThemeSnapshotPtr projected = LegacyThemeProjection::projectToV2Snapshot(v1Theme.snapshot());
+        QVERIFY(projected && projected->isValid());
+
+        auto resolveVariant = [&](const QStringList& typeChain) {
+            StyleResolveInputV2 in;
+            in.typeChain = typeChain;
+            in.globalTheme = projected;
+            in.effectSchemas = &schemas;
+            in.defaults.setRenderer(RendererRef::none());
+            return StyleResolverV2::resolve(in);
+        };
+
+        // FilledButton: sheen blocked (removed), spotlight still inherited, renderer explicitly reset to none().
+        const StyleResolveResultV2 filledRes =
+            resolveVariant(QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")});
+        QVERIFY(filledRes.ok);
+        QVERIFY(filledRes.style.findResolvedEffect(QStringLiteral("sheen")) == nullptr);
+        QVERIFY(filledRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+        QVERIFY(filledRes.style.renderer.has_value());
+        QVERIFY(filledRes.style.renderer->isNone());
+
+        // OutlineButton (D-052 Remove -> Patch): sheen remains blocked, spotlight still inherited.
+        const StyleResolveResultV2 outlineRes =
+            resolveVariant(QStringList{QStringLiteral("OutlineButton"), QStringLiteral("Button")});
+        QVERIFY(outlineRes.ok);
+        QVERIFY(outlineRes.style.findResolvedEffect(QStringLiteral("sheen")) == nullptr);
+        QVERIFY(outlineRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+
+        // HoverButton (D-052 Remove -> Patch -> Add): Patch is ignored, Add re-enables sheen with duration=700.
+        const StyleResolveResultV2 hoverRes =
+            resolveVariant(QStringList{QStringLiteral("HoverButton"), QStringLiteral("Button")});
+        QVERIFY(hoverRes.ok);
+        const auto* hoverSheen = hoverRes.style.findResolvedEffect(QStringLiteral("sheen"));
+        QVERIFY(hoverSheen != nullptr);
+        QCOMPARE(hoverSheen->properties.value(QStringLiteral("duration")).toInt(), 700);
+        QVERIFY(hoverRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+        QCOMPARE(hoverRes.style.resolvedEffects.size(), 2);
+
+        // OutlineIconButton (D-052 Remove -> Disable -> Patch(enabled=true)): sheen stays blocked.
+        const StyleResolveResultV2 outlineIconRes =
+            resolveVariant(QStringList{QStringLiteral("OutlineIconButton"), QStringLiteral("Button")});
+        QVERIFY(outlineIconRes.ok);
+        QVERIFY(outlineIconRes.style.findResolvedEffect(QStringLiteral("sheen")) == nullptr);
+        QVERIFY(outlineIconRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+
+        // HoverIconButton (D-052 Remove -> Disable -> Patch -> Add): Disable/Patch ignored, Add re-enables.
+        const StyleResolveResultV2 hoverIconRes =
+            resolveVariant(QStringList{QStringLiteral("HoverIconButton"), QStringLiteral("Button")});
+        QVERIFY(hoverIconRes.ok);
+        const auto* hoverIconSheen = hoverIconRes.style.findResolvedEffect(QStringLiteral("sheen"));
+        QVERIFY(hoverIconSheen != nullptr);
+        QCOMPARE(hoverIconSheen->properties.value(QStringLiteral("duration")).toInt(), 750);
+        QVERIFY(hoverIconRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+        QCOMPARE(hoverIconRes.style.resolvedEffects.size(), 2);
+
+        // BorderedButton: still inherits both sheen & spotlight and the family.button renderer.
+        const StyleResolveResultV2 borderedRes =
+            resolveVariant(QStringList{QStringLiteral("BorderedButton"), QStringLiteral("Button")});
+        QVERIFY(borderedRes.ok);
+        QVERIFY(borderedRes.style.findResolvedEffect(QStringLiteral("sheen")) != nullptr);
+        QVERIFY(borderedRes.style.findResolvedEffect(QStringLiteral("spotlight")) != nullptr);
+        QVERIFY(borderedRes.style.renderer.has_value());
+        QCOMPARE(borderedRes.style.renderer->rendererId(), QStringLiteral("family.button"));
+
+        // Same-rule remove -> disable -> patch -> add ignores disable/patch and moves re-added effect to end.
+        LegacyThemeDraft reorderDraft = LegacyThemeDraft::light().setId(QStringLiteral("v1-proj-reorder"));
+        reorderDraft.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
+            r.addEffect(EffectSpec::add(QStringLiteral("sheen")));
+            r.addEffect(EffectSpec::add(QStringLiteral("spotlight")));
+            r.removeEffect(QStringLiteral("sheen"));
+            r.disableEffect(QStringLiteral("sheen"));
+            r.patchEffect(EffectSpec::patch(QStringLiteral("sheen"))
+                              .setProperty(QStringLiteral("duration"), 900)
+                              .setEnabled(true));
+            r.addEffect(EffectSpec::add(QStringLiteral("sheen")).setProperty(QStringLiteral("duration"), 700));
+        });
+        const Theme reorderTheme = reorderDraft.build(&schemas);
+        QVERIFY(reorderTheme.isValid());
+        const ThemeSnapshotPtr projectedReorder = LegacyThemeProjection::projectToV2Snapshot(reorderTheme.snapshot());
+        StyleResolveInputV2 reorderIn;
+        reorderIn.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+        reorderIn.globalTheme = projectedReorder;
+        reorderIn.effectSchemas = &schemas;
+        const StyleResolveResultV2 reorderRes = StyleResolverV2::resolve(reorderIn);
+        QVERIFY(reorderRes.ok);
+        QCOMPARE(reorderRes.style.resolvedEffects.size(), 2);
+        QCOMPARE(reorderRes.style.resolvedEffects.at(0).effectId, QStringLiteral("spotlight"));
+        QCOMPARE(reorderRes.style.resolvedEffects.at(1).effectId, QStringLiteral("sheen"));
+        QCOMPARE(reorderRes.style.resolvedEffects.at(1).properties.value(QStringLiteral("duration")).toInt(), 700);
+    }
+
+    // 2. D-054 data-layer check: updating AutoDerivationConfig darkerStep (15 -> 0 -> 30) invalidates
+    //    derived Hover/Pressed fills via StyleDiffV2 while preserving explicit state colors and theme coefficients.
+    {
+        const QColor normalColor(QStringLiteral("#3478f6"));
+        auto makeButtonInput = [&](int darkerStep, const ThemeSnapshotPtr& globalTheme = {}) {
+            StyleResolveInputV2 in;
+            in.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+            in.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
+                | StyleState::Checked | StyleState::Disabled;
+            in.defaults.setProperty(StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(SurfaceFill::solid(normalColor)));
+            in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+            in.instanceOverrides.setProperty(StylePropertyNames::backgroundColor(),
+                                             QVariant::fromValue(SurfaceFill::solid(normalColor)));
+            in.autoDerivation = AutoDerivationConfig::forButton(darkerStep);
+            in.globalTheme = globalTheme;
+            return in;
+        };
+
+        const StyleResolveResultV2 step15 = StyleResolverV2::resolve(makeButtonInput(15));
+        const StyleResolveResultV2 step0 = StyleResolverV2::resolve(makeButtonInput(0));
+        const StyleResolveResultV2 step30 = StyleResolverV2::resolve(makeButtonInput(30));
+        QVERIFY(step15.ok && step0.ok && step30.ok);
+
+        QCOMPARE(step15.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(normalColor).adjusted(115));
+        QCOMPARE(step0.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(normalColor));
+        QCOMPARE(step0.style.backgroundFill(StateSet(StyleState::Pressed)),
+                 SurfaceFill::solid(normalColor));
+        QCOMPARE(step30.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(normalColor).adjusted(130));
+
+        const StyleDiffV2 diff15To0 = StyleDiffV2::compute(step15.style, step0.style);
+        QVERIFY(!diff15To0.isEmpty());
+        QVERIFY(diff15To0.statePlanChanged);
+        QVERIFY(diff15To0.categories.testFlag(StyleChangeCategory::Fill));
+
+        // Unthemed empty instanceOverrides (state after clearing the last override): 15 -> 0 -> 30 still diffs.
+        auto makeUnthemedDefaultsInput = [&](int darkerStep) {
+            StyleResolveInputV2 in;
+            in.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+            in.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
+                | StyleState::Checked | StyleState::Disabled;
+            in.defaults.setProperty(StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(SurfaceFill::solid(normalColor)));
+            in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+            in.autoDerivation = AutoDerivationConfig::forButton(darkerStep);
+            return in;
+        };
+        const StyleResolveResultV2 unthemed15 = StyleResolverV2::resolve(makeUnthemedDefaultsInput(15));
+        const StyleResolveResultV2 unthemed0 = StyleResolverV2::resolve(makeUnthemedDefaultsInput(0));
+        const StyleResolveResultV2 unthemed30 = StyleResolverV2::resolve(makeUnthemedDefaultsInput(30));
+        QVERIFY(unthemed15.ok && unthemed0.ok && unthemed30.ok);
+        QCOMPARE(unthemed0.style.backgroundFill(StateSet(StyleState::Hover)), SurfaceFill::solid(normalColor));
+        QCOMPARE(unthemed30.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(normalColor).adjusted(130));
+        const StyleDiffV2 unthemed15To0 = StyleDiffV2::compute(unthemed15.style, unthemed0.style);
+        const StyleDiffV2 unthemed0To30 = StyleDiffV2::compute(unthemed0.style, unthemed30.style);
+        QVERIFY(!unthemed15To0.isEmpty() && unthemed15To0.statePlanChanged
+                && unthemed15To0.categories.testFlag(StyleChangeCategory::Fill));
+        QVERIFY(!unthemed0To30.isEmpty() && unthemed0To30.statePlanChanged
+                && unthemed0To30.categories.testFlag(StyleChangeCategory::Fill));
+
+        // Explicit theme hoverIntensity still overrides autoDerivation even when darkerStep == 0.
+        Theme coeffTheme = Theme::create(QStringLiteral("Coeff")).setHoverIntensity(-0.2);
+        const StyleResolveResultV2 withCoeff = StyleResolverV2::resolve(makeButtonInput(0, coeffTheme.snapshot()));
+        QVERIFY(withCoeff.ok);
+        QCOMPARE(withCoeff.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(normalColor).withIntensity(-0.2));
+
+        // Explicit instance Hover color still overrides autoDerivation.
+        StyleResolveInputV2 explicitHoverIn = makeButtonInput(0);
+        explicitHoverIn.instanceOverrides.setStateProperty(
+            StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+            QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#ef4444")))));
+        const StyleResolveResultV2 explicitHover = StyleResolverV2::resolve(explicitHoverIn);
+        QVERIFY(explicitHover.ok);
+        QCOMPARE(explicitHover.style.backgroundFill(StateSet(StyleState::Hover)),
+                 SurfaceFill::solid(QColor(QStringLiteral("#ef4444"))));
     }
 }
 

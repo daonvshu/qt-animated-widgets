@@ -38,7 +38,9 @@ struct SliderStyleFieldTracker {
 // Shared theme default capture, override recording, and diff application for Slider2 and RangeSlider.
 class SliderThemeSync final {
 public:
-    static ResolvedStyle captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline);
+    static WidgetThemeSpec buildWidgetSpec(const QStringList& typeChain);
+
+    static ThemeWidgetDefaults captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline);
 
     static void applyStyleFields(const ThemeApplyContext& context,
                                  SliderStyle& style,

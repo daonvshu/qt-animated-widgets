@@ -105,6 +105,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/internal/aurorafillrenderer.h
     src/animatedwidgets/style/internal/imagefillrenderer.cpp
     src/animatedwidgets/style/internal/imagefillrenderer.h
+    src/animatedwidgets/style/internal/legacythemeprojection.cpp
+    src/animatedwidgets/style/internal/legacythemeprojection.h
     src/animatedwidgets/style/internal/meshfillrenderer.cpp
     src/animatedwidgets/style/internal/meshfillrenderer.h
     src/animatedwidgets/style/internal/resolvedstateplan.h

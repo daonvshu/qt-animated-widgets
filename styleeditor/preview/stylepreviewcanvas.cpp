@@ -57,8 +57,7 @@ private:
 StylePreviewCanvas::StylePreviewCanvas()
     : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
 {
-    m_previewThemeScope = animatedwidgets::ThemeScope::ensure(
-        this, animatedwidgets::ThemeScope::Mode::Replace, &m_previewThemeContext);
+    m_previewThemeScope = animatedwidgets::ThemeScope::create(this, &m_previewThemeContext);
     createLayout();
 }
 
@@ -103,15 +102,14 @@ StylePreviewCanvas::ScopeSyncState StylePreviewCanvas::syncScopeToCommittedTheme
     if (!scopeGuard || scopeGuard != m_previewThemeScope)
         return ScopeSyncState::Synced;
 
-    if (hasCommitted)
-        scopeGuard->setTheme(animatedwidgets::Theme::fromSnapshot(committed));
-    else
-        scopeGuard->clearTheme();
-    if (!selfGuard)
-        return ScopeSyncState::Destroyed;
-    if (m_previewThemeSyncSerial != syncSerial
-        || m_previewThemeContext.themeManager().revision() != committedRevision) {
-        return ScopeSyncState::Superseded;
+    if (hasCommitted && targetPolicy != animatedwidgets::NativeStyleSheetPolicy::Preserve) {
+        scopeGuard->syncNativeStyleSheet();
+        if (!selfGuard)
+            return ScopeSyncState::Destroyed;
+        if (m_previewThemeSyncSerial != syncSerial
+            || m_previewThemeContext.themeManager().revision() != committedRevision) {
+            return ScopeSyncState::Superseded;
+        }
     }
     return ScopeSyncState::Synced;
 }
@@ -213,7 +211,7 @@ bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
         if (outcome == animatedwidgets::ThemeBinding::SyncOutcome::Failed) {
             if (errorOut) {
                 const QString selector = diag.selector.isEmpty()
-                    ? (binding ? binding->selector().toString() : QString())
+                    ? (binding ? binding->selectorString() : QString())
                     : diag.selector;
                 const QString field = diag.field.isEmpty() ? QStringLiteral("theme") : diag.field;
                 const QString reason = diag.reason.isEmpty()

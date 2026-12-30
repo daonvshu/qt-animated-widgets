@@ -84,16 +84,36 @@ struct TagWidget::Private : public IThemeStyleAdapter {
         return activeThemeContext().effectRegistry();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
-        ResolvedStyle defaults;
-        defaults.surface.background.normal = m_style.resolvedBackgroundFill();
-        defaults.surface.border.normal = m_style.border;
-        defaults.surface.content.normal = m_style.content;
-        defaults.surface.content.disabled = m_style.disabledContent;
-        defaults.surface.borderWidth = qreal(m_style.borderWidth);
-        defaults.surface.cornerRadius = m_style.cornerRadius;
+    static WidgetThemeSpec buildWidgetSpec() {
+        WidgetThemeSpec spec;
+        spec.typeChain = QStringList{QStringLiteral("TagWidget"), QStringLiteral("Tag")};
+        spec.supportedStates = StateSet(StyleState::Disabled);
+        spec.semanticBindings = {
+            {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
+             StylePropertyNames::backgroundColor(), true},
+            {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false},
+            {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false},
+            {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false},
+            {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
+        };
+        return spec;
+    }
+
+    ThemeWidgetDefaults captureThemeDefaults() const override {
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(m_style.resolvedBackgroundFill()));
+        if (m_style.border.isValid())
+            defaults.style.setProperty(StylePropertyNames::borderColor(), m_style.border);
+        if (m_style.content.isValid())
+            defaults.style.setProperty(StylePropertyNames::textColor(), m_style.content);
+        if (m_style.disabledContent.isValid()) {
+            defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                            m_style.disabledContent);
+        }
+        defaults.style.setProperty(StylePropertyNames::borderWidth(), qreal(m_style.borderWidth));
+        defaults.style.setProperty(StylePropertyNames::cornerRadius(), m_style.cornerRadius);
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
-        defaults.renderer = RendererSpec::defaultRenderer();
         return defaults;
     }
 
@@ -109,24 +129,22 @@ struct TagWidget::Private : public IThemeStyleAdapter {
         PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
-                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        const ThemeApplyContext applyCtx{
-            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-        };
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
+        const ThemeApplyContext applyCtx{target, diff, options, errorOut};
         QPointer<TagWidget> ownerGuard(m_owner);
 
         bool rendererUpdated = false;
         RendererPtr nextRenderer;
-        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+        if (applyCtx.forceFullSync() || applyCtx.forceRendererRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
-            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+            const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+            if (ref.isRuntimeHandle()) {
                 nextRenderer = m_explicitRenderer;
             } else {
                 bool ok = false;
                 nextRenderer = activeThemeContext().rendererRegistry().createTagRenderer(
-                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                    ref, &ok, applyCtx.errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -136,11 +154,11 @@ struct TagWidget::Private : public IThemeStyleAdapter {
         }
 
         PipelineEffectSync::EffectSyncPlan effectPlan;
-        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+        const bool shouldSyncEffects = applyCtx.forceFullSync() || applyCtx.forceEffectsRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
             || m_effectSync.hasAnyOverrides();
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                               &effectPlan, applyCtx.errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -165,49 +183,47 @@ struct TagWidget::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
-            if (applyCtx.forceFullSync || applyCtx.diff.background.normal.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_style.resolvedBackgroundFill(), applyCtx.target.surface.background.normal)) {
-                    m_style.setBackgroundFillValue(applyCtx.target.surface.background.normal);
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)) {
+                const SurfaceFill nextBg = applyCtx.target.backgroundFill();
+                if (!ResolvedSurface::fillsEqual(m_style.resolvedBackgroundFill(), nextBg)) {
+                    m_style.setBackgroundFillValue(nextBg);
                     m_fillCache.clear();
                     changes.visualChanged = true;
                 }
             }
-            if (applyCtx.forceFullSync || applyCtx.diff.border.normal.has_value()) {
-                if (m_style.border != applyCtx.target.surface.border.normal) {
-                    m_style.border = applyCtx.target.surface.border.normal;
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Color)) {
+                const QColor nextBorder = applyCtx.target.borderColor();
+                if (nextBorder.isValid() && m_style.border != nextBorder) {
+                    m_style.border = nextBorder;
+                    changes.visualChanged = true;
+                }
+                const QColor nextContent = applyCtx.target.textColor();
+                if (nextContent.isValid() && m_style.content != nextContent) {
+                    m_style.content = nextContent;
+                    changes.visualChanged = true;
+                }
+                const QColor nextDisabled = applyCtx.target.textColor(StateSet(StyleState::Disabled));
+                if (nextDisabled.isValid() && m_style.disabledContent != nextDisabled) {
+                    m_style.disabledContent = nextDisabled;
                     changes.visualChanged = true;
                 }
             }
-            if (applyCtx.forceFullSync || applyCtx.diff.content.normal.has_value()) {
-                if (m_style.content != applyCtx.target.surface.content.normal) {
-                    m_style.content = applyCtx.target.surface.content.normal;
-                    changes.visualChanged = true;
-                }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.content.disabled.has_value()) {
-                if (m_style.disabledContent != applyCtx.target.surface.content.disabled) {
-                    m_style.disabledContent = applyCtx.target.surface.content.disabled;
-                    changes.visualChanged = true;
-                }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.borderWidth.has_value()) {
-                const int bw = qMax(0, qRound(applyCtx.target.surface.borderWidth));
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+                const int bw = qMax(0, qRound(applyCtx.target.borderWidth({}, qreal(m_style.borderWidth))));
                 if (m_style.borderWidth != bw) {
                     m_style.borderWidth = bw;
                     changes.geometryChanged = true;
                     changes.visualChanged = true;
                 }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.cornerRadius.has_value()) {
-                const int cr = qMax(0, applyCtx.target.surface.cornerRadius);
+                const int cr = qMax(0, applyCtx.target.cornerRadius(m_style.cornerRadius));
                 if (m_style.cornerRadius != cr) {
                     m_style.cornerRadius = cr;
                     changes.visualChanged = true;
                 }
             }
 
-            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync())) {
                     changes.visualChanged = true;
                     changes.glassChanged = true;
                 }
@@ -263,7 +279,7 @@ TagWidget::TagWidget(QWidget* parent)
     d->m_closeButton->setAnimateContentColor(true);
     connect(d->m_closeButton, &QPushButton::clicked, this, &TagWidget::closeRequested);
     applyStyle();
-    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("tag")), d.get());
+    d->m_themeBinding = new ThemeBinding(this, Private::buildWidgetSpec(), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -273,13 +289,13 @@ TagWidget::~TagWidget() {
 }
 
 void TagWidget::setTagRenderer(const RendererPtr& renderer) {
-    d->m_explicitRenderer = renderer;
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_explicitRenderer = renderer;
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             if (renderer)
-                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
             else
-                patch.setRenderer(RendererSpec::defaultRenderer());
+                overrides.setRenderer(RendererRef::none());
         });
     }
 
@@ -333,8 +349,9 @@ void TagWidget::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+            || !d->m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -350,22 +367,18 @@ void TagWidget::resetThemeOverrides() {
 void TagWidget::clearBorderWidthOverride() {
     d->m_fieldTracker.borderWidth.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().borderWidth = StylePatchValue<qreal>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); },
+            true);
     }
 }
 
 void TagWidget::clearCornerRadiusOverride() {
     d->m_fieldTracker.cornerRadius.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().cornerRadius = StylePatchValue<int>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); },
+            true);
     }
 }
 
@@ -374,12 +387,11 @@ void TagWidget::clearRendererOverride() {
     d->m_explicitRenderer.clear();
     d->m_renderer.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.renderer() = PatchValue<RendererSpec>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+        if (d->m_themeBinding->editExplicitOverrides(
+                [](WidgetStyleData& overrides) { overrides.clearRenderer(); }, true)
+            == ThemeBinding::SyncOutcome::Destroyed) {
             return;
+        }
     }
     if (previous != tagRenderer()) {
         updateCloseGeometry();
@@ -506,24 +518,37 @@ void TagWidget::setTagStyle(const TagStyle& style) {
     if (const auto eff = ft.cornerRadius.effective())
         d->m_style.cornerRadius = *eff;
 
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            const auto writeFill = [](StylePatchValue<SurfaceFill>& slot, const std::optional<SurfaceFill>& eff) {
-                slot = eff.has_value() ? StylePatchValue<SurfaceFill>::set(*eff) : StylePatchValue<SurfaceFill>::inherit();
-            };
-            const auto writeColor = [](StylePatchValue<QColor>& slot, const std::optional<QColor>& eff) {
-                slot = eff.has_value() ? StylePatchValue<QColor>::set(*eff) : StylePatchValue<QColor>::inherit();
-            };
-            writeFill(patch.surface().background.normal, ft.background.effective());
-            writeColor(patch.surface().border.normal, ft.border.effective());
-            writeColor(patch.surface().content.normal, ft.content.effective());
-            writeColor(patch.surface().content.disabled, ft.disabledContent.effective());
-            patch.surface().borderWidth = ft.borderWidth.effective().has_value()
-                ? StylePatchValue<qreal>::set(qreal(*ft.borderWidth.effective()))
-                : StylePatchValue<qreal>::inherit();
-            patch.surface().cornerRadius = ft.cornerRadius.effective().has_value()
-                ? StylePatchValue<int>::set(*ft.cornerRadius.effective())
-                : StylePatchValue<int>::inherit();
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            if (const auto eff = ft.background.effective())
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(*eff));
+            else
+                overrides.clearProperty(StylePropertyNames::backgroundColor());
+
+            if (const auto eff = ft.border.effective())
+                overrides.setProperty(StylePropertyNames::borderColor(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::borderColor());
+
+            if (const auto eff = ft.content.effective())
+                overrides.setProperty(StylePropertyNames::textColor(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::textColor());
+
+            if (const auto eff = ft.disabledContent.effective())
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), *eff);
+            else
+                overrides.clearStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor());
+
+            if (const auto eff = ft.borderWidth.effective())
+                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(*eff));
+            else
+                overrides.clearProperty(StylePropertyNames::borderWidth());
+
+            if (const auto eff = ft.cornerRadius.effective())
+                overrides.setProperty(StylePropertyNames::cornerRadius(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::cornerRadius());
         });
         if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
             d->m_themeBinding->markLocalDirty();
@@ -562,9 +587,9 @@ SurfaceFill TagWidget::backgroundFill() const {
 
 void TagWidget::setBackgroundFill(const SurfaceFill& fill) {
     d->m_fieldTracker.background.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     d->m_style.setBackgroundFillValue(fill);
@@ -578,9 +603,9 @@ QColor TagWidget::border() const {
 
 void TagWidget::setBorder(const QColor& color) {
     d->m_fieldTracker.border.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().border.normal = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::borderColor(), color);
         });
     }
     d->m_style.border = color;
@@ -593,9 +618,9 @@ QColor TagWidget::content() const {
 
 void TagWidget::setContent(const QColor& color) {
     d->m_fieldTracker.content.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().content.normal = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::textColor(), color);
         });
     }
     d->m_style.content = color;
@@ -608,9 +633,9 @@ QColor TagWidget::disabledContent() const {
 
 void TagWidget::setDisabledContent(const QColor& color) {
     d->m_fieldTracker.disabledContent.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().content.disabled = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
         });
     }
     d->m_style.disabledContent = color;
@@ -624,9 +649,9 @@ int TagWidget::borderWidth() const {
 void TagWidget::setBorderWidth(int width) {
     const int clamped = qMax(0, width);
     d->m_fieldTracker.borderWidth.setDirect(clamped);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.surface().borderWidth = StylePatchValue<qreal>::set(qreal(clamped));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([clamped](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::borderWidth(), qreal(clamped));
         });
     }
     d->m_style.borderWidth = clamped;
@@ -640,9 +665,9 @@ int TagWidget::cornerRadius() const {
 void TagWidget::setCornerRadius(int radius) {
     const int clamped = qMax(0, radius);
     d->m_fieldTracker.cornerRadius.setDirect(clamped);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.surface().cornerRadius = StylePatchValue<int>::set(clamped);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([clamped](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::cornerRadius(), clamped);
         });
     }
     d->m_style.cornerRadius = clamped;

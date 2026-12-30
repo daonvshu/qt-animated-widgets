@@ -83,8 +83,8 @@ protected:
     void initPaintOption(ButtonPaintOption& option) const override;
     void updateAnimationTargets(bool immediate) override;
     QString themeVariant() const override;
-    void captureButtonThemeDefaults(ResolvedStyle& defaults) const override;
-    void applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff& diff,
+    void captureButtonThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                  bool& geometryChanged, bool& visualChanged) override;
 
 private:

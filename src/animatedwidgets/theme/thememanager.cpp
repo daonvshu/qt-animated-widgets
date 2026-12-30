@@ -14,6 +14,7 @@
 #include <QThread>
 #include <QWidget>
 
+#include <algorithm>
 #include <utility>
 
 namespace animatedwidgets {
@@ -565,9 +566,11 @@ ThemeCommitReport ThemeManager::retryFailedBindings() {
 ThemeCommitReport ThemeManager::runTopLevelOperation(const PendingOperation& op) {
     QPointer<ThemeManager> selfGuard(this);
     m_inTransaction = true;
+    m_attemptedScopesInTransaction.clear();
     const int queuedBefore = static_cast<int>(m_pendingOps.size());
 
-    ThemeCommitReport report = executeOperation(op, false);
+    const bool notifyCompletion = (op.completion == ScopeCompletionMode::EmitCommitCompleted);
+    ThemeCommitReport report = executeOperation(op, notifyCompletion);
     if (!selfGuard || m_destroying)
         return report;
 
@@ -576,8 +579,10 @@ ThemeCommitReport ThemeManager::runTopLevelOperation(const PendingOperation& op)
         report.deferredReentrantCount = queuedCount;
 
     drainPendingOperations();
-    if (selfGuard)
+    if (selfGuard) {
+        m_attemptedScopesInTransaction.clear();
         m_inTransaction = false;
+    }
     return report;
 }
 
@@ -599,6 +604,14 @@ ThemeCommitReport ThemeManager::executeOperation(const PendingOperation& op, boo
         return ThemeCommitReport{};
     case PendingOperation::Kind::RetryFailedBindings:
         return executeRetryFailedBindings(fromQueue);
+    case PendingOperation::Kind::ApplyScope: {
+        ScopeCommitRequest request;
+        request.scope = op.scope;
+        request.trigger = op.scopeTrigger;
+        request.completion = op.completion;
+        request.hopCount = op.contextHopCount;
+        return executeApplyScope(request);
+    }
     }
     return ThemeCommitReport{};
 }
@@ -868,12 +881,207 @@ ThemeCommitReport ThemeManager::executeRetryFailedBindings(bool fromQueue) {
     }
 
     QVector<QPointer<ThemeBinding>> glassCandidates;
-    ThemeCommitReport report = commitTargets(failedTargets, false, true, false, &glassCandidates);
+    ThemeCommitOptions options;
+    options.immediate = true;
+    ThemeCommitReport report = commitTargets(failedTargets, options, &glassCandidates);
     if (selfGuard && !m_destroying) {
         emit commitCompleted(report);
         if (selfGuard && !m_destroying)
             scheduleGlassRefreshes(glassCandidates);
     }
+    return report;
+}
+
+ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& request) {
+    constexpr int kMaxScopeContextHops = 4;
+
+    QPointer<ThemeManager> selfGuard(this);
+    const QPointer<ThemeScope>& scope = request.scope;
+    const bool explicitApply = (request.trigger == ScopeCommitTrigger::ExplicitApply);
+    const bool notifyCompletion = (request.completion == ScopeCompletionMode::EmitCommitCompleted);
+
+    auto finishWithoutApply = [&](ThemeCommitReport report) {
+        if (notifyCompletion && selfGuard && !m_destroying)
+            emit commitCompleted(report);
+        return report;
+    };
+
+    ThemeCommitReport report;
+    report.ok = true;
+    report.revision = m_revision;
+    report.themeName = currentThemeName();
+
+    if (!scope || scope->isDetached()) {
+        report.shortCircuited = true;
+        return finishWithoutApply(std::move(report));
+    }
+
+    auto forwardIfContextSwitched = [&](ThemeContext* activeCtx, ThemeCommitReport* outReport) -> bool {
+        if (!activeCtx || activeCtx->themeManager().m_destroying) {
+            StyleValidationError err;
+            err.field = QStringLiteral("context");
+            err.message = QStringLiteral("ThemeScope has no active ThemeContext");
+            *outReport = finishWithoutApply(
+                makeValidationFailureReport(m_revision, currentThemeName(), {std::move(err)}));
+            return true;
+        }
+        if (activeCtx == &m_context)
+            return false;
+
+        if (request.hopCount >= kMaxScopeContextHops) {
+            StyleValidationError err;
+            err.field = QStringLiteral("context");
+            err.message = QStringLiteral("ThemeScope context changed repeatedly during apply");
+            *outReport = finishWithoutApply(
+                makeValidationFailureReport(m_revision, currentThemeName(), {std::move(err)}));
+            return true;
+        }
+
+        // Transfer completion ownership cleanly to the target context's manager (D-051, D-055).
+        ScopeCommitRequest forwarded;
+        forwarded.scope = scope;
+        forwarded.trigger = request.trigger;
+        forwarded.completion = request.completion;
+        forwarded.hopCount = request.hopCount + 1;
+        *outReport = activeCtx->themeManager().commitScopeInternal(forwarded);
+        return true;
+    };
+
+    // Re-check the scope's current context before validation so queued apply() requests that
+    // switched context A -> B validate against B's schema and sync B's bindings.
+    if (forwardIfContextSwitched(scope->context(), &report))
+        return report;
+
+    const quint64 targetRevision = scope->revision();
+    const quint64 rendererRev = m_context.rendererRegistry().revision();
+    const quint64 schemaRev = m_context.effectRegistry().revision();
+
+    QVector<StyleValidationError> validationErrors;
+    if (const ThemeSnapshotPtr patchSnap = scope->patchSnapshot(); patchSnap && scope->hasLocalOverrides()) {
+        QVector<StyleValidationError> patchErrors;
+        if (!validateSnapshot(patchSnap, &patchErrors))
+            validationErrors.append(patchErrors);
+    }
+    if (scope->mode() == ScopeMode::Replace) {
+        if (const ThemeSnapshotPtr replaceSnap = scope->themeSnapshot(); replaceSnap && replaceSnap->isValid()) {
+            QVector<StyleValidationError> replaceErrors;
+            if (!validateSnapshot(replaceSnap, &replaceErrors))
+                validationErrors.append(replaceErrors);
+        }
+    }
+    if (!validationErrors.isEmpty()) {
+        ScopeAttemptRecord attempt;
+        attempt.scope = scope;
+        attempt.scopeRevision = targetRevision;
+        attempt.globalRevision = m_revision;
+        attempt.rendererRegistryRevision = rendererRev;
+        attempt.effectRegistryRevision = schemaRev;
+        attempt.explicitApply = explicitApply;
+        attempt.validationFailed = true;
+        m_attemptedScopesInTransaction.insert(scope.data(), std::move(attempt));
+
+        const QString effectiveName = scope->effectiveThemeSnapshot()
+            ? scope->effectiveThemeSnapshot()->name()
+            : currentThemeName();
+        return finishWithoutApply(makeValidationFailureReport(m_revision, effectiveName, std::move(validationErrors)));
+    }
+
+    scope->syncSelfAndDescendantStyleSheets();
+    if (!selfGuard || m_destroying)
+        return report;
+    if (!scope || scope->isDetached()) {
+        report.shortCircuited = true;
+        return finishWithoutApply(std::move(report));
+    }
+
+    // Re-check context after QSS sync in case nativeStyleSheetConflict switched the scope's context.
+    if (forwardIfContextSwitched(scope->context(), &report))
+        return report;
+
+    QPointer<QWidget> rootGuard(scope->rootWidget());
+    const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(rootGuard);
+    QVector<QPointer<ThemeBinding>> affected;
+    affected.reserve(subtreeBindings.size());
+    for (ThemeBinding* binding : subtreeBindings) {
+        if (!binding)
+            continue;
+        binding->refreshContextBinding();
+        if (binding->context() != &m_context)
+            continue;
+        if (binding->isDirty() || (explicitApply && binding->isFailedForCurrentTarget())) {
+            binding->clearFailureState();
+            affected.append(binding);
+        }
+    }
+
+    const bool hasNewBatch = (scope->revision() != scope->committedRevision());
+    const bool needsHiddenUpgrade = (explicitApply && !scope->committedHiddenSynced());
+    if (affected.isEmpty() && !hasNewBatch && !needsHiddenUpgrade) {
+        ScopeAttemptRecord attempt;
+        attempt.scope = scope;
+        attempt.scopeRevision = targetRevision;
+        attempt.globalRevision = m_revision;
+        attempt.rendererRegistryRevision = rendererRev;
+        attempt.effectRegistryRevision = schemaRev;
+        attempt.explicitApply = explicitApply || scope->committedHiddenSynced();
+        m_attemptedScopesInTransaction.insert(scope.data(), std::move(attempt));
+
+        report.shortCircuited = true;
+        if (const ThemeSnapshotPtr effective = scope->effectiveThemeSnapshot(); effective && effective->isValid())
+            report.themeName = effective->name();
+        return finishWithoutApply(std::move(report));
+    }
+
+    QVector<QPointer<ThemeBinding>> glassCandidates;
+    if (!affected.isEmpty()) {
+        ThemeCommitOptions options;
+        options.immediate = explicitApply;
+        options.hiddenPolicy = explicitApply ? HiddenBindingPolicy::SyncHidden : HiddenBindingPolicy::DeferHidden;
+        report = commitTargets(affected, options, &glassCandidates);
+        if (!selfGuard || m_destroying)
+            return report;
+    } else {
+        report.shortCircuited = true;
+    }
+
+    if (const ThemeSnapshotPtr effective = scope ? scope->effectiveThemeSnapshot() : ThemeSnapshotPtr{};
+        effective && effective->isValid()) {
+        report.themeName = effective->name();
+    }
+
+    // Record this transaction's attempt (including still-failed bindings) before firing notifications
+    // so direct slots calling scope->apply() cannot loop on persistent binding failures (D-048).
+    const bool allHiddenSynced = explicitApply || (report.deferredHiddenCount == 0);
+    if (scope && !scope->isDetached() && scope->context() == &m_context) {
+        if (scope->revision() == targetRevision)
+            scope->markCommitted(targetRevision, allHiddenSynced);
+
+        ScopeAttemptRecord attempt;
+        attempt.scope = scope;
+        attempt.scopeRevision = targetRevision;
+        attempt.globalRevision = m_revision;
+        attempt.rendererRegistryRevision = m_context.rendererRegistry().revision();
+        attempt.effectRegistryRevision = m_context.effectRegistry().revision();
+        attempt.explicitApply = explicitApply || allHiddenSynced;
+        attempt.partialFailure = report.partialFailure;
+        attempt.failedCount = report.failedCount;
+        for (const QPointer<ThemeBinding>& binding : affected) {
+            if (binding && binding->isFailedForCurrentTarget())
+                attempt.failedBindings.append(binding);
+        }
+        m_attemptedScopesInTransaction.insert(scope.data(), std::move(attempt));
+    }
+
+    const bool shouldEmitScopeChanged = hasNewBatch || report.syncedCount > 0 || report.failedCount > 0;
+    if (shouldEmitScopeChanged && scope && !scope->isDetached()) {
+        scope->emitChanged();
+        if (!selfGuard || m_destroying)
+            return report;
+    }
+
+    emit commitCompleted(report);
+    if (selfGuard && !m_destroying && !glassCandidates.isEmpty())
+        scheduleGlassRefreshes(glassCandidates);
     return report;
 }
 
@@ -932,7 +1140,9 @@ ThemeCommitReport ThemeManager::publishSnapshotChange(const ThemeSnapshotPtr& ne
         if (!selfGuard || m_destroying)
             return ThemeCommitReport{};
 
-        ThemeCommitReport report = commitTargets(m_bindings, true, false, false, glassCandidatesOut);
+        ThemeCommitOptions options;
+        options.includeNewlyRegistered = true;
+        ThemeCommitReport report = commitTargets(m_bindings, options, glassCandidatesOut);
         if (!qssOk && !qssConflict.isEmpty()) {
             ThemeCommitDiagnostic diag;
             diag.field = QStringLiteral("nativeStyleSheet");
@@ -987,7 +1197,9 @@ ThemeCommitReport ThemeManager::publishSnapshotChange(const ThemeSnapshotPtr& ne
         return report;
     }
 
-    report = commitTargets(syncableVisible, false, false, true, glassCandidatesOut);
+    ThemeCommitOptions options;
+    options.skipAlreadyFailed = true;
+    report = commitTargets(syncableVisible, options, glassCandidatesOut);
     report.deferredHiddenCount += deferredHidden;
     if (emitThemeChangedSignal && selfGuard && !m_destroying)
         emit commitCompleted(report);
@@ -1028,30 +1240,153 @@ void ThemeManager::unregisterScope(ThemeScope* scope) {
     }
 }
 
-void ThemeManager::notifyScopeChanged(ThemeScope* scope) {
-    if (!isGuiThread() || m_destroying || !scope || !scope->rootWidget())
-        return;
+ThemeCommitReport ThemeManager::commitScope(ThemeScope* scope, bool explicitApply) {
+    ScopeCommitRequest request;
+    request.scope = scope;
+    request.trigger = explicitApply ? ScopeCommitTrigger::ExplicitApply : ScopeCommitTrigger::AutoFlush;
+    request.completion = ScopeCompletionMode::CallerReadsReturn;
+    return commitScopeInternal(request);
+}
 
-    QVector<QPointer<ThemeBinding>> affected;
-    for (const QPointer<ThemeBinding>& binding : m_bindings) {
-        if (!binding)
+bool ThemeManager::hasUnattemptedScopeBindings(const ThemeScope& scope,
+                                               const ScopeAttemptRecord& attempted,
+                                               bool explicitApply) const {
+    if (attempted.validationFailed)
+        return false;
+
+    const QVector<ThemeBinding*> subtreeBindings = ThemeBinding::collectSubtreeBindings(scope.rootWidget());
+    for (ThemeBinding* binding : subtreeBindings) {
+        if (!binding || binding->context() != &m_context)
             continue;
-        if (binding->isInSubtree(scope->rootWidget()) && binding->isDirty()) {
-            binding->clearFailureState();
-            affected.append(binding);
-        }
+        const bool alreadyFailedInTransaction = attempted.failedBindings.contains(binding);
+        if (binding->isDirty() && !alreadyFailedInTransaction)
+            return true;
+        if (explicitApply && binding->isFailedForCurrentTarget() && !alreadyFailedInTransaction)
+            return true;
+    }
+    return false;
+}
+
+ThemeCommitReport ThemeManager::commitScopeInternal(const ScopeCommitRequest& request) {
+    const bool explicitApply = (request.trigger == ScopeCommitTrigger::ExplicitApply);
+    if (!isGuiThread())
+        return makeOffThreadReport(explicitApply ? QStringLiteral("ThemeScope::apply") : QStringLiteral("ThemeScope::flush"));
+
+    const QPointer<ThemeScope>& scope = request.scope;
+    const bool forwardedWithNotification = (request.completion == ScopeCompletionMode::EmitCommitCompleted);
+    if (m_destroying || !scope || scope->isDetached()) {
+        ThemeCommitReport report;
+        report.ok = !m_destroying && forwardedWithNotification;
+        report.shortCircuited = forwardedWithNotification;
+        report.revision = m_revision;
+        report.themeName = currentThemeName();
+        if (forwardedWithNotification && !m_destroying)
+            emit commitCompleted(report);
+        return report;
     }
 
-    if (!affected.isEmpty()) {
-        QPointer<ThemeManager> selfGuard(this);
-        QVector<QPointer<ThemeBinding>> glassCandidates;
-        const ThemeCommitReport report = commitTargets(affected, false, false, false, &glassCandidates);
-        if (selfGuard && !m_destroying) {
-            emit commitCompleted(report);
-            if (selfGuard && !m_destroying)
-                scheduleGlassRefreshes(glassCandidates);
+    const QString targetName = scope->effectiveThemeSnapshot()
+        ? normalizeThemeName(scope->effectiveThemeSnapshot()->name())
+        : normalizeThemeName(currentThemeName());
+
+    if (m_inTransaction) {
+        // Direct callers can fold duplicate queued apply() calls and short-circuit repeated attempts
+        // within the same transaction without losing completion notifications (D-048, D-055).
+        if (!forwardedWithNotification) {
+            auto isThemeMutationOp = [](PendingOperation::Kind kind) {
+                return kind == PendingOperation::Kind::AddTheme
+                    || kind == PendingOperation::Kind::SetThemeSnapshot
+                    || kind == PendingOperation::Kind::SetThemeByName
+                    || kind == PendingOperation::Kind::ResetTheme
+                    || kind == PendingOperation::Kind::RemoveTheme
+                    || kind == PendingOperation::Kind::ClearThemes;
+            };
+
+            for (auto it = m_pendingOps.rbegin(); it != m_pendingOps.rend(); ++it) {
+                if (isThemeMutationOp(it->kind))
+                    break;
+                if (it->kind == PendingOperation::Kind::ApplyScope && it->scope == scope) {
+                    if (it->scopeRevision == scope->revision()) {
+                        const bool alreadyExplicit = (it->scopeTrigger == ScopeCommitTrigger::ExplicitApply);
+                        if (alreadyExplicit || !explicitApply) {
+                            ThemeCommitReport shortCircuit;
+                            shortCircuit.ok = true;
+                            shortCircuit.shortCircuited = true;
+                            shortCircuit.revision = m_revision;
+                            shortCircuit.themeName = targetName;
+                            return shortCircuit;
+                        }
+                        it->scopeTrigger = ScopeCommitTrigger::ExplicitApply;
+                        it->completion = ScopeCompletionMode::EmitCommitCompleted;
+                        return makeQueuedReport(m_revision, targetName);
+                    }
+                    break;
+                }
+            }
+
+            const bool hasPrecedingThemeMutation = std::any_of(
+                m_pendingOps.begin(), m_pendingOps.end(),
+                [&](const PendingOperation& pending) {
+                    return isThemeMutationOp(pending.kind);
+                });
+
+            if (!hasPrecedingThemeMutation) {
+                const auto attemptedIt = m_attemptedScopesInTransaction.constFind(scope.data());
+                if (attemptedIt != m_attemptedScopesInTransaction.cend() && attemptedIt->scope == scope) {
+                    const ScopeAttemptRecord& attempted = attemptedIt.value();
+                    const bool revisionsMatch =
+                        attempted.scopeRevision == scope->revision()
+                        && attempted.globalRevision == m_revision
+                        && attempted.rendererRegistryRevision == m_context.rendererRegistry().revision()
+                        && attempted.effectRegistryRevision == m_context.effectRegistry().revision();
+                    const bool triggerCovered =
+                        attempted.validationFailed || attempted.explicitApply || !explicitApply;
+
+                    if (revisionsMatch && triggerCovered
+                        && !hasUnattemptedScopeBindings(*scope, attempted, explicitApply)) {
+                        ThemeCommitReport shortCircuit;
+                        shortCircuit.ok = !attempted.validationFailed;
+                        shortCircuit.shortCircuited = true;
+                        shortCircuit.partialFailure = attempted.partialFailure;
+                        shortCircuit.failedCount = attempted.failedCount;
+                        shortCircuit.revision = m_revision;
+                        shortCircuit.themeName = targetName;
+                        return shortCircuit;
+                    }
+                } else if (!scope->hasPendingWorkFor(&m_context, explicitApply)) {
+                    ThemeCommitReport shortCircuit;
+                    shortCircuit.ok = true;
+                    shortCircuit.shortCircuited = true;
+                    shortCircuit.revision = m_revision;
+                    shortCircuit.themeName = targetName;
+                    return shortCircuit;
+                }
+            }
         }
+
+        PendingOperation op;
+        op.kind = PendingOperation::Kind::ApplyScope;
+        op.targetName = targetName;
+        op.scope = scope;
+        op.scopeRevision = scope->revision();
+        op.scopeTrigger = request.trigger;
+        op.completion = (explicitApply || forwardedWithNotification)
+            ? ScopeCompletionMode::EmitCommitCompleted
+            : ScopeCompletionMode::CallerReadsReturn;
+        op.contextHopCount = request.hopCount;
+        m_pendingOps.push_back(std::move(op));
+        return makeQueuedReport(m_revision, targetName);
     }
+
+    PendingOperation op;
+    op.kind = PendingOperation::Kind::ApplyScope;
+    op.targetName = targetName;
+    op.scope = scope;
+    op.scopeRevision = scope->revision();
+    op.scopeTrigger = request.trigger;
+    op.completion = request.completion;
+    op.contextHopCount = request.hopCount;
+    return runTopLevelOperation(op);
 }
 
 void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
@@ -1085,7 +1420,9 @@ void ThemeManager::notifySubtreeTopologyChanged(QWidget* root) {
     for (const ManagerGroup& group : groups) {
         if (group.manager && !group.manager->m_destroying) {
             QVector<QPointer<ThemeBinding>> glassCandidates;
-            group.manager->commitTargets(group.bindings, false, true, false, &glassCandidates);
+            ThemeCommitOptions options;
+            options.immediate = true;
+            group.manager->commitTargets(group.bindings, options, &glassCandidates);
             scheduleGlassRefreshes(glassCandidates);
         }
     }
@@ -1130,8 +1467,7 @@ void ThemeManager::detachAllOnContextDestroy() {
 }
 
 ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
-                                              bool includeNewlyRegistered, bool immediate,
-                                              bool skipAlreadyFailed,
+                                              const ThemeCommitOptions& options,
                                               QVector<QPointer<ThemeBinding>>* glassRefreshCandidatesOut) {
     ThemeCommitReport report;
     report.ok = true;
@@ -1146,10 +1482,10 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
         WindowUpdateBatch updateBatch(queue);
 
         while (!queue.isEmpty()) {
-            const QVector<QPointer<ThemeBinding>> currentPass = std::move(queue);
+            const QVector<QPointer<ThemeBinding>> guardedPass = std::move(queue);
             queue.clear();
 
-            for (const QPointer<ThemeBinding>& binding : currentPass) {
+            for (const QPointer<ThemeBinding>& binding : guardedPass) {
                 if (!binding || processed.contains(binding.data()))
                     continue;
                 processed.insert(binding.data());
@@ -1159,30 +1495,34 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
                     continue;
                 if (!binding->isDirty())
                     continue;
-                if (!widget->isVisible()) {
+                if (options.hiddenPolicy == HiddenBindingPolicy::DeferHidden && !widget->isVisible()) {
                     ++report.deferredHiddenCount;
                     continue;
                 }
-                if (skipAlreadyFailed && binding->isFailedForCurrentTarget())
+                if (options.skipAlreadyFailed && binding->isFailedForCurrentTarget())
                     continue;
 
                 ThemeCommitDiagnostic diag;
-                const ThemeBinding::SyncOutcome outcome = binding->syncNow(immediate, &diag);
+                const ThemeBinding::SyncOutcome outcome = binding->syncNow(options.immediate, &diag);
                 if (!selfGuard || m_destroying)
                     return report;
                 if (outcome == ThemeBinding::SyncOutcome::Failed) {
                     ++report.failedCount;
                     report.partialFailure = true;
                     report.diagnostics.append(std::move(diag));
+                } else if (outcome == ThemeBinding::SyncOutcome::Deferred) {
+                    ++report.deferredReentrantCount;
                 } else if (outcome == ThemeBinding::SyncOutcome::Applied
                            || outcome == ThemeBinding::SyncOutcome::Unchanged) {
                     ++report.syncedCount;
-                    if (glassRefreshCandidatesOut && binding && binding->hasActiveGlass())
+                    if (glassRefreshCandidatesOut && binding && binding->widget()
+                        && binding->widget()->isVisible() && binding->hasActiveGlass()) {
                         glassRefreshCandidatesOut->append(binding);
+                    }
                 }
             }
 
-            if (includeNewlyRegistered) {
+            if (options.includeNewlyRegistered) {
                 for (const QPointer<ThemeBinding>& candidate : m_bindings) {
                     if (candidate && !processed.contains(candidate.data()))
                         queue.append(candidate);

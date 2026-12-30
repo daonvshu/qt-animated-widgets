@@ -129,11 +129,9 @@ private:
     const EffectRegistry& effectRegistry() const;
     quint64 pipelineTopologyVersion() const override;
     bool hasActiveGlass() const override;
-    ResolvedStyle captureThemeDefaults() const override;
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
-                                          bool immediate, bool forceFullSync,
-                                          bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override;
+    ThemeWidgetDefaults captureThemeDefaults() const override;
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override;
     void updateVisuals();
 
     void initializeScrollBars();

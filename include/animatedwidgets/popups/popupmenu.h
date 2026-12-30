@@ -204,10 +204,10 @@ signals:
     void itemPathTriggered(const QList<int>& path, const QModelIndex& index);
 
 protected:
-    void captureSurfaceThemeDefaults(ResolvedStyle& defaults) const override;
-    bool precheckSurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+    void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
+    bool precheckSurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                               bool forceFullSync, QString* errorOut) const override;
-    void applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+    void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                            bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
     void onThemeGeometryChanged() override;
     void onThemeGlassChanged() override;

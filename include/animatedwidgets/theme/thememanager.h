@@ -24,6 +24,18 @@ class ThemeBinding;
 class ThemeContext;
 class ThemeScope;
 
+enum class HiddenBindingPolicy {
+    DeferHidden,
+    SyncHidden
+};
+
+struct ThemeCommitOptions {
+    bool includeNewlyRegistered = false;
+    bool immediate = false;
+    bool skipAlreadyFailed = false;
+    HiddenBindingPolicy hiddenPolicy = HiddenBindingPolicy::DeferHidden;
+};
+
 struct ThemeCommitDiagnostic {
     QPointer<QWidget> widget;
     QString selector;
@@ -84,7 +96,7 @@ public:
     void unregisterBinding(ThemeBinding* binding);
     void registerScope(ThemeScope* scope);
     void unregisterScope(ThemeScope* scope);
-    void notifyScopeChanged(ThemeScope* scope);
+    ThemeCommitReport commitScope(ThemeScope* scope, bool explicitApply);
 
     static void notifySubtreeTopologyChanged(QWidget* root);
     static void rebindSubtreeContextsOnly(QWidget* root);
@@ -110,6 +122,36 @@ private:
         ThemeSnapshotPtr snapshot;
     };
 
+    enum class ScopeCommitTrigger {
+        AutoFlush,
+        ExplicitApply
+    };
+
+    enum class ScopeCompletionMode {
+        CallerReadsReturn,
+        EmitCommitCompleted
+    };
+
+    struct ScopeCommitRequest {
+        QPointer<ThemeScope> scope;
+        ScopeCommitTrigger trigger = ScopeCommitTrigger::AutoFlush;
+        ScopeCompletionMode completion = ScopeCompletionMode::CallerReadsReturn;
+        int hopCount = 0;
+    };
+
+    struct ScopeAttemptRecord {
+        QPointer<ThemeScope> scope;
+        quint64 scopeRevision = 0;
+        quint64 globalRevision = 0;
+        quint64 rendererRegistryRevision = 0;
+        quint64 effectRegistryRevision = 0;
+        bool explicitApply = false;
+        bool validationFailed = false;
+        bool partialFailure = false;
+        int failedCount = 0;
+        QVector<QPointer<ThemeBinding>> failedBindings;
+    };
+
     struct PendingOperation {
         enum class Kind {
             AddTheme,
@@ -118,12 +160,18 @@ private:
             ResetTheme,
             RemoveTheme,
             ClearThemes,
-            RetryFailedBindings
+            RetryFailedBindings,
+            ApplyScope
         };
 
         Kind kind = Kind::ResetTheme;
         QString targetName;
         Theme theme;
+        QPointer<ThemeScope> scope;
+        quint64 scopeRevision = 0;
+        ScopeCommitTrigger scopeTrigger = ScopeCommitTrigger::AutoFlush;
+        ScopeCompletionMode completion = ScopeCompletionMode::CallerReadsReturn;
+        int contextHopCount = 0;
     };
 
     friend class ThemeContext;
@@ -153,7 +201,12 @@ private:
     ThemeCommitReport executeResetTheme(bool fromQueue);
     bool executeRemoveTheme(const QString& rawName);
     void executeClearThemes();
+    ThemeCommitReport commitScopeInternal(const ScopeCommitRequest& request);
+    bool hasUnattemptedScopeBindings(const ThemeScope& scope,
+                                     const ScopeAttemptRecord& attempted,
+                                     bool explicitApply) const;
     ThemeCommitReport executeRetryFailedBindings(bool fromQueue);
+    ThemeCommitReport executeApplyScope(const ScopeCommitRequest& request);
     void drainPendingOperations();
 
     ThemeCommitReport publishSnapshotChange(const ThemeSnapshotPtr& nextSnapshot,
@@ -171,7 +224,7 @@ private:
     void syncInheritScopeStyleSheets();
     void detachAllOnContextDestroy();
     ThemeCommitReport commitTargets(const QVector<QPointer<ThemeBinding>>& initialTargets,
-                                    bool includeNewlyRegistered, bool immediate, bool skipAlreadyFailed,
+                                    const ThemeCommitOptions& options,
                                     QVector<QPointer<ThemeBinding>>* glassRefreshCandidatesOut = nullptr);
 
     ThemeContext& m_context;
@@ -185,6 +238,7 @@ private:
     QVector<QPointer<ThemeBinding>> m_bindings;
     QVector<QPointer<ThemeScope>> m_scopes;
     std::deque<PendingOperation> m_pendingOps;
+    QHash<const ThemeScope*, ScopeAttemptRecord> m_attemptedScopesInTransaction;
     bool m_destroying = false;
     bool m_inTransaction = false;
     bool m_inRetry = false;

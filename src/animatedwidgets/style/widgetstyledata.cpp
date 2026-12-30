@@ -167,10 +167,8 @@ const QVector<EffectStyleData>& WidgetStyleData::effects() const {
 }
 
 void WidgetStyleData::setRenderer(const RendererRef& renderer) {
-    if (renderer.isEmpty()) {
-        m_renderer.reset();
-        return;
-    }
+    // Store even RendererRef::none() explicitly so a specific rule or instance override can
+    // shadow an inherited renderer back to the widget default; use clearRenderer() for Inherit.
     m_renderer = renderer.detachedCopy();
 }
 

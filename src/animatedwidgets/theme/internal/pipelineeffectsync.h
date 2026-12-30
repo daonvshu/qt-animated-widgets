@@ -1,9 +1,8 @@
 #pragma once
 
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/style/glasspatch.h"
 #include "animatedwidgets/style/glassstyle.h"
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
 
@@ -26,13 +25,15 @@ namespace animatedwidgets {
 class GlassSurface;
 
 struct ThemeApplyContext {
-    const ResolvedStyle& target;
-    const StyleDiff& diff;
-    bool immediate = false;
-    bool forceFullSync = false;
-    bool forceRendererRebind = false;
-    bool forceEffectsRebind = false;
+    const ResolvedStyleV2& target;
+    const StyleDiffV2& diff;
+    const StyleApplyOptions& options;
     QString* errorOut = nullptr;
+
+    bool immediate() const { return options.immediate; }
+    bool forceFullSync() const { return options.forceFullSync; }
+    bool forceRendererRebind() const { return options.forceRendererRebind; }
+    bool forceEffectsRebind() const { return options.forceEffectsRebind; }
 };
 
 struct ThemeApplyChanges {
@@ -124,7 +125,6 @@ public:
 
     static ResolvedGlass glassToResolved(const GlassStyle& style);
     static ResolvedGlass captureGlassDefaults(const SurfacePipeline* pipeline);
-    static ResolvedGlass mergeGlassPatch(ResolvedGlass base, const GlassPatch& patch);
     static ResolvedGlass resolveInheritedGlass(const ResolvedGlass& base, const ThemeBinding* binding);
     static qreal clampGlassBlurRadius(double value);
     static qreal clampGlassDownsampleRatio(double value);

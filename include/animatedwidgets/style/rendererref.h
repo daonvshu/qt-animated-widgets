@@ -33,6 +33,9 @@ public:
 
     Kind kind() const;
     bool isEmpty() const;
+    bool isNone() const;
+    bool isRuntimeHandle() const;
+    bool isTypeLookup() const;
     bool isSerializable() const;
 
     QString rendererId() const;

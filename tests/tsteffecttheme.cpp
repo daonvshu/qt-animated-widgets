@@ -228,12 +228,12 @@ private:
 
 class GlassRefreshSpyAdapter final : public IThemeStyleAdapter {
 public:
-    ResolvedStyle captureThemeDefaults() const override {
+    ThemeWidgetDefaults captureThemeDefaults() const override {
         return {};
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff&,
-                                          bool, bool, bool, bool, QString*) override {
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2&,
+                                          const StyleApplyOptions&, QString*) override {
         m_glassEnabled = target.glass.enabled;
         m_blurRadius = target.glass.blurRadius;
         ++applyCount;
@@ -762,7 +762,9 @@ void TstEffectTheme::glassThemeIntegrationSameValueLockingAndDeferredRefresh() {
     QWidget spyHost;
     showOffscreen(spyHost);
     GlassRefreshSpyAdapter spyAdapter;
-    ThemeBinding spyBinding(&spyHost, StyleSelector::make(QStringLiteral("button")), &spyAdapter, &ctx);
+    WidgetThemeSpec spySpec;
+    spySpec.typeChain = QStringList{QStringLiteral("Button")};
+    ThemeBinding spyBinding(&spyHost, spySpec, &spyAdapter, &ctx);
 
     QSignalSpy commitSpy(&ctx.themeManager(), &ThemeManager::commitCompleted);
     int refreshAtCommitTime = -1;

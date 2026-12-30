@@ -1,11 +1,14 @@
+#include "animatedwidgets/buttons/buttonrenderer.h"
 #include "animatedwidgets/effects/visualeffect.h"
 #include "animatedwidgets/style/buttonstyles.h"
 #include "animatedwidgets/style/effectschema.h"
 #include "animatedwidgets/style/glassstyle.h"
+#include "animatedwidgets/style/rendererref.h"
 #include "animatedwidgets/style/sheenstyle.h"
 #include "animatedwidgets/style/spotlightstyle.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
 
@@ -98,6 +101,7 @@ private slots:
     void setThemeByNameRevalidatesAgainstCurrentEffectSchema();
     void externalRawStringBufferMutationCannotCorruptAssociationOrQueue();
     void dualThemeContextStrictIsolation();
+    void rendererRefRegistryLookupAndCommitScopeNullHandling();
 };
 
 void ThemeManagerTest::initialStateAndThemeValueSemantics() {
@@ -912,6 +916,51 @@ void ThemeManagerTest::dualThemeContextStrictIsolation() {
     QVERIFY(ctxB.themeManager().containsTheme(QStringLiteral("Ocean")));
     QCOMPARE(ctxB.themeManager().currentThemeName(), QStringLiteral("Ocean"));
     QCOMPARE(ctxB.themeManager().revision(), quint64(1));
+}
+
+void ThemeManagerTest::rendererRefRegistryLookupAndCommitScopeNullHandling() {
+    ThemeContext ctx;
+    int capturedRadius = -1;
+    const auto customRenderer = QSharedPointer<const ButtonRenderer>::create();
+
+    QVERIFY(ctx.rendererRegistry().registerButtonRenderer(
+        QStringLiteral("s05.button"),
+        [&](const QVariantMap& props) {
+            capturedRadius = props.value(QStringLiteral("radius"), -1).toInt();
+            return customRenderer;
+        }));
+
+    // 1. RendererRef::none() resolves cleanly to null (default renderer fallback).
+    bool ok = false;
+    QString err;
+    QCOMPARE(ctx.rendererRegistry().createButtonRenderer(RendererRef::none(), &ok, &err),
+             RendererRegistry::ButtonRendererPtr{});
+    QVERIFY(ok);
+    QVERIFY(err.isEmpty());
+
+    // 2. RendererRef::byId passes detached properties and returns registered instance.
+    ok = false;
+    err.clear();
+    const auto resolved = ctx.rendererRegistry().createButtonRenderer(
+        RendererRef::byId(QStringLiteral("s05.button"), {{QStringLiteral("radius"), 12}}), &ok, &err);
+    QVERIFY(ok);
+    QVERIFY(err.isEmpty());
+    QCOMPARE(resolved, customRenderer);
+    QCOMPARE(capturedRadius, 12);
+
+    // 3. Unknown renderer ID reports explicit error without throwing.
+    ok = true;
+    err.clear();
+    const auto missing = ctx.rendererRegistry().createButtonRenderer(
+        RendererRef::byId(QStringLiteral("s05.missing")), &ok, &err);
+    QVERIFY(!ok);
+    QVERIFY(!missing);
+    QVERIFY(err.contains(QStringLiteral("s05.missing")));
+
+    // 4. commitScope(nullptr, ...) fails gracefully without mutating manager state.
+    const ThemeCommitReport nullScopeReport = ctx.themeManager().commitScope(nullptr, true);
+    QVERIFY(!nullScopeReport.ok);
+    QCOMPARE(ctx.themeManager().revision(), quint64(0));
 }
 
 QTEST_GUILESS_MAIN(ThemeManagerTest)

@@ -63,8 +63,8 @@ public:
 
 protected:
     QString themeFamily() const override;
-    void captureSurfaceThemeDefaults(ResolvedStyle& defaults) const override;
-    void applySurfaceTheme(const ResolvedStyle& target, const StyleDiff& diff,
+    void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
+    void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                            bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
 
     QMargins effectiveContentsMargins() const override;

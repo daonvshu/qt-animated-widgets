@@ -304,7 +304,7 @@ void TstStage4Theme::isolatedPreviewContextNeverPollutesAppQss() {
     const QString localBaseline = QStringLiteral("QFrame { border: 1px solid #335577; }");
     previewRoot.setStyleSheet(localBaseline);
 
-    ThemeScope* scope = ThemeScope::ensure(&previewRoot, ThemeScope::Mode::Inherit, &previewCtx);
+    ThemeScope* scope = ThemeScope::create(&previewRoot, &previewCtx);
     QVERIFY(scope != nullptr);
     scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
     QCOMPARE(previewRoot.styleSheet(), localBaseline + QLatin1Char('\n') + previewQss1);
@@ -329,11 +329,11 @@ void TstStage4Theme::isolatedPreviewContextNeverPollutesAppQss() {
     const QString containerBaseline = QStringLiteral("QWidget { color: #102030; }");
     scopedContainer.setStyleSheet(containerBaseline);
     {
-        ThemeScope* tempScope = ThemeScope::ensure(&scopedContainer, ThemeScope::Mode::Replace, &previewCtx);
-        tempScope->setTheme(pt2);
+        ThemeScope* tempScope = ThemeScope::create(&scopedContainer, pt2, &previewCtx);
+        tempScope->apply();
         tempScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
         QCOMPARE(scopedContainer.styleSheet(), previewQss2);
-        delete tempScope;
+        ThemeScope::remove(&scopedContainer);
     }
     QCOMPARE(scopedContainer.styleSheet(), containerBaseline);
     QCOMPARE(qApp->styleSheet(), appQss);
@@ -497,8 +497,8 @@ void TstStage4Theme::popupMenuPreMeasureSyncRepositioningAndAnchorFallback() {
     anchor->setGeometry(20, 210, 120, 32);
     anchor->show();
 
-    ThemeScope* scope = ThemeScope::ensure(&hostWindow, ThemeScope::Mode::Replace, &ctx);
-    scope->setTheme(smallTheme);
+    ThemeScope* scope = ThemeScope::create(&hostWindow, smallTheme, &ctx);
+    scope->apply();
 
     // Top-level PopupMenu with no parent, synced via anchor BEFORE measurement/display.
     InspectablePopupMenu popup;
@@ -520,7 +520,7 @@ void TstStage4Theme::popupMenuPreMeasureSyncRepositioningAndAnchorFallback() {
     const QMargins shadowBefore = popup.currentShadowMargins();
 
     // Switching scoped theme while popup is visible changes shadow margins and triggers re-positioning.
-    scope->setTheme(largeTheme);
+    ThemeScope::create(&hostWindow, largeTheme, &ctx)->apply();
     QCOMPARE(popup.shadowRadius(), 24);
     QCOMPARE(popup.popupCornerRadius(), 12);
     QCOMPARE(popup.itemText(), QColor(QStringLiteral("#eef2f7")));
@@ -882,18 +882,18 @@ void TstStage4Theme::nestedScopeNativeStyleSheetPropagation() {
     pinnedChildRoot->setStyleSheet(pinnedBaseline);
     isolatedRoot->setStyleSheet(isolatedBaseline);
 
-    ThemeScope* parentScope = ThemeScope::ensure(&parentRoot, ThemeScope::Mode::Replace, &ctxA);
-    parentScope->setTheme(darkTheme);
+    ThemeScope* parentScope = ThemeScope::create(&parentRoot, darkTheme, &ctxA);
+    parentScope->apply();
 
-    ThemeScope* childScope = ThemeScope::ensure(childRoot, ThemeScope::Mode::Inherit);
+    ThemeScope* childScope = ThemeScope::create(childRoot);
     childScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
 
     // Child Inherit scope explicitly pinned to ctxA (S4-02 re-review scenario).
-    ThemeScope* pinnedScope = ThemeScope::ensure(pinnedChildRoot, ThemeScope::Mode::Inherit, &ctxA);
+    ThemeScope* pinnedScope = ThemeScope::create(pinnedChildRoot, &ctxA);
     pinnedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
 
-    ThemeScope* isolatedScope = ThemeScope::ensure(isolatedRoot, ThemeScope::Mode::Replace);
-    isolatedScope->setTheme(lightTheme);
+    ThemeScope* isolatedScope = ThemeScope::create(isolatedRoot, lightTheme);
+    isolatedScope->apply();
     isolatedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
 
     QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + darkQss);
@@ -919,7 +919,7 @@ void TstStage4Theme::nestedScopeNativeStyleSheetPropagation() {
     QCOMPARE(pinnedCard->cornerRadius(), 18);
 
     // Switching parent Replace scope from dark -> light updates both Inherit children without duplicating.
-    parentScope->setTheme(lightTheme);
+    ThemeScope::create(&parentRoot, lightTheme, &ctxA)->apply();
     QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + lightQss);
     QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline + QLatin1Char('\n') + lightQss);
     QCOMPARE(childCard->cornerRadius(), 6);
@@ -927,7 +927,8 @@ void TstStage4Theme::nestedScopeNativeStyleSheetPropagation() {
     QCOMPARE(isolatedRoot->styleSheet(), isolatedBaseline + QLatin1Char('\n') + lightQss);
 
     // Switching parent Replace -> Inherit and switching parent context to ctxB propagates ctxB QSS to childScope.
-    parentScope->setMode(ThemeScope::Mode::Inherit);
+    ThemeScope::remove(&parentRoot);
+    parentScope = ThemeScope::create(&parentRoot, &ctxB);
     parentScope->setExplicitContext(&ctxB);
     QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + ctxBQss);
     QCOMPARE(childCard->cornerRadius(), 24);
@@ -936,14 +937,14 @@ void TstStage4Theme::nestedScopeNativeStyleSheetPropagation() {
 
     // Reparenting childRoot under a ctxA Replace host updates childRoot's QSS immediately.
     QWidget otherHost;
-    ThemeScope* otherScope = ThemeScope::ensure(&otherHost, ThemeScope::Mode::Replace, &ctxA);
-    otherScope->setTheme(darkTheme);
+    ThemeScope* otherScope = ThemeScope::create(&otherHost, darkTheme, &ctxA);
+    otherScope->apply();
     childRoot->setParent(&otherHost);
     QCOMPARE(childRoot->styleSheet(), childBaseline + QLatin1Char('\n') + darkQss);
 
     // Destroying childScope and pinnedScope restores their own baselines.
-    delete childScope;
-    delete pinnedScope;
+    ThemeScope::remove(childRoot);
+    ThemeScope::remove(pinnedChildRoot);
     QCOMPARE(childRoot->styleSheet(), childBaseline);
     QCOMPARE(pinnedChildRoot->styleSheet(), pinnedBaseline);
 }
@@ -1225,7 +1226,7 @@ void TstStage4Theme::anchoredTopLevelPopupRebindsOnScopeContextAndAnchorChange()
 
     QWidget hostA;
     auto* anchor = new QWidget(&hostA);
-    ThemeScope* scopeA = ThemeScope::ensure(&hostA, ThemeScope::Mode::Inherit, &ctxA);
+    ThemeScope* scopeA = ThemeScope::create(&hostA, &ctxA);
     showOffscreen(&hostA);
 
     // Top-level PopupMenu with NO parent and NO explicit context inherits ctxA through anchor.
@@ -1248,7 +1249,7 @@ void TstStage4Theme::anchoredTopLevelPopupRebindsOnScopeContextAndAnchorChange()
 
     // Reparenting anchor into a ctxC container immediately rebinds popup to ctxC.
     QWidget hostC;
-    ThemeScope::ensure(&hostC, ThemeScope::Mode::Inherit, &ctxC);
+    ThemeScope::create(&hostC, &ctxC);
     showOffscreen(&hostC);
     anchor->setParent(&hostC);
     QCOMPARE(popup.shadowRadius(), 31);
@@ -1444,7 +1445,7 @@ void TstStage4Theme::nativeQssBackgroundChangeRefreshesGlassBackdrop() {
     host.setAttribute(Qt::WA_StyledBackground, true);
     host.resize(160, 120);
 
-    ThemeScope* scope = ThemeScope::ensure(&host, ThemeScope::Mode::Inherit, &ctx);
+    ThemeScope* scope = ThemeScope::create(&host, &ctx);
     scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
 
     auto* card = new CardBox(&host);
@@ -1499,7 +1500,7 @@ void TstStage4Theme::scopeConflictSlotDestroyingScopeIsSafe() {
     card->effects()->setGlassEnabled(true);
     showOffscreen(&host);
 
-    QPointer<ThemeScope> scope = ThemeScope::ensure(&host, ThemeScope::Mode::Inherit, &ctx);
+    QPointer<ThemeScope> scope = ThemeScope::create(&host, &ctx);
     QVERIFY(scope != nullptr);
     scope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
     QCOMPARE(host.styleSheet(), QStringLiteral("QWidget { color: #112233; }"));
@@ -1555,31 +1556,31 @@ void TstStage4Theme::nestedScopeSubtreeReparentingUpdatesPinnedChild() {
 
     // HostA uses ctxA with Replace darkTheme; HostB uses ctxB.
     QWidget hostA;
-    ThemeScope* scopeA = ThemeScope::ensure(&hostA, ThemeScope::Mode::Replace, &ctxA);
-    scopeA->setTheme(darkTheme);
+    ThemeScope* scopeA = ThemeScope::create(&hostA, darkTheme, &ctxA);
+    scopeA->apply();
     showOffscreen(&hostA);
 
     QWidget hostB;
-    ThemeScope::ensure(&hostB, ThemeScope::Mode::Inherit, &ctxB);
+    ThemeScope::create(&hostB, &ctxB);
     showOffscreen(&hostB);
 
     // Panel (Inherit, no explicit context) holds pinnedChild (Inherit, explicitly pinned to ctxA)
     // and isolatedChild (Replace, isolated from ancestor moves).
     auto* panel = new QWidget(&hostA);
-    ThemeScope::ensure(panel, ThemeScope::Mode::Inherit);
+    ThemeScope::create(panel);
 
     auto* pinnedChild = new QWidget(panel);
     const QString pinnedBaseline = QStringLiteral("QWidget { font-size: 13px; }");
     pinnedChild->setStyleSheet(pinnedBaseline);
-    ThemeScope* pinnedScope = ThemeScope::ensure(pinnedChild, ThemeScope::Mode::Inherit, &ctxA);
+    ThemeScope* pinnedScope = ThemeScope::create(pinnedChild, &ctxA);
     pinnedScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
     auto* pinnedCard = new CardBox(pinnedChild);
 
     auto* isolatedChild = new QWidget(panel);
     const QString isoBaseline = QStringLiteral("QWidget { font-size: 15px; }");
     isolatedChild->setStyleSheet(isoBaseline);
-    ThemeScope* isoScope = ThemeScope::ensure(isolatedChild, ThemeScope::Mode::Replace, &ctxB);
-    isoScope->setTheme(ctxBTheme);
+    ThemeScope* isoScope = ThemeScope::create(isolatedChild, ctxBTheme, &ctxB);
+    isoScope->apply();
     isoScope->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Append);
     auto* isoCard = new CardBox(isolatedChild);
 
@@ -1746,7 +1747,7 @@ void TstStage4Theme::managerDestroyedDuringStyleSheetConflictAndTopologyCallback
     {
         auto* ctx = new ThemeContext();
         QWidget rootA;
-        ThemeScope* scopeA = ThemeScope::ensure(&rootA, ThemeScope::Mode::Inherit, ctx);
+        ThemeScope* scopeA = ThemeScope::create(&rootA, ctx);
         scopeA->setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
         auto* cardA = new CardBox(&rootA);
 
@@ -1858,7 +1859,7 @@ void TstStage4Theme::managerDestroyedDuringStyleSheetConflictAndTopologyCallback
         ctx2->themeManager().setTheme(makeDarkTheme());
 
         QWidget targetParent;
-        ThemeScope::ensure(&targetParent, ThemeScope::Mode::Inherit, &ctx1);
+        ThemeScope::create(&targetParent, &ctx1);
         auto* container = new QWidget(&targetParent);
         auto* card1 = new CardBox(container);
         card1->setThemeContext(&ctx1);

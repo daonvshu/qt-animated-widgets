@@ -32,8 +32,7 @@ StyleThemeManager::StyleThemeManager(QMainWindow* window, StyleThemeScope* scope
     , m_scope(scope)
 {
     if (m_window) {
-        m_windowThemeScope = animatedwidgets::ThemeScope::ensure(
-            m_window, animatedwidgets::ThemeScope::Mode::Replace, &m_themeContext);
+        m_windowThemeScope = animatedwidgets::ThemeScope::create(m_window, &m_themeContext);
     }
 
     const QSettings settings(QStringLiteral("AnimatedWidgets"), QStringLiteral("StyleEditor"));
@@ -91,8 +90,6 @@ bool StyleThemeManager::setTheme(const QString& theme) {
         ? animatedwidgets::LegacyThemeBridge::makeDark()
         : animatedwidgets::LegacyThemeBridge::makeLight();
     m_themeContext.themeManager().setTheme(awTheme);
-    if (m_windowThemeScope)
-        m_windowThemeScope->setTheme(awTheme);
     prepareSubtree(m_window);
     m_window->setStyleSheet(styleSheet);
     m_scope->ensurePolished();

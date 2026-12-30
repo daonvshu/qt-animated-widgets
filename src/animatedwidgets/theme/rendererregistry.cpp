@@ -29,14 +29,14 @@ public:
 
     template <typename Ptr, typename Factory>
     static Ptr createRenderer(const QHash<QString, Factory>& map, const QString& familyLabel,
-                              const RendererSpec& spec, bool* ok, QString* errorOut) {
-        if (spec.isDefault()) {
+                              const RendererRef& ref, bool* ok, QString* errorOut) {
+        if (ref.isNone()) {
             if (ok)
                 *ok = true;
             return {};
         }
 
-        if (spec.runtimeIdentity != 0) {
+        if (ref.isRuntimeHandle()) {
             if (ok)
                 *ok = false;
             if (errorOut)
@@ -44,21 +44,30 @@ public:
             return {};
         }
 
-        const auto it = map.constFind(spec.rendererId);
+        if (ref.isTypeLookup()) {
+            if (ok)
+                *ok = false;
+            if (errorOut)
+                *errorOut = QStringLiteral("%1 renderer type lookup requires type registration").arg(familyLabel);
+            return {};
+        }
+
+        const QString rendererId = ref.rendererId();
+        const auto it = map.constFind(rendererId);
         if (it == map.cend()) {
             if (ok)
                 *ok = false;
             if (errorOut)
-                *errorOut = QStringLiteral("%1 renderer '%2' is not registered").arg(familyLabel, spec.rendererId);
+                *errorOut = QStringLiteral("%1 renderer '%2' is not registered").arg(familyLabel, rendererId);
             return {};
         }
 
-        const Ptr created = it.value()(spec.properties);
+        const Ptr created = it.value()(ref.properties());
         if (!created) {
             if (ok)
                 *ok = false;
             if (errorOut)
-                *errorOut = QStringLiteral("%1 renderer factory '%2' returned null").arg(familyLabel, spec.rendererId);
+                *errorOut = QStringLiteral("%1 renderer factory '%2' returned null").arg(familyLabel, rendererId);
             return {};
         }
 
@@ -87,11 +96,11 @@ QStringList RendererRegistry::registeredButtonRendererIds() const {
     return m_buttonFactories.keys();
 }
 
-RendererRegistry::ButtonRendererPtr RendererRegistry::createButtonRenderer(const RendererSpec& spec,
+RendererRegistry::ButtonRendererPtr RendererRegistry::createButtonRenderer(const RendererRef& ref,
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ButtonRendererPtr>(
-        m_buttonFactories, QStringLiteral("Button"), spec, ok, errorOut);
+        m_buttonFactories, QStringLiteral("Button"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerShadowSurfaceRenderer(const QString& rendererId,
@@ -113,9 +122,9 @@ QStringList RendererRegistry::registeredShadowSurfaceRendererIds() const {
 }
 
 RendererRegistry::ShadowSurfaceRendererPtr RendererRegistry::createShadowSurfaceRenderer(
-    const RendererSpec& spec, bool* ok, QString* errorOut) const {
+    const RendererRef& ref, bool* ok, QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ShadowSurfaceRendererPtr>(
-        m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), spec, ok, errorOut);
+        m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerInputRenderer(const QString& rendererId, InputRendererFactory factory) {
@@ -135,11 +144,11 @@ QStringList RendererRegistry::registeredInputRendererIds() const {
     return m_inputFactories.keys();
 }
 
-RendererRegistry::InputRendererPtr RendererRegistry::createInputRenderer(const RendererSpec& spec,
+RendererRegistry::InputRendererPtr RendererRegistry::createInputRenderer(const RendererRef& ref,
                                                                          bool* ok,
                                                                          QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<InputRendererPtr>(
-        m_inputFactories, QStringLiteral("Input"), spec, ok, errorOut);
+        m_inputFactories, QStringLiteral("Input"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerComboBoxRenderer(const QString& rendererId, ComboBoxRendererFactory factory) {
@@ -159,11 +168,11 @@ QStringList RendererRegistry::registeredComboBoxRendererIds() const {
     return m_comboBoxFactories.keys();
 }
 
-RendererRegistry::ComboBoxRendererPtr RendererRegistry::createComboBoxRenderer(const RendererSpec& spec,
+RendererRegistry::ComboBoxRendererPtr RendererRegistry::createComboBoxRenderer(const RendererRef& ref,
                                                                                bool* ok,
                                                                                QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ComboBoxRendererPtr>(
-        m_comboBoxFactories, QStringLiteral("ComboBox"), spec, ok, errorOut);
+        m_comboBoxFactories, QStringLiteral("ComboBox"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerTagRenderer(const QString& rendererId, TagRendererFactory factory) {
@@ -183,11 +192,11 @@ QStringList RendererRegistry::registeredTagRendererIds() const {
     return m_tagFactories.keys();
 }
 
-RendererRegistry::TagRendererPtr RendererRegistry::createTagRenderer(const RendererSpec& spec,
+RendererRegistry::TagRendererPtr RendererRegistry::createTagRenderer(const RendererRef& ref,
                                                                      bool* ok,
                                                                      QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<TagRendererPtr>(
-        m_tagFactories, QStringLiteral("Tag"), spec, ok, errorOut);
+        m_tagFactories, QStringLiteral("Tag"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerSwitchRenderer(const QString& rendererId, SwitchRendererFactory factory) {
@@ -207,11 +216,11 @@ QStringList RendererRegistry::registeredSwitchRendererIds() const {
     return m_switchFactories.keys();
 }
 
-RendererRegistry::SwitchRendererPtr RendererRegistry::createSwitchRenderer(const RendererSpec& spec,
+RendererRegistry::SwitchRendererPtr RendererRegistry::createSwitchRenderer(const RendererRef& ref,
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<SwitchRendererPtr>(
-        m_switchFactories, QStringLiteral("Switch"), spec, ok, errorOut);
+        m_switchFactories, QStringLiteral("Switch"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerProgressBarRenderer(const QString& rendererId, ProgressBarRendererFactory factory) {
@@ -231,11 +240,11 @@ QStringList RendererRegistry::registeredProgressBarRendererIds() const {
     return m_progressBarFactories.keys();
 }
 
-RendererRegistry::ProgressBarRendererPtr RendererRegistry::createProgressBarRenderer(const RendererSpec& spec,
+RendererRegistry::ProgressBarRendererPtr RendererRegistry::createProgressBarRenderer(const RendererRef& ref,
                                                                                      bool* ok,
                                                                                      QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ProgressBarRendererPtr>(
-        m_progressBarFactories, QStringLiteral("ProgressBar"), spec, ok, errorOut);
+        m_progressBarFactories, QStringLiteral("ProgressBar"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerSliderRenderer(const QString& rendererId, SliderRendererFactory factory) {
@@ -255,11 +264,11 @@ QStringList RendererRegistry::registeredSliderRendererIds() const {
     return m_sliderFactories.keys();
 }
 
-RendererRegistry::SliderRendererPtr RendererRegistry::createSliderRenderer(const RendererSpec& spec,
+RendererRegistry::SliderRendererPtr RendererRegistry::createSliderRenderer(const RendererRef& ref,
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<SliderRendererPtr>(
-        m_sliderFactories, QStringLiteral("Slider"), spec, ok, errorOut);
+        m_sliderFactories, QStringLiteral("Slider"), ref, ok, errorOut);
 }
 
 bool RendererRegistry::registerScrollBarRenderer(const QString& rendererId, ScrollBarRendererFactory factory) {
@@ -279,11 +288,11 @@ QStringList RendererRegistry::registeredScrollBarRendererIds() const {
     return m_scrollBarFactories.keys();
 }
 
-RendererRegistry::ScrollBarRendererPtr RendererRegistry::createScrollBarRenderer(const RendererSpec& spec,
+RendererRegistry::ScrollBarRendererPtr RendererRegistry::createScrollBarRenderer(const RendererRef& ref,
                                                                                  bool* ok,
                                                                                  QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ScrollBarRendererPtr>(
-        m_scrollBarFactories, QStringLiteral("ScrollBar"), spec, ok, errorOut);
+        m_scrollBarFactories, QStringLiteral("ScrollBar"), ref, ok, errorOut);
 }
 
 quint64 RendererRegistry::revision() const {

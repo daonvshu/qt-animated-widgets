@@ -13,15 +13,6 @@ namespace {
 
 class PipelineEffectSyncDetail final {
 public:
-    template <typename T>
-    static void applyGlassField(T& field, const StylePatchValue<T>& patchValue, const T& defaultValue) {
-        if (patchValue.isClear()) {
-            field = defaultValue;
-        } else if (patchValue.isSet() && patchValue.value().isFixed()) {
-            field = patchValue.value().value();
-        }
-    }
-
     static bool verifyWritableProperties(const VisualEffect* effect, const QVariantMap& properties,
                                          QString* errorOut) {
         const QMetaObject* meta = effect->metaObject();
@@ -104,28 +95,10 @@ ResolvedGlass PipelineEffectSync::captureGlassDefaults(const SurfacePipeline* pi
     return glassToResolved(GlassStyle{});
 }
 
-ResolvedGlass PipelineEffectSync::mergeGlassPatch(ResolvedGlass base, const GlassPatch& patch) {
-    const ResolvedGlass defaults = glassToResolved(GlassStyle{});
-    PipelineEffectSyncDetail::applyGlassField(base.enabled, patch.enabled, defaults.enabled);
-    PipelineEffectSyncDetail::applyGlassField(base.blurRadius, patch.blurRadius, defaults.blurRadius);
-    PipelineEffectSyncDetail::applyGlassField(base.downsampleRatio, patch.downsampleRatio, defaults.downsampleRatio);
-    PipelineEffectSyncDetail::applyGlassField(base.tint, patch.tint, defaults.tint);
-    PipelineEffectSyncDetail::applyGlassField(base.saturation, patch.saturation, defaults.saturation);
-    PipelineEffectSyncDetail::applyGlassField(base.brightness, patch.brightness, defaults.brightness);
-    PipelineEffectSyncDetail::applyGlassField(base.hueDegrees, patch.hueDegrees, defaults.hueDegrees);
-    PipelineEffectSyncDetail::applyGlassField(base.edgeHighlight, patch.edgeHighlight, defaults.edgeHighlight);
-    PipelineEffectSyncDetail::applyGlassField(base.edgeHighlightColor, patch.edgeHighlightColor,
-                                              defaults.edgeHighlightColor);
-    PipelineEffectSyncDetail::applyGlassField(base.realtime, patch.realtime, defaults.realtime);
-    PipelineEffectSyncDetail::applyGlassField(base.blurAlgorithm, patch.blurAlgorithm, defaults.blurAlgorithm);
-    PipelineEffectSyncDetail::applyGlassField(base.blurOutput, patch.blurOutput, defaults.blurOutput);
-    return base;
-}
-
 ResolvedGlass PipelineEffectSync::resolveInheritedGlass(const ResolvedGlass& base, const ThemeBinding* binding) {
     if (!binding)
         return base;
-    return mergeGlassPatch(base, binding->explicitOverrides().glass());
+    return binding->explicitGlassOverrides().applyTo(base);
 }
 
 qreal PipelineEffectSync::clampGlassBlurRadius(double value) {
@@ -179,7 +152,7 @@ GlassSurface* PipelineEffectSync::ensureGlassInitialized(SurfacePipeline* pipeli
         ResolvedGlass initial = binding->hasAppliedStyle()
             ? binding->lastAppliedStyle().glass
             : binding->defaults().glass;
-        initial = mergeGlassPatch(initial, binding->explicitOverrides().glass());
+        initial = binding->explicitGlassOverrides().applyTo(initial);
         applyGlass(pipeline, initial, true);
         if (!pipelineGuard)
             return nullptr;

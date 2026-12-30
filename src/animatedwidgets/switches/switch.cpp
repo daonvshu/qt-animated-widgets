@@ -74,17 +74,30 @@ struct Switch::Private : public IThemeStyleAdapter {
         return activeThemeContext().effectRegistry();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
-        ResolvedStyle defaults;
-        defaults.surface.background.normal = m_uncheckedTrackFill;
-        defaults.surface.background.checked = m_checkedTrackFill;
-        defaults.surface.background.disabled = m_disabledTrackFill;
-        defaults.surface.animationDuration = m_position.duration();
-        defaults.extras.insert(QStringLiteral("thumbNormal"), QVariant::fromValue(m_uncheckedThumbFill));
-        defaults.extras.insert(QStringLiteral("thumbChecked"), QVariant::fromValue(m_checkedThumbFill));
-        defaults.extras.insert(QStringLiteral("thumbDisabled"), QVariant::fromValue(m_disabledThumbFill));
+    static WidgetThemeSpec buildWidgetSpec() {
+        WidgetThemeSpec spec;
+        spec.typeChain = QStringList{QStringLiteral("Switch")};
+        spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
+            | StyleState::Checked | StyleState::Focus | StyleState::Disabled;
+        spec.semanticBindings = {
+            {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), {}, true},
+            {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false},
+        };
+        return spec;
+    }
+
+    ThemeWidgetDefaults captureThemeDefaults() const override {
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(m_uncheckedTrackFill));
+        defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_checkedTrackFill));
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_disabledTrackFill));
+        defaults.style.setProperty(StylePropertyNames::animationDuration(), m_position.duration());
+        defaults.style.setProperty(QStringLiteral("thumbNormal"), QVariant::fromValue(m_uncheckedThumbFill));
+        defaults.style.setProperty(QStringLiteral("thumbChecked"), QVariant::fromValue(m_checkedThumbFill));
+        defaults.style.setProperty(QStringLiteral("thumbDisabled"), QVariant::fromValue(m_disabledThumbFill));
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
-        defaults.renderer = RendererSpec::defaultRenderer();
         return defaults;
     }
 
@@ -100,24 +113,22 @@ struct Switch::Private : public IThemeStyleAdapter {
         PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
-                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        const ThemeApplyContext applyCtx{
-            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-        };
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
+        const ThemeApplyContext applyCtx{target, diff, options, errorOut};
         QPointer<Switch> ownerGuard(m_owner);
 
         bool rendererUpdated = false;
         RendererPtr nextRenderer;
-        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+        if (applyCtx.forceFullSync() || applyCtx.forceRendererRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
-            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+            const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+            if (ref.isRuntimeHandle()) {
                 nextRenderer = m_explicitRenderer;
             } else {
                 bool ok = false;
                 nextRenderer = activeThemeContext().rendererRegistry().createSwitchRenderer(
-                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                    ref, &ok, applyCtx.errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -127,11 +138,11 @@ struct Switch::Private : public IThemeStyleAdapter {
         }
 
         PipelineEffectSync::EffectSyncPlan effectPlan;
-        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+        const bool shouldSyncEffects = applyCtx.forceFullSync() || applyCtx.forceEffectsRebind()
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
             || m_effectSync.hasAnyOverrides();
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                               &effectPlan, applyCtx.errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -156,37 +167,37 @@ struct Switch::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
-            if (applyCtx.forceFullSync || applyCtx.diff.background.normal.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_uncheckedTrackFill, applyCtx.target.surface.background.normal)) {
-                    m_uncheckedTrackFill = applyCtx.target.surface.background.normal;
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)) {
+                const SurfaceFill nextNormal = applyCtx.target.backgroundFill();
+                if (!ResolvedSurface::fillsEqual(m_uncheckedTrackFill, nextNormal)) {
+                    m_uncheckedTrackFill = nextNormal;
                     changes.stateRefreshNeeded = true;
                     changes.visualChanged = true;
                 }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.background.checked.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_checkedTrackFill, applyCtx.target.surface.background.checked)) {
-                    m_checkedTrackFill = applyCtx.target.surface.background.checked;
+                const SurfaceFill nextChecked = applyCtx.target.backgroundFill(StateSet(StyleState::Checked));
+                if (!ResolvedSurface::fillsEqual(m_checkedTrackFill, nextChecked)) {
+                    m_checkedTrackFill = nextChecked;
                     changes.stateRefreshNeeded = true;
                     changes.visualChanged = true;
                 }
-            }
-            if (applyCtx.forceFullSync || applyCtx.diff.background.disabled.has_value()) {
-                if (!ResolvedSurface::fillsEqual(m_disabledTrackFill, applyCtx.target.surface.background.disabled)) {
-                    m_disabledTrackFill = applyCtx.target.surface.background.disabled;
+                const SurfaceFill nextDisabled = applyCtx.target.backgroundFill(StateSet(StyleState::Disabled));
+                if (!ResolvedSurface::fillsEqual(m_disabledTrackFill, nextDisabled)) {
+                    m_disabledTrackFill = nextDisabled;
                     changes.stateRefreshNeeded = true;
                     changes.visualChanged = true;
                 }
             }
 
             const auto applyExtraFill = [&](const QString& key, SurfaceFill& dest) {
-                if (!applyCtx.forceFullSync && !applyCtx.diff.updatedExtras.contains(key)
-                    && !applyCtx.diff.removedExtras.contains(key)) {
+                if (!applyCtx.forceFullSync()
+                    && !applyCtx.diff.updatedBaseProperties.contains(key)
+                    && !applyCtx.diff.removedBaseProperties.contains(key)) {
                     return;
                 }
-                const auto it = applyCtx.target.extras.constFind(key);
-                if (it != applyCtx.target.extras.cend()) {
+                const QVariant val = applyCtx.target.property(key);
+                if (val.isValid()) {
                     SurfaceFill parsed;
-                    if (extractFillFromExtra(it.value(), &parsed) && !ResolvedSurface::fillsEqual(dest, parsed)) {
+                    if (extractFillFromExtra(val, &parsed) && !ResolvedSurface::fillsEqual(dest, parsed)) {
                         dest = parsed;
                         changes.stateRefreshNeeded = true;
                         changes.visualChanged = true;
@@ -197,8 +208,8 @@ struct Switch::Private : public IThemeStyleAdapter {
             applyExtraFill(QStringLiteral("thumbChecked"), m_checkedThumbFill);
             applyExtraFill(QStringLiteral("thumbDisabled"), m_disabledThumbFill);
 
-            if (applyCtx.forceFullSync || applyCtx.diff.animationDuration.has_value()) {
-                const int bounded = qMax(0, applyCtx.target.surface.animationDuration);
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
+                const int bounded = qMax(0, applyCtx.target.animationDuration(m_position.duration()));
                 if (m_position.duration() != bounded) {
                     m_position.setDuration(bounded);
                     m_trackFill.setDuration(bounded);
@@ -207,8 +218,8 @@ struct Switch::Private : public IThemeStyleAdapter {
                 }
             }
 
-            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+            if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync())) {
                     changes.visualChanged = true;
                     changes.glassChanged = true;
                 }
@@ -233,7 +244,7 @@ struct Switch::Private : public IThemeStyleAdapter {
             m_owner->updateGeometry();
         }
         if (changes.stateRefreshNeeded)
-            m_owner->updateTargets(applyCtx.immediate || !m_owner->isVisible() || m_position.duration() <= 0);
+            m_owner->updateTargets(applyCtx.immediate() || !m_owner->isVisible() || m_position.duration() <= 0);
         if (changes.visualChanged || changes.geometryChanged)
             m_owner->update();
 
@@ -314,7 +325,7 @@ Switch::Switch(QWidget* parent)
     connect(&d->m_thumbFill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(this, &QCheckBox::toggled, this, [this] { updateTargets(); });
     updateTargets(true);
-    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("switch")), d.get());
+    d->m_themeBinding = new ThemeBinding(this, Private::buildWidgetSpec(), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -324,13 +335,13 @@ Switch::~Switch() {
 }
 
 void Switch::setSwitchRenderer(const RendererPtr& renderer) {
-    d->m_explicitRenderer = renderer;
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_explicitRenderer = renderer;
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             if (renderer)
-                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
             else
-                patch.setRenderer(RendererSpec::defaultRenderer());
+                overrides.setRenderer(RendererRef::none());
         });
     }
 
@@ -382,8 +393,9 @@ void Switch::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+            || !d->m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -398,10 +410,9 @@ void Switch::resetThemeOverrides() {
 
 void Switch::clearAnimationDurationOverride() {
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::inherit();
-        });
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); },
+            true);
     }
 }
 
@@ -410,12 +421,11 @@ void Switch::clearRendererOverride() {
     d->m_explicitRenderer.clear();
     d->m_renderer.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.renderer() = PatchValue<RendererSpec>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+        if (d->m_themeBinding->editExplicitOverrides(
+                [](WidgetStyleData& overrides) { overrides.clearRenderer(); }, true)
+            == ThemeBinding::SyncOutcome::Destroyed) {
             return;
+        }
     }
     if (previous != switchRenderer()) {
         if (d->m_pipeline->isGlassEnabled())
@@ -465,9 +475,9 @@ SurfaceFill Switch::uncheckedTrackFill() const {
 }
 
 void Switch::setUncheckedTrackFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_uncheckedTrackFill == fill)
@@ -496,9 +506,10 @@ SurfaceFill Switch::checkedTrackFill() const {
 }
 
 void Switch::setCheckedTrackFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.checked = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(fill));
         });
     }
     if (d->m_checkedTrackFill == fill)
@@ -527,9 +538,10 @@ SurfaceFill Switch::disabledTrackFill() const {
 }
 
 void Switch::setDisabledTrackFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                       QVariant::fromValue(fill));
         });
     }
     if (d->m_disabledTrackFill == fill)
@@ -558,9 +570,9 @@ SurfaceFill Switch::uncheckedThumbFill() const {
 }
 
 void Switch::setUncheckedThumbFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("thumbNormal"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(QStringLiteral("thumbNormal"), QVariant::fromValue(fill));
         });
     }
     if (d->m_uncheckedThumbFill == fill)
@@ -589,9 +601,9 @@ SurfaceFill Switch::checkedThumbFill() const {
 }
 
 void Switch::setCheckedThumbFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("thumbChecked"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(QStringLiteral("thumbChecked"), QVariant::fromValue(fill));
         });
     }
     if (d->m_checkedThumbFill == fill)
@@ -620,9 +632,9 @@ SurfaceFill Switch::disabledThumbFill() const {
 }
 
 void Switch::setDisabledThumbFill(const SurfaceFill& fill) {
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("thumbDisabled"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            overrides.setProperty(QStringLiteral("thumbDisabled"), QVariant::fromValue(fill));
         });
     }
     if (d->m_disabledThumbFill == fill)
@@ -720,9 +732,9 @@ int Switch::animationDuration() const {
 
 void Switch::setAnimationDuration(int duration) {
     const int bounded = qMax(0, duration);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([bounded](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::set(bounded);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([bounded](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::animationDuration(), bounded);
         });
     }
     d->m_position.setDuration(bounded);

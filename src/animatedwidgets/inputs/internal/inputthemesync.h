@@ -40,10 +40,11 @@ struct InputThemeDefaultsInput {
     const SurfacePipeline* pipeline = nullptr;
 };
 
-// Shared 5-state theme mapping helper for controls that map StateSlot Pressed->Focus and Checked->Error.
+// Shared V2 theme mapping helper for single-line inputs, multiline inputs, and ComboBox.
 class InputThemeSync final {
 public:
-    static ResolvedStyle captureDefaults(const InputThemeDefaultsInput& input);
+    static WidgetThemeSpec buildWidgetSpec(const QStringList& typeChain);
+    static ThemeWidgetDefaults captureDefaults(const InputThemeDefaultsInput& input);
 
     static void applySurfaceFields(const ThemeApplyContext& context,
                                    InputThemeStateRefs& state,

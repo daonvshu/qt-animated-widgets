@@ -10,6 +10,7 @@
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
+#include "animatedwidgets/style/buttonstyles.h"
 #include "animatedwidgets/style/theme.h"
 #include "testlegacythemehelper.h"
 #include "animatedwidgets/theme/effectbuilders.h"
@@ -251,29 +252,21 @@ void TstButtonTheme::rolesNestedScopesReparentingAndReplaceIsolation() {
     auto* pageB = new QWidget(&root);
     auto* previewPanel = new QWidget(pageA);
 
-    ThemeScope* scopeA = ThemeScope::ensure(pageA, ScopeMode::Inherit, &ctx);
-    ThemeScope* subScope = ThemeScope::ensure(subPage, ScopeMode::Inherit);
-    ThemeScope* scopeB = ThemeScope::ensure(pageB, ScopeMode::Inherit, &ctx);
-    ThemeScope* previewScope = ThemeScope::ensure(previewPanel, ScopeMode::Replace);
+    ThemeScope* scopeA = ThemeScope::create(pageA, &ctx);
+    ThemeScope* subScope = ThemeScope::create(subPage);
+    ThemeScope* scopeB = ThemeScope::create(pageB, &ctx);
+    ThemeScope* previewScope = ThemeScope::create(previewPanel, light);
     QVERIFY(scopeA && subScope && scopeB && previewScope);
 
-    QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 10;
-    }));
-    QVERIFY(scopeA->updatePatchFor(QStringLiteral("dark"), [](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().animationDuration = 420;
-    }));
-    QVERIFY(subScope->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button:filled")).surface().cornerRadius = 16;
-    }));
-    QVERIFY(scopeB->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 2;
-    }));
+    scopeA->add(ButtonStyle().setCornerRadius(10).setAnimationDuration(420));
+    scopeA->apply();
+    subScope->add(FilledButtonStyle().setCornerRadius(16));
+    subScope->apply();
+    scopeB->add(ButtonStyle().setCornerRadius(2));
+    scopeB->apply();
 
-    previewScope->setTheme(light);
-    QVERIFY(previewScope->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 22;
-    }));
+    previewScope->add(ButtonStyle().setCornerRadius(22));
+    previewScope->apply();
 
     auto* btn = new FilledButton(subPage);
     auto* previewBtn = new FilledButton(previewPanel);
@@ -297,7 +290,7 @@ void TstButtonTheme::rolesNestedScopesReparentingAndReplaceIsolation() {
     QCOMPARE(btn->cornerRadius(), 2);
     QCOMPARE(btn->animationDuration(), legacyTokens(dark).animationDuration);
 
-    delete scopeB;
+    ThemeScope::remove(pageB);
     QCOMPARE(btn->cornerRadius(), legacyTokens(dark).cornerRadius);
 }
 
@@ -314,11 +307,10 @@ void TstButtonTheme::contextDestroyedBeforeWidgetsAndScopes() {
         ThemeContext preview;
         preview.themeManager().setTheme(makeDarkTheme());
         standalone.setThemeContext(&preview);
-        scope = ThemeScope::ensure(&container, ScopeMode::Inherit, &preview);
+        scope = ThemeScope::create(&container, &preview);
         QVERIFY(scope != nullptr);
-        QVERIFY(scope->updatePatch([](ThemePatch& p) {
-            p.rule(QStringLiteral("button")).surface().cornerRadius = 19;
-        }));
+        scope->add(ButtonStyle().setCornerRadius(19));
+        scope->apply();
         HostWindowHelper::showOffscreen(container);
         HostWindowHelper::showOffscreen(standalone);
         QCOMPARE(standalone.backgroundColor(ButtonState::Normal), legacyTokens(makeDarkTheme()).accent);
@@ -351,32 +343,7 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
     const Theme light = makeLightTheme();
     const Theme dark = makeDarkTheme();
 
-    // Case 1: customizer deletes current button during resolve().
-    {
-        QWidget host;
-        ThemeScope* scope = ThemeScope::ensure(&host, ScopeMode::Inherit, &ctx);
-        QPointer<FilledButton> doomed = new FilledButton(&host);
-        auto* survivor = new FilledButton(&host);
-        HostWindowHelper::showOffscreen(host);
-
-        bool deletedOnce = false;
-        scope->setCustomizer([&](const Theme& base, ThemePatch& out) {
-            if ((base.colorScheme() == ColorScheme::Dark) && !deletedOnce && doomed) {
-                deletedOnce = true;
-                delete doomed.data();
-                return;
-            }
-            out.rule(QStringLiteral("button:filled")).surface().cornerRadius = 17;
-        });
-
-        const ThemeCommitReport report = ctx.themeManager().setTheme(dark);
-        QVERIFY(doomed.isNull());
-        QVERIFY(!report.partialFailure);
-        QCOMPARE(report.syncedCount, 1); // Only survivor counted as synced!
-        QCOMPARE(survivor->cornerRadius(), 17);
-    }
-
-    // Case 2: Renderer factory synchronously deletes the current button.
+    // Case 1: Renderer factory synchronously deletes the current button.
     {
         ThemeContext factoryCtx;
         QWidget host;
@@ -412,26 +379,28 @@ void TstButtonTheme::destructionDuringCustomizerRendererFactoryAndScopeSignal() 
         QCOMPARE(survivor->cornerRadius(), 13);
     }
 
-    // Case 3: Slot directly connected to ThemeScope::changed() deletes the ThemeScope itself.
+    // Case 2: Slot directly connected to ThemeScope::changed() deletes the ThemeScope itself.
     {
         ThemeContext scopeCtx;
         scopeCtx.themeManager().setTheme(light);
         QWidget host;
-        QPointer<ThemeScope> scope = ThemeScope::ensure(&host, ScopeMode::Inherit, &scopeCtx);
+        QPointer<ThemeScope> scope = ThemeScope::create(&host, &scopeCtx);
         auto* btn = new FilledButton(&host);
         HostWindowHelper::showOffscreen(host);
 
         QObject::connect(scope.data(), &ThemeScope::changed, this, [&] {
             if (scope)
-                delete scope.data();
+                ThemeScope::remove(&host);
         });
 
-        QVERIFY(scope->updatePatch([](ThemePatch& p) {
-            p.rule(QStringLiteral("button")).surface().cornerRadius = 21;
-        }));
+        scope->add(ButtonStyle().setCornerRadius(21));
+        const ThemeCommitReport report = scope->apply();
+        QVERIFY(report.ok);
         QVERIFY(scope.isNull());
         QCOMPARE(btn->cornerRadius(), legacyTokens(light).cornerRadius);
     }
+    Q_UNUSED(ctx);
+    Q_UNUSED(dark);
 }
 
 void TstButtonTheme::reentrantSizeHintInFactoryAndMidResolveRoleMutation() {
@@ -468,23 +437,31 @@ void TstButtonTheme::reentrantSizeHintInFactoryAndMidResolveRoleMutation() {
         QCOMPARE(btn->buttonRenderer(), padded);
     }
 
-    // S2-03 Case 2: customizer mutates button role mid-resolve; final style must match the NEW role ("danger").
+    // S2-03 Case 2: Renderer factory mutates button role mid-resolve; final style must match the NEW role ("danger").
     {
         ThemeContext ctx;
         QWidget host;
-        ThemeScope* scope = ThemeScope::ensure(&host, ScopeMode::Inherit, &ctx);
+        ThemeScope* scope = ThemeScope::create(&host, &ctx);
+        Q_UNUSED(scope);
         auto* btn = new FilledButton(&host);
         HostWindowHelper::showOffscreen(host);
 
         bool switchedRole = false;
-        scope->setCustomizer([&](const Theme& base, ThemePatch&) {
-            if ((base.colorScheme() == ColorScheme::Dark) && !switchedRole) {
-                switchedRole = true;
-                btn->setStyleRole(QStringLiteral("danger"));
-            }
-        });
+        ctx.rendererRegistry().registerButtonRenderer(
+            QStringLiteral("role.switcher"),
+            [&](const QVariantMap&) {
+                if (!switchedRole) {
+                    switchedRole = true;
+                    btn->setStyleRole(QStringLiteral("danger"));
+                }
+                return QSharedPointer<PaddedTestButtonRenderer>::create(2.0);
+            });
 
-        const Theme dark = makeDarkTheme();
+        const Theme dark = LegacyThemeDraft::dark()
+            .rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
+                r.setRenderer(RendererSpec::registered(QStringLiteral("role.switcher")));
+            })
+            .build();
         const ThemeCommitReport report = ctx.themeManager().setTheme(dark);
         QVERIFY(!report.partialFailure);
         QCOMPARE(report.syncedCount, 1);
@@ -503,16 +480,14 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     QWidget root;
     auto* pageA = new QWidget(&root);
     auto* pageB = new QWidget(&root);
-    ThemeScope* scopeA = ThemeScope::ensure(pageA, ScopeMode::Inherit, &ctxA);
-    ThemeScope* scopeB = ThemeScope::ensure(pageB, ScopeMode::Inherit, &ctxB);
+    ThemeScope* scopeA = ThemeScope::create(pageA, &ctxA);
+    ThemeScope* scopeB = ThemeScope::create(pageB, &ctxB);
     QVERIFY(scopeA && scopeB);
 
-    QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 12;
-    }));
-    QVERIFY(scopeB->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 20;
-    }));
+    scopeA->add(ButtonStyle().setCornerRadius(12));
+    scopeA->apply();
+    scopeB->add(ButtonStyle().setCornerRadius(20));
+    scopeB->apply();
 
     auto* foreignChild = new FilledButton(pageA);
     foreignChild->setThemeContext(&ctxB);
@@ -523,19 +498,17 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     QCOMPARE(foreignChild->cornerRadius(), legacyTokens(makeDarkTheme()).cornerRadius);
 
     // Updating scopeA must still have zero effect on foreignChild.
-    QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 18;
-    }));
+    scopeA->add(ButtonStyle().setCornerRadius(18));
+    scopeA->apply();
     QCOMPARE(foreignChild->cornerRadius(), legacyTokens(makeDarkTheme()).cornerRadius);
 
     // S2-04 Case 2: Moving a panel with an Inherit scope (no explicit context) from pageA to pageB
     // automatically migrates the entire subtree from ctxA to ctxB.
     auto* movablePanel = new QWidget(pageA);
-    ThemeScope* movableScope = ThemeScope::ensure(movablePanel, ScopeMode::Inherit);
+    ThemeScope* movableScope = ThemeScope::create(movablePanel);
     QVERIFY(movableScope && !movableScope->hasExplicitContext());
-    QVERIFY(movableScope->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().animationDuration = 410;
-    }));
+    movableScope->add(ButtonStyle().setAnimationDuration(410));
+    movableScope->apply();
     auto* panelBtn = new FilledButton(movablePanel);
     movablePanel->show();
 
@@ -553,14 +526,12 @@ void TstButtonTheme::crossContextScopeTruncationAndSubtreeReparenting() {
     QCOMPARE(panelBtn->backgroundColor(ButtonState::Normal), legacyTokens(makeDarkTheme()).accent);
 
     // Further updates to ctxA / scopeA no longer affect the moved panel; updates to scopeB do.
-    QVERIFY(scopeA->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 3;
-    }));
+    scopeA->add(ButtonStyle().setCornerRadius(3));
+    scopeA->apply();
     QCOMPARE(panelBtn->cornerRadius(), 20);
 
-    QVERIFY(scopeB->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 25;
-    }));
+    scopeB->add(ButtonStyle().setCornerRadius(25));
+    scopeB->apply();
     QCOMPARE(panelBtn->cornerRadius(), 25);
 }
 
@@ -685,48 +656,36 @@ void TstButtonTheme::backgroundThreadWriteCallsRejectedBeforeWidgetAccess() {
     // S2-07: Off-GUI-thread calls to ThemeManager and ThemeScope write entry points are rejected safely.
     ThemeContext ctx;
     QWidget host;
-    ThemeScope* scope = ThemeScope::ensure(&host, ScopeMode::Inherit, &ctx);
+    ThemeScope* scope = ThemeScope::create(&host, &ctx);
     QVERIFY(scope != nullptr);
     const quint64 initialScopeRev = scope->revision();
     const quint64 initialMgrRev = ctx.themeManager().revision();
 
-    bool patchEditorCalled = false;
-    bool patchForEditorCalled = false;
     ThemeCommitReport setThemeReport;
     ThemeCommitReport retryReport;
-    bool updatePatchOk = true;
-    bool updatePatchForOk = true;
-    ThemeScope* workerEnsure = scope;
-    QVector<StyleValidationError> patchErrors;
-    QVector<StyleValidationError> patchForErrors;
+    ThemeCommitReport scopeApplyReport;
+    ThemeScope* workerCreate = scope;
 
     WorkerRunner worker([&] {
         setThemeReport = ctx.themeManager().setTheme(makeDarkTheme());
         retryReport = ctx.themeManager().retryFailedBindings();
-        workerEnsure = ThemeScope::ensure(&host, ScopeMode::Replace, &ctx);
-        updatePatchOk = scope->updatePatch(
-            [&](ThemePatch&) { patchEditorCalled = true; }, &patchErrors);
-        updatePatchForOk = scope->updatePatchFor(
-            QStringLiteral("dark"), [&](ThemePatch&) { patchForEditorCalled = true; }, &patchForErrors);
+        workerCreate = ThemeScope::create(&host, makeDarkTheme(), &ctx);
+        scope->add(ButtonStyle().setCornerRadius(14));
+        scopeApplyReport = scope->apply();
     });
     worker.start();
     QVERIFY(worker.wait(5000));
 
     QVERIFY(!setThemeReport.ok);
     QVERIFY(!retryReport.ok);
-    QVERIFY(workerEnsure == nullptr);
-    QVERIFY(!updatePatchOk);
-    QVERIFY(!updatePatchForOk);
-    QVERIFY(!patchEditorCalled);
-    QVERIFY(!patchForEditorCalled);
-    QCOMPARE(patchErrors.size(), 1);
-    QCOMPARE(patchForErrors.size(), 1);
+    QVERIFY(!scopeApplyReport.ok);
+    QVERIFY(workerCreate == nullptr);
     QCOMPARE(scope->revision(), initialScopeRev);
     QCOMPARE(ctx.themeManager().revision(), initialMgrRev);
 }
 
 void TstButtonTheme::replaceBoundaryIsolatesInvalidationAndCustomizerCalls() {
-    // S2-08: Changes above a Replace scope must NOT re-evaluate the preview's customizer.
+    // S2-08: Changes above a Replace scope must NOT leak into the preview subtree.
     ThemeContext ctx;
     const Theme light = makeLightTheme();
     const Theme dark = makeDarkTheme();
@@ -736,36 +695,28 @@ void TstButtonTheme::replaceBoundaryIsolatesInvalidationAndCustomizerCalls() {
     auto* outerPage = new QWidget(&root);
     auto* previewPanel = new QWidget(outerPage);
 
-    ThemeScope* outerScope = ThemeScope::ensure(outerPage, ScopeMode::Inherit, &ctx);
-    ThemeScope* previewScope = ThemeScope::ensure(previewPanel, ScopeMode::Replace);
+    ThemeScope* outerScope = ThemeScope::create(outerPage, &ctx);
+    ThemeScope* previewScope = ThemeScope::create(previewPanel, light);
     QVERIFY(outerScope && previewScope);
 
-    int previewCustomizerCalls = 0;
-    previewScope->setTheme(light);
-    previewScope->setCustomizer([&](const Theme&, ThemePatch& out) {
-        ++previewCustomizerCalls;
-        out.rule(QStringLiteral("button")).surface().cornerRadius = 11;
-    });
+    previewScope->add(ButtonStyle().setCornerRadius(11));
+    previewScope->apply();
 
     auto* previewBtn = new FilledButton(previewPanel);
     HostWindowHelper::showOffscreen(root);
 
     QCOMPARE(previewBtn->cornerRadius(), 11);
-    const int baselineCalls = previewCustomizerCalls;
-    QVERIFY(baselineCalls >= 1);
 
-    // Global theme switches and outerScope edits must NOT trigger previewCustomizerCalls!
+    // Global theme switches and outerScope edits must NOT affect previewBtn!
     ctx.themeManager().setTheme(dark);
     ctx.themeManager().setTheme(light);
-    QVERIFY(outerScope->updatePatch([](ThemePatch& p) {
-        p.rule(QStringLiteral("button")).surface().cornerRadius = 22;
-    }));
-    QCOMPARE(previewCustomizerCalls, baselineCalls);
+    outerScope->add(ButtonStyle().setCornerRadius(22));
+    outerScope->apply();
     QCOMPARE(previewBtn->cornerRadius(), 11);
 
-    // Updating previewScope itself DOES re-run customizer and updates previewBtn.
-    previewScope->setTheme(dark);
-    QCOMPARE(previewCustomizerCalls, baselineCalls + 1);
+    // Updating previewScope itself updates previewBtn while retaining local cornerRadius override.
+    ThemeScope::create(previewPanel, dark)->apply();
+    QCOMPARE(previewBtn->cornerRadius(), 11);
     QCOMPARE(previewBtn->backgroundColor(ButtonState::Normal), legacyTokens(dark).accent);
 }
 
@@ -1038,7 +989,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 6);
     QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
-    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().backgroundFill().solidColor(), blueBg);
 
     // Case 2: A -> B -> C where C shares background with A but has distinct cornerRadius and no sheen.
     bool switchedToC = false;
@@ -1115,8 +1066,8 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), redBg);
     QCOMPARE(btn->cornerRadius(), 12);
     QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) != nullptr);
-    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), redBg);
-    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 12);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().backgroundFill().solidColor(), redBg);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().cornerRadius(), 12);
     QVERIFY(btn->themeBinding()->isFailedForCurrentTarget());
 
     // After the renderer factory recovers, retryFailedBindings() performs a full sync to C and removes B's sheen.
@@ -1128,8 +1079,8 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     QCOMPARE(btn->backgroundColor(ButtonState::Normal), blueBg);
     QCOMPARE(btn->cornerRadius(), 20);
     QVERIFY(btn->effects()->effect(SheenEffect::staticEffectId()) == nullptr);
-    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.background.normal.solidColor(), blueBg);
-    QCOMPARE(btn->themeBinding()->lastAppliedStyle().surface.cornerRadius, 20);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().backgroundFill().solidColor(), blueBg);
+    QCOMPARE(btn->themeBinding()->lastAppliedStyle().cornerRadius(), 20);
 }
 
 void TstButtonTheme::retryFailedBindingsBoundedRecursionOnCommitCompleted() {

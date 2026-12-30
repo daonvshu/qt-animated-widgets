@@ -1,5 +1,6 @@
 #include "animatedwidgets/theme/themebinding.h"
 
+#include "animatedwidgets/style/internal/legacythemeprojection.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -51,18 +52,156 @@ public:
 
 } // namespace
 
-ThemeBinding::ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleAdapter* adapter,
+bool ThemeWidgetDefaults::operator==(const ThemeWidgetDefaults& other) const {
+    return style == other.style && glass == other.glass && shadow == other.shadow;
+}
+
+bool ThemeWidgetDefaults::operator!=(const ThemeWidgetDefaults& other) const {
+    return !(*this == other);
+}
+
+GlassStyle::Fields GlassFieldOverrides::allFields() {
+    return GlassStyle::Fields(GlassStyle::Field::Enabled)
+        | GlassStyle::Field::BlurRadius
+        | GlassStyle::Field::DownsampleRatio
+        | GlassStyle::Field::Tint
+        | GlassStyle::Field::Saturation
+        | GlassStyle::Field::Brightness
+        | GlassStyle::Field::HueDegrees
+        | GlassStyle::Field::EdgeHighlight
+        | GlassStyle::Field::EdgeHighlightColor
+        | GlassStyle::Field::Realtime
+        | GlassStyle::Field::BlurAlgorithm
+        | GlassStyle::Field::BlurOutput;
+}
+
+bool GlassFieldOverrides::isEmpty() const {
+    return overriddenFields == GlassStyle::Fields(GlassStyle::Field::None);
+}
+
+void GlassFieldOverrides::clear() {
+    values = GlassStyle{};
+    overriddenFields = GlassStyle::Field::None;
+}
+
+void GlassFieldOverrides::replaceAll(const GlassStyle& style) {
+    values = style.sanitized();
+    overriddenFields = allFields();
+}
+
+void GlassFieldOverrides::mergeFrom(const GlassStyle& style, GlassStyle::Fields fields) {
+    const GlassStyle sanitized = style.sanitized();
+    if (fields.testFlag(GlassStyle::Field::Enabled))
+        values.enabled = sanitized.enabled;
+    if (fields.testFlag(GlassStyle::Field::BlurRadius))
+        values.blurRadius = sanitized.blurRadius;
+    if (fields.testFlag(GlassStyle::Field::DownsampleRatio))
+        values.downsampleRatio = sanitized.downsampleRatio;
+    if (fields.testFlag(GlassStyle::Field::Tint))
+        values.tint = sanitized.tint;
+    if (fields.testFlag(GlassStyle::Field::Saturation))
+        values.saturation = sanitized.saturation;
+    if (fields.testFlag(GlassStyle::Field::Brightness))
+        values.brightness = sanitized.brightness;
+    if (fields.testFlag(GlassStyle::Field::HueDegrees))
+        values.hueDegrees = sanitized.hueDegrees;
+    if (fields.testFlag(GlassStyle::Field::EdgeHighlight))
+        values.edgeHighlight = sanitized.edgeHighlight;
+    if (fields.testFlag(GlassStyle::Field::EdgeHighlightColor))
+        values.edgeHighlightColor = sanitized.edgeHighlightColor;
+    if (fields.testFlag(GlassStyle::Field::Realtime))
+        values.realtime = sanitized.realtime;
+    if (fields.testFlag(GlassStyle::Field::BlurAlgorithm))
+        values.blurAlgorithm = sanitized.blurAlgorithm;
+    if (fields.testFlag(GlassStyle::Field::BlurOutput))
+        values.blurOutput = sanitized.blurOutput;
+    overriddenFields |= fields;
+}
+
+void GlassFieldOverrides::clearFields(GlassStyle::Fields fields) {
+    overriddenFields &= ~fields;
+}
+
+ResolvedGlass GlassFieldOverrides::applyTo(ResolvedGlass base) const {
+    if (isEmpty())
+        return base;
+    if (overriddenFields.testFlag(GlassStyle::Field::Enabled))
+        base.enabled = values.enabled;
+    if (overriddenFields.testFlag(GlassStyle::Field::BlurRadius))
+        base.blurRadius = values.blurRadius;
+    if (overriddenFields.testFlag(GlassStyle::Field::DownsampleRatio))
+        base.downsampleRatio = values.downsampleRatio;
+    if (overriddenFields.testFlag(GlassStyle::Field::Tint))
+        base.tint = values.tint;
+    if (overriddenFields.testFlag(GlassStyle::Field::Saturation))
+        base.saturation = values.saturation;
+    if (overriddenFields.testFlag(GlassStyle::Field::Brightness))
+        base.brightness = values.brightness;
+    if (overriddenFields.testFlag(GlassStyle::Field::HueDegrees))
+        base.hueDegrees = values.hueDegrees;
+    if (overriddenFields.testFlag(GlassStyle::Field::EdgeHighlight))
+        base.edgeHighlight = values.edgeHighlight;
+    if (overriddenFields.testFlag(GlassStyle::Field::EdgeHighlightColor))
+        base.edgeHighlightColor = values.edgeHighlightColor;
+    if (overriddenFields.testFlag(GlassStyle::Field::Realtime))
+        base.realtime = values.realtime;
+    if (overriddenFields.testFlag(GlassStyle::Field::BlurAlgorithm))
+        base.blurAlgorithm = values.blurAlgorithm;
+    if (overriddenFields.testFlag(GlassStyle::Field::BlurOutput))
+        base.blurOutput = values.blurOutput;
+    return base;
+}
+
+bool GlassFieldOverrides::operator==(const GlassFieldOverrides& other) const {
+    return overriddenFields == other.overriddenFields && values == other.values;
+}
+
+bool GlassFieldOverrides::operator!=(const GlassFieldOverrides& other) const {
+    return !(*this == other);
+}
+
+bool ShadowFieldOverrides::isEmpty() const {
+    return !visible.has_value() && !color.has_value() && !blurRadius.has_value()
+        && !offset.has_value() && !edges.has_value();
+}
+
+void ShadowFieldOverrides::clear() {
+    *this = {};
+}
+
+ResolvedShadowV2 ShadowFieldOverrides::applyTo(ResolvedShadowV2 base) const {
+    if (visible.has_value())
+        base.visible = *visible;
+    if (color.has_value())
+        base.color = *color;
+    if (blurRadius.has_value())
+        base.blurRadius = qMax<qreal>(0.0, *blurRadius);
+    if (offset.has_value())
+        base.offset = *offset;
+    if (edges.has_value())
+        base.edges = *edges;
+    return base;
+}
+
+bool ShadowFieldOverrides::operator==(const ShadowFieldOverrides& other) const {
+    return visible == other.visible && color == other.color && blurRadius == other.blurRadius
+        && offset == other.offset && edges == other.edges;
+}
+
+bool ShadowFieldOverrides::operator!=(const ShadowFieldOverrides& other) const {
+    return !(*this == other);
+}
+
+ThemeBinding::ThemeBinding(QWidget* widget, WidgetThemeSpec spec, IThemeStyleAdapter* adapter,
                            ThemeContext* explicitContext)
     : QObject(widget)
     , m_widget(widget)
     , m_adapter(adapter)
     , m_explicitManager(explicitContext ? &explicitContext->themeManager() : nullptr)
-    , m_selector(std::move(selector))
+    , m_spec(std::move(spec))
 {
-    if (m_adapter) {
+    if (m_adapter)
         m_defaults = m_adapter->captureThemeDefaults();
-        m_lastAppliedStyle = m_defaults;
-    }
 
     setProperty("_aw_themeBinding", QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(this)));
 
@@ -198,18 +337,40 @@ void ThemeBinding::setAnchorWidget(QWidget* anchor) {
     refreshContextBinding();
 }
 
-const StyleSelector& ThemeBinding::selector() const {
-    return m_selector;
+const WidgetThemeSpec& ThemeBinding::widgetSpec() const {
+    return m_spec;
+}
+
+void ThemeBinding::setAutoDerivation(const AutoDerivationConfig& config) {
+    if (m_spec.autoDerivation == config)
+        return;
+
+    m_spec.autoDerivation = config;
+    ++m_mutationCounter;
+    markLocalDirty();
+    if (m_hasAppliedStyle || hasAppliedResolvedSnapshot()) {
+        // Refresh derived fills even when unthemed if an earlier restore wrote resolved defaults (D-054).
+        m_explicitRestoreRequested = true;
+        (void)syncNow(true);
+    }
+}
+
+QString ThemeBinding::selectorString() const {
+    const QString primary = m_spec.typeChain.isEmpty() ? QString() : m_spec.typeChain.first();
+    if (m_role.isEmpty())
+        return primary;
+    return primary.isEmpty() ? m_role : (primary + QLatin1Char('.') + m_role);
 }
 
 QString ThemeBinding::role() const {
-    return m_selector.role;
+    return m_role;
 }
 
 void ThemeBinding::setRole(const QString& role) {
-    if (m_selector.role == role)
+    const QString normalized = role.trimmed();
+    if (m_role == normalized)
         return;
-    m_selector.role = role;
+    m_role = normalized;
     markLocalDirty();
     if (m_widget && m_widget->isVisible()) {
         if (syncNow(false) == SyncOutcome::Applied && hasActiveGlass())
@@ -217,16 +378,14 @@ void ThemeBinding::setRole(const QString& role) {
     }
 }
 
-const ResolvedStyle& ThemeBinding::defaults() const {
+const ThemeWidgetDefaults& ThemeBinding::defaults() const {
     return m_defaults;
 }
 
-void ThemeBinding::setDefaults(const ResolvedStyle& defaults) {
+void ThemeBinding::setDefaults(const ThemeWidgetDefaults& defaults) {
     if (m_defaults == defaults)
         return;
     m_defaults = defaults;
-    if (!m_hasAppliedStyle)
-        m_lastAppliedStyle = defaults;
     markLocalDirty();
 }
 
@@ -234,12 +393,10 @@ void ThemeBinding::setDefaultGlass(const ResolvedGlass& glass) {
     if (m_defaults.glass == glass)
         return;
     m_defaults.glass = glass;
-    if (!m_hasAppliedStyle)
-        m_lastAppliedStyle.glass = glass;
     markLocalDirty();
 }
 
-const ResolvedStyle& ThemeBinding::lastAppliedStyle() const {
+const ResolvedStyleV2& ThemeBinding::lastAppliedStyle() const {
     return m_lastAppliedStyle;
 }
 
@@ -247,12 +404,12 @@ bool ThemeBinding::hasAppliedStyle() const {
     return m_hasAppliedStyle;
 }
 
-const StyleRulePatch& ThemeBinding::explicitOverrides() const {
+const WidgetStyleData& ThemeBinding::explicitOverrides() const {
     return m_explicitOverrides;
 }
 
 ThemeBinding::SyncOutcome ThemeBinding::editExplicitOverrides(
-    const std::function<void(StyleRulePatch&)>& editor,
+    const std::function<void(WidgetStyleData&)>& editor,
     bool syncImmediately) {
     if (!editor)
         return SyncOutcome::Unchanged;
@@ -268,20 +425,97 @@ ThemeBinding::SyncOutcome ThemeBinding::editExplicitOverrides(
     if (!syncImmediately)
         return SyncOutcome::Deferred;
 
-    const ScopeSnapshot snapshot = captureScopeSnapshot();
-    if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches || m_hasAppliedStyle) {
-        const SyncOutcome outcome = syncNow(true);
-        if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
-            scheduleDeferredGlassRefresh();
-        return outcome;
-    }
-    return SyncOutcome::Unchanged;
+    // Immediate override edits and clears always resolve and restore even when unthemed (D-003).
+    m_explicitRestoreRequested = true;
+    const SyncOutcome outcome = syncNow(true);
+    if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
+        scheduleDeferredGlassRefresh();
+    return outcome;
+}
+
+const GlassFieldOverrides& ThemeBinding::explicitGlassOverrides() const {
+    return m_explicitGlassOverrides;
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::editExplicitGlassOverrides(
+    const std::function<void(GlassFieldOverrides&)>& editor,
+    bool syncImmediately) {
+    if (!editor)
+        return SyncOutcome::Unchanged;
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    editor(m_explicitGlassOverrides);
+    if (!selfGuard || !widgetGuard)
+        return SyncOutcome::Destroyed;
+
+    m_explicitModifiedSinceSync = true;
+    markLocalDirty();
+    if (!syncImmediately)
+        return SyncOutcome::Deferred;
+
+    m_explicitRestoreRequested = true;
+    const SyncOutcome outcome = syncNow(true);
+    if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
+        scheduleDeferredGlassRefresh();
+    return outcome;
+}
+
+const ShadowFieldOverrides& ThemeBinding::explicitShadowOverrides() const {
+    return m_explicitShadowOverrides;
+}
+
+ThemeBinding::SyncOutcome ThemeBinding::editExplicitShadowOverrides(
+    const std::function<void(ShadowFieldOverrides&)>& editor,
+    bool syncImmediately) {
+    if (!editor)
+        return SyncOutcome::Unchanged;
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    editor(m_explicitShadowOverrides);
+    if (!selfGuard || !widgetGuard)
+        return SyncOutcome::Destroyed;
+
+    m_explicitModifiedSinceSync = true;
+    markLocalDirty();
+    if (!syncImmediately)
+        return SyncOutcome::Deferred;
+
+    m_explicitRestoreRequested = true;
+    const SyncOutcome outcome = syncNow(true);
+    if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
+        scheduleDeferredGlassRefresh();
+    return outcome;
 }
 
 void ThemeBinding::resetExplicitOverrides() {
-    if (m_explicitOverrides.isEmpty())
+    if (!hasAnyExplicitOverrides())
         return;
-    editExplicitOverrides([](StyleRulePatch& patch) { patch = StyleRulePatch{}; }, true);
+
+    QPointer<ThemeBinding> selfGuard(this);
+    QPointer<QWidget> widgetGuard(m_widget);
+    m_explicitOverrides = WidgetStyleData{};
+    m_explicitGlassOverrides.clear();
+    m_explicitShadowOverrides.clear();
+    m_explicitModifiedSinceSync = true;
+    m_explicitRestoreRequested = true;
+    markLocalDirty();
+
+    const SyncOutcome outcome = syncNow(true);
+    if (outcome == SyncOutcome::Applied && selfGuard && widgetGuard && hasActiveGlass())
+        scheduleDeferredGlassRefresh();
+}
+
+bool ThemeBinding::hasAnyExplicitOverrides() const {
+    return !m_explicitOverrides.isEmpty() || !m_explicitGlassOverrides.isEmpty()
+        || !m_explicitShadowOverrides.isEmpty();
+}
+
+bool ThemeBinding::hasAppliedResolvedSnapshot() const {
+    return m_lastAppliedStyle.statePlan != nullptr
+        || !m_lastAppliedStyle.baseProperties.isEmpty()
+        || !m_lastAppliedStyle.states.isEmpty();
 }
 
 bool ThemeBinding::isApplying() const {
@@ -291,7 +525,7 @@ bool ThemeBinding::isApplying() const {
 bool ThemeBinding::isDirty() const {
     if (!m_widget)
         return false;
-    if (m_localDirty)
+    if (m_localDirty || m_explicitRestoreRequested)
         return true;
 
     const ScopeSnapshot snapshot = captureScopeSnapshot();
@@ -312,7 +546,6 @@ bool ThemeBinding::isDirty() const {
     if (snapshot.dependsOnGlobalTheme != m_appliedDependsOnGlobal)
         return true;
 
-    // Bindings behind a Replace scope do not depend on global theme revisions (S2-08).
     if (snapshot.dependsOnGlobalTheme
         && snapshot.context->themeManager().revision() != m_appliedGlobalRevision) {
         return true;
@@ -409,7 +642,6 @@ ThemeBinding::SyncOutcome ThemeBinding::ensureCurrentOutcome(bool immediate) {
     if (!m_widget || !m_adapter)
         return SyncOutcome::Destroyed;
 
-    // Reentrant size queries inside Renderer factories use the last committed geometry without recursing (S2-03).
     if (m_inSync)
         return SyncOutcome::Deferred;
 
@@ -469,8 +701,9 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             snapshot.context ? snapshot.context->themeManager().revision() : 0;
         const quint64 currentPipelineTopology = m_adapter->pipelineTopologyVersion();
 
-        // Unthemed mode: preserve constructor defaults and direct setter values untouched until a theme or scope activates.
-        if (!snapshot.effectiveTheme && !snapshot.hasActiveScopePatches && !m_hasAppliedStyle) {
+        // Unthemed mode preserves direct setter values until a theme, scope, or explicit restore activates.
+        const bool activeThemeOrScope = snapshot.effectiveTheme || snapshot.hasActiveScopePatches;
+        if (!activeThemeOrScope && !m_hasAppliedStyle && !m_explicitRestoreRequested) {
             m_appliedGlobalRevision = currentGlobalRev;
             m_appliedScopeHash = snapshot.scopeHash;
             m_appliedContext = snapshot.context;
@@ -483,20 +716,35 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
         }
 
-        StyleResolveInput input;
-        input.target = m_selector;
-        input.defaults = m_defaults;
-        input.globalTheme = snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
-        input.scopes = snapshot.layers;
-        input.explicitOverrides = m_explicitOverrides;
+        StyleResolveInputV2 input;
+        input.typeChain = m_spec.typeChain;
+        input.role = m_role;
+        input.defaults = m_defaults.style;
+        input.semanticBindings = m_spec.semanticBindings;
+        input.derivableProperties = m_spec.derivableProperties;
+        input.stateProperties = m_spec.stateProperties;
+        input.supportedStates = m_spec.supportedStates;
+        input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(
+            snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{});
+        input.scopes.reserve(snapshot.layers.size());
+        for (const ScopeLayerV2& layer : snapshot.layers) {
+            ScopeLayerV2 projectedLayer;
+            projectedLayer.mode = layer.mode;
+            projectedLayer.replaceTheme = LegacyThemeProjection::projectToV2Snapshot(layer.replaceTheme);
+            projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
+            input.scopes.append(std::move(projectedLayer));
+        }
+        input.instanceOverrides = m_explicitOverrides;
+        input.autoDerivation = m_spec.autoDerivation;
         input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
-        input.supportsShadowPatch = m_adapter->supportsShadowPatch();
+        input.defaultGlass = m_defaults.glass;
+        input.defaultShadow = m_defaults.shadow;
+        input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
 
-        const StyleResolveResult resolved = StyleResolver::resolve(input);
+        StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
         if (!selfGuard || !widgetGuard)
             return SyncOutcome::Destroyed;
 
-        // If customizer or a callback mutated role, patch, context, or topology during resolve(), discard stale result.
         const ScopeSnapshot postResolveSnapshot = captureScopeSnapshot();
         if (m_resyncRequested || m_mutationCounter != preMutation
             || postResolveSnapshot.context != snapshot.context
@@ -510,19 +758,27 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
                 diagnosticOut->widget = m_widget;
                 if (!resolved.errors.isEmpty()) {
                     const StyleValidationError& err = resolved.errors.first();
-                    diagnosticOut->selector = err.selector;
+                    diagnosticOut->selector = err.selector.isEmpty() ? selectorString() : err.selector;
                     diagnosticOut->field = err.field;
                     diagnosticOut->reason = err.message;
                 } else {
-                    diagnosticOut->selector = m_selector.toString();
+                    diagnosticOut->selector = selectorString();
                     diagnosticOut->reason = QStringLiteral("Style resolution failed");
                 }
             }
             return SyncOutcome::Failed;
         }
 
-        const StyleDiff diff = StyleDiff::compute(m_lastAppliedStyle, resolved.style);
-        const bool forceFullSync = !m_hasAppliedStyle || m_explicitModifiedSinceSync || m_forceFullSyncNextPass;
+        // Layer single-field instance glass/shadow overrides on top of resolved effects so single-field Inherit
+        // restores the resolved lower-layer value while preserving other fields.
+        if (!m_explicitGlassOverrides.isEmpty())
+            resolved.style.glass = m_explicitGlassOverrides.applyTo(resolved.style.glass);
+        if (!m_explicitShadowOverrides.isEmpty())
+            resolved.style.shadow = m_explicitShadowOverrides.applyTo(resolved.style.shadow);
+
+        const StyleDiffV2 diff = StyleDiffV2::compute(m_lastAppliedStyle, resolved.style);
+        const bool forceFullSync =
+            !m_hasAppliedStyle || m_explicitModifiedSinceSync || m_explicitRestoreRequested || m_forceFullSyncNextPass;
         const bool forceRendererRebind =
             m_forceFullSyncNextPass
             || (snapshot.context != m_appliedContext)
@@ -536,13 +792,17 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
 
         bool appliedThisPass = false;
         if (!diff.isEmpty() || forceFullSync || forceRendererRebind || forceEffectsRebind) {
+            StyleApplyOptions applyOptions;
+            applyOptions.immediate = immediate;
+            applyOptions.forceFullSync = forceFullSync;
+            applyOptions.forceRendererRebind = forceRendererRebind;
+            applyOptions.forceEffectsRebind = forceEffectsRebind;
+
             QString applyError;
             AdapterApplyResult applyResult = AdapterApplyResult::Unchanged;
             {
                 SafeFlagGuard applyGuard(this, m_applying);
-                applyResult = m_adapter->applyResolvedStyle(
-                    resolved.style, diff, immediate, forceFullSync,
-                    forceRendererRebind, forceEffectsRebind, &applyError);
+                applyResult = m_adapter->applyResolvedStyle(resolved.style, diff, applyOptions, &applyError);
             }
 
             if (!selfGuard || !widgetGuard || applyResult == AdapterApplyResult::Destroyed)
@@ -553,7 +813,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
                 m_failedForCurrentTarget = true;
                 if (diagnosticOut) {
                     diagnosticOut->widget = m_widget;
-                    diagnosticOut->selector = m_selector.toString();
+                    diagnosticOut->selector = selectorString();
                     diagnosticOut->field = QStringLiteral("adapter");
                     diagnosticOut->reason = applyError.isEmpty()
                         ? QStringLiteral("Style adapter rejected resolved style")
@@ -568,40 +828,37 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             }
         }
 
-        // If a callback invalidated state during apply(), update the baseline to what was just written
-        // and require a full sync on the next pass so returning to the original role/style cannot be skipped (LR-06).
         const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();
         if (m_resyncRequested || m_mutationCounter != preMutation
             || postApplySnapshot.context != snapshot.context
             || postApplySnapshot.scopeHash != snapshot.scopeHash) {
             if (appliedThisPass) {
                 m_lastAppliedStyle = resolved.style;
-                m_hasAppliedStyle = true;
+                m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
                 m_forceFullSyncNextPass = true;
             }
             continue;
         }
 
         m_lastAppliedStyle = resolved.style;
-        m_hasAppliedStyle = true;
+        m_hasAppliedStyle = activeThemeOrScope || hasAnyExplicitOverrides();
         m_appliedGlobalRevision = currentGlobalRev;
         m_appliedScopeHash = snapshot.scopeHash;
         m_appliedContext = snapshot.context;
         m_appliedRendererRegistryRevision = snapshot.rendererRegistryRevision;
         m_appliedEffectRegistryRevision = snapshot.effectRegistryRevision;
-        // Record only the topology version actually reconciled; callback mutations stay dirty for next sync.
         m_appliedPipelineTopologyVersion = currentPipelineTopology;
         m_appliedDependsOnGlobal = snapshot.dependsOnGlobalTheme;
         ++m_glassRefreshGeneration;
         m_localDirty = false;
         m_effectsDirty = false;
         m_explicitModifiedSinceSync = false;
+        m_explicitRestoreRequested = false;
         m_forceFullSyncNextPass = false;
         m_failedForCurrentTarget = false;
         return anyApplied ? SyncOutcome::Applied : SyncOutcome::Unchanged;
     }
 
-    // Reached pass cap while still invalidated; keep dirty for subsequent sync rather than misreporting success.
     m_localDirty = true;
     return SyncOutcome::Deferred;
 }
@@ -650,7 +907,6 @@ ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
             leafToRoot.append(selfScope);
     }
 
-    // Popups with a live anchor inherit scopes from the anchor chain; destroyed anchors fall back to parentWidget().
     const QWidget* startCursor = m_anchorWidget
         ? m_anchorWidget.data()
         : (m_widget ? m_widget->parentWidget() : nullptr);
@@ -674,7 +930,6 @@ ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
     if (!resolvedContext)
         resolvedContext = &ThemeContext::defaultContext();
 
-    // Truncate ancestor scope chain at cross-context boundaries so foreign contexts never leak in (S2-04).
     QVector<const ThemeScope*> chain;
     chain.reserve(leafToRoot.size());
     for (const ThemeScope* scope : leafToRoot) {
@@ -701,20 +956,17 @@ ThemeBinding::ScopeSnapshot ThemeBinding::captureScopeSnapshot() const {
         }
     }
 
-    // Hash only effective dependencies from activeStart downward so changes above Replace stay isolated (S2-08).
     quint64 hash = 0x517cc1b727220a95ULL;
     hash = ScopeHashUtils::mix(hash, reinterpret_cast<quintptr>(resolvedContext));
     hash = ScopeHashUtils::mix(hash, snapshot.dependsOnGlobalTheme ? 1ULL : 0ULL);
     for (int i = activeStart; i < chain.size(); ++i) {
         const ThemeScope* scope = chain.at(i);
-        snapshot.layers.append(scope->toLayer());
+        snapshot.layers.append(scope->toLayerV2());
         hash = ScopeHashUtils::mix(hash, scope->scopeIdentity());
         hash = ScopeHashUtils::mix(hash, scope->revision());
 
-        if (!scope->fixedPatch().isEmpty() || !scope->themePatches().isEmpty()
-            || scope->mode() == ScopeMode::Replace) {
+        if (scope->hasLocalOverrides() || scope->mode() == ScopeMode::Replace)
             snapshot.hasActiveScopePatches = true;
-        }
     }
     snapshot.scopeHash = hash;
     return snapshot;

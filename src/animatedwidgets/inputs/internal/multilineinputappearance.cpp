@@ -5,7 +5,7 @@
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
 #include "animatedwidgets/inputs/internal/inputthemesync.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -84,7 +84,8 @@ void MultilineInputAppearance::initialize() {
 
     updateTextPalette();
     refreshInputState(true);
-    m_themeBinding = new ThemeBinding(m_owner, StyleSelector::make(QStringLiteral("input"), QStringLiteral("multiline")), this);
+    m_themeBinding = new ThemeBinding(
+        m_owner, InputThemeSync::buildWidgetSpec({QStringLiteral("MultilineInput"), QStringLiteral("Input")}), this);
     SurfaceEffectsBridge::setThemeBinding(m_effects.get(), m_themeBinding);
 }
 
@@ -117,7 +118,7 @@ void MultilineInputAppearance::updateVisuals() {
         m_owner->viewport()->update();
 }
 
-ResolvedStyle MultilineInputAppearance::captureThemeDefaults() const {
+ThemeWidgetDefaults MultilineInputAppearance::captureThemeDefaults() const {
     InputThemeDefaultsInput input;
     input.backgroundFill = &m_backgroundFill;
     input.normalBorderColor = m_normalBorderColor;
@@ -134,22 +135,19 @@ ResolvedStyle MultilineInputAppearance::captureThemeDefaults() const {
     return InputThemeSync::captureDefaults(input);
 }
 
-AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
-                                                                bool immediate, bool forceFullSync,
-                                                                bool forceRendererRebind, bool forceEffectsRebind,
-                                                                QString* errorOut) {
-    const ThemeApplyContext applyCtx{
-        target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-    };
+AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                                                const StyleApplyOptions& options, QString* errorOut) {
+    const ThemeApplyContext applyCtx{target, diff, options, errorOut};
     bool rendererUpdated = false;
     RendererPtr nextRenderer = m_renderer;
-    if (applyCtx.forceFullSync || applyCtx.forceRendererRebind || applyCtx.diff.renderer.has_value()) {
-        if (applyCtx.target.renderer.isDefault()) {
+    if (applyCtx.forceFullSync() || applyCtx.forceRendererRebind() || applyCtx.diff.rendererChanged) {
+        const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+        if (ref.isNone()) {
             nextRenderer.reset();
             rendererUpdated = true;
-        } else if (applyCtx.target.renderer.runtimeIdentity != 0) {
+        } else if (ref.isRuntimeHandle()) {
             if (m_explicitRenderer
-                && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == applyCtx.target.renderer.runtimeIdentity) {
+                && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == ref.runtimeIdentity()) {
                 nextRenderer = m_explicitRenderer;
                 rendererUpdated = true;
             } else {
@@ -161,8 +159,7 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
             ThemeContext* ctx = m_themeBinding ? m_themeBinding->context() : &ThemeContext::defaultContext();
             QPointer<QAbstractScrollArea> ownerGuard(m_owner);
             bool ok = false;
-            const RendererPtr created = ctx->rendererRegistry().createInputRenderer(
-                applyCtx.target.renderer, &ok, applyCtx.errorOut);
+            const RendererPtr created = ctx->rendererRegistry().createInputRenderer(ref, &ok, applyCtx.errorOut);
             if (!ownerGuard)
                 return AdapterApplyResult::Destroyed;
             if (!ok)
@@ -173,11 +170,11 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
     }
 
     const bool shouldSyncEffects =
-        applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+        applyCtx.forceFullSync() || applyCtx.forceEffectsRebind()
         || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects);
     PipelineEffectSync::EffectSyncPlan effectPlan;
     if (shouldSyncEffects) {
-        if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+        if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                           &effectPlan, applyCtx.errorOut)) {
             return AdapterApplyResult::PrecheckFailed;
         }
@@ -209,8 +206,8 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
         };
         InputThemeSync::applySurfaceFields(applyCtx, stateRefs, changes);
 
-        if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-            if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync))
+        if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+            if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync()))
                 changes.visualChanged = true;
         }
 
@@ -236,7 +233,7 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
         m_owner->updateGeometry();
     }
     if (changes.stateRefreshNeeded)
-        refreshInputState(applyCtx.immediate || !m_owner->isVisible() || m_animationDuration == 0);
+        refreshInputState(applyCtx.immediate() || !m_owner->isVisible() || m_animationDuration == 0);
     if (changes.visualChanged || changes.geometryChanged)
         updateVisuals();
 
@@ -374,13 +371,11 @@ void MultilineInputAppearance::setInputRenderer(const RendererPtr& renderer) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_explicitRenderer = renderer;
         m_themeBinding->editExplicitOverrides(
-            [&renderer](StyleRulePatch& patch) {
-                if (renderer) {
-                    patch.setRenderer(
-                        RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
-                } else {
-                    patch.setRenderer(RendererSpec::defaultRenderer());
-                }
+            [&renderer](WidgetStyleData& overrides) {
+                if (renderer)
+                    overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                else
+                    overrides.setRenderer(RendererRef::none());
             },
             false);
     }
@@ -431,8 +426,9 @@ void MultilineInputAppearance::resetThemeOverrides() {
     if (m_themeBinding) {
         if (hadEffectOverrides)
             m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !m_themeBinding->explicitOverrides().isEmpty()
+            || !m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && m_themeBinding->hasAppliedStyle()) {
             m_themeBinding->markLocalDirty();
@@ -448,21 +444,21 @@ void MultilineInputAppearance::resetThemeOverrides() {
 void MultilineInputAppearance::clearCornerRadiusOverride() {
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); }, true);
     }
 }
 
 void MultilineInputAppearance::clearBorderWidthOverride() {
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); }, true);
     }
 }
 
 void MultilineInputAppearance::clearAnimationDurationOverride() {
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.surface().animationDuration = StylePatchValue<int>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); }, true);
     }
 }
 
@@ -470,7 +466,7 @@ void MultilineInputAppearance::clearRendererOverride() {
     m_explicitRenderer.reset();
     if (m_themeBinding) {
         m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) { patch.renderer() = PatchValue<RendererSpec>::inherit(); }, true);
+            [](WidgetStyleData& overrides) { overrides.clearRenderer(); }, true);
     }
 }
 
@@ -524,7 +520,8 @@ QColor MultilineInputAppearance::borderNormal() const {
 void MultilineInputAppearance::setBorderNormal(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.normal = color; }, false);
+            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::borderColor(), color); },
+            false);
     }
     m_normalBorderColor = color;
     refreshInputState();
@@ -537,7 +534,10 @@ QColor MultilineInputAppearance::borderHover() const {
 void MultilineInputAppearance::setBorderHover(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.hover = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     m_hoverBorderColor = color;
     refreshInputState();
@@ -550,7 +550,10 @@ QColor MultilineInputAppearance::borderFocus() const {
 void MultilineInputAppearance::setBorderFocus(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.pressed = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     m_focusBorderColor = color;
     refreshInputState();
@@ -563,7 +566,10 @@ QColor MultilineInputAppearance::borderError() const {
 void MultilineInputAppearance::setBorderError(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.checked = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     m_errorBorderColor = color;
     refreshInputState();
@@ -576,7 +582,10 @@ QColor MultilineInputAppearance::borderDisabled() const {
 void MultilineInputAppearance::setBorderDisabled(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().border.disabled = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
+            },
+            false);
     }
     m_disabledBorderColor = color;
     refreshInputState();
@@ -600,7 +609,10 @@ void MultilineInputAppearance::setBackgroundNormal(const QColor& color) {
 void MultilineInputAppearance::setBackgroundNormal(const SurfaceFill& fill) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.normal = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
     }
     if (m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
         refreshInputState();
@@ -624,7 +636,11 @@ void MultilineInputAppearance::setBackgroundHover(const QColor& color) {
 void MultilineInputAppearance::setBackgroundHover(const SurfaceFill& fill) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.hover = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
         refreshInputState();
@@ -648,7 +664,11 @@ void MultilineInputAppearance::setBackgroundFocus(const QColor& color) {
 void MultilineInputAppearance::setBackgroundFocus(const SurfaceFill& fill) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.pressed = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
         refreshInputState();
@@ -672,7 +692,11 @@ void MultilineInputAppearance::setBackgroundError(const QColor& color) {
 void MultilineInputAppearance::setBackgroundError(const SurfaceFill& fill) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.checked = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
         refreshInputState();
@@ -696,7 +720,11 @@ void MultilineInputAppearance::setBackgroundDisabled(const QColor& color) {
 void MultilineInputAppearance::setBackgroundDisabled(const SurfaceFill& fill) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [fill](StyleRulePatch& patch) { patch.surface().background.disabled = fill; }, false);
+            [fill](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(fill));
+            },
+            false);
     }
     if (m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
         refreshInputState();
@@ -709,7 +737,8 @@ QColor MultilineInputAppearance::textColor() const {
 void MultilineInputAppearance::setTextColor(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.normal = color; }, false);
+            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::textColor(), color); },
+            false);
     }
     m_textColor = color;
     updateTextPalette();
@@ -722,7 +751,10 @@ QColor MultilineInputAppearance::disabledTextColor() const {
 void MultilineInputAppearance::setDisabledTextColor(const QColor& color) {
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [color](StyleRulePatch& patch) { patch.surface().content.disabled = color; }, false);
+            [color](WidgetStyleData& overrides) {
+                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
+            },
+            false);
     }
     m_disabledTextColor = color;
     updateTextPalette();
@@ -736,7 +768,10 @@ void MultilineInputAppearance::setBorderWidth(int width) {
     const int clamped = qMax(0, width);
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().borderWidth = qreal(clamped); }, false);
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::borderWidth(), qreal(clamped));
+            },
+            false);
     }
     m_borderWidth = clamped;
     updateContentMargins();
@@ -767,7 +802,8 @@ void MultilineInputAppearance::setCornerRadius(int radius) {
     const int clamped = qMax(0, radius);
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().cornerRadius = clamped; }, false);
+            [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::cornerRadius(), clamped); },
+            false);
     }
     m_cornerRadius = clamped;
     updateContentMargins();
@@ -794,7 +830,10 @@ void MultilineInputAppearance::setAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
     if (m_themeBinding && !m_themeBinding->isApplying()) {
         m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().animationDuration = clamped; }, false);
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::animationDuration(), clamped);
+            },
+            false);
     }
     m_animationDuration = clamped;
     m_borderTransition.setDuration(m_animationDuration);

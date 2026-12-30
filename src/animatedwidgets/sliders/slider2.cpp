@@ -72,7 +72,7 @@ struct Slider2::Private : public IThemeStyleAdapter {
         return activeThemeContext().effectRegistry();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
+    ThemeWidgetDefaults captureThemeDefaults() const override {
         return SliderThemeSync::captureDefaults(m_style, m_pipeline.get());
     }
 
@@ -88,24 +88,22 @@ struct Slider2::Private : public IThemeStyleAdapter {
         PipelineGlassUtils::refreshBackdrop(m_pipeline.get());
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff, bool immediate,
-                                          bool forceFullSync, bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        const ThemeApplyContext applyCtx{
-            target, diff, immediate, forceFullSync, forceRendererRebind, forceEffectsRebind, errorOut
-        };
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
+        const ThemeApplyContext applyCtx{target, diff, options, errorOut};
         QPointer<Slider2> ownerGuard(m_owner);
 
         bool rendererUpdated = false;
         RendererPtr nextRenderer;
-        if (applyCtx.forceFullSync || applyCtx.forceRendererRebind
+        if (applyCtx.options.forceFullSync || applyCtx.options.forceRendererRebind
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Renderer)) {
-            if (applyCtx.target.renderer.runtimeIdentity != 0) {
+            const RendererRef ref = applyCtx.target.renderer.value_or(RendererRef::none());
+            if (ref.isRuntimeHandle()) {
                 nextRenderer = m_explicitRenderer;
             } else {
                 bool ok = false;
                 nextRenderer = activeThemeContext().rendererRegistry().createSliderRenderer(
-                    applyCtx.target.renderer, &ok, applyCtx.errorOut);
+                    ref, &ok, applyCtx.errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -115,11 +113,11 @@ struct Slider2::Private : public IThemeStyleAdapter {
         }
 
         PipelineEffectSync::EffectSyncPlan effectPlan;
-        const bool shouldSyncEffects = applyCtx.forceFullSync || applyCtx.forceEffectsRebind
+        const bool shouldSyncEffects = applyCtx.options.forceFullSync || applyCtx.options.forceEffectsRebind
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Effects)
             || m_effectSync.hasAnyOverrides();
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), applyCtx.target.resolvedEffects, effectRegistry(),
                                               &effectPlan, applyCtx.errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -146,8 +144,8 @@ struct Slider2::Private : public IThemeStyleAdapter {
 
             SliderThemeSync::applyStyleFields(applyCtx, m_style, changes);
 
-            if (applyCtx.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
-                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync)) {
+            if (applyCtx.options.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.options.forceFullSync)) {
                     changes.visualChanged = true;
                     changes.glassChanged = true;
                 }
@@ -173,7 +171,7 @@ struct Slider2::Private : public IThemeStyleAdapter {
             m_owner->updateGeometry();
         }
         if (changes.stateRefreshNeeded)
-            m_owner->refreshStateTargets(applyCtx.immediate || !m_owner->isVisible() || m_style.stateAnimationDuration == 0);
+            m_owner->refreshStateTargets(applyCtx.options.immediate || !m_owner->isVisible() || m_style.stateAnimationDuration == 0);
         if (changes.visualChanged || changes.geometryChanged) {
             m_owner->update();
             m_owner->updateTooltip();
@@ -263,12 +261,12 @@ Slider2::~Slider2() {
 
 void Slider2::setSliderRenderer(const RendererPtr& renderer) {
     d->m_explicitRenderer = renderer;
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             if (renderer)
-                patch.setRenderer(RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                patch.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
             else
-                patch.setRenderer(RendererSpec::defaultRenderer());
+                patch.setRenderer(RendererRef::none());
         });
     }
 
@@ -323,8 +321,9 @@ void Slider2::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+            || !d->m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -340,11 +339,9 @@ void Slider2::resetThemeOverrides() {
 void Slider2::clearStateAnimationDurationOverride() {
     d->m_fieldTracker.stateAnimationDuration.clear();
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        d->m_themeBinding->syncNow(true);
+        d->m_themeBinding->editExplicitOverrides([](WidgetStyleData& patch) {
+            patch.clearProperty(StylePropertyNames::animationDuration());
+        }, true);
     }
 }
 
@@ -352,12 +349,12 @@ void Slider2::clearRendererOverride() {
     const auto previous = sliderRenderer();
     d->m_explicitRenderer.clear();
     d->m_renderer.clear();
+    QPointer<Slider2> selfGuard(this);
     if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([](StyleRulePatch& patch) {
-            patch.renderer() = PatchValue<RendererSpec>::inherit();
-        });
-        d->m_themeBinding->markLocalDirty();
-        if (d->m_themeBinding->syncNow(true) == ThemeBinding::SyncOutcome::Destroyed)
+        d->m_themeBinding->editExplicitOverrides([](WidgetStyleData& patch) {
+            patch.clearRenderer();
+        }, true);
+        if (!selfGuard)
             return;
     }
     if (previous != sliderRenderer()) {
@@ -433,7 +430,7 @@ void Slider2::initialize() {
     updateLayoutCache();
     refreshStateTargets(true);
     d->m_themeBinding = new ThemeBinding(
-        this, StyleSelector::make(QStringLiteral("slider"), QStringLiteral("single")), d.get());
+        this, SliderThemeSync::buildWidgetSpec({QStringLiteral("Slider2"), QStringLiteral("Slider")}), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -598,9 +595,9 @@ int Slider2::stateAnimationDuration() const {
 void Slider2::setStateAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
     d->m_fieldTracker.stateAnimationDuration.setDirect(clamped);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([clamped](StyleRulePatch& patch) {
-            patch.surface().animationDuration = StylePatchValue<int>::set(clamped);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([clamped](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::animationDuration(), clamped);
         });
     }
     if (d->m_style.stateAnimationDuration == clamped)
@@ -627,9 +624,9 @@ SurfaceFill Slider2::railNormalFill() const {
 
 void Slider2::setRailNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.railNormal.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.normal = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.rail.resolvedNormalFill() == fill && d->m_style.rail.hasNormalFill)
@@ -656,9 +653,10 @@ SurfaceFill Slider2::railHoverFill() const {
 
 void Slider2::setRailHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.railHover.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.hover = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Hover),
+                                   StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.rail.resolvedHoverFill() == fill && d->m_style.rail.hasHoverFill)
@@ -685,9 +683,10 @@ SurfaceFill Slider2::railDisabledFill() const {
 
 void Slider2::setRailDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.railDisabled.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().background.disabled = StylePatchValue<SurfaceFill>::set(fill);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled),
+                                   StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.rail.resolvedDisabledFill() == fill && d->m_style.rail.hasDisabledFill)
@@ -736,9 +735,9 @@ SurfaceFill Slider2::trackNormalFill() const {
 
 void Slider2::setTrackNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackNormal.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("trackNormal"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("trackNormal"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
@@ -765,9 +764,9 @@ SurfaceFill Slider2::trackHoverFill() const {
 
 void Slider2::setTrackHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackHover.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("trackHover"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("trackHover"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.track.resolvedHoverFill() == fill && d->m_style.track.hasHoverFill)
@@ -794,9 +793,9 @@ SurfaceFill Slider2::trackPressedFill() const {
 
 void Slider2::setTrackPressedFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackPressed.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("trackPressed"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("trackPressed"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.track.resolvedPressedFill() == fill && d->m_style.track.hasPressedFill)
@@ -823,9 +822,9 @@ SurfaceFill Slider2::trackDisabledFill() const {
 
 void Slider2::setTrackDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackDisabled.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("trackDisabled"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("trackDisabled"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
@@ -874,9 +873,9 @@ SurfaceFill Slider2::handleNormalFill() const {
 
 void Slider2::setHandleNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleNormal.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("handleNormal"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("handleNormal"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.handle.resolvedNormalFill() == fill && d->m_style.handle.hasNormalFill)
@@ -903,9 +902,9 @@ SurfaceFill Slider2::handleHoverFill() const {
 
 void Slider2::setHandleHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleHover.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("handleHover"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("handleHover"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.handle.resolvedHoverFill() == fill && d->m_style.handle.hasHoverFill)
@@ -932,9 +931,9 @@ SurfaceFill Slider2::handlePressedFill() const {
 
 void Slider2::setHandlePressedFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handlePressed.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("handlePressed"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("handlePressed"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.handle.resolvedPressedFill() == fill && d->m_style.handle.hasPressedFill)
@@ -961,9 +960,9 @@ SurfaceFill Slider2::handleDisabledFill() const {
 
 void Slider2::setHandleDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleDisabled.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("handleDisabled"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("handleDisabled"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.handle.resolvedDisabledFill() == fill && d->m_style.handle.hasDisabledFill)
@@ -978,9 +977,9 @@ QColor Slider2::handleBorderNormal() const {
 
 void Slider2::setHandleBorderNormal(const QColor& color) {
     d->m_fieldTracker.handleBorderNormal.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().border.normal = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::borderColor(), color);
         });
     }
     if (d->m_style.handle.borderNormal == color)
@@ -995,9 +994,9 @@ QColor Slider2::handleBorderHover() const {
 
 void Slider2::setHandleBorderHover(const QColor& color) {
     d->m_fieldTracker.handleBorderHover.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().border.hover = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
         });
     }
     if (d->m_style.handle.borderHover == color)
@@ -1012,9 +1011,9 @@ QColor Slider2::handleBorderPressed() const {
 
 void Slider2::setHandleBorderPressed(const QColor& color) {
     d->m_fieldTracker.handleBorderPressed.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().border.pressed = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::borderColor(), color);
         });
     }
     if (d->m_style.handle.borderPressed == color)
@@ -1029,9 +1028,9 @@ QColor Slider2::handleBorderDisabled() const {
 
 void Slider2::setHandleBorderDisabled(const QColor& color) {
     d->m_fieldTracker.handleBorderDisabled.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().border.disabled = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
         });
     }
     if (d->m_style.handle.borderDisabled == color)
@@ -1057,9 +1056,9 @@ QColor Slider2::handleFocusRingColor() const {
 
 void Slider2::setHandleFocusRingColor(const QColor& color) {
     d->m_fieldTracker.handleFocusRing.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("handleFocusRing"), color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("handleFocusRing"), color);
         });
     }
     if (d->m_style.handle.focusRingColor == color)
@@ -1316,9 +1315,9 @@ QColor Slider2::markLabelColor() const {
 
 void Slider2::setMarkLabelColor(const QColor& color) {
     d->m_fieldTracker.markLabelColor.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().content.normal = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::textColor(), color);
         });
     }
     if (d->m_style.mark.labelColor == color)
@@ -1333,9 +1332,9 @@ QColor Slider2::markActiveLabelColor() const {
 
 void Slider2::setMarkActiveLabelColor(const QColor& color) {
     d->m_fieldTracker.markActiveLabelColor.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().content.checked = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(), color);
         });
     }
     if (d->m_style.mark.activeLabelColor == color)
@@ -1350,9 +1349,9 @@ QColor Slider2::markDisabledLabelColor() const {
 
 void Slider2::setMarkDisabledLabelColor(const QColor& color) {
     d->m_fieldTracker.markDisabledLabelColor.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.surface().content.disabled = StylePatchValue<QColor>::set(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
         });
     }
     if (d->m_style.mark.disabledLabelColor == color)
@@ -1471,9 +1470,9 @@ SurfaceFill Slider2::tooltipBackgroundFill() const {
 
 void Slider2::setTooltipBackgroundFill(const SurfaceFill& fill) {
     d->m_fieldTracker.tooltipBackground.setDirect(fill);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("tooltipBackground"), QVariant::fromValue(fill));
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("tooltipBackground"), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.tooltip.resolvedBackgroundFill() == fill && d->m_style.tooltip.hasBackgroundFill)
@@ -1488,9 +1487,9 @@ QColor Slider2::tooltipTextColor() const {
 
 void Slider2::setTooltipTextColor(const QColor& color) {
     d->m_fieldTracker.tooltipTextColor.setDirect(color);
-    if (d->m_themeBinding) {
-        d->m_themeBinding->editExplicitOverrides([&](StyleRulePatch& patch) {
-            patch.setExtraValue(QStringLiteral("tooltipText"), color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(QStringLiteral("tooltipText"), color);
         });
     }
     if (d->m_style.tooltip.textColor == color)

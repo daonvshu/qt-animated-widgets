@@ -3,7 +3,7 @@
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
@@ -42,37 +42,64 @@ public:
         return 0;
     }
 
-    static StateSlot toStateSlot(ButtonState state) {
+    static StateSet toStateSet(ButtonState state) {
         switch (state) {
             case ButtonState::Hover:
-                return StateSlot::Hover;
+                return StateSet(StyleState::Hover);
             case ButtonState::Pressed:
-                return StateSlot::Pressed;
+                return StateSet(StyleState::Pressed);
             case ButtonState::Checked:
-                return StateSlot::Checked;
+                return StateSet(StyleState::Checked);
             case ButtonState::Disabled:
-                return StateSlot::Disabled;
+                return StateSet(StyleState::Disabled);
             case ButtonState::Normal:
                 break;
         }
-        return StateSlot::Normal;
+        return {};
     }
 
-    static ButtonState toButtonState(StateSlot slot) {
-        switch (slot) {
-            case StateSlot::Hover:
-                return ButtonState::Hover;
-            case StateSlot::Pressed:
-                return ButtonState::Pressed;
-            case StateSlot::Checked:
-                return ButtonState::Checked;
-            case StateSlot::Disabled:
-                return ButtonState::Disabled;
-            case StateSlot::Normal:
-                break;
+    static WidgetThemeSpec buildWidgetSpec(const QString& variant, int darkerStep) {
+        WidgetThemeSpec spec;
+        if (variant == QLatin1String("filled")) {
+            spec.typeChain = QStringList{QStringLiteral("FilledButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("FilledButton"));
+        } else if (variant == QLatin1String("filled-icon")) {
+            spec.typeChain = QStringList{QStringLiteral("FilledIconButton"), QStringLiteral("FilledButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("FilledIconButton"));
+        } else if (variant == QLatin1String("outline")) {
+            spec.typeChain = QStringList{QStringLiteral("OutlineButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("OutlineButton"));
+        } else if (variant == QLatin1String("outline-icon")) {
+            spec.typeChain = QStringList{QStringLiteral("OutlineIconButton"), QStringLiteral("OutlineButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("OutlineIconButton"));
+        } else if (variant == QLatin1String("bordered")) {
+            spec.typeChain = QStringList{QStringLiteral("BorderedButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("BorderedButton"));
+        } else if (variant == QLatin1String("bordered-icon")) {
+            spec.typeChain = QStringList{QStringLiteral("BorderedIconButton"), QStringLiteral("BorderedButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("BorderedIconButton"));
+        } else if (variant == QLatin1String("hover")) {
+            spec.typeChain = QStringList{QStringLiteral("HoverButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("HoverButton"));
+        } else if (variant == QLatin1String("hover-icon")) {
+            spec.typeChain = QStringList{QStringLiteral("HoverIconButton"), QStringLiteral("HoverButton"), QStringLiteral("Button")};
+            spec.semanticBindings = StyleResolverV2::standardButtonBindings(QStringLiteral("HoverIconButton"));
+        } else {
+            spec.typeChain = QStringList{QStringLiteral("Button")};
         }
-        return ButtonState::Normal;
+        spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked
+            | StyleState::Focus | StyleState::Disabled;
+        spec.autoDerivation = AutoDerivationConfig::forButton(darkerStep);
+        return spec;
     }
+
+    static constexpr std::array<ButtonState, 5> kAllButtonStates = {
+        ButtonState::Normal,
+        ButtonState::Hover,
+        ButtonState::Pressed,
+        ButtonState::Checked,
+        ButtonState::Disabled,
+    };
 };
 
 int stateIndex(ButtonState state) {
@@ -117,33 +144,36 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
             m_effects->refreshGlassBackdrop();
     }
 
-    ResolvedStyle captureThemeDefaults() const override {
-        ResolvedStyle defaults;
-        for (const StateSlot slot : kAllStateSlots) {
-            const ButtonState state = ButtonStateMapUtils::toButtonState(slot);
-            defaults.surface.background.at(slot) = m_backgroundFills[stateIndex(state)];
+    ThemeWidgetDefaults captureThemeDefaults() const override {
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(m_backgroundFills[stateIndex(ButtonState::Normal)]));
+        for (const ButtonState state : {ButtonState::Hover, ButtonState::Pressed, ButtonState::Checked, ButtonState::Disabled}) {
+            const SurfaceFill& fill = m_backgroundFills[stateIndex(state)];
+            if (!fill.isEmpty()) {
+                defaults.style.setStateProperty(ButtonStateMapUtils::toStateSet(state),
+                                                StylePropertyNames::backgroundColor(),
+                                                QVariant::fromValue(fill));
+            }
         }
-        defaults.surface.animationDuration = m_animationDuration;
+        defaults.style.setProperty(StylePropertyNames::animationDuration(), m_animationDuration);
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
-        defaults.renderer = RendererSpec::defaultRenderer();
-        m_owner->captureButtonThemeDefaults(defaults);
+        m_owner->captureButtonThemeDefaults(defaults.style);
         return defaults;
     }
 
-    AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
-                                          bool immediate, bool forceFullSync,
-                                          bool forceRendererRebind, bool forceEffectsRebind,
-                                          QString* errorOut) override {
-        // Prepare renderer and full effect sync plan before mutating any widget or pipeline state.
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          const StyleApplyOptions& options, QString* errorOut) override {
         bool rendererUpdated = false;
         RendererPtr nextRenderer = m_renderer;
-        if (forceFullSync || forceRendererRebind || diff.renderer.has_value()) {
-            if (target.renderer.isDefault()) {
+        if (options.forceFullSync || options.forceRendererRebind || diff.rendererChanged) {
+            const RendererRef ref = target.renderer.value_or(RendererRef::none());
+            if (ref.isNone()) {
                 nextRenderer.reset();
                 rendererUpdated = true;
-            } else if (target.renderer.runtimeIdentity != 0) {
+            } else if (ref.isRuntimeHandle()) {
                 if (m_explicitRenderer
-                    && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == target.renderer.runtimeIdentity) {
+                    && reinterpret_cast<quintptr>(m_explicitRenderer.data()) == ref.runtimeIdentity()) {
                     nextRenderer = m_explicitRenderer;
                     rendererUpdated = true;
                 } else {
@@ -155,8 +185,7 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
                 ThemeContext* ctx = m_themeBinding ? m_themeBinding->context() : &ThemeContext::defaultContext();
                 QPointer<AnimatedButtonBase> ownerGuard(m_owner);
                 bool ok = false;
-                const RendererPtr created = ctx->rendererRegistry().createButtonRenderer(
-                    target.renderer, &ok, errorOut);
+                const RendererPtr created = ctx->rendererRegistry().createButtonRenderer(ref, &ok, errorOut);
                 if (!ownerGuard)
                     return AdapterApplyResult::Destroyed;
                 if (!ok)
@@ -167,10 +196,11 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
         }
 
         const bool shouldSyncEffects =
-            forceFullSync || forceEffectsRebind || diff.categories.testFlag(StyleChangeCategory::Effects);
+            options.forceFullSync || options.forceEffectsRebind
+            || diff.categories.testFlag(StyleChangeCategory::Effects);
         PipelineEffectSync::EffectSyncPlan effectPlan;
         if (shouldSyncEffects) {
-            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), target.effects, effectRegistry(),
+            if (!m_effectSync.prepareSyncPlan(m_pipeline.get(), target.resolvedEffects, effectRegistry(),
                                               &effectPlan, errorOut)) {
                 return AdapterApplyResult::PrecheckFailed;
             }
@@ -184,8 +214,6 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
         {
             SurfacePipeline::BatchGuard batch(m_pipeline.get());
 
-            // Commit effects first while inside BatchGuard: any runtime write failure rolls back before
-            // touching surface, glass, or renderer fields.
             if (shouldSyncEffects) {
                 bool effectsChanged = false;
                 const AdapterApplyResult effectResult = m_effectSync.commitSyncPlan(
@@ -199,8 +227,8 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
                     visualChanged = true;
             }
 
-            if (forceFullSync || diff.animationDuration.has_value()) {
-                const int clamped = qMax(0, target.surface.animationDuration);
+            if (options.forceFullSync || diff.categories.testFlag(StyleChangeCategory::Animation)) {
+                const int clamped = qMax(0, target.animationDuration(m_animationDuration));
                 if (m_animationDuration != clamped) {
                     m_animationDuration = clamped;
                     for (auto* transition : {&m_backgroundTransition, &m_borderTransition, &m_contentTransition})
@@ -210,11 +238,12 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
                 }
             }
 
-            if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
-                for (const StateSlot slot : kAllStateSlots) {
-                    const int idx = stateIndex(ButtonStateMapUtils::toButtonState(slot));
-                    if (!ResolvedSurface::fillsEqual(m_backgroundFills[idx], target.surface.background.at(slot))) {
-                        m_backgroundFills[idx] = target.surface.background.at(slot);
+            if (options.forceFullSync || diff.categories.testFlag(StyleChangeCategory::Fill)) {
+                for (const ButtonState state : ButtonStateMapUtils::kAllButtonStates) {
+                    const int idx = stateIndex(state);
+                    const SurfaceFill nextFill = target.backgroundFill(ButtonStateMapUtils::toStateSet(state));
+                    if (!ResolvedSurface::fillsEqual(m_backgroundFills[idx], nextFill)) {
+                        m_backgroundFills[idx] = nextFill;
                         stateRefreshNeeded = true;
                         visualChanged = true;
                     }
@@ -223,11 +252,11 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
 
             const bool prevColorDiff = diff.categories.testFlag(StyleChangeCategory::Color);
             m_owner->applyButtonThemeSurface(target, diff, geometryChanged, visualChanged);
-            if (forceFullSync || prevColorDiff)
+            if (options.forceFullSync || prevColorDiff)
                 stateRefreshNeeded = true;
 
-            if (forceFullSync || diff.categories.testFlag(StyleChangeCategory::Glass)) {
-                if (PipelineEffectSync::applyGlass(m_pipeline.get(), target.glass, forceFullSync))
+            if (options.forceFullSync || diff.categories.testFlag(StyleChangeCategory::Glass)) {
+                if (PipelineEffectSync::applyGlass(m_pipeline.get(), target.glass, options.forceFullSync))
                     visualChanged = true;
             }
 
@@ -247,7 +276,7 @@ struct AnimatedButtonBase::Private : public IThemeStyleAdapter {
         if (geometryChanged)
             m_owner->updateGeometry();
         if (stateRefreshNeeded)
-            m_owner->refreshButtonState(immediate || !m_owner->isVisible() || m_animationDuration == 0);
+            m_owner->refreshButtonState(options.immediate || !m_owner->isVisible() || m_animationDuration == 0);
         if (visualChanged || geometryChanged)
             m_owner->update();
 
@@ -359,7 +388,10 @@ void AnimatedButtonBase::setAnimationDuration(int duration) {
     const int clamped = qMax(0, duration);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [clamped](StyleRulePatch& patch) { patch.surface().animationDuration = clamped; }, false);
+            [clamped](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::animationDuration(), clamped);
+            },
+            false);
     }
     d->m_animationDuration = clamped;
     for (auto* transition : {&d->m_backgroundTransition, &d->m_borderTransition, &d->m_contentTransition}) {
@@ -374,7 +406,16 @@ int AnimatedButtonBase::darkerStep() const {
 }
 
 void AnimatedButtonBase::setDarkerStep(int step) {
-    d->m_darkerStep = qMax(0, step);
+    const int clamped = qMax(0, step);
+    if (d->m_darkerStep == clamped)
+        return;
+
+    d->m_darkerStep = clamped;
+    QPointer<AnimatedButtonBase> selfGuard(this);
+    if (d->m_themeBinding)
+        d->m_themeBinding->setAutoDerivation(AutoDerivationConfig::forButton(d->m_darkerStep));
+    if (!selfGuard)
+        return;
     refreshButtonState();
 }
 
@@ -404,9 +445,15 @@ SurfaceFill AnimatedButtonBase::backgroundFill(ButtonState state) const {
 
 void AnimatedButtonBase::setBackgroundFill(ButtonState state, const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+        const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
         d->m_themeBinding->editExplicitOverrides(
-            [slot, &fill](StyleRulePatch& patch) { patch.surface().background.at(slot) = fill; }, false);
+            [stateSet, &fill](WidgetStyleData& overrides) {
+                if (stateSet.isEmpty())
+                    overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+                else
+                    overrides.setStateProperty(stateSet, StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+            },
+            false);
     }
     SurfaceFill& slot = d->m_backgroundFills[stateIndex(state)];
     if (slot == fill)
@@ -427,9 +474,13 @@ void AnimatedButtonBase::clearBackgroundFill(ButtonState state) {
 void AnimatedButtonBase::clearBackgroundFills() {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides(
-            [](StyleRulePatch& patch) {
-                for (const StateSlot slot : kAllStateSlots)
-                    patch.surface().background.at(slot) = SurfaceFill::none();
+            [](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+                for (const ButtonState state : {ButtonState::Hover, ButtonState::Pressed, ButtonState::Checked, ButtonState::Disabled}) {
+                    overrides.setStateProperty(ButtonStateMapUtils::toStateSet(state),
+                                               StylePropertyNames::backgroundColor(),
+                                               QVariant::fromValue(SurfaceFill::none()));
+                }
             },
             false);
     }
@@ -599,13 +650,11 @@ void AnimatedButtonBase::setButtonRenderer(const RendererPtr& renderer) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_explicitRenderer = renderer;
         d->m_themeBinding->editExplicitOverrides(
-            [&renderer](StyleRulePatch& patch) {
-                if (renderer) {
-                    patch.setRenderer(
-                        RendererSpec::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
-                } else {
-                    patch.setRenderer(RendererSpec::defaultRenderer());
-                }
+            [&renderer](WidgetStyleData& overrides) {
+                if (renderer)
+                    overrides.setRenderer(RendererRef::runtimeHandle(reinterpret_cast<quintptr>(renderer.data())));
+                else
+                    overrides.setRenderer(RendererRef::none());
             },
             false);
     }
@@ -657,8 +706,9 @@ void AnimatedButtonBase::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadPatchOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
-        if (hadPatchOverrides) {
+        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+            || !d->m_themeBinding->explicitGlassOverrides().isEmpty();
+        if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
@@ -674,10 +724,13 @@ void AnimatedButtonBase::resetThemeOverrides() {
 void AnimatedButtonBase::clearBackgroundOverride(ButtonState state) {
     if (!d->m_themeBinding)
         return;
-    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
     d->m_themeBinding->editExplicitOverrides(
-        [slot](StyleRulePatch& patch) {
-            patch.surface().background.at(slot) = StylePatchValue<SurfaceFill>::inherit();
+        [stateSet](WidgetStyleData& overrides) {
+            if (stateSet.isEmpty())
+                overrides.clearProperty(StylePropertyNames::backgroundColor());
+            else
+                overrides.clearStateProperty(stateSet, StylePropertyNames::backgroundColor());
         },
         true);
 }
@@ -685,10 +738,13 @@ void AnimatedButtonBase::clearBackgroundOverride(ButtonState state) {
 void AnimatedButtonBase::clearBorderOverride(ButtonState state) {
     if (!d->m_themeBinding)
         return;
-    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
     d->m_themeBinding->editExplicitOverrides(
-        [slot](StyleRulePatch& patch) {
-            patch.surface().border.at(slot) = StylePatchValue<QColor>::inherit();
+        [stateSet](WidgetStyleData& overrides) {
+            if (stateSet.isEmpty())
+                overrides.clearProperty(StylePropertyNames::borderColor());
+            else
+                overrides.clearStateProperty(stateSet, StylePropertyNames::borderColor());
         },
         true);
 }
@@ -696,10 +752,13 @@ void AnimatedButtonBase::clearBorderOverride(ButtonState state) {
 void AnimatedButtonBase::clearContentOverride(ButtonState state) {
     if (!d->m_themeBinding)
         return;
-    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
     d->m_themeBinding->editExplicitOverrides(
-        [slot](StyleRulePatch& patch) {
-            patch.surface().content.at(slot) = StylePatchValue<QColor>::inherit();
+        [stateSet](WidgetStyleData& overrides) {
+            if (stateSet.isEmpty())
+                overrides.clearProperty(StylePropertyNames::textColor());
+            else
+                overrides.clearStateProperty(stateSet, StylePropertyNames::textColor());
         },
         true);
 }
@@ -708,7 +767,7 @@ void AnimatedButtonBase::clearCornerRadiusOverride() {
     if (!d->m_themeBinding)
         return;
     d->m_themeBinding->editExplicitOverrides(
-        [](StyleRulePatch& patch) { patch.surface().cornerRadius = StylePatchValue<int>::inherit(); },
+        [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::cornerRadius()); },
         true);
 }
 
@@ -716,7 +775,7 @@ void AnimatedButtonBase::clearBorderWidthOverride() {
     if (!d->m_themeBinding)
         return;
     d->m_themeBinding->editExplicitOverrides(
-        [](StyleRulePatch& patch) { patch.surface().borderWidth = StylePatchValue<qreal>::inherit(); },
+        [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); },
         true);
 }
 
@@ -724,7 +783,7 @@ void AnimatedButtonBase::clearAnimationDurationOverride() {
     if (!d->m_themeBinding)
         return;
     d->m_themeBinding->editExplicitOverrides(
-        [](StyleRulePatch& patch) { patch.surface().animationDuration = StylePatchValue<int>::inherit(); },
+        [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); },
         true);
 }
 
@@ -733,14 +792,15 @@ void AnimatedButtonBase::clearRendererOverride() {
     if (!d->m_themeBinding)
         return;
     d->m_themeBinding->editExplicitOverrides(
-        [](StyleRulePatch& patch) { patch.renderer() = PatchValue<RendererSpec>::inherit(); },
+        [](WidgetStyleData& overrides) { overrides.clearRenderer(); },
         true);
 }
 
 void AnimatedButtonBase::initThemeBinding() {
     if (d->m_themeBinding)
         return;
-    d->m_themeBinding = new ThemeBinding(this, StyleSelector::make(QStringLiteral("button"), themeVariant()), d.get());
+    d->m_themeBinding = new ThemeBinding(
+        this, ButtonStateMapUtils::buildWidgetSpec(themeVariant(), d->m_darkerStep), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -753,7 +813,8 @@ void AnimatedButtonBase::recordExplicitCornerRadius(int radius) {
         return;
     const int clamped = qMax(0, radius);
     d->m_themeBinding->editExplicitOverrides(
-        [clamped](StyleRulePatch& patch) { patch.surface().cornerRadius = clamped; }, false);
+        [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::cornerRadius(), clamped); },
+        false);
 }
 
 void AnimatedButtonBase::recordExplicitBorderWidth(qreal width) {
@@ -761,33 +822,60 @@ void AnimatedButtonBase::recordExplicitBorderWidth(qreal width) {
         return;
     const qreal clamped = qMax(qreal(0), width);
     d->m_themeBinding->editExplicitOverrides(
-        [clamped](StyleRulePatch& patch) { patch.surface().borderWidth = clamped; }, false);
+        [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::borderWidth(), clamped); },
+        false);
 }
 
 void AnimatedButtonBase::recordExplicitBorderColor(ButtonState state, const QColor& color) {
     if (!d->m_themeBinding || d->m_themeBinding->isApplying())
         return;
-    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
     d->m_themeBinding->editExplicitOverrides(
-        [slot, color](StyleRulePatch& patch) { patch.surface().border.at(slot) = color; }, false);
+        [stateSet, color](WidgetStyleData& overrides) {
+            if (stateSet.isEmpty()) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::borderColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::borderColor());
+            } else {
+                if (color.isValid())
+                    overrides.setStateProperty(stateSet, StylePropertyNames::borderColor(), color);
+                else
+                    overrides.clearStateProperty(stateSet, StylePropertyNames::borderColor());
+            }
+        },
+        false);
 }
 
 void AnimatedButtonBase::recordExplicitContentColor(ButtonState state, const QColor& color) {
     if (!d->m_themeBinding || d->m_themeBinding->isApplying())
         return;
-    const StateSlot slot = ButtonStateMapUtils::toStateSlot(state);
+    const StateSet stateSet = ButtonStateMapUtils::toStateSet(state);
     d->m_themeBinding->editExplicitOverrides(
-        [slot, color](StyleRulePatch& patch) { patch.surface().content.at(slot) = color; }, false);
+        [stateSet, color](WidgetStyleData& overrides) {
+            if (stateSet.isEmpty()) {
+                if (color.isValid())
+                    overrides.setProperty(StylePropertyNames::textColor(), color);
+                else
+                    overrides.clearProperty(StylePropertyNames::textColor());
+            } else {
+                if (color.isValid())
+                    overrides.setStateProperty(stateSet, StylePropertyNames::textColor(), color);
+                else
+                    overrides.clearStateProperty(stateSet, StylePropertyNames::textColor());
+            }
+        },
+        false);
 }
 
 QString AnimatedButtonBase::themeVariant() const {
     return {};
 }
 
-void AnimatedButtonBase::captureButtonThemeDefaults(ResolvedStyle&) const {
+void AnimatedButtonBase::captureButtonThemeDefaults(WidgetStyleData&) const {
 }
 
-void AnimatedButtonBase::applyButtonThemeSurface(const ResolvedStyle&, const StyleDiff&, bool&, bool&) {
+void AnimatedButtonBase::applyButtonThemeSurface(const ResolvedStyleV2&, const StyleDiffV2&, bool&, bool&) {
 }
 
 QSize AnimatedButtonBase::sizeHint() const {

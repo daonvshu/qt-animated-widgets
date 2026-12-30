@@ -1,6 +1,7 @@
 #include "animatedwidgets/buttons/borderediconbutton.h"
 
-#include "animatedwidgets/style/resolvedstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/widgetstyledata.h"
 #include "animatedwidgets/utils/buttonstatecolors.h"
 
 namespace animatedwidgets {
@@ -277,22 +278,30 @@ QString BorderedIconButton::themeVariant() const {
     return QStringLiteral("bordered-icon");
 }
 
-void BorderedIconButton::captureButtonThemeDefaults(ResolvedStyle& defaults) const {
-    defaults.surface.border.normal = d->m_normalBorder;
-    defaults.surface.border.hover = d->m_hoverBorder;
-    defaults.surface.border.pressed = d->m_pressedBorder;
-    defaults.surface.border.checked = d->m_checkedBorder;
-    defaults.surface.border.disabled = d->m_disabledBorder;
-    defaults.surface.content.normal = d->m_normalContent;
-    defaults.surface.content.hover = d->m_hoverContent;
-    defaults.surface.content.pressed = d->m_pressedContent;
-    defaults.surface.content.checked = d->m_checkedContent;
-    defaults.surface.content.disabled = d->m_disabledContent;
-    defaults.surface.cornerRadius = d->m_cornerRadius;
-    defaults.surface.borderWidth = d->m_borderWidth;
+void BorderedIconButton::captureButtonThemeDefaults(WidgetStyleData& defaults) const {
+    auto captureColor = [&](StateSet state, const QString& prop, const QColor& c) {
+        if (!c.isValid())
+            return;
+        if (state.isEmpty())
+            defaults.setProperty(prop, c);
+        else
+            defaults.setStateProperty(state, prop, c);
+    };
+    captureColor({}, StylePropertyNames::borderColor(), d->m_normalBorder);
+    captureColor(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), d->m_hoverBorder);
+    captureColor(StateSet(StyleState::Pressed), StylePropertyNames::borderColor(), d->m_pressedBorder);
+    captureColor(StateSet(StyleState::Checked), StylePropertyNames::borderColor(), d->m_checkedBorder);
+    captureColor(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), d->m_disabledBorder);
+    captureColor({}, StylePropertyNames::textColor(), d->m_normalContent);
+    captureColor(StateSet(StyleState::Hover), StylePropertyNames::textColor(), d->m_hoverContent);
+    captureColor(StateSet(StyleState::Pressed), StylePropertyNames::textColor(), d->m_pressedContent);
+    captureColor(StateSet(StyleState::Checked), StylePropertyNames::textColor(), d->m_checkedContent);
+    captureColor(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), d->m_disabledContent);
+    defaults.setProperty(StylePropertyNames::cornerRadius(), d->m_cornerRadius);
+    defaults.setProperty(StylePropertyNames::borderWidth(), d->m_borderWidth);
 }
 
-void BorderedIconButton::applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff&,
+void BorderedIconButton::applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2&,
                                                  bool& geometryChanged, bool& visualChanged) {
     const auto updateColor = [&](QColor& member, const QColor& next) {
         if (member != next) {
@@ -300,23 +309,23 @@ void BorderedIconButton::applyButtonThemeSurface(const ResolvedStyle& target, co
             visualChanged = true;
         }
     };
-    updateColor(d->m_normalBorder, target.surface.border.normal);
-    updateColor(d->m_hoverBorder, target.surface.border.hover);
-    updateColor(d->m_pressedBorder, target.surface.border.pressed);
-    updateColor(d->m_checkedBorder, target.surface.border.checked);
-    updateColor(d->m_disabledBorder, target.surface.border.disabled);
-    updateColor(d->m_normalContent, target.surface.content.normal);
-    updateColor(d->m_hoverContent, target.surface.content.hover);
-    updateColor(d->m_pressedContent, target.surface.content.pressed);
-    updateColor(d->m_checkedContent, target.surface.content.checked);
-    updateColor(d->m_disabledContent, target.surface.content.disabled);
+    updateColor(d->m_normalBorder, target.borderColor());
+    updateColor(d->m_hoverBorder, target.borderColor(StateSet(StyleState::Hover)));
+    updateColor(d->m_pressedBorder, target.borderColor(StateSet(StyleState::Pressed)));
+    updateColor(d->m_checkedBorder, target.borderColor(StateSet(StyleState::Checked)));
+    updateColor(d->m_disabledBorder, target.borderColor(StateSet(StyleState::Disabled)));
+    updateColor(d->m_normalContent, target.textColor());
+    updateColor(d->m_hoverContent, target.textColor(StateSet(StyleState::Hover)));
+    updateColor(d->m_pressedContent, target.textColor(StateSet(StyleState::Pressed)));
+    updateColor(d->m_checkedContent, target.textColor(StateSet(StyleState::Checked)));
+    updateColor(d->m_disabledContent, target.textColor(StateSet(StyleState::Disabled)));
 
-    const int nextRadius = qMax(0, target.surface.cornerRadius);
+    const int nextRadius = qMax(0, target.cornerRadius(d->m_cornerRadius));
     if (d->m_cornerRadius != nextRadius) {
         d->m_cornerRadius = nextRadius;
         geometryChanged = true;
     }
-    const qreal nextBorderWidth = qMax(qreal(0), target.surface.borderWidth);
+    const qreal nextBorderWidth = qMax(qreal(0), target.borderWidth({}, d->m_borderWidth));
     if (!qFuzzyCompare(d->m_borderWidth + 1.0, nextBorderWidth + 1.0)) {
         d->m_borderWidth = nextBorderWidth;
         geometryChanged = true;

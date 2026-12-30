@@ -548,6 +548,11 @@ ResolvedGlass GlassStyle::resolveFromEffectData(const EffectStyleData& data,
     double num = 0.0;
     QColor color;
 
+    if (const auto it = props.constFind(QStringLiteral("enabled"));
+        it != props.constEnd() && it.value().userType() == QMetaType::Bool) {
+        resolved.enabled = it.value().toBool();
+    }
+
     if (const auto it = props.constFind(QStringLiteral("blurRadius"));
         it != props.constEnd() && GlassStyleDetail::extractStrictReal(it.value(), num)) {
         resolved.blurRadius = num;
@@ -632,7 +637,8 @@ bool GlassStyle::validateEffectData(const EffectStyleData& data,
                                               QStringLiteral("Glass property '%1' expects a valid QColor.").arg(key));
                 ok = false;
             }
-        } else if (key == QLatin1String("edgeHighlight") || key == QLatin1String("realtime")) {
+        } else if (key == QLatin1String("enabled") || key == QLatin1String("edgeHighlight")
+                   || key == QLatin1String("realtime")) {
             if (val.userType() != QMetaType::Bool) {
                 GlassStyleDetail::appendError(errors, themeName, selector, key,
                                               QStringLiteral("Glass property '%1' expects a boolean value.").arg(key));

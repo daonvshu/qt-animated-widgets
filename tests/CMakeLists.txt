@@ -15,6 +15,7 @@ add_test(NAME tstvaluetransition COMMAND tstvaluetransition)
 
 add_executable(tstthemeresolver tstthemeresolver.cpp)
 target_link_libraries(tstthemeresolver PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
+target_include_directories(tstthemeresolver PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstthemeresolver COMMAND tstthemeresolver)
 
 add_executable(tstthemecodec tstthemecodec.cpp)

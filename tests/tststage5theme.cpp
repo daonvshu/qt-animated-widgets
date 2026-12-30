@@ -456,7 +456,7 @@ void Stage5ThemeTest::overlayScrollBarInheritsLibraryScrollBarWithoutLockingThem
     QCOMPARE(overlay->verticalScrollBar()->scrollBarRenderer(), srcExplicitRenderer);
 
     // 2. Apply theme1 on shared context -> overlay resolves theme1's baseRenderer and cornerRadius=8.
-    ThemeScope::ensure(&area, ThemeScope::Mode::Inherit, &ctx1);
+    ThemeScope::create(&area, &ctx1);
     ctx1.themeManager().setTheme(theme1);
     showOffscreen(&area);
     QCOMPARE(overlay->verticalScrollBar()->scrollBarRenderer(), baseRenderer);
@@ -777,7 +777,7 @@ void Stage5ThemeTest::overlayScrollBarDanglingThemeContextOnSecondAxis() {
     fallbackCtx.themeManager().setTheme(light);
 
     QScrollArea area;
-    ThemeScope::ensure(&area, ThemeScope::Mode::Inherit, &fallbackCtx);
+    ThemeScope::create(&area, &fallbackCtx);
     auto* content = new QWidget(&area);
     content->setMinimumSize(400, 400);
     area.setWidget(content);
@@ -995,8 +995,8 @@ void Stage5ThemeTest::previewWorkerCommitFailureDiagnostics() {
     // 4. Adapter rejection (PrecheckFailed) propagates selector, field, and custom reason through Canvas.
     {
         struct RejectingAdapter final : IThemeStyleAdapter {
-            ResolvedStyle captureThemeDefaults() const override { return {}; }
-            AdapterApplyResult applyResolvedStyle(const ResolvedStyle&, const StyleDiff&, bool, bool, bool, bool,
+            ThemeWidgetDefaults captureThemeDefaults() const override { return {}; }
+            AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2&, const StyleDiffV2&, const StyleApplyOptions&,
                                                   QString* errorOut) override {
                 if (errorOut)
                     *errorOut = QStringLiteral("custom adapter rejected style");
@@ -1007,7 +1007,9 @@ void Stage5ThemeTest::previewWorkerCommitFailureDiagnostics() {
         StylePreviewCanvas canvas;
         auto* dummy = new QWidget(&canvas);
         RejectingAdapter adapter;
-        ThemeBinding binding(dummy, StyleSelector::make(QStringLiteral("customwidget")), &adapter);
+        WidgetThemeSpec spec;
+        spec.typeChain = QStringList{QStringLiteral("customwidget")};
+        ThemeBinding binding(dummy, spec, &adapter);
         canvas.addPreview(dummy);
         showOffscreen(&canvas);
 
@@ -1134,7 +1136,7 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
     QVERIFY(type);
 
     QWidget hostContainer;
-    auto* scope = ThemeScope::ensure(&hostContainer, ThemeScope::Mode::Inherit, &hostContext);
+    auto* scope = ThemeScope::create(&hostContainer, &hostContext);
     QVERIFY(scope);
 
     // Create widget inside the dynamically loaded plugin DLL under the host's ThemeScope
@@ -1244,9 +1246,9 @@ void Stage5ThemeTest::crossPluginMultiRendererUnloadFailureAndQssOwner() {
     bool ok1 = false;
     bool ok2 = false;
     auto renderer1 = hostContext.rendererRegistry().createButtonRenderer(
-        RendererSpec::registered(QStringLiteral("testplugin.button")), &ok1);
+        RendererRef::byId(QStringLiteral("testplugin.button")), &ok1);
     auto renderer2 = hostContext.rendererRegistry().createButtonRenderer(
-        RendererSpec::registered(QStringLiteral("testplugin.button")), &ok2);
+        RendererRef::byId(QStringLiteral("testplugin.button")), &ok2);
     QVERIFY(ok1 && renderer1);
     QVERIFY(ok2 && renderer2);
     QVERIFY(renderer1 != renderer2);
@@ -1715,7 +1717,7 @@ void Stage5ThemeTest::overlayScrollBarDualAxisForwardingSafety() {
     fallbackCtx.themeManager().setTheme(fallbackTheme);
 
     auto setupDualOverlay = [&](QScrollArea& area) -> OverlayScrollBar* {
-        ThemeScope::ensure(&area, ThemeScope::Mode::Inherit, &fallbackCtx);
+        ThemeScope::create(&area, &fallbackCtx);
         auto* content = new QWidget(&area);
         content->setMinimumSize(400, 400);
         area.setWidget(content);

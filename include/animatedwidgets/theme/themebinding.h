@@ -1,14 +1,22 @@
 #pragma once
 
-#include "animatedwidgets/style/resolvedstyle.h"
-#include "animatedwidgets/style/stylerule.h"
-#include "animatedwidgets/style/styleresolver.h"
+#include "animatedwidgets/style/glassstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/shadowstyle.h"
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/style/widgetstyledata.h"
 
+#include <QColor>
 #include <QObject>
+#include <QPointF>
 #include <QPointer>
+#include <QSet>
 #include <QString>
+#include <QStringList>
+#include <QVector>
 
 #include <functional>
+#include <optional>
 
 class QWidget;
 
@@ -26,19 +34,83 @@ enum class AdapterApplyResult {
     Destroyed
 };
 
-// Widget-family adapter bridged by ThemeBinding to capture defaults and apply batched StyleDiffs.
+// Static widget-family specification fed to StyleResolverV2 by ThemeBinding.
+struct WidgetThemeSpec {
+    QStringList typeChain;
+    StateSet supportedStates;
+    QVector<SemanticPropertyBinding> semanticBindings;
+    QStringList derivableProperties = { StylePropertyNames::backgroundColor() };
+    QStringList stateProperties = {
+        StylePropertyNames::backgroundColor(),
+        StylePropertyNames::borderColor(),
+        StylePropertyNames::borderWidth(),
+        StylePropertyNames::textColor()
+    };
+    AutoDerivationConfig autoDerivation;
+    bool handlesShadowBuiltIn = false;
+};
+
+// Pure-data widget defaults captured once at construction and preserved for unthemed restore.
+struct ThemeWidgetDefaults {
+    WidgetStyleData style;
+    ResolvedGlass glass;
+    ResolvedShadowV2 shadow;
+
+    bool operator==(const ThemeWidgetDefaults& other) const;
+    bool operator!=(const ThemeWidgetDefaults& other) const;
+};
+
+struct StyleApplyOptions {
+    bool immediate = false;
+    bool forceFullSync = false;
+    bool forceRendererRebind = false;
+    bool forceEffectsRebind = false;
+};
+
+// Per-field instance glass overrides supporting single-field edits and Inherit restoration.
+struct GlassFieldOverrides {
+    GlassStyle values;
+    GlassStyle::Fields overriddenFields = GlassStyle::Field::None;
+
+    static GlassStyle::Fields allFields();
+
+    bool isEmpty() const;
+    void clear();
+    void replaceAll(const GlassStyle& style);
+    void mergeFrom(const GlassStyle& style, GlassStyle::Fields fields);
+    void clearFields(GlassStyle::Fields fields);
+    ResolvedGlass applyTo(ResolvedGlass base) const;
+
+    bool operator==(const GlassFieldOverrides& other) const;
+    bool operator!=(const GlassFieldOverrides& other) const;
+};
+
+// Per-field instance shadow overrides for hosts with built-in DropShadowEffect.
+struct ShadowFieldOverrides {
+    std::optional<bool> visible;
+    std::optional<QColor> color;
+    std::optional<qreal> blurRadius;
+    std::optional<QPointF> offset;
+    std::optional<Qt::Edges> edges;
+
+    bool isEmpty() const;
+    void clear();
+    ResolvedShadowV2 applyTo(ResolvedShadowV2 base) const;
+
+    bool operator==(const ShadowFieldOverrides& other) const;
+    bool operator!=(const ShadowFieldOverrides& other) const;
+};
+
+// Widget-family adapter bridged by ThemeBinding to capture defaults and apply batched StyleDiffV2 updates.
 class IThemeStyleAdapter {
 public:
     virtual ~IThemeStyleAdapter() = default;
 
-    virtual ResolvedStyle captureThemeDefaults() const = 0;
-    virtual AdapterApplyResult applyResolvedStyle(const ResolvedStyle& target, const StyleDiff& diff,
-                                                  bool immediate, bool forceFullSync,
-                                                  bool forceRendererRebind, bool forceEffectsRebind,
+    virtual ThemeWidgetDefaults captureThemeDefaults() const = 0;
+    virtual AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target,
+                                                  const StyleDiffV2& diff,
+                                                  const StyleApplyOptions& options,
                                                   QString* errorOut) = 0;
-    virtual bool supportsShadowPatch() const {
-        return false;
-    }
     virtual quint64 pipelineTopologyVersion() const {
         return 0;
     }
@@ -49,7 +121,7 @@ public:
     }
 };
 
-// Tracks a single widget's selector, ancestor ThemeScope chain, explicit overrides, and sync state.
+// Tracks a single widget's V2 style spec, ancestor ThemeScope chain, instance overrides, and sync state.
 class ThemeBinding : public QObject {
     Q_OBJECT
 
@@ -62,7 +134,7 @@ public:
         Deferred
     };
 
-    ThemeBinding(QWidget* widget, StyleSelector selector, IThemeStyleAdapter* adapter,
+    ThemeBinding(QWidget* widget, WidgetThemeSpec spec, IThemeStyleAdapter* adapter,
                  ThemeContext* explicitContext = nullptr);
     ~ThemeBinding() override;
 
@@ -73,19 +145,30 @@ public:
     QWidget* anchorWidget() const;
     void setAnchorWidget(QWidget* anchor);
 
-    const StyleSelector& selector() const;
+    const WidgetThemeSpec& widgetSpec() const;
+    void setAutoDerivation(const AutoDerivationConfig& config);
+    QString selectorString() const;
     QString role() const;
     void setRole(const QString& role);
 
-    const ResolvedStyle& defaults() const;
-    void setDefaults(const ResolvedStyle& defaults);
+    const ThemeWidgetDefaults& defaults() const;
+    void setDefaults(const ThemeWidgetDefaults& defaults);
     void setDefaultGlass(const ResolvedGlass& glass);
-    const ResolvedStyle& lastAppliedStyle() const;
+    const ResolvedStyleV2& lastAppliedStyle() const;
     bool hasAppliedStyle() const;
 
-    const StyleRulePatch& explicitOverrides() const;
-    SyncOutcome editExplicitOverrides(const std::function<void(StyleRulePatch&)>& editor,
+    const WidgetStyleData& explicitOverrides() const;
+    SyncOutcome editExplicitOverrides(const std::function<void(WidgetStyleData&)>& editor,
                                       bool syncImmediately = false);
+
+    const GlassFieldOverrides& explicitGlassOverrides() const;
+    SyncOutcome editExplicitGlassOverrides(const std::function<void(GlassFieldOverrides&)>& editor,
+                                           bool syncImmediately = false);
+
+    const ShadowFieldOverrides& explicitShadowOverrides() const;
+    SyncOutcome editExplicitShadowOverrides(const std::function<void(ShadowFieldOverrides&)>& editor,
+                                            bool syncImmediately = false);
+
     void resetExplicitOverrides();
 
     bool isApplying() const;
@@ -115,7 +198,7 @@ protected:
 private:
     struct ScopeSnapshot {
         ThemeContext* context = nullptr;
-        QVector<ScopeLayer> layers;
+        QVector<ScopeLayerV2> layers;
         ThemeSnapshotPtr effectiveTheme;
         bool hasActiveScopePatches = false;
         bool dependsOnGlobalTheme = true;
@@ -126,6 +209,8 @@ private:
 
     static QSet<ThemeBinding*>& anchoredBindings();
     ScopeSnapshot captureScopeSnapshot() const;
+    bool hasAnyExplicitOverrides() const;
+    bool hasAppliedResolvedSnapshot() const;
     void rebindManager(ThemeContext* newContext);
 
     QPointer<QWidget> m_widget;
@@ -134,10 +219,13 @@ private:
     IThemeStyleAdapter* m_adapter = nullptr;
     QPointer<ThemeManager> m_explicitManager;
     QPointer<ThemeManager> m_boundManager;
-    StyleSelector m_selector;
-    ResolvedStyle m_defaults;
-    ResolvedStyle m_lastAppliedStyle;
-    StyleRulePatch m_explicitOverrides;
+    WidgetThemeSpec m_spec;
+    QString m_role;
+    ThemeWidgetDefaults m_defaults;
+    ResolvedStyleV2 m_lastAppliedStyle;
+    WidgetStyleData m_explicitOverrides;
+    GlassFieldOverrides m_explicitGlassOverrides;
+    ShadowFieldOverrides m_explicitShadowOverrides;
     bool m_hasAppliedStyle = false;
     quint64 m_appliedGlobalRevision = 0;
     quint64 m_appliedScopeHash = 0;
@@ -151,6 +239,7 @@ private:
     bool m_localDirty = true;
     bool m_effectsDirty = false;
     bool m_explicitModifiedSinceSync = false;
+    bool m_explicitRestoreRequested = false;
     bool m_forceFullSyncNextPass = false;
     bool m_failedForCurrentTarget = false;
     bool m_inSync = false;

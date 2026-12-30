@@ -12,8 +12,9 @@ namespace animatedwidgets {
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
-struct ResolvedStyle;
-struct StyleDiff;
+class WidgetStyleData;
+struct ResolvedStyleV2;
+struct StyleDiffV2;
 
 class AnimatedButtonBase : public QPushButton {
     Q_OBJECT
@@ -115,8 +116,8 @@ protected:
     void recordExplicitContentColor(ButtonState state, const QColor& color);
 
     virtual QString themeVariant() const;
-    virtual void captureButtonThemeDefaults(ResolvedStyle& defaults) const;
-    virtual void applyButtonThemeSurface(const ResolvedStyle& target, const StyleDiff& diff,
+    virtual void captureButtonThemeDefaults(WidgetStyleData& defaults) const;
+    virtual void applyButtonThemeSurface(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                                          bool& geometryChanged, bool& visualChanged);
 
     void paintEvent(QPaintEvent* event) override;
