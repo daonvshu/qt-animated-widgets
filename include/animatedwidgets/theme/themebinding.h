@@ -24,6 +24,7 @@ namespace animatedwidgets {
 
 class ThemeContext;
 class ThemeManager;
+class WidgetPropertyBinding;
 struct ThemeCommitDiagnostic;
 
 enum class AdapterApplyResult {
@@ -141,6 +142,15 @@ public:
                  ThemeContext* explicitContext = nullptr);
     ~ThemeBinding() override;
 
+    // Attach a property-only widget, or extend an existing binding without replacing its native adapter.
+    static ThemeBinding* attach(QWidget* widget, const QStringList& properties = {}, ThemeContext* context = nullptr,
+                                QString* error = nullptr);
+    static ThemeBinding* attach(QWidget* widget, const QString& id, const QStringList& properties,
+                                ThemeContext* context = nullptr, QString* error = nullptr);
+    bool setPropertyOverride(const QString& name, const QVariant& value, QString* error = nullptr);
+    void clearPropertyOverride(const QString& name);
+    bool hasManagedProperties() const;
+
     QWidget* widget() const;
     ThemeContext* context() const;
     ThemeContext* explicitContext() const;
@@ -222,6 +232,8 @@ private:
         quint64 effectRegistryRevision = 0;
     };
 
+    bool refreshPropertyBinding(ThemeContext* context, QString* error);
+    void refreshPropertyStates();
     static QSet<ThemeBinding*>& anchoredBindings();
     ScopeSnapshot captureScopeSnapshot() const;
     bool hasAnyExplicitOverrides() const;
@@ -237,6 +249,15 @@ private:
     QPointer<ThemeManager> m_explicitManager;
     QPointer<ThemeManager> m_boundManager;
     WidgetThemeSpec m_spec;
+    QStringList m_nativeTypes;
+    QStringList m_explicitProperties;
+    QString m_explicitStyleId;
+    QSharedPointer<WidgetPropertyBinding> m_propertyBinding;
+    const QMetaObject* m_observedMeta = nullptr;
+    const ThemeContext* m_propertyContext = nullptr;
+    quint64 m_catalogRevision = 0;
+    bool m_stateSignalsConnected = false;
+    bool m_propertyStatePending = false;
     QString m_role;
     ThemeWidgetDefaults m_defaults;
     ResolvedStyleV2 m_lastAppliedStyle;

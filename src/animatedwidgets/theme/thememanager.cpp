@@ -3,6 +3,7 @@
 #include "animatedwidgets/style/styleresolverv2.h"
 #include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/theme/internal/nativestylesheetcontroller.h"
+#include "animatedwidgets/theme/internal/widgetpropertybinding.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/themescope.h"
@@ -214,6 +215,22 @@ bool ThemeManager::validateSnapshot(const ThemeSnapshotPtr& snapshot,
 
     const EffectSchemaTable& schemas = m_context.effectSchemas();
     QVector<StyleValidationError> errors = StyleResolverV2::validateSnapshot(*snapshot, {}, &schemas);
+    const auto& catalog = m_context.codecContext();
+    for (const auto& rule : snapshot->widgetStyles()) {
+        const auto* schema = catalog.widget(rule.target().widgetType);
+        StyleValidationError error;
+        error.themeId = snapshot->name();
+        error.selector = rule.target().toKey();
+        if (schema && !schema->className.isEmpty()
+            && !WidgetPropertyBinding::validateRule(*schema, rule, &error.field, &error.message))
+            errors.append(error);
+        const auto renderer = rule.renderer();
+        if (renderer && renderer->isTypeLookup() && catalog.rendererId(*renderer->typeIndex()).isEmpty()) {
+            error.field = QStringLiteral("renderer");
+            error.message = QStringLiteral("Renderer type is not registered in this context");
+            errors.append(error);
+        }
+    }
     if (LegacyThemeBridge::hasPayload(*snapshot)) {
         const QVector<StyleValidationError> legacyErrors = LegacyThemeBridge::validate(*snapshot, &schemas);
         for (const StyleValidationError& err : legacyErrors)

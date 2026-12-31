@@ -10,8 +10,11 @@
 
 #include <functional>
 #include <memory>
+#include <typeindex>
 
 namespace animatedwidgets {
+
+class ThemeCodecContext;
 
 struct EffectPropertyConstraint {
     bool hasRange = false;
@@ -39,7 +42,7 @@ class EffectRegistry {
 public:
     using EffectFactory = std::function<std::unique_ptr<VisualEffect>()>;
 
-    EffectRegistry();
+    explicit EffectRegistry(ThemeCodecContext* catalog = nullptr);
 
     bool registerEffect(const QString& effectId, EffectFactory factory,
                         const QHash<QString, EffectPropertyConstraint>& constraints = {},
@@ -78,8 +81,10 @@ private:
         EffectFactory factory;
         EffectSchema schema;
         quint64 generation = 0;
+        std::type_index type = typeid(void);
     };
 
+    ThemeCodecContext* m_catalog = nullptr;
     QHash<QString, Entry> m_entries;
     QHash<QString, quint64> m_lastGenerations;
     QVector<QString> m_order;

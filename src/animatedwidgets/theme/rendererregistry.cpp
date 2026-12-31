@@ -9,25 +9,6 @@ namespace {
 class RendererRegistryDetail final {
 public:
     template <typename Ptr, typename Factory>
-    static bool registerFactory(QHash<QString, Factory>& map, quint64& revision,
-                                const QString& rendererId, Factory factory) {
-        if (rendererId.trimmed().isEmpty() || !factory)
-            return false;
-        map.insert(rendererId, std::move(factory));
-        ++revision;
-        return true;
-    }
-
-    template <typename Factory>
-    static bool unregisterFactory(QHash<QString, Factory>& map, quint64& revision,
-                                  const QString& rendererId) {
-        const bool removed = static_cast<bool>(map.remove(rendererId));
-        if (removed)
-            ++revision;
-        return removed;
-    }
-
-    template <typename Ptr, typename Factory>
     static Ptr createRenderer(const QHash<QString, Factory>& map, const QString& familyLabel,
                               const RendererRef& ref, bool* ok, QString* errorOut) {
         if (ref.isNone()) {
@@ -62,7 +43,8 @@ public:
             return {};
         }
 
-        const Ptr created = it.value()(ref.properties());
+        const Factory factory = it.value();
+        const Ptr created = factory(ref.properties());
         if (!created) {
             if (ok)
                 *ok = false;
@@ -79,13 +61,44 @@ public:
 
 } // namespace
 
+RendererRegistry::RendererRegistry(ThemeCodecContext* catalog)
+    : m_catalog(catalog)
+{
+}
+
+ThemeCodecContext& RendererRegistry::catalog() {
+    return m_catalog ? *m_catalog : m_localCatalog;
+}
+
+QString RendererRegistry::rendererId(std::type_index type) const {
+    return (m_catalog ? *m_catalog : m_localCatalog).rendererId(type);
+}
+
+RendererRef RendererRegistry::resolve(const RendererRef& ref) const {
+    if (!ref.isTypeLookup())
+        return ref;
+    const QString id = rendererId(*ref.typeIndex());
+    return id.isEmpty() ? ref : RendererRef::byId(id, ref.properties());
+}
+
+bool RendererRegistry::unregisterRenderer(const QString& id) {
+    return unregisterButtonRenderer(id)
+        || unregisterShadowSurfaceRenderer(id)
+        || unregisterInputRenderer(id)
+        || unregisterComboBoxRenderer(id)
+        || unregisterTagRenderer(id)
+        || unregisterSwitchRenderer(id)
+        || unregisterProgressBarRenderer(id)
+        || unregisterSliderRenderer(id)
+        || unregisterScrollBarRenderer(id);
+}
+
 bool RendererRegistry::registerButtonRenderer(const QString& rendererId, ButtonRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<ButtonRendererPtr>(
-        m_buttonFactories, m_revision, rendererId, std::move(factory));
+    return install(m_buttonFactories, QStringLiteral("Button"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterButtonRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_buttonFactories, m_revision, rendererId);
+    return remove(m_buttonFactories, rendererId);
 }
 
 bool RendererRegistry::hasButtonRenderer(const QString& rendererId) const {
@@ -100,17 +113,16 @@ RendererRegistry::ButtonRendererPtr RendererRegistry::createButtonRenderer(const
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ButtonRendererPtr>(
-        m_buttonFactories, QStringLiteral("Button"), ref, ok, errorOut);
+        m_buttonFactories, QStringLiteral("Button"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerShadowSurfaceRenderer(const QString& rendererId,
                                                      ShadowSurfaceRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<ShadowSurfaceRendererPtr>(
-        m_shadowSurfaceFactories, m_revision, rendererId, std::move(factory));
+    return install(m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterShadowSurfaceRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_shadowSurfaceFactories, m_revision, rendererId);
+    return remove(m_shadowSurfaceFactories, rendererId);
 }
 
 bool RendererRegistry::hasShadowSurfaceRenderer(const QString& rendererId) const {
@@ -124,16 +136,15 @@ QStringList RendererRegistry::registeredShadowSurfaceRendererIds() const {
 RendererRegistry::ShadowSurfaceRendererPtr RendererRegistry::createShadowSurfaceRenderer(
     const RendererRef& ref, bool* ok, QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ShadowSurfaceRendererPtr>(
-        m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), ref, ok, errorOut);
+        m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerInputRenderer(const QString& rendererId, InputRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<InputRendererPtr>(
-        m_inputFactories, m_revision, rendererId, std::move(factory));
+    return install(m_inputFactories, QStringLiteral("Input"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterInputRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_inputFactories, m_revision, rendererId);
+    return remove(m_inputFactories, rendererId);
 }
 
 bool RendererRegistry::hasInputRenderer(const QString& rendererId) const {
@@ -148,16 +159,15 @@ RendererRegistry::InputRendererPtr RendererRegistry::createInputRenderer(const R
                                                                          bool* ok,
                                                                          QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<InputRendererPtr>(
-        m_inputFactories, QStringLiteral("Input"), ref, ok, errorOut);
+        m_inputFactories, QStringLiteral("Input"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerComboBoxRenderer(const QString& rendererId, ComboBoxRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<ComboBoxRendererPtr>(
-        m_comboBoxFactories, m_revision, rendererId, std::move(factory));
+    return install(m_comboBoxFactories, QStringLiteral("ComboBox"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterComboBoxRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_comboBoxFactories, m_revision, rendererId);
+    return remove(m_comboBoxFactories, rendererId);
 }
 
 bool RendererRegistry::hasComboBoxRenderer(const QString& rendererId) const {
@@ -172,16 +182,15 @@ RendererRegistry::ComboBoxRendererPtr RendererRegistry::createComboBoxRenderer(c
                                                                                bool* ok,
                                                                                QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ComboBoxRendererPtr>(
-        m_comboBoxFactories, QStringLiteral("ComboBox"), ref, ok, errorOut);
+        m_comboBoxFactories, QStringLiteral("ComboBox"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerTagRenderer(const QString& rendererId, TagRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<TagRendererPtr>(
-        m_tagFactories, m_revision, rendererId, std::move(factory));
+    return install(m_tagFactories, QStringLiteral("Tag"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterTagRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_tagFactories, m_revision, rendererId);
+    return remove(m_tagFactories, rendererId);
 }
 
 bool RendererRegistry::hasTagRenderer(const QString& rendererId) const {
@@ -196,16 +205,15 @@ RendererRegistry::TagRendererPtr RendererRegistry::createTagRenderer(const Rende
                                                                      bool* ok,
                                                                      QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<TagRendererPtr>(
-        m_tagFactories, QStringLiteral("Tag"), ref, ok, errorOut);
+        m_tagFactories, QStringLiteral("Tag"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerSwitchRenderer(const QString& rendererId, SwitchRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<SwitchRendererPtr>(
-        m_switchFactories, m_revision, rendererId, std::move(factory));
+    return install(m_switchFactories, QStringLiteral("Switch"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterSwitchRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_switchFactories, m_revision, rendererId);
+    return remove(m_switchFactories, rendererId);
 }
 
 bool RendererRegistry::hasSwitchRenderer(const QString& rendererId) const {
@@ -220,16 +228,15 @@ RendererRegistry::SwitchRendererPtr RendererRegistry::createSwitchRenderer(const
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<SwitchRendererPtr>(
-        m_switchFactories, QStringLiteral("Switch"), ref, ok, errorOut);
+        m_switchFactories, QStringLiteral("Switch"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerProgressBarRenderer(const QString& rendererId, ProgressBarRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<ProgressBarRendererPtr>(
-        m_progressBarFactories, m_revision, rendererId, std::move(factory));
+    return install(m_progressBarFactories, QStringLiteral("ProgressBar"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterProgressBarRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_progressBarFactories, m_revision, rendererId);
+    return remove(m_progressBarFactories, rendererId);
 }
 
 bool RendererRegistry::hasProgressBarRenderer(const QString& rendererId) const {
@@ -244,16 +251,15 @@ RendererRegistry::ProgressBarRendererPtr RendererRegistry::createProgressBarRend
                                                                                      bool* ok,
                                                                                      QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ProgressBarRendererPtr>(
-        m_progressBarFactories, QStringLiteral("ProgressBar"), ref, ok, errorOut);
+        m_progressBarFactories, QStringLiteral("ProgressBar"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerSliderRenderer(const QString& rendererId, SliderRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<SliderRendererPtr>(
-        m_sliderFactories, m_revision, rendererId, std::move(factory));
+    return install(m_sliderFactories, QStringLiteral("Slider"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterSliderRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_sliderFactories, m_revision, rendererId);
+    return remove(m_sliderFactories, rendererId);
 }
 
 bool RendererRegistry::hasSliderRenderer(const QString& rendererId) const {
@@ -268,16 +274,15 @@ RendererRegistry::SliderRendererPtr RendererRegistry::createSliderRenderer(const
                                                                            bool* ok,
                                                                            QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<SliderRendererPtr>(
-        m_sliderFactories, QStringLiteral("Slider"), ref, ok, errorOut);
+        m_sliderFactories, QStringLiteral("Slider"), resolve(ref), ok, errorOut);
 }
 
 bool RendererRegistry::registerScrollBarRenderer(const QString& rendererId, ScrollBarRendererFactory factory) {
-    return RendererRegistryDetail::registerFactory<ScrollBarRendererPtr>(
-        m_scrollBarFactories, m_revision, rendererId, std::move(factory));
+    return install(m_scrollBarFactories, QStringLiteral("ScrollBar"), rendererId, std::move(factory));
 }
 
 bool RendererRegistry::unregisterScrollBarRenderer(const QString& rendererId) {
-    return RendererRegistryDetail::unregisterFactory(m_scrollBarFactories, m_revision, rendererId);
+    return remove(m_scrollBarFactories, rendererId);
 }
 
 bool RendererRegistry::hasScrollBarRenderer(const QString& rendererId) const {
@@ -292,7 +297,7 @@ RendererRegistry::ScrollBarRendererPtr RendererRegistry::createScrollBarRenderer
                                                                                  bool* ok,
                                                                                  QString* errorOut) const {
     return RendererRegistryDetail::createRenderer<ScrollBarRendererPtr>(
-        m_scrollBarFactories, QStringLiteral("ScrollBar"), ref, ok, errorOut);
+        m_scrollBarFactories, QStringLiteral("ScrollBar"), resolve(ref), ok, errorOut);
 }
 
 quint64 RendererRegistry::revision() const {
@@ -307,14 +312,32 @@ void RendererRegistry::clear() {
         && m_scrollBarFactories.isEmpty()) {
         return;
     }
+    for (const auto& id : m_buttonFactories.keys())
+        catalog().unregisterRenderer(id);
     m_buttonFactories.clear();
+    for (const auto& id : m_shadowSurfaceFactories.keys())
+        catalog().unregisterRenderer(id);
     m_shadowSurfaceFactories.clear();
+    for (const auto& id : m_inputFactories.keys())
+        catalog().unregisterRenderer(id);
     m_inputFactories.clear();
+    for (const auto& id : m_comboBoxFactories.keys())
+        catalog().unregisterRenderer(id);
     m_comboBoxFactories.clear();
+    for (const auto& id : m_tagFactories.keys())
+        catalog().unregisterRenderer(id);
     m_tagFactories.clear();
+    for (const auto& id : m_switchFactories.keys())
+        catalog().unregisterRenderer(id);
     m_switchFactories.clear();
+    for (const auto& id : m_progressBarFactories.keys())
+        catalog().unregisterRenderer(id);
     m_progressBarFactories.clear();
+    for (const auto& id : m_sliderFactories.keys())
+        catalog().unregisterRenderer(id);
     m_sliderFactories.clear();
+    for (const auto& id : m_scrollBarFactories.keys())
+        catalog().unregisterRenderer(id);
     m_scrollBarFactories.clear();
     ++m_revision;
 }

@@ -1035,7 +1035,8 @@ void SpinBoxAppearance::resetThemeOverrides() {
     if (m_themeBinding) {
         if (hadEffectOverrides)
             m_themeBinding->markEffectsDirty();
-        const bool hadOverrides = !m_themeBinding->explicitOverrides().isEmpty()
+        const bool hadOverrides = m_themeBinding->hasManagedProperties()
+            || !m_themeBinding->explicitOverrides().isEmpty()
             || !m_themeBinding->explicitGlassOverrides().isEmpty();
         if (hadOverrides) {
             m_themeBinding->resetExplicitOverrides();

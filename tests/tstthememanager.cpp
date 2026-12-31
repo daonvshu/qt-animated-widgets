@@ -1,4 +1,7 @@
 #include "animatedwidgets/buttons/buttonrenderer.h"
+#include "animatedwidgets/buttons/filledbutton.h"
+#include "animatedwidgets/theme/customstyles.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/effects/visualeffect.h"
 #include "animatedwidgets/style/buttonstyles.h"
 #include "animatedwidgets/style/effectschema.h"
@@ -64,6 +67,47 @@ private:
     int m_strength = 10;
 };
 
+class BadgeButton : public FilledButton {
+    Q_OBJECT
+    Q_PROPERTY(QColor badgeColor MEMBER badgeColor)
+    Q_PROPERTY(int badgeRadius MEMBER badgeRadius)
+    AW_STYLE_NAME("BadgeButton")
+    AW_STYLE_PROPERTIES(badgeColor, badgeRadius)
+    AW_STYLE_STATE_PROPERTIES(badgeColor)
+
+public:
+    using FilledButton::FilledButton;
+    QColor badgeColor;
+    int badgeRadius = 0;
+};
+
+class ThirdPartyCard : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(QColor backgroundColor MEMBER backgroundColor)
+    Q_PROPERTY(int cornerRadius MEMBER cornerRadius)
+
+public:
+    QColor backgroundColor;
+    int cornerRadius = 3;
+};
+
+class BadgeButtonStyle : public CustomWidgetStyle<BadgeButton, BadgeButtonStyle> {
+public:
+    AW_STYLE_PROPERTY(QColor, BadgeColor, badgeColor)
+    AW_STYLE_PROPERTY(int, BadgeRadius, badgeRadius)
+};
+
+class StrengthStyle : public CustomEffectStyle<NarrowSchemaTestEffect, StrengthStyle> {
+public:
+    AW_STYLE_PROPERTY(int, Strength, strength)
+};
+
+class CustomRenderer : public ButtonRenderer {
+};
+
+class OtherRenderer : public ButtonRenderer {
+};
+
 class WorkerThread final : public QThread {
 public:
     explicit WorkerThread(std::function<void()> fn)
@@ -88,6 +132,7 @@ class ThemeManagerTest : public QObject {
 
 private slots:
     void initialStateAndThemeValueSemantics();
+    void customStyleCatalogAndRegistration();
     void registryOrderCaseSensitivityUnicodeAndCopyIsolation();
     void applicationSourceAndSameNamePreviewIsolation();
     void removeClearAndResetSemantics();
@@ -961,6 +1006,87 @@ void ThemeManagerTest::rendererRefRegistryLookupAndCommitScopeNullHandling() {
     const ThemeCommitReport nullScopeReport = ctx.themeManager().commitScope(nullptr, true);
     QVERIFY(!nullScopeReport.ok);
     QCOMPARE(ctx.themeManager().revision(), quint64(0));
+}
+
+void ThemeManagerTest::customStyleCatalogAndRegistration() {
+    static_assert(std::is_same_v<decltype(ThemeBinding::attach(static_cast<ThirdPartyCard*>(nullptr),
+        {"backgroundColor", "cornerRadius"})), ThemeBinding*>);
+    static_assert(std::is_same_v<decltype(ThemeBinding::attach(static_cast<BadgeButton*>(nullptr))), ThemeBinding*>);
+    static_assert(std::is_same_v<decltype(BadgeButtonStyle().setCornerRadius(12).setBadgeRadius(8)), BadgeButtonStyle&&>);
+    static_assert(std::is_same_v<decltype(StrengthStyle().setZOrder(2).setStrength(16)), StrengthStyle&&>);
+
+    ThemeContext a;
+    ThemeContext b;
+    QString error;
+    const auto& catalog = a.codecContext();
+    QVERIFY(a.registerWidgetStyle<BadgeButton>(QStringLiteral("BadgeA"), {},
+        {{QStringLiteral("badgeRadius"), WidgetPropertyRange{0, 12}}}));
+    QVERIFY(b.registerWidgetStyle<BadgeButton>(QStringLiteral("BadgeB")));
+    QCOMPARE(catalog.widget(QStringLiteral("BadgeButton"))->name, QStringLiteral("BadgeA"));
+    QCOMPARE(b.codecContext().widget(QStringLiteral("BadgeButton"))->name, QStringLiteral("BadgeB"));
+    QVERIFY(!a.registerWidgetStyle<BadgeButton>(QStringLiteral("BadgeB"), {}, &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!a.registerWidgetStyle<ThirdPartyCard>(QStringLiteral("BadgeA")));
+    QVERIFY(!a.registerWidgetStyle<ThirdPartyCard>(QStringLiteral("Card"), {QStringLiteral("missing")}));
+    QVERIFY(a.registerWidgetStyle<ThirdPartyCard>(QStringLiteral("Card"),
+        {QStringLiteral("backgroundColor"), QStringLiteral("cornerRadius")}));
+    const auto* card = catalog.widget(QStringLiteral("Card"));
+    QVERIFY(card);
+    const auto color = card->extensions.value(QStringLiteral("backgroundColor"));
+    QVariant normalized;
+    QVERIFY(color.normalize(QVariant::fromValue(SurfaceFill::solid(Qt::red)), &normalized));
+    QCOMPARE(normalized.value<QColor>(), QColor(Qt::red));
+    const auto* integer = catalog.propertyCodec(QMetaType::Int);
+    const auto* real = catalog.propertyCodec(QMetaType::Float);
+    QVERIFY(integer && real);
+    QCOMPARE(integer->decode(QJsonValue(12), nullptr), QVariant(12));
+    QVERIFY(!integer->decode(QJsonValue(1.25), nullptr).isValid());
+    QCOMPARE(real->decode(QJsonValue(1.25), nullptr).toFloat(), 1.25f);
+
+    QVERIFY(a.effectRegistry().registerEffect<NarrowSchemaTestEffect>());
+    const quint64 generation = a.effectRegistry().effectGeneration(NarrowSchemaTestEffect::staticEffectId());
+    QVERIFY(a.effectRegistry().registerEffect<NarrowSchemaTestEffect>());
+    QVERIFY(a.effectRegistry().effectGeneration(NarrowSchemaTestEffect::staticEffectId()) > generation);
+    QVERIFY(catalog.effectSchemas().contains(NarrowSchemaTestEffect::staticEffectId()));
+    QVERIFY(!b.codecContext().effectSchemas().contains(NarrowSchemaTestEffect::staticEffectId()));
+    auto& registry = a.rendererRegistry();
+    QVERIFY(registry.registerRenderer<CustomRenderer>(QStringLiteral("custom")));
+    QVERIFY(!registry.registerRenderer<OtherRenderer>(QStringLiteral("custom")));
+    QVERIFY(!registry.registerRenderer<CustomRenderer>(QStringLiteral("different")));
+    QVERIFY(registry.createButtonRenderer(RendererRef::byType<CustomRenderer>()));
+    QVERIFY(!b.rendererRegistry().createButtonRenderer(RendererRef::byType<CustomRenderer>()));
+    QVERIFY(registry.registerButtonRenderer(QStringLiteral("factory"), [](const QVariantMap&) {
+        return QSharedPointer<ButtonRenderer>::create();
+    }));
+    QVERIFY(!registry.registerRenderer<OtherRenderer>(QStringLiteral("factory")));
+
+    Theme theme = Theme::create(QStringLiteral("Custom"));
+    theme.add(BadgeButtonStyle().setCornerRadius(12).setBadgeRadius(8).add(StrengthStyle().setStrength(16)));
+    theme.add(WidgetStyle<ThirdPartyCard>().setProperty("backgroundColor", QColor(Qt::red)).setProperty("cornerRadius", 8));
+    theme.add(EffectStyle<NarrowSchemaTestEffect>().setProperty("strength", 16));
+    theme.add(FilledButtonStyle().setRenderer<CustomRenderer>());
+    WidgetStyle<BadgeButton> role(QStringLiteral("accent"));
+    role.hover().checked().setProperty("badgeColor", QColor(Qt::green));
+    theme.add(role);
+    QVERIFY(a.themeManager().setTheme(theme).ok);
+    theme.add(WidgetStyle<BadgeButton>().setProperty("badgeRadius", 24));
+    QVERIFY(!a.themeManager().setTheme(theme).ok);
+    theme.add(WidgetStyle<BadgeButton>().setProperty("visible", false));
+    QVERIFY(!a.themeManager().setTheme(theme).ok);
+    role.hover().setProperty("badgeRadius", 2);
+    Theme invalid = Theme::create(QStringLiteral("Invalid"));
+    invalid.add(role);
+    QVERIFY(!a.themeManager().setTheme(invalid).ok);
+    QVERIFY(a.registerWidgetStyle<ThirdPartyCard>(QStringLiteral("Card"), {QStringLiteral("cornerRadius")}));
+    QVERIFY(!catalog.widget(QStringLiteral("Card"))->properties.contains(QStringLiteral("backgroundColor")));
+    QVERIFY(registry.unregisterRenderer(QStringLiteral("custom")));
+    QVERIFY(catalog.rendererId(typeid(CustomRenderer)).isEmpty());
+    QVERIFY(a.effectRegistry().unregisterEffect(NarrowSchemaTestEffect::staticEffectId()));
+    QVERIFY(!catalog.effectSchemas().contains(NarrowSchemaTestEffect::staticEffectId()));
+    QVERIFY(a.registerWidgetStyle<BadgeButton>(QStringLiteral("BadgeA"), {QStringLiteral("badgeRadius")}));
+    QVERIFY(!catalog.widget(QStringLiteral("BadgeA"))->extensions.contains(QStringLiteral("badgeColor")));
+    QVERIFY(a.unregisterWidgetStyle(QStringLiteral("BadgeA")));
+    QVERIFY(!catalog.widget(QStringLiteral("BadgeButton")));
 }
 
 QTEST_GUILESS_MAIN(ThemeManagerTest)

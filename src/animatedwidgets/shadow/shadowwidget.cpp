@@ -421,7 +421,8 @@ void ShadowWidget::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty()
+        const bool hadOverrides = d->m_themeBinding->hasManagedProperties()
+            || !d->m_themeBinding->explicitOverrides().isEmpty()
             || !d->m_themeBinding->explicitGlassOverrides().isEmpty()
             || !d->m_themeBinding->explicitShadowOverrides().isEmpty();
         if (hadOverrides) {

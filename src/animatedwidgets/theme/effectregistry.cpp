@@ -4,6 +4,7 @@
 #include "animatedwidgets/effects/sheeneffect.h"
 #include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/style/glassstyle.h"
+#include "animatedwidgets/style/themecodeccontext.h"
 
 #include <QMetaEnum>
 #include <QMetaObject>
@@ -222,7 +223,9 @@ public:
 
 } // namespace
 
-EffectRegistry::EffectRegistry() {
+EffectRegistry::EffectRegistry(ThemeCodecContext* catalog)
+    : m_catalog(catalog)
+{
     registerBuiltInEffects();
 }
 
@@ -264,12 +267,6 @@ bool EffectRegistry::registerEffect(const QString& effectId, EffectFactory facto
             *errorOut = QStringLiteral("Effect factory for '%1' cannot be null.").arg(effectId);
         return false;
     }
-    if (m_entries.contains(effectId)) {
-        if (errorOut)
-            *errorOut = QStringLiteral("Effect ID '%1' is already registered.").arg(effectId);
-        return false;
-    }
-
     std::unique_ptr<VisualEffect> prototype = factory();
     if (!prototype) {
         if (errorOut)
@@ -282,6 +279,15 @@ bool EffectRegistry::registerEffect(const QString& effectId, EffectFactory facto
                             .arg(prototype->effectId(), effectId);
         }
         return false;
+    }
+
+    const std::type_index type(typeid(*prototype));
+    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+        if ((it.key() == effectId) != (it->type == type)) {
+            if (errorOut)
+                *errorOut = QStringLiteral("Conflicting effect ID or type '%1'").arg(effectId);
+            return false;
+        }
     }
 
     EffectSchema schema;
@@ -323,13 +329,16 @@ bool EffectRegistry::registerEffect(const QString& effectId, EffectFactory facto
         }
     }
 
-    if (!m_schemaTable.registerSchema(schema, errorOut))
+    EffectSchemaTable validation;
+    if (!validation.registerSchema(schema, errorOut))
         return false;
 
     const quint64 nextGeneration = m_lastGenerations.value(effectId, 0) + 1;
     m_lastGenerations.insert(effectId, nextGeneration);
-    m_entries.insert(effectId, Entry{std::move(factory), std::move(schema), nextGeneration});
-    m_order.append(effectId);
+    if (!m_entries.contains(effectId))
+        m_order.append(effectId);
+    m_entries.insert(effectId, Entry{std::move(factory), std::move(schema), nextGeneration, type});
+    rebuildSchemaTable();
     ++m_revision;
     return true;
 }
@@ -380,10 +389,16 @@ std::unique_ptr<VisualEffect> EffectRegistry::createEffect(const QString& effect
         return {};
     }
 
-    std::unique_ptr<VisualEffect> instance = it.value().factory();
+    const Entry entry = it.value();
+    std::unique_ptr<VisualEffect> instance = entry.factory();
     if (!instance) {
         if (errorOut)
             *errorOut = QStringLiteral("Effect factory for '%1' returned null.").arg(effectId);
+        return {};
+    }
+    if (std::type_index(typeid(*instance)) != entry.type) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Effect factory '%1' returned a different type").arg(effectId);
         return {};
     }
     if (instance->effectId() != effectId) {
@@ -507,6 +522,8 @@ void EffectRegistry::rebuildSchemaTable() {
             rebuilt.registerSchema(it.value().schema);
     }
     m_schemaTable = std::move(rebuilt);
+    if (m_catalog)
+        m_catalog->setEffectSchemas(m_schemaTable);
 }
 
 } // namespace animatedwidgets

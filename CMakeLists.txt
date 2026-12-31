@@ -111,6 +111,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/themepresets.cpp
     include/animatedwidgets/style/themecodec.h
     src/animatedwidgets/style/themecodec.cpp
+    include/animatedwidgets/style/themecodeccontext.h
+    src/animatedwidgets/style/themecodeccontext.cpp
     include/animatedwidgets/style/themepatch.h
     src/animatedwidgets/style/themepatch.cpp
     include/animatedwidgets/style/themetokens.h
@@ -538,6 +540,9 @@ set(animatedwidgets_theme_sources
     src/animatedwidgets/theme/rendererregistry.cpp
     include/animatedwidgets/theme/themebinding.h
     src/animatedwidgets/theme/themebinding.cpp
+    include/animatedwidgets/theme/customstyles.h
+    src/animatedwidgets/theme/internal/widgetpropertybinding.h
+    src/animatedwidgets/theme/internal/widgetpropertybinding.cpp
     include/animatedwidgets/theme/themecontext.h
     src/animatedwidgets/theme/themecontext.cpp
     include/animatedwidgets/theme/thememanager.h

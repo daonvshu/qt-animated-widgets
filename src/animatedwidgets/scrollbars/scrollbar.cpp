@@ -321,7 +321,8 @@ void ScrollBar::resetThemeOverrides() {
     if (d->m_themeBinding) {
         if (hadEffectOverrides)
             d->m_themeBinding->markEffectsDirty();
-        const bool hadOverrides = !d->m_themeBinding->explicitOverrides().isEmpty();
+        const bool hadOverrides = d->m_themeBinding->hasManagedProperties()
+            || !d->m_themeBinding->explicitOverrides().isEmpty();
         if (hadOverrides) {
             d->m_themeBinding->resetExplicitOverrides();
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {

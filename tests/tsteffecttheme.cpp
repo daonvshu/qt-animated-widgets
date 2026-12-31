@@ -96,6 +96,11 @@ private:
     int m_strength = 50;
 };
 
+class SecondaryOrderEffect final : public RecordingOrderEffect {
+public:
+    using RecordingOrderEffect::RecordingOrderEffect;
+};
+
 class InvalidEnumDefaultEffect : public VisualEffect {
     Q_OBJECT
     Q_PROPERTY(Mode mode READ mode WRITE setMode)
@@ -331,10 +336,10 @@ void TstEffectTheme::effectRegistryBuiltInAndCustom() {
     QVERIFY(err.isEmpty());
     QVERIFY(registry.revision() > revBefore);
 
-    // Duplicate registration must fail.
+    // An ID already associated with another effect type must be rejected.
     QVERIFY(!registry.registerEffect(
         QStringLiteral("test.custom"),
-        [] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.custom")); },
+        [] { return std::make_unique<SecondaryOrderEffect>(QStringLiteral("test.custom")); },
         {},
         &err));
     QVERIFY(!err.isEmpty());
@@ -454,7 +459,7 @@ void TstEffectTheme::effectOrderingAndSameZOrderDrawOrder() {
         [&paintLog] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.orderA"), &paintLog); }));
     QVERIFY(ctx.effectRegistry().registerEffect(
         QStringLiteral("test.orderB"),
-        [&paintLog] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.orderB"), &paintLog); }));
+        [&paintLog] { return std::make_unique<SecondaryOrderEffect>(QStringLiteral("test.orderB"), &paintLog); }));
 
     LegacyThemeDraft builderAB = LegacyThemeDraft::light().setId(QStringLiteral("order-ab"));
     builderAB.rule(QStringLiteral("button"), [](StyleRulePatch& r) {
@@ -1453,7 +1458,7 @@ void TstEffectTheme::crossContextAndFactoryReplacementRebindsOrigin() {
     // Registering an unrelated effect in ctxB bumps registry revision but must preserve instB2 in place!
     QVERIFY(ctxB.effectRegistry().registerEffect(
         QStringLiteral("test.unrelated"),
-        [] { return std::make_unique<TaggedOriginEffect>(QStringLiteral("test.unrelated"), QStringLiteral("u")); }));
+        [] { return std::make_unique<RecordingOrderEffect>(QStringLiteral("test.unrelated")); }));
     ctxB.themeManager().setTheme(themeB);
     auto* instAfterUnrelated = qobject_cast<TaggedOriginEffect*>(
         button.effects()->effect(QStringLiteral("test.origin")));

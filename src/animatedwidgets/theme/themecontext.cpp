@@ -1,6 +1,7 @@
 #include "animatedwidgets/theme/themecontext.h"
 
 #include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/theme/internal/widgetpropertybinding.h"
 
 #include <QCoreApplication>
 #include <QThread>
@@ -69,10 +70,14 @@ private:
 
 struct ThemeContext::Private {
     explicit Private(ThemeContext* owner)
-        : manager(new ThemeManager(*owner))
+        : catalog(ThemeCodecContext::builtIn())
+        , effectRegistry(&catalog)
+        , rendererRegistry(&catalog)
+        , manager(new ThemeManager(*owner))
     {
     }
 
+    ThemeCodecContext catalog;
     EffectRegistry effectRegistry;
     RendererRegistry rendererRegistry;
     QScopedPointer<ThemeManager> manager;
@@ -154,6 +159,45 @@ const EffectRegistry& ThemeContext::effectRegistry() const {
 
 const EffectSchemaTable& ThemeContext::effectSchemas() const {
     return d->effectRegistry.schemaTable();
+}
+
+const ThemeCodecContext& ThemeContext::codecContext() const {
+    return d->catalog;
+}
+
+bool ThemeContext::registerWidgetStyle(const QMetaObject& meta, const QString& id,
+                                       const QStringList& properties, QString* error,
+                                       const QMap<QString, WidgetPropertyRange>& ranges) {
+    WidgetStyleSchema schema;
+    if (!WidgetPropertyBinding::describe(meta, properties, d->catalog, schema, error))
+        return false;
+    for (auto it = ranges.cbegin(); it != ranges.cend(); ++it) {
+        auto property = schema.extensions.find(it.key());
+        if (property == schema.extensions.end() || !property->enumValues.isEmpty()
+            || (property->typeId != QMetaType::Int && property->typeId != QMetaType::Double && property->typeId != QMetaType::Float)
+            || !qIsFinite(it->minimum) || !qIsFinite(it->maximum) || it->minimum > it->maximum) {
+            if (error)
+                *error = QStringLiteral("Invalid property range for '%1'").arg(it.key());
+            return false;
+        }
+        property->minimum = it->minimum;
+        property->maximum = it->maximum;
+    }
+    if (!id.isEmpty())
+        schema.name = id.trimmed();
+    return d->catalog.registerWidget(schema, error);
+}
+
+bool ThemeContext::unregisterWidgetStyle(const QString& id) {
+    return d->catalog.unregisterWidget(id);
+}
+
+bool ThemeContext::registerPropertyCodec(int type, ThemePropertyCodec codec) {
+    return d->catalog.registerPropertyCodec(type, std::move(codec));
+}
+
+bool ThemeContext::unregisterPropertyCodec(int type) {
+    return d->catalog.unregisterPropertyCodec(type);
 }
 
 bool ThemeContext::allowsApplicationStyleSheet() const {

@@ -1,12 +1,15 @@
 #include "animatedwidgets/theme/themebinding.h"
 
 #include "animatedwidgets/style/internal/legacythemeprojection.h"
+#include "animatedwidgets/theme/customstyles.h"
 #include "animatedwidgets/theme/effectregistry.h"
+#include "animatedwidgets/theme/internal/widgetpropertybinding.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/theme/themescope.h"
 
+#include <QAbstractButton>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QSet>
@@ -199,7 +202,12 @@ ThemeBinding::ThemeBinding(QWidget* widget, WidgetThemeSpec spec, IThemeStyleAda
     , m_adapter(adapter)
     , m_explicitManager(explicitContext ? &explicitContext->themeManager() : nullptr)
     , m_spec(std::move(spec))
+    , m_nativeTypes(m_spec.typeChain)
 {
+    if (!m_adapter) {
+        m_propertyBinding = QSharedPointer<WidgetPropertyBinding>::create();
+        m_adapter = m_propertyBinding.data();
+    }
     if (m_adapter)
         m_defaults = m_adapter->captureThemeDefaults();
 
@@ -211,9 +219,14 @@ ThemeBinding::ThemeBinding(QWidget* widget, WidgetThemeSpec spec, IThemeStyleAda
     refreshContextBinding();
 
     const ScopeSnapshot snapshot = captureScopeSnapshot();
+    if (adapter && m_widget && QString::fromUtf8(m_widget->metaObject()->className()).startsWith(QStringLiteral("animatedwidgets::"))) {
+        m_observedMeta = m_widget->metaObject();
+        m_propertyContext = snapshot.context;
+        m_catalogRevision = snapshot.context->codecContext().revision();
+    }
     if (snapshot.effectiveTheme || snapshot.hasActiveScopePatches) {
         m_localDirty = true;
-        if (m_widget && m_widget->isVisible())
+        if (adapter && m_widget && m_widget->isVisible())
             syncNow(true);
     } else {
         m_appliedGlobalRevision = m_boundManager ? m_boundManager->revision() : 0;
@@ -272,6 +285,130 @@ QVector<ThemeBinding*> ThemeBinding::collectSubtreeBindings(QWidget* root) {
         }
     }
     return result;
+}
+
+ThemeBinding* ThemeBinding::attach(QWidget* widget, const QStringList& properties, ThemeContext* context,
+                                   QString* error) {
+    return attach(widget, QString(), properties, context, error);
+}
+
+ThemeBinding* ThemeBinding::attach(QWidget* widget, const QString& id, const QStringList& properties,
+                                   ThemeContext* context, QString* error) {
+    if (!widget) {
+        if (error)
+            *error = QStringLiteral("A widget is required");
+        return nullptr;
+    }
+    QPointer<ThemeBinding> binding = find(widget);
+    const bool created = !binding;
+    if (created) {
+        WidgetThemeSpec spec;
+        spec.supportedStates = StateSet::fromKey(QStringLiteral("hover:pressed:focus:checked:disabled"));
+        spec.derivableProperties.clear();
+        binding = new ThemeBinding(widget, spec, nullptr, context);
+    }
+    ThemeContext* target = context ? context : binding->context();
+    const QString className = QString::fromUtf8(widget->metaObject()->className());
+    const QString styleId = id.trimmed();
+    const auto* known = target->codecContext().widget(styleId);
+    const QString registeredId = target->codecContext().widgetId(className);
+    if (!id.isEmpty() && (styleId.isEmpty() || (known && known->className != className)
+                          || (!registeredId.isEmpty() && registeredId != styleId))) {
+        if (error)
+            *error = QStringLiteral("Conflicting widget style ID '%1'").arg(id);
+        if (created)
+            delete binding.data();
+        return nullptr;
+    }
+    WidgetStyleSchema schema;
+    if (!WidgetPropertyBinding::describe(*widget->metaObject(), properties, target->codecContext(), schema, error)) {
+        if (created)
+            delete binding.data();
+        return nullptr;
+    }
+    binding->m_explicitStyleId = styleId;
+    binding->m_explicitProperties = properties;
+    binding->m_observedMeta = nullptr;
+    if (context)
+        binding->setExplicitContext(context);
+    if (!binding)
+        return nullptr;
+    if (!binding->refreshPropertyBinding(target, error)) {
+        if (created && binding)
+            delete binding.data();
+        return nullptr;
+    }
+    binding->markLocalDirty();
+    ThemeCommitDiagnostic diagnostic;
+    if (binding->syncNow(true, &diagnostic) == SyncOutcome::Failed && error)
+        *error = diagnostic.reason;
+    return binding.data();
+}
+
+bool ThemeBinding::refreshPropertyBinding(ThemeContext* context, QString* error) {
+    const auto* meta = m_widget->metaObject();
+    const auto& catalog = context->codecContext();
+    if (m_observedMeta == meta && m_propertyContext == context && m_catalogRevision == catalog.revision())
+        return true;
+
+    const QString className = QString::fromUtf8(meta->className());
+    const bool native = className.startsWith(QStringLiteral("animatedwidgets::"))
+        && meta->indexOfClassInfo("AW.StyleProperties") < 0 && meta->indexOfClassInfo("AW.StyleName") < 0;
+    if (m_propertyBinding || !native || !m_explicitProperties.isEmpty() || !m_explicitStyleId.isEmpty()
+        || !catalog.widgetId(className).isEmpty()) {
+        if (!m_propertyBinding)
+            m_propertyBinding = QSharedPointer<WidgetPropertyBinding>::create();
+        QPointer<ThemeBinding> guard(this);
+        const auto properties = m_propertyBinding;
+        properties->explicitId = m_explicitStyleId;
+        if (!properties->initialize(m_widget, catalog, m_explicitProperties, m_nativeTypes, error) || !guard)
+            return false;
+        m_spec.typeChain = properties->types;
+        m_forceFullSyncNextPass = true;
+        if (properties->stateful() && !m_stateSignalsConnected) {
+            if (auto* button = qobject_cast<QAbstractButton*>(m_widget.data())) {
+                connect(button, &QAbstractButton::toggled, this, &ThemeBinding::refreshPropertyStates);
+                connect(button, &QAbstractButton::pressed, this, &ThemeBinding::refreshPropertyStates);
+                connect(button, &QAbstractButton::released, this, &ThemeBinding::refreshPropertyStates);
+            }
+            m_stateSignalsConnected = true;
+        }
+    }
+    m_observedMeta = meta;
+    m_propertyContext = context;
+    m_catalogRevision = catalog.revision();
+    return true;
+}
+
+void ThemeBinding::refreshPropertyStates() {
+    if (m_applying || !m_widget || !m_propertyBinding || !m_propertyBinding->stateful() || !m_hasAppliedStyle)
+        return;
+    const auto properties = m_propertyBinding;
+    const ResolvedStyleV2 style = m_lastAppliedStyle;
+    SafeFlagGuard applyGuard(this, m_applying);
+    QString error;
+    properties->apply(m_widget, style, &error);
+}
+
+bool ThemeBinding::setPropertyOverride(const QString& name, const QVariant& value, QString* error) {
+    if (m_applying || !m_widget || !refreshPropertyBinding(context(), error) || !m_propertyBinding
+        || !m_propertyBinding->validateValue(name, value, error))
+        return false;
+    m_propertyBinding->release(name);
+    const auto outcome = editExplicitOverrides([&](WidgetStyleData& overrides) {
+        overrides.setProperty(name, value);
+    }, true);
+    return outcome != SyncOutcome::Destroyed && outcome != SyncOutcome::Failed;
+}
+
+void ThemeBinding::clearPropertyOverride(const QString& name) {
+    if (m_propertyBinding)
+        m_propertyBinding->release(name);
+    editExplicitOverrides([&](WidgetStyleData& overrides) { overrides.clearProperty(name); }, true);
+}
+
+bool ThemeBinding::hasManagedProperties() const {
+    return m_propertyBinding && !m_propertyBinding->empty();
 }
 
 QWidget* ThemeBinding::widget() const {
@@ -584,8 +721,10 @@ ThemeBinding::SyncOutcome ThemeBinding::editExplicitShadowOverrides(
 }
 
 void ThemeBinding::resetExplicitOverrides() {
-    if (!hasAnyExplicitOverrides())
+    if (!hasAnyExplicitOverrides() && !hasManagedProperties())
         return;
+    if (m_propertyBinding)
+        m_propertyBinding->resetOverrides();
 
     QPointer<ThemeBinding> selfGuard(this);
     QPointer<QWidget> widgetGuard(m_widget);
@@ -602,7 +741,7 @@ void ThemeBinding::resetExplicitOverrides() {
 }
 
 bool ThemeBinding::hasAnyExplicitOverrides() const {
-    return !m_explicitOverrides.isEmpty() || !m_explicitGlassOverrides.isEmpty()
+    return (m_propertyBinding && m_propertyBinding->hasOverrides()) || !m_explicitOverrides.isEmpty() || !m_explicitGlassOverrides.isEmpty()
         || !m_explicitShadowOverrides.isEmpty();
 }
 
@@ -658,7 +797,8 @@ bool ThemeBinding::isDirty() const {
         return false;
     if (!m_boundManager || &m_boundManager->context() != snapshot.context)
         return true;
-    if (snapshot.context != m_appliedContext)
+    if (snapshot.context != m_appliedContext || m_observedMeta != m_widget->metaObject()
+        || m_catalogRevision != snapshot.context->codecContext().revision())
         return true;
     if (snapshot.rendererRegistryRevision != m_appliedRendererRegistryRevision)
         return true;
@@ -836,6 +976,20 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const ScopeSnapshot snapshot = captureScopeSnapshot();
         rebindManager(snapshot.context);
 
+        QString propertyError;
+        if (!refreshPropertyBinding(snapshot.context, &propertyError)) {
+            if (!selfGuard || !widgetGuard)
+                return SyncOutcome::Destroyed;
+            m_failedForCurrentTarget = true;
+            if (diagnosticOut) {
+                diagnosticOut->widget = m_widget;
+                diagnosticOut->selector = selectorString();
+                diagnosticOut->field = QStringLiteral("properties");
+                diagnosticOut->reason = propertyError;
+            }
+            return SyncOutcome::Failed;
+        }
+        const auto extension = m_propertyBinding;
         const quint64 currentGlobalRev =
             snapshot.context ? snapshot.context->themeManager().revision() : 0;
         const quint64 currentPipelineTopology = m_adapter->pipelineTopologyVersion();
@@ -892,6 +1046,19 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         input.defaultShadow = m_defaults.shadow;
         input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
 
+        QString propertyField;
+        if (extension && !extension->prepare(m_widget, input, &propertyField, &propertyError)) {
+            if (!selfGuard || !widgetGuard)
+                return SyncOutcome::Destroyed;
+            m_failedForCurrentTarget = true;
+            if (diagnosticOut) {
+                diagnosticOut->widget = m_widget;
+                diagnosticOut->selector = selectorString();
+                diagnosticOut->field = propertyField;
+                diagnosticOut->reason = propertyError;
+            }
+            return SyncOutcome::Failed;
+        }
         StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
         if (!selfGuard || !widgetGuard)
             return SyncOutcome::Destroyed;
@@ -954,6 +1121,12 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             {
                 SafeFlagGuard applyGuard(this, m_applying);
                 applyResult = m_adapter->applyResolvedStyle(resolved.style, diff, applyOptions, &applyError);
+                if (extension && selfGuard && widgetGuard
+                    && (applyResult == AdapterApplyResult::Applied || applyResult == AdapterApplyResult::Unchanged)) {
+                    const auto result = extension->apply(m_widget, resolved.style, &applyError);
+                    if (result != AdapterApplyResult::Unchanged)
+                        applyResult = result;
+                }
             }
 
             if (!selfGuard || !widgetGuard || applyResult == AdapterApplyResult::Destroyed)
@@ -1050,12 +1223,21 @@ bool ThemeBinding::eventFilter(QObject* watched, QEvent* event) {
             }
             if (!watchedGuard || !selfGuard)
                 return true;
-        } else if (event->type() == QEvent::Show) {
+        } else if (event->type() == QEvent::Show || event->type() == QEvent::Polish) {
             ensureCurrent(true);
             if (!watchedGuard || !selfGuard)
                 return true;
-            if (hasActiveGlass())
+            if (event->type() == QEvent::Show && hasActiveGlass())
                 scheduleDeferredGlassRefresh();
+        } else if (m_propertyBinding && m_propertyBinding->stateful() && !m_propertyStatePending
+                   && (event->type() == QEvent::Enter || event->type() == QEvent::Leave
+                       || event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut
+                       || event->type() == QEvent::EnabledChange)) {
+            m_propertyStatePending = true;
+            QTimer::singleShot(0, this, [this] {
+                m_propertyStatePending = false;
+                refreshPropertyStates();
+            });
         }
     }
     return QObject::eventFilter(watched, event);

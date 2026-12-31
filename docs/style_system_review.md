@@ -2,6 +2,17 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S09 复审
+
+**已通过自动化与静态验收。** 基线 `99e21e7`。WidgetStyle、CustomWidgetStyle、EffectStyle、CustomEffectStyle 和 AW_STYLE_* 宏共用标准样式存储。ThemeBinding::attach 复用原生绑定，独立控件通过 WidgetPropertyBinding 捕获初始值。ThemeContext 维护独立的属性、控件、特效和渲染器目录。
+
+- **D-090 · 已修复。** ThemeCodecContext 的原生数字编解码先规范化 JSON 数字再按目标类型检查范围，覆盖 Qt 6 整数转换。
+- **D-091 · 已修复。** 恢复目标等于当前值时更新最近一次写入记录。属性回读后检查对象存活。
+- **D-092 · 已修复。** 实例白名单与类型注册分开，缩小属性列表会释放旧托管值。状态字段限定在授权范围内。
+- **D-093 · 已修复。** 复用原生绑定的控件通过 hasManagedProperties 判断重置需求，直接赋值后立即重置也进入恢复路径。Replace 截断前的规则跳过扩展属性预检。
+
+Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 均通过 tstthememanager。customStyleCatalogAndRegistration 覆盖宏调用、白名单、注册冲突、类型校验与上下文隔离。tsteffecttheme 和 tstbuttontheme 均编译通过。待手动验收包括派生控件显示后的属性恢复、第三方控件直连回调及交互状态联动。
+
 ## S08 复审
 
 **已通过自动化与静态验收。** 基线 `2056d1d`。核对 Slider、Slider2、RangeSlider、ProgressBar、ProgressBar2、ScrollBar、OverlayScrollBar、Switch、TagWidget、IconLabel、ClickableIconLabel、MultilineLabel、MarqueeLabel 及 LabelBase。四个旧外观类型改为 Appearance 后缀，迁移使用方与测试，移除 effectbuilders.h。ThemePresets 的 Light 与 Dark 通过具名主题和正负系数独立派生。

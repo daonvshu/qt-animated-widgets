@@ -9,6 +9,7 @@
 #include "animatedwidgets/shadow/shadowsurfacerenderer.h"
 #include "animatedwidgets/sliders/sliderrenderer.h"
 #include "animatedwidgets/style/rendererref.h"
+#include "animatedwidgets/style/themecodeccontext.h"
 #include "animatedwidgets/switches/switchrenderer.h"
 
 #include <QHash>
@@ -18,6 +19,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <type_traits>
 
 namespace animatedwidgets {
 
@@ -50,6 +52,44 @@ public:
 
     using ScrollBarRendererPtr = QSharedPointer<const ScrollBarRenderer>;
     using ScrollBarRendererFactory = std::function<ScrollBarRendererPtr(const QVariantMap& properties)>;
+
+    explicit RendererRegistry(ThemeCodecContext* catalog = nullptr);
+
+    template <typename T>
+    bool registerRenderer(const QString& id, QString* error = nullptr) {
+        const auto factory = [](const QVariantMap& properties) {
+            if constexpr (std::is_constructible_v<T, const QVariantMap&>)
+                return QSharedPointer<T>::create(properties);
+            else
+                return QSharedPointer<T>::create();
+        };
+        if constexpr (std::is_base_of_v<ButtonRenderer, T>)
+            return install(m_buttonFactories, QStringLiteral("Button"), id, ButtonRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<ShadowSurfaceRenderer, T>)
+            return install(m_shadowSurfaceFactories, QStringLiteral("ShadowSurface"), id, ShadowSurfaceRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<InputRenderer, T>)
+            return install(m_inputFactories, QStringLiteral("Input"), id, InputRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<ComboBoxRenderer, T>)
+            return install(m_comboBoxFactories, QStringLiteral("ComboBox"), id, ComboBoxRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<TagRenderer, T>)
+            return install(m_tagFactories, QStringLiteral("Tag"), id, TagRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<SwitchRenderer, T>)
+            return install(m_switchFactories, QStringLiteral("Switch"), id, SwitchRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<ProgressBarRenderer, T>)
+            return install(m_progressBarFactories, QStringLiteral("ProgressBar"), id, ProgressBarRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<SliderRenderer, T>)
+            return install(m_sliderFactories, QStringLiteral("Slider"), id, SliderRendererFactory(factory), std::type_index(typeid(T)), error);
+        else if constexpr (std::is_base_of_v<ScrollBarRenderer, T>)
+            return install(m_scrollBarFactories, QStringLiteral("ScrollBar"), id, ScrollBarRendererFactory(factory), std::type_index(typeid(T)), error);
+        else {
+            if (error)
+                *error = QStringLiteral("Unsupported renderer interface");
+            return false;
+        }
+    }
+
+    bool unregisterRenderer(const QString& id);
+    QString rendererId(std::type_index type) const;
 
     bool registerButtonRenderer(const QString& rendererId, ButtonRendererFactory factory);
     bool unregisterButtonRenderer(const QString& rendererId);
@@ -118,6 +158,30 @@ public:
     void clear();
 
 private:
+    ThemeCodecContext& catalog();
+    RendererRef resolve(const RendererRef& ref) const;
+
+    template <typename Factory>
+    bool install(QHash<QString, Factory>& factories, const QString& family, const QString& id, Factory factory,
+                 std::optional<std::type_index> type = std::nullopt, QString* error = nullptr) {
+        if (!factory || !catalog().registerRenderer(id, family, type, error))
+            return false;
+        factories.insert(id, std::move(factory));
+        ++m_revision;
+        return true;
+    }
+
+    template <typename Factory>
+    bool remove(QHash<QString, Factory>& factories, const QString& id) {
+        if (!factories.remove(id))
+            return false;
+        catalog().unregisterRenderer(id);
+        ++m_revision;
+        return true;
+    }
+
+    ThemeCodecContext m_localCatalog;
+    ThemeCodecContext* m_catalog = nullptr;
     QHash<QString, ButtonRendererFactory> m_buttonFactories;
     QHash<QString, ShadowSurfaceRendererFactory> m_shadowSurfaceFactories;
     QHash<QString, InputRendererFactory> m_inputFactories;
