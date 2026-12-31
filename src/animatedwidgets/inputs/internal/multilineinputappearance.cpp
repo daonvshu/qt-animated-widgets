@@ -284,10 +284,26 @@ void MultilineInputAppearance::applyTransitionsConfig(int duration, QEasingCurve
     }
 }
 
+void MultilineInputAppearance::setContentPaddingChangedCallback(std::function<void(int)> callback) {
+    m_onContentPaddingChanged = std::move(callback);
+}
+
+void MultilineInputAppearance::notifyContentPaddingChanged(const QPointer<QAbstractScrollArea>& ownerGuard,
+                                                           quint64 paddingEpoch,
+                                                           int padding) {
+    if (!ownerGuard || !m_onContentPaddingChanged)
+        return;
+    if (m_contentPaddingEpoch != paddingEpoch || m_contentPadding != padding)
+        return;
+    const auto callback = m_onContentPaddingChanged;
+    callback(padding);
+}
+
 void MultilineInputAppearance::syncScalarPropertiesFromStyle(const ResolvedStyleV2& style,
                                                              bool& geometryChanged,
                                                              bool& scrollBarLayoutChanged,
-                                                             bool& visualChanged) {
+                                                             bool& visualChanged,
+                                                             bool& paddingChanged) {
     const int nextDuration = qMax(0, style.animationDuration(m_defaults.animationDuration));
     const QEasingCurve::Type nextCurve = style.easingCurve(m_defaults.easingCurve);
     applyTransitionsConfig(nextDuration, nextCurve);
@@ -311,6 +327,8 @@ void MultilineInputAppearance::syncScalarPropertiesFromStyle(const ResolvedStyle
     const int nextPadding = qMax(0, style.contentPadding(m_defaults.contentPadding));
     if (m_contentPadding != nextPadding) {
         m_contentPadding = nextPadding;
+        ++m_contentPaddingEpoch;
+        paddingChanged = true;
         geometryChanged = true;
         visualChanged = true;
     }
@@ -327,7 +345,10 @@ void MultilineInputAppearance::recomputeLocalResolvedStyle(bool immediate) {
     bool geometryChanged = false;
     bool scrollBarLayoutChanged = false;
     bool visualChanged = false;
-    syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, scrollBarLayoutChanged, visualChanged);
+    bool paddingChanged = false;
+    syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, scrollBarLayoutChanged, visualChanged, paddingChanged);
+    const quint64 paddingEpoch = m_contentPaddingEpoch;
+    const int notifiedPadding = m_contentPadding;
 
     const bool immediateRefresh = immediate || !m_owner->isVisible() || m_animationDuration == 0;
     if (geometryChanged) {
@@ -344,6 +365,8 @@ void MultilineInputAppearance::recomputeLocalResolvedStyle(bool immediate) {
     if (visualChanged || geometryChanged)
         updateVisuals();
     refreshInputState(immediateRefresh);
+    if (paddingChanged)
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, notifiedPadding);
 }
 
 AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedStyleV2& target,
@@ -395,6 +418,9 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
 
     QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     ThemeApplyChanges changes;
+    bool paddingChanged = false;
+    quint64 paddingEpoch = m_contentPaddingEpoch;
+    int notifiedPadding = m_contentPadding;
     const bool firstApply = !m_hasResolvedStyle;
     const ResolvedStyleV2 previousStyle = m_resolvedStyle;
     m_resolvedStyle = applyCtx.target;
@@ -420,7 +446,10 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
             syncScalarPropertiesFromStyle(
-                applyCtx.target, changes.geometryChanged, changes.scrollBarLayoutChanged, changes.visualChanged);
+                applyCtx.target, changes.geometryChanged, changes.scrollBarLayoutChanged,
+                changes.visualChanged, paddingChanged);
+            paddingEpoch = m_contentPaddingEpoch;
+            notifiedPadding = m_contentPadding;
         }
 
         if (applyCtx.forceFullSync() || firstApply
@@ -480,6 +509,11 @@ AdapterApplyResult MultilineInputAppearance::applyResolvedStyle(const ResolvedSt
     }
     if (glassChanged) {
         onThemeGlassChanged();
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+    }
+    if (paddingChanged) {
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, notifiedPadding);
         if (!ownerGuard)
             return AdapterApplyResult::Destroyed;
     }
@@ -1267,6 +1301,7 @@ void MultilineInputAppearance::setContentPadding(int padding) {
     }
     const bool changed = m_contentPadding != clamped;
     m_contentPadding = clamped;
+    const quint64 paddingEpoch = changed ? ++m_contentPaddingEpoch : m_contentPaddingEpoch;
     QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     if (changed) {
         updateContentMargins();
@@ -1276,6 +1311,8 @@ void MultilineInputAppearance::setContentPadding(int padding) {
     }
     if (ownerGuard)
         recomputeLocalResolvedStyle(false);
+    if (changed)
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, clamped);
 }
 
 int MultilineInputAppearance::animationDuration() const {

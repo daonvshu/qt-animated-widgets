@@ -162,5 +162,6 @@ QString StylePropertyNames::stepButtonDisabledColor() { return QStringLiteral("s
 QString StylePropertyNames::stepButtonHoverBackground() { return QStringLiteral("stepButtonHoverBackground"); }
 QString StylePropertyNames::stepButtonPressedBackground() { return QStringLiteral("stepButtonPressedBackground"); }
 QString StylePropertyNames::stepButtonDisabledBackground() { return QStringLiteral("stepButtonDisabledBackground"); }
+QString StylePropertyNames::dividerColor() { return QStringLiteral("dividerColor"); }
 
 } // namespace animatedwidgets

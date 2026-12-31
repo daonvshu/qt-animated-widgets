@@ -1054,4 +1054,460 @@ public:
     static QString staticWidgetType();
 };
 
+class CompositeInputStateProxy : public StateStyleProxy<CompositeInputStateProxy, WidgetStyleData> {
+public:
+    using Base = StateStyleProxy<CompositeInputStateProxy, WidgetStyleData>;
+
+    CompositeInputStateProxy(WidgetStyleData& storage, StateSet states);
+
+    CompositeInputStateProxy(const CompositeInputStateProxy&) = delete;
+    CompositeInputStateProxy(CompositeInputStateProxy&&) = delete;
+    CompositeInputStateProxy& operator=(const CompositeInputStateProxy&) = delete;
+    CompositeInputStateProxy& operator=(CompositeInputStateProxy&&) = delete;
+
+    CompositeInputStateProxy hover() const;
+    CompositeInputStateProxy focus() const;
+    CompositeInputStateProxy readOnly() const;
+    CompositeInputStateProxy error() const;
+    CompositeInputStateProxy disabled() const;
+
+    CompositeInputStateProxy& setBackgroundColor(const QColor& color) &;
+    CompositeInputStateProxy setBackgroundColor(const QColor& color) &&;
+    CompositeInputStateProxy& setBackgroundColor(const SurfaceFill& fill) &;
+    CompositeInputStateProxy setBackgroundColor(const SurfaceFill& fill) &&;
+    CompositeInputStateProxy& setBackgroundColor(InheritTag) &;
+    CompositeInputStateProxy setBackgroundColor(InheritTag) &&;
+
+    CompositeInputStateProxy& setBorderColor(const QColor& color) &;
+    CompositeInputStateProxy setBorderColor(const QColor& color) &&;
+    CompositeInputStateProxy& setBorderColor(InheritTag) &;
+    CompositeInputStateProxy setBorderColor(InheritTag) &&;
+
+    CompositeInputStateProxy& setBorderWidth(qreal width) &;
+    CompositeInputStateProxy setBorderWidth(qreal width) &&;
+    CompositeInputStateProxy& setBorderWidth(InheritTag) &;
+    CompositeInputStateProxy setBorderWidth(InheritTag) &&;
+
+    CompositeInputStateProxy& setDividerColor(const QColor& color) &;
+    CompositeInputStateProxy setDividerColor(const QColor& color) &&;
+    CompositeInputStateProxy& setDividerColor(InheritTag) &;
+    CompositeInputStateProxy setDividerColor(InheritTag) &&;
+};
+
+template <typename Derived>
+class CompositeInputStyleBase : public WidgetStyleTag {
+public:
+    StyleTargetKey target() const {
+        return m_data.target();
+    }
+
+    QString widgetType() const {
+        return m_data.target().widgetType;
+    }
+
+    QString role() const {
+        return m_data.target().role;
+    }
+
+    const WidgetStyleData& styleData() const {
+        return m_data;
+    }
+
+    CompositeInputStateProxy hover() & {
+        return CompositeInputStateProxy(m_data, StateSet(StyleState::Hover));
+    }
+
+    CompositeInputStateProxy hover() && = delete;
+
+    CompositeInputStateProxy focus() & {
+        return CompositeInputStateProxy(m_data, StateSet(StyleState::Focus));
+    }
+
+    CompositeInputStateProxy focus() && = delete;
+
+    CompositeInputStateProxy readOnly() & {
+        return CompositeInputStateProxy(m_data, StateSet(StyleState::ReadOnly));
+    }
+
+    CompositeInputStateProxy readOnly() && = delete;
+
+    CompositeInputStateProxy error() & {
+        return CompositeInputStateProxy(m_data, StateSet(StyleState::Error));
+    }
+
+    CompositeInputStateProxy error() && = delete;
+
+    CompositeInputStateProxy disabled() & {
+        return CompositeInputStateProxy(m_data, StateSet(StyleState::Disabled));
+    }
+
+    CompositeInputStateProxy disabled() && = delete;
+
+    Derived& setBackgroundColor(const QColor& color) & {
+        m_data.setProperty(StylePropertyNames::backgroundColor(), WidgetStyleData::encodeFillColor(color));
+        return self();
+    }
+
+    Derived&& setBackgroundColor(const QColor& color) && {
+        setBackgroundColor(color);
+        return std::move(self());
+    }
+
+    Derived& setBackgroundColor(const SurfaceFill& fill) & {
+        m_data.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+        return self();
+    }
+
+    Derived&& setBackgroundColor(const SurfaceFill& fill) && {
+        setBackgroundColor(fill);
+        return std::move(self());
+    }
+
+    Derived& setBackgroundColor(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::backgroundColor());
+        return self();
+    }
+
+    Derived&& setBackgroundColor(InheritTag) && {
+        setBackgroundColor(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setBorderColor(const QColor& color) & {
+        m_data.setProperty(StylePropertyNames::borderColor(), color);
+        return self();
+    }
+
+    Derived&& setBorderColor(const QColor& color) && {
+        setBorderColor(color);
+        return std::move(self());
+    }
+
+    Derived& setBorderColor(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::borderColor());
+        return self();
+    }
+
+    Derived&& setBorderColor(InheritTag) && {
+        setBorderColor(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setBorderWidth(qreal width) & {
+        m_data.setProperty(StylePropertyNames::borderWidth(), width);
+        return self();
+    }
+
+    Derived&& setBorderWidth(qreal width) && {
+        setBorderWidth(width);
+        return std::move(self());
+    }
+
+    Derived& setBorderWidth(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::borderWidth());
+        return self();
+    }
+
+    Derived&& setBorderWidth(InheritTag) && {
+        setBorderWidth(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setDividerColor(const QColor& color) & {
+        m_data.setProperty(StylePropertyNames::dividerColor(), color);
+        return self();
+    }
+
+    Derived&& setDividerColor(const QColor& color) && {
+        setDividerColor(color);
+        return std::move(self());
+    }
+
+    Derived& setDividerColor(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::dividerColor());
+        return self();
+    }
+
+    Derived&& setDividerColor(InheritTag) && {
+        setDividerColor(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setCornerRadius(int radius) & {
+        m_data.setProperty(StylePropertyNames::cornerRadius(), radius);
+        return self();
+    }
+
+    Derived&& setCornerRadius(int radius) && {
+        setCornerRadius(radius);
+        return std::move(self());
+    }
+
+    Derived& setCornerRadius(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::cornerRadius());
+        return self();
+    }
+
+    Derived&& setCornerRadius(InheritTag) && {
+        setCornerRadius(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setAnimationDuration(int milliseconds) & {
+        m_data.setProperty(StylePropertyNames::animationDuration(), milliseconds);
+        return self();
+    }
+
+    Derived&& setAnimationDuration(int milliseconds) && {
+        setAnimationDuration(milliseconds);
+        return std::move(self());
+    }
+
+    Derived& setAnimationDuration(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::animationDuration());
+        return self();
+    }
+
+    Derived&& setAnimationDuration(InheritTag) && {
+        setAnimationDuration(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setEasingCurve(QEasingCurve::Type curve) & {
+        m_data.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(curve));
+        return self();
+    }
+
+    Derived&& setEasingCurve(QEasingCurve::Type curve) && {
+        setEasingCurve(curve);
+        return std::move(self());
+    }
+
+    Derived& setEasingCurve(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::easingCurve());
+        return self();
+    }
+
+    Derived&& setEasingCurve(InheritTag) && {
+        setEasingCurve(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setHoverIntensity(qreal intensity) & {
+        m_data.setProperty(StylePropertyNames::hoverIntensity(), intensity);
+        return self();
+    }
+
+    Derived&& setHoverIntensity(qreal intensity) && {
+        setHoverIntensity(intensity);
+        return std::move(self());
+    }
+
+    Derived& setHoverIntensity(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::hoverIntensity());
+        return self();
+    }
+
+    Derived&& setHoverIntensity(InheritTag) && {
+        setHoverIntensity(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setDisabledOpacity(qreal opacity) & {
+        m_data.setProperty(StylePropertyNames::disabledOpacity(), opacity);
+        return self();
+    }
+
+    Derived&& setDisabledOpacity(qreal opacity) && {
+        setDisabledOpacity(opacity);
+        return std::move(self());
+    }
+
+    Derived& setDisabledOpacity(InheritTag) & {
+        m_data.clearProperty(StylePropertyNames::disabledOpacity());
+        return self();
+    }
+
+    Derived&& setDisabledOpacity(InheritTag) && {
+        setDisabledOpacity(Inherit);
+        return std::move(self());
+    }
+
+    Derived& setRenderer(const QString& rendererId, const QVariantMap& properties = {}) & {
+        m_data.setRenderer(RendererRef::byId(rendererId, properties));
+        return self();
+    }
+
+    Derived&& setRenderer(const QString& rendererId, const QVariantMap& properties = {}) && {
+        setRenderer(rendererId, properties);
+        return std::move(self());
+    }
+
+    template <typename RendererT>
+    Derived& setRenderer(const QVariantMap& properties = {}) & {
+        m_data.setRenderer(RendererRef::byType<RendererT>(properties));
+        return self();
+    }
+
+    template <typename RendererT>
+    Derived&& setRenderer(const QVariantMap& properties = {}) && {
+        setRenderer<RendererT>(properties);
+        return std::move(self());
+    }
+
+    Derived& setRenderer(const RendererRef& renderer) & {
+        m_data.setRenderer(renderer);
+        return self();
+    }
+
+    Derived&& setRenderer(const RendererRef& renderer) && {
+        setRenderer(renderer);
+        return std::move(self());
+    }
+
+    Derived& setRenderer(InheritTag) & {
+        m_data.clearRenderer();
+        return self();
+    }
+
+    Derived&& setRenderer(InheritTag) && {
+        setRenderer(Inherit);
+        return std::move(self());
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived& add(const EffectT& effect) & {
+        m_data.setEffect(effect.styleData());
+        return self();
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived&& add(const EffectT& effect) && {
+        add(effect);
+        return std::move(self());
+    }
+
+    Derived& addEffect(const EffectStyleData& effect) & {
+        m_data.setEffect(effect);
+        return self();
+    }
+
+    Derived&& addEffect(const EffectStyleData& effect) && {
+        addEffect(effect);
+        return std::move(self());
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived& disable() & {
+        m_data.disableEffect(EffectT::staticEffectId());
+        return self();
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived&& disable() && {
+        disable<EffectT>();
+        return std::move(self());
+    }
+
+    Derived& disableEffect(const QString& effectId) & {
+        m_data.disableEffect(effectId);
+        return self();
+    }
+
+    Derived&& disableEffect(const QString& effectId) && {
+        disableEffect(effectId);
+        return std::move(self());
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived& remove() & {
+        m_data.removeEffect(EffectT::staticEffectId());
+        return self();
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    Derived&& remove() && {
+        remove<EffectT>();
+        return std::move(self());
+    }
+
+    Derived& removeEffect(const QString& effectId) & {
+        m_data.removeEffect(effectId);
+        return self();
+    }
+
+    Derived&& removeEffect(const QString& effectId) && {
+        removeEffect(effectId);
+        return std::move(self());
+    }
+
+    template <typename EffectT, std::enable_if_t<std::is_base_of_v<EffectStyleTag, EffectT>, int> = 0>
+    bool contains() const {
+        return m_data.containsEffect(EffectT::staticEffectId());
+    }
+
+    bool containsEffect(const QString& effectId) const {
+        return m_data.containsEffect(effectId);
+    }
+
+    bool operator==(const Derived& other) const {
+        return m_data == other.m_data;
+    }
+
+    bool operator!=(const Derived& other) const {
+        return m_data != other.m_data;
+    }
+
+protected:
+    CompositeInputStyleBase(const QString& widgetType, const QString& role = {})
+        : m_data(StyleTargetKey::make(widgetType, role))
+    {
+    }
+
+    Derived& self() {
+        return static_cast<Derived&>(*this);
+    }
+
+    const Derived& self() const {
+        return static_cast<const Derived&>(*this);
+    }
+
+    WidgetStyleData& storage() {
+        return m_data;
+    }
+
+private:
+    WidgetStyleData m_data;
+};
+
+class CompositeInputStyle : public CompositeInputStyleBase<CompositeInputStyle> {
+public:
+    explicit CompositeInputStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class CompositeLineEditStyle : public CompositeInputStyleBase<CompositeLineEditStyle> {
+public:
+    explicit CompositeLineEditStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class CompositePlainTextEditStyle : public CompositeInputStyleBase<CompositePlainTextEditStyle> {
+public:
+    explicit CompositePlainTextEditStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class CompositeSpinBoxStyle : public CompositeInputStyleBase<CompositeSpinBoxStyle> {
+public:
+    explicit CompositeSpinBoxStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
+class CompositeDoubleSpinBoxStyle : public CompositeInputStyleBase<CompositeDoubleSpinBoxStyle> {
+public:
+    explicit CompositeDoubleSpinBoxStyle(const QString& role = {});
+    static QString staticWidgetType();
+};
+
 } // namespace animatedwidgets

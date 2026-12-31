@@ -115,6 +115,7 @@ struct ResolvedStyleV2 {
 
     SurfaceFill backgroundFill(StateSet stateSet = {}) const;
     QColor borderColor(StateSet stateSet = {}) const;
+    QColor dividerColor(StateSet stateSet = {}) const;
     QColor textColor(StateSet stateSet = {}) const;
     qreal borderWidth(StateSet stateSet = {}, qreal fallback = 1.0) const;
     int cornerRadius(int fallback = 6) const;

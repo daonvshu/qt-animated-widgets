@@ -32,6 +32,7 @@ TextBrowser::TextBrowser(QWidget* parent)
     }))
 {
     document()->setDocumentMargin(0);
+    d->m_appearance.setContentPaddingChangedCallback([this](int padding) { emit contentPaddingChanged(padding); });
     d->m_appearance.initialize();
     SmoothScrolling::install(this);
 }

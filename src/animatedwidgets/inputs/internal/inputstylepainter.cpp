@@ -36,6 +36,45 @@ QMargins InputStylePainter::roundedInsets(const QMarginsF& insets) {
                     qCeil(qMax(0.0, insets.right())), qCeil(qMax(0.0, insets.bottom())));
 }
 
+std::optional<QLineF> InputStylePainter::compositeDividerLine(CompositeDividerSlot slot,
+                                                              const CompositeDividerRects& rects) {
+    switch (slot) {
+        case CompositeDividerSlot::Leading:
+        case CompositeDividerSlot::Trailing: {
+            if (rects.middleHostRect.height() <= 0.0)
+                return std::nullopt;
+            qreal x = 0.0;
+            if (rects.spacerVisible && rects.spacerRect.width() > 0.0) {
+                x = rects.spacerRect.left() + rects.spacerRect.width() / 2.0;
+            } else {
+                if (rects.slotHostRect.isEmpty() || rects.editorHostRect.isEmpty())
+                    return std::nullopt;
+                const bool slotOnLeft = (slot == CompositeDividerSlot::Leading) ? rects.leftToRight : !rects.leftToRight;
+                x = slotOnLeft
+                    ? (rects.slotHostRect.right() + rects.editorHostRect.left()) / 2.0
+                    : (rects.editorHostRect.right() + rects.slotHostRect.left()) / 2.0;
+            }
+            return QLineF(x, rects.middleHostRect.top(), x, rects.middleHostRect.bottom());
+        }
+        case CompositeDividerSlot::Top:
+        case CompositeDividerSlot::Bottom: {
+            if (rects.spacerVisible && rects.spacerRect.height() > 0.0) {
+                if (rects.spacerRect.width() <= 0.0)
+                    return std::nullopt;
+                const qreal y = rects.spacerRect.top() + rects.spacerRect.height() / 2.0;
+                return QLineF(rects.spacerRect.left(), y, rects.spacerRect.right(), y);
+            }
+            if (rects.slotHostRect.isEmpty() || rects.middleHostRect.isEmpty())
+                return std::nullopt;
+            const qreal y = (slot == CompositeDividerSlot::Top)
+                ? (rects.slotHostRect.bottom() + rects.middleHostRect.top()) / 2.0
+                : (rects.middleHostRect.bottom() + rects.slotHostRect.top()) / 2.0;
+            return QLineF(rects.middleHostRect.left(), y, rects.middleHostRect.right(), y);
+        }
+    }
+    return std::nullopt;
+}
+
 InputGeometry InputStylePainter::layout(const QPainter& painter, const InputPaintOption& option) {
     const qreal width = (option.surface.drawBorder && option.borderVisible) ? qMax(0.0, qreal(option.borderWidth)) : 0.0;
     const auto border = PaintUtils::borderStroke(painter, option.rect, option.surface.border, width);
@@ -44,8 +83,11 @@ InputGeometry InputStylePainter::layout(const QPainter& painter, const InputPain
     geometry.surface = SurfaceGeometry::fromRect(option.rect, option.cornerRadius, false, width, border.rect);
     geometry.borderPen = border.pen;
     geometry.borderPath = geometry.surface.fillClipPath();
-    if (width > 0.0 && option.surface.border.isValid() && option.surface.border.alpha() > 0)
-        geometry.dividerPen = QPen(option.surface.border, width);
+    const QColor dividerColor = option.surface.divider.isValid() ? option.surface.divider : option.surface.border;
+    if (width > 0.0 && dividerColor.isValid() && dividerColor.alpha() > 0)
+        geometry.dividerPen = QPen(dividerColor, width);
+    else
+        geometry.dividerPen = Qt::NoPen;
     return geometry;
 }
 

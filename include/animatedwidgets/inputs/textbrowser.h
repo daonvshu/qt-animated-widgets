@@ -39,7 +39,7 @@ class TextBrowser : public QTextBrowser {
     Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
-    Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
+    Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding NOTIFY contentPaddingChanged)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
     Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
 
@@ -196,6 +196,7 @@ public:
 
 signals:
     void hasErrorChanged(bool error);
+    void contentPaddingChanged(int padding);
 
 protected:
     bool event(QEvent* event) override;

@@ -2,62 +2,84 @@
 
 #include "animatedwidgets/inputs/iconlineedit.h"
 
+#include <QPointer>
+
 namespace animatedwidgets {
 
 struct CompositeLineEdit::Private {
-    IconLineEdit* m_editor = nullptr;
+    QPointer<IconLineEdit> m_editor;
 };
 
 CompositeLineEdit::CompositeLineEdit(QWidget* parent)
-    : CompositeInputBase(parent)
+    : CompositeInputBase(InitMode::DeferredBinding, parent)
     , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setHorizontalFrameInset(1);
-    d->m_editor = new IconLineEdit(this);
-    d->m_editor->setBorderVisible(false);
-    d->m_editor->setBackgroundNormal(Qt::transparent);
-    d->m_editor->setBackgroundHover(Qt::transparent);
-    d->m_editor->setBackgroundFocus(Qt::transparent);
-    d->m_editor->setBackgroundError(Qt::transparent);
-    d->m_editor->setBackgroundDisabled(Qt::transparent);
-    d->m_editor->setAnimationDuration(0);
-    setEditorWidget(d->m_editor);
-    setContentPadding(d->m_editor->contentPadding());
 
-    connect(d->m_editor, &QLineEdit::textChanged, this, &CompositeLineEdit::textChanged);
-    connect(d->m_editor, &LineEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
-    connect(this, &CompositeInputBase::hasErrorChanged, d->m_editor, &LineEdit::setHasError);
+    auto* editor = new IconLineEdit(this);
+    d->m_editor = editor;
+    editor->setBorderVisible(false);
+
+    const QPointer<IconLineEdit> editorGuard(editor);
+    const QPointer<CompositeLineEdit> selfGuard(this);
+    ManagedEditorHooks hooks;
+    hooks.readOnlyProvider = [editorGuard] { return editorGuard && editorGuard->isReadOnly(); };
+    hooks.contextSync = [editorGuard](ThemeContext* context) {
+        if (editorGuard)
+            editorGuard->setThemeContext(context);
+    };
+    hooks.paddingSync = [selfGuard, editorGuard] {
+        if (!selfGuard || !editorGuard)
+            return;
+        const int inset = editorGuard->contentPadding();
+        selfGuard->setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
+    };
+
+    configureManagedEditor(editor, std::move(hooks));
+    const int inset = editor->contentPadding();
+    setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
+    initializeThemeBinding(QStringList{QStringLiteral("CompositeLineEdit"), QStringLiteral("CompositeInput")});
+
+    connect(editor, &QLineEdit::textChanged, this, &CompositeLineEdit::textChanged);
+    connect(editor, &LineEdit::hasErrorChanged, this, &CompositeInputBase::setHasError);
+    connect(editor, &LineEdit::contentPaddingChanged, this, [this](int padding) {
+        setSlotMargins(QMargins(padding, 0, padding, 0), QMargins(padding, 0, padding, 0));
+    });
+    connect(this, &CompositeInputBase::hasErrorChanged, editor, &LineEdit::setHasError);
 }
 
 CompositeLineEdit::~CompositeLineEdit() = default;
 
 IconLineEdit* CompositeLineEdit::editor() const {
-    return d->m_editor;
+    return d->m_editor.data();
 }
 
 QString CompositeLineEdit::text() const {
-    return d->m_editor->text();
+    return d->m_editor ? d->m_editor->text() : QString();
 }
 
 void CompositeLineEdit::setText(const QString& text) {
-    d->m_editor->setText(text);
+    if (d->m_editor)
+        d->m_editor->setText(text);
 }
 
 QString CompositeLineEdit::placeholderText() const {
-    return d->m_editor->placeholderText();
+    return d->m_editor ? d->m_editor->placeholderText() : QString();
 }
 
 void CompositeLineEdit::setPlaceholderText(const QString& text) {
-    d->m_editor->setPlaceholderText(text);
+    if (d->m_editor)
+        d->m_editor->setPlaceholderText(text);
 }
 
 bool CompositeLineEdit::isReadOnly() const {
-    return d->m_editor->isReadOnly();
+    return d->m_editor ? d->m_editor->isReadOnly() : false;
 }
 
 void CompositeLineEdit::setReadOnly(bool readOnly) {
-    d->m_editor->setReadOnly(readOnly);
+    if (d->m_editor)
+        d->m_editor->setReadOnly(readOnly);
 }
 
 QString CompositeLineEdit::background() const {
@@ -77,102 +99,118 @@ void CompositeLineEdit::setBackground(const SurfaceFill& fill) {
 }
 
 int CompositeLineEdit::contentPadding() const {
-    return d->m_editor->contentPadding();
+    return d->m_editor ? d->m_editor->contentPadding() : 0;
 }
 
 void CompositeLineEdit::setContentPadding(int padding) {
+    if (!d->m_editor)
+        return;
+    QPointer<CompositeLineEdit> selfGuard(this);
     d->m_editor->setContentPadding(padding);
+    if (!selfGuard || !d->m_editor)
+        return;
     const int inset = d->m_editor->contentPadding();
     setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
     updateGeometry();
 }
 
 bool CompositeLineEdit::iconHint() const {
-    return d->m_editor->iconHint();
+    return d->m_editor ? d->m_editor->iconHint() : false;
 }
 
 void CompositeLineEdit::setIconHint(bool enabled) {
-    d->m_editor->setIconHint(enabled);
+    if (d->m_editor)
+        d->m_editor->setIconHint(enabled);
 }
 
 bool CompositeLineEdit::leadingIconHint() const {
-    return d->m_editor->leadingIconHint();
+    return d->m_editor ? d->m_editor->leadingIconHint() : false;
 }
 
 void CompositeLineEdit::setLeadingIconHint(bool enabled) {
-    d->m_editor->setLeadingIconHint(enabled);
+    if (d->m_editor)
+        d->m_editor->setLeadingIconHint(enabled);
 }
 
 bool CompositeLineEdit::trailingIconHint() const {
-    return d->m_editor->trailingIconHint();
+    return d->m_editor ? d->m_editor->trailingIconHint() : false;
 }
 
 void CompositeLineEdit::setTrailingIconHint(bool enabled) {
-    d->m_editor->setTrailingIconHint(enabled);
+    if (d->m_editor)
+        d->m_editor->setTrailingIconHint(enabled);
 }
 
 bool CompositeLineEdit::leadingIconVisible() const {
-    return d->m_editor->leadingIconVisible();
+    return d->m_editor ? d->m_editor->leadingIconVisible() : false;
 }
 
 void CompositeLineEdit::setLeadingIconVisible(bool visible) {
-    d->m_editor->setLeadingIconVisible(visible);
+    if (d->m_editor)
+        d->m_editor->setLeadingIconVisible(visible);
 }
 
 double CompositeLineEdit::leadingIconRotation() const {
-    return d->m_editor->leadingIconRotation();
+    return d->m_editor ? d->m_editor->leadingIconRotation() : 0.0;
 }
 
 void CompositeLineEdit::setLeadingIconRotation(double degrees) {
-    d->m_editor->setLeadingIconRotation(degrees);
+    if (d->m_editor)
+        d->m_editor->setLeadingIconRotation(degrees);
 }
 
 double CompositeLineEdit::leadingIconRotationSpeed() const {
-    return d->m_editor->leadingIconRotationSpeed();
+    return d->m_editor ? d->m_editor->leadingIconRotationSpeed() : 0.0;
 }
 
 void CompositeLineEdit::setLeadingIconRotationSpeed(double revolutionsPerSecond) {
-    d->m_editor->setLeadingIconRotationSpeed(revolutionsPerSecond);
+    if (d->m_editor)
+        d->m_editor->setLeadingIconRotationSpeed(revolutionsPerSecond);
 }
 
 bool CompositeLineEdit::leadingIconRotating() const {
-    return d->m_editor->leadingIconRotating();
+    return d->m_editor ? d->m_editor->leadingIconRotating() : false;
 }
 
 void CompositeLineEdit::setLeadingIconRotating(bool rotating) {
-    d->m_editor->setLeadingIconRotating(rotating);
+    if (d->m_editor)
+        d->m_editor->setLeadingIconRotating(rotating);
 }
 
 bool CompositeLineEdit::trailingIconVisible() const {
-    return d->m_editor->trailingIconVisible();
+    return d->m_editor ? d->m_editor->trailingIconVisible() : false;
 }
 
 void CompositeLineEdit::setTrailingIconVisible(bool visible) {
-    d->m_editor->setTrailingIconVisible(visible);
+    if (d->m_editor)
+        d->m_editor->setTrailingIconVisible(visible);
 }
 
 double CompositeLineEdit::trailingIconRotation() const {
-    return d->m_editor->trailingIconRotation();
+    return d->m_editor ? d->m_editor->trailingIconRotation() : 0.0;
 }
 
 void CompositeLineEdit::setTrailingIconRotation(double degrees) {
-    d->m_editor->setTrailingIconRotation(degrees);
+    if (d->m_editor)
+        d->m_editor->setTrailingIconRotation(degrees);
 }
 
 double CompositeLineEdit::trailingIconRotationSpeed() const {
-    return d->m_editor->trailingIconRotationSpeed();
+    return d->m_editor ? d->m_editor->trailingIconRotationSpeed() : 0.0;
 }
 
 void CompositeLineEdit::setTrailingIconRotationSpeed(double revolutionsPerSecond) {
-    d->m_editor->setTrailingIconRotationSpeed(revolutionsPerSecond);
+    if (d->m_editor)
+        d->m_editor->setTrailingIconRotationSpeed(revolutionsPerSecond);
 }
 
 bool CompositeLineEdit::trailingIconRotating() const {
-    return d->m_editor->trailingIconRotating();
+    return d->m_editor ? d->m_editor->trailingIconRotating() : false;
 }
 
 void CompositeLineEdit::setTrailingIconRotating(bool rotating) {
-    d->m_editor->setTrailingIconRotating(rotating);
+    if (d->m_editor)
+        d->m_editor->setTrailingIconRotating(rotating);
 }
 
 } // namespace animatedwidgets

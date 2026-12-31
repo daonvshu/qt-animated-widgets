@@ -201,6 +201,7 @@ public:
     static QString stepButtonHoverBackground();
     static QString stepButtonPressedBackground();
     static QString stepButtonDisabledBackground();
+    static QString dividerColor();
 };
 
 // Tag bases used to disambiguate widget styles from effect styles in container APIs.

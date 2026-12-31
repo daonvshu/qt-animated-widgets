@@ -7,6 +7,7 @@
 #include "animatedwidgets/comboboxes/treecombobox.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
+#include "animatedwidgets/inputs/compositeplaintextedit.h"
 #include "animatedwidgets/inputs/compositespinbox.h"
 #include "animatedwidgets/inputs/doublespinbox.h"
 #include "animatedwidgets/inputs/internal/inputstylepainter.h"
@@ -47,6 +48,7 @@ private slots:
     void rotationPreservesFractionalCenter();
     void rotationSpeedRejectsInvalidValues();
     void inputFloatBorderWidthGeometryPreservation();
+    void compositeDividerGeometryAndEditorPaddingNotify();
 };
 
 void IconPropertiesTest::discoverableProperties() {
@@ -202,15 +204,22 @@ void IconPropertiesTest::inputFloatBorderWidthGeometryPreservation() {
                                     &TextEdit::staticMetaObject,
                                     &TextBrowser::staticMetaObject,
                                     &SpinBox::staticMetaObject,
-                                    &DoubleSpinBox::staticMetaObject}) {
+                                    &DoubleSpinBox::staticMetaObject,
+                                    &CompositeInputBase::staticMetaObject,
+                                    &CompositeLineEdit::staticMetaObject,
+                                    &CompositePlainTextEdit::staticMetaObject,
+                                    &CompositeSpinBox::staticMetaObject,
+                                    &CompositeDoubleSpinBox::staticMetaObject}) {
         const int bwIdx = meta->indexOfProperty("borderWidth");
         QVERIFY2(bwIdx >= 0, meta->className());
         const QMetaProperty bwProp = meta->property(bwIdx);
         QCOMPARE(bwProp.userType(), int(QMetaType::Double));
     }
 
-    // Verify SpinBox and DoubleSpinBox expose styleRole and easingCurve properties.
-    for (const QMetaObject* meta : {&SpinBox::staticMetaObject, &DoubleSpinBox::staticMetaObject}) {
+    // Verify SpinBox, DoubleSpinBox, and CompositeInputBase expose styleRole, easingCurve, and dividerColor properties.
+    for (const QMetaObject* meta : {&SpinBox::staticMetaObject,
+                                    &DoubleSpinBox::staticMetaObject,
+                                    &CompositeInputBase::staticMetaObject}) {
         const int roleIdx = meta->indexOfProperty("styleRole");
         QVERIFY2(roleIdx >= 0, meta->className());
         QCOMPARE(meta->property(roleIdx).userType(), int(QMetaType::QString));
@@ -218,14 +227,19 @@ void IconPropertiesTest::inputFloatBorderWidthGeometryPreservation() {
         QVERIFY2(curveIdx >= 0, meta->className());
         QVERIFY2(meta->property(curveIdx).isReadable() && meta->property(curveIdx).isWritable(), meta->className());
     }
+    {
+        const int divIdx = CompositeInputBase::staticMetaObject.indexOfProperty("dividerColor");
+        QVERIFY(divIdx >= 0);
+        QCOMPARE(CompositeInputBase::staticMetaObject.property(divIdx).userType(), int(QMetaType::QColor));
+    }
 
-    for (const InputKind kind : {InputKind::SingleLine, InputKind::Multiline, InputKind::SpinBox}) {
+    for (const InputKind kind : {InputKind::SingleLine, InputKind::Multiline, InputKind::SpinBox, InputKind::Composite}) {
         for (const qreal dpr : {1.0, 2.0}) {
             QImage surface(qRound(64 * dpr), qRound(32 * dpr), QImage::Format_ARGB32_Premultiplied);
             surface.setDevicePixelRatio(dpr);
             QPainter painter(&surface);
 
-            auto layoutFor = [&](qreal width) {
+            auto layoutFor = [&](qreal width, const QColor& divider = {}) {
                 InputPaintOption option;
                 option.kind = kind;
                 option.rect = QRectF(0.0, 0.0, 64.0, 32.0);
@@ -233,6 +247,7 @@ void IconPropertiesTest::inputFloatBorderWidthGeometryPreservation() {
                 option.borderVisible = true;
                 option.borderWidth = width;
                 option.surface.border = QColor(QStringLiteral("#3478f6"));
+                option.surface.divider = divider;
                 option.surface.drawBorder = width > 0.0;
                 return InputStylePainter::layout(painter, option);
             };
@@ -240,23 +255,124 @@ void IconPropertiesTest::inputFloatBorderWidthGeometryPreservation() {
             const InputGeometry gZero = layoutFor(0.0);
             QCOMPARE(gZero.surface.borderWidth, qreal(0.0));
             QCOMPARE(gZero.borderPen.style(), Qt::NoPen);
+            QCOMPARE(gZero.dividerPen.style(), Qt::NoPen);
 
             const InputGeometry gThin = layoutFor(0.4);
             QCOMPARE(gThin.surface.borderWidth, qreal(0.4));
             QVERIFY(gThin.borderPen.style() != Qt::NoPen);
+            QCOMPARE(gThin.dividerPen.color(), QColor(QStringLiteral("#3478f6")));
+            QCOMPARE(gThin.dividerPen.widthF(), qreal(0.4));
 
-            const InputGeometry gMid = layoutFor(1.5);
+            const InputGeometry gMid = layoutFor(1.5, QColor(QStringLiteral("#64748b")));
             QCOMPARE(gMid.surface.borderWidth, qreal(1.5));
             QVERIFY(gMid.borderPen.style() != Qt::NoPen);
+            QCOMPARE(gMid.dividerPen.color(), QColor(QStringLiteral("#64748b")));
+            QCOMPARE(gMid.dividerPen.widthF(), qreal(1.5));
             if (qFuzzyCompare(dpr, 2.0))
                 QCOMPARE(gMid.borderPen.widthF(), qreal(1.5));
+
+            const InputGeometry gTransparentDivider = layoutFor(1.5, QColor(Qt::transparent));
+            QCOMPARE(gTransparentDivider.dividerPen.style(), Qt::NoPen);
 
             const InputGeometry gThick = layoutFor(2.5);
             QCOMPARE(gThick.surface.borderWidth, qreal(2.5));
             QVERIFY(gThick.borderPen.style() != Qt::NoPen);
+            QCOMPARE(gThick.dividerPen.widthF(), qreal(2.5));
             if (qFuzzyCompare(dpr, 2.0))
                 QCOMPARE(gThick.borderPen.widthF(), qreal(2.5));
         }
+    }
+}
+
+void IconPropertiesTest::compositeDividerGeometryAndEditorPaddingNotify() {
+    using namespace animatedwidgets;
+
+    // D-078: Visible layout spacer centers the divider line on the spacer widget.
+    {
+        CompositeDividerRects rects;
+        rects.spacerRect = QRectF(24.0, 10.0, 1.0, 32.0);
+        rects.spacerVisible = true;
+        rects.slotHostRect = QRectF(0.0, 10.0, 24.0, 32.0);
+        rects.editorHostRect = QRectF(25.0, 10.0, 100.0, 32.0);
+        rects.middleHostRect = QRectF(0.0, 10.0, 125.0, 32.0);
+        rects.leftToRight = true;
+
+        const auto line = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Leading, rects);
+        QVERIFY(line.has_value());
+        QCOMPARE(*line, QLineF(24.5, 10.0, 24.5, 42.0));
+    }
+
+    // D-078: Base borderWidth == 0 hides the spacer, while Focus borderWidth == 2 draws dividers
+    // at slot/editor boundaries without causing layout jump (LTR, RTL, spacing > 0, all 4 slots).
+    {
+        CompositeDividerRects ltr;
+        ltr.spacerVisible = false;
+        ltr.slotHostRect = QRectF(0.0, 24.0, 20.0, 32.0);
+        ltr.editorHostRect = QRectF(24.0, 24.0, 80.0, 32.0);
+        ltr.middleHostRect = QRectF(0.0, 24.0, 124.0, 32.0);
+        ltr.leftToRight = true;
+
+        const auto leadingLtr = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Leading, ltr);
+        QVERIFY(leadingLtr.has_value());
+        QCOMPARE(*leadingLtr, QLineF(22.0, 24.0, 22.0, 56.0));
+
+        ltr.slotHostRect = QRectF(108.0, 24.0, 16.0, 32.0);
+        const auto trailingLtr = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Trailing, ltr);
+        QVERIFY(trailingLtr.has_value());
+        QCOMPARE(*trailingLtr, QLineF(106.0, 24.0, 106.0, 56.0));
+
+        CompositeDividerRects rtl;
+        rtl.spacerVisible = false;
+        rtl.editorHostRect = QRectF(20.0, 24.0, 80.0, 32.0);
+        rtl.middleHostRect = QRectF(0.0, 24.0, 124.0, 32.0);
+        rtl.leftToRight = false;
+
+        rtl.slotHostRect = QRectF(104.0, 24.0, 20.0, 32.0);
+        const auto leadingRtl = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Leading, rtl);
+        QVERIFY(leadingRtl.has_value());
+        QCOMPARE(*leadingRtl, QLineF(102.0, 24.0, 102.0, 56.0));
+
+        rtl.slotHostRect = QRectF(0.0, 24.0, 16.0, 32.0);
+        const auto trailingRtl = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Trailing, rtl);
+        QVERIFY(trailingRtl.has_value());
+        QCOMPARE(*trailingRtl, QLineF(18.0, 24.0, 18.0, 56.0));
+
+        CompositeDividerRects topRects;
+        topRects.spacerVisible = false;
+        topRects.slotHostRect = QRectF(0.0, 0.0, 124.0, 20.0);
+        topRects.middleHostRect = QRectF(0.0, 24.0, 124.0, 32.0);
+        const auto topLine = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Top, topRects);
+        QVERIFY(topLine.has_value());
+        QCOMPARE(*topLine, QLineF(0.0, 22.0, 124.0, 22.0));
+
+        CompositeDividerRects bottomRects;
+        bottomRects.spacerVisible = false;
+        bottomRects.middleHostRect = QRectF(0.0, 24.0, 124.0, 32.0);
+        bottomRects.slotHostRect = QRectF(0.0, 60.0, 124.0, 18.0);
+        const auto bottomLine = InputStylePainter::compositeDividerLine(CompositeDividerSlot::Bottom, bottomRects);
+        QVERIFY(bottomLine.has_value());
+        QCOMPARE(*bottomLine, QLineF(0.0, 58.0, 124.0, 58.0));
+
+        // Empty rects yield no divider line.
+        CompositeDividerRects emptyRects;
+        emptyRects.spacerVisible = false;
+        QVERIFY(!InputStylePainter::compositeDividerLine(CompositeDividerSlot::Leading, emptyRects).has_value());
+        QVERIFY(!InputStylePainter::compositeDividerLine(CompositeDividerSlot::Top, emptyRects).has_value());
+    }
+
+    // D-079: All built-in editors expose a contentPadding NOTIFY signal so composite wrappers
+    // stay synchronized on direct editor overrides, resets, and hidden theme applies.
+    for (const QMetaObject* meta : {&LineEdit::staticMetaObject,
+                                    &PlainTextEdit::staticMetaObject,
+                                    &TextEdit::staticMetaObject,
+                                    &TextBrowser::staticMetaObject,
+                                    &SpinBox::staticMetaObject,
+                                    &DoubleSpinBox::staticMetaObject}) {
+        const int idx = meta->indexOfProperty("contentPadding");
+        QVERIFY2(idx >= 0, meta->className());
+        const QMetaProperty prop = meta->property(idx);
+        QVERIFY2(prop.hasNotifySignal(), meta->className());
+        QCOMPARE(prop.notifySignal().name(), QByteArray("contentPaddingChanged"));
     }
 }
 

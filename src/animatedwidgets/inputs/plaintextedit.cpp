@@ -33,6 +33,7 @@ PlainTextEdit::PlainTextEdit(QWidget* parent)
     }))
 {
     setFocusPolicy(Qt::ClickFocus);
+    d->m_appearance.setContentPaddingChangedCallback([this](int padding) { emit contentPaddingChanged(padding); });
     d->m_appearance.initialize();
     InputContextMenu::install(this);
 }

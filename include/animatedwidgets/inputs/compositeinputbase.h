@@ -2,35 +2,45 @@
 
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
+#include <QEasingCurve>
 #include <QMargins>
 #include <QScopedPointer>
 #include <QSharedPointer>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
+
+#include <functional>
 
 class QBoxLayout;
 
 namespace animatedwidgets {
 
 class SurfaceEffects;
+class ThemeBinding;
+class ThemeContext;
+struct ResolvedStyleV2;
 
 class CompositeInputBase : public QWidget {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool hasError READ hasError WRITE setHasError NOTIFY hasErrorChanged)
     Q_PROPERTY(QColor borderNormal READ borderNormal WRITE setBorderNormal)
     Q_PROPERTY(QColor borderHover READ borderHover WRITE setBorderHover)
     Q_PROPERTY(QColor borderFocus READ borderFocus WRITE setBorderFocus)
     Q_PROPERTY(QColor borderError READ borderError WRITE setBorderError)
     Q_PROPERTY(QColor borderDisabled READ borderDisabled WRITE setBorderDisabled)
+    Q_PROPERTY(QColor dividerColor READ dividerColor WRITE setDividerColor)
     Q_PROPERTY(QString backgroundNormal READ backgroundNormal WRITE setBackgroundNormal)
     Q_PROPERTY(QString backgroundHover READ backgroundHover WRITE setBackgroundHover)
     Q_PROPERTY(QString backgroundFocus READ backgroundFocus WRITE setBackgroundFocus)
     Q_PROPERTY(QString backgroundError READ backgroundError WRITE setBackgroundError)
     Q_PROPERTY(QString backgroundDisabled READ backgroundDisabled WRITE setBackgroundDisabled)
-    Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
+    Q_PROPERTY(qreal borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(bool drawInputLeftBorder READ drawInputLeftBorder WRITE setDrawInputLeftBorder)
@@ -39,6 +49,7 @@ class CompositeInputBase : public QWidget {
     Q_PROPERTY(bool drawInputBottomBorder READ drawInputBottomBorder WRITE setDrawInputBottomBorder)
     Q_PROPERTY(int spacing READ spacing WRITE setSpacing)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
 
 public:
     using RendererPtr = QSharedPointer<const InputRenderer>;
@@ -50,6 +61,33 @@ public:
     void setInputRenderer(const RendererPtr& renderer);
     RendererPtr inputRenderer() const;
     void resetInputRenderer();
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedDividerColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setDividerColor(StateSet states, const QColor& color);
+
+    void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearDividerColorOverride(StateSet states = {});
+    void clearCornerRadiusOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
+    void clearRendererOverride();
 
     QWidget* topWidget() const;
     QWidget* bottomWidget() const;
@@ -76,6 +114,9 @@ public:
     void setBorderDisabled(const QColor& color);
     QColor currentBorderColor() const;
 
+    QColor dividerColor() const;
+    void setDividerColor(const QColor& color);
+
     QString backgroundNormal() const;
     void setBackgroundNormal(const QString& css);
     void setBackgroundNormal(const QColor& color);
@@ -97,8 +138,8 @@ public:
     void setBackgroundDisabled(const QColor& color);
     void setBackgroundDisabled(const SurfaceFill& fill);
 
-    int borderWidth() const;
-    void setBorderWidth(int width);
+    qreal borderWidth() const;
+    void setBorderWidth(qreal width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
     int cornerRadius() const;
@@ -117,18 +158,38 @@ public:
     void setSpacing(int spacing);
     int animationDuration() const;
     void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
 
     SurfaceEffects* effects() const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void hasErrorChanged(bool error);
     void currentBorderColorChanged(const QColor& color);
 
 protected:
+    enum class InitMode {
+        Standalone,
+        DeferredBinding
+    };
+
+    struct ManagedEditorHooks {
+        std::function<bool()> readOnlyProvider;
+        std::function<void(ThemeContext*)> contextSync;
+        std::function<void()> paddingSync;
+    };
+
+    explicit CompositeInputBase(InitMode initMode, QWidget* parent = nullptr);
+
+    void initializeThemeBinding(const QStringList& typeChain);
+    void configureManagedEditor(QWidget* editor, ManagedEditorHooks hooks);
     void setEditorWidget(QWidget* editor);
     void setSlotMargins(const QMargins& top, const QMargins& bottom);
     void setHorizontalFrameInset(int extra);
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     // Call the base implementation first. Both measurement and painting use these layout inputs.
     virtual void initLayoutOption(InputLayoutOption& option) const;
@@ -145,8 +206,6 @@ private:
     QBoxLayout* slotLayout(Slot slot) const;
     void setSlotWidget(Slot slot, QWidget* widget);
 
-    QColor targetBorderColor() const;
-    QColor targetBackgroundColor() const;
     void refreshState(bool immediate = false);
     void updateFrameMargins();
     void updateDividers();

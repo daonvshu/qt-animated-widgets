@@ -2,6 +2,93 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S07.3 复审
+
+### S07.3 第四轮结论
+
+**S07.3 已通过，S07.4 待开始。** 基线 `78f4e08`，沿用第三轮统计范围，34 个变更文件内容指纹 `05d3ab10`。D-076 本轮核销，沿用前序 D-074、D-075、D-077 至 D-080 的结论。当前子阶段无未关闭的阻塞项。
+
+**D-076 通过。** src/animatedwidgets/inputs/compositeinputbase.cpp:107–138、226–267 对独立回收请求调用 deleteLater()，由该请求接收 DeferredDelete 后执行一次性回调。旧控件 A 在自身事件中被替换并随即打开模态对话框时，回收请求遵循原事件循环的延迟删除时机。第 207–224、1154 行在重新安装时取消旧请求，实际回收前复核令牌、对象存活、当前槽位和父对象。A → B → A、跨槽复用及转交其他宿主均可保留 A。第 696 行在宿主析构时取消未执行的回调。调用方自行发出的延迟删除请求仍由 Qt 正常处理。
+
+本轮完成回收时序和生命周期静态复核、针对性扫描及差异格式检查。复用第四轮交付记录中 Qt 5.15.2 和 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme、Gallery 编译链接结果。未重跑测试，真实模态事件循环、GUI 事件派发和独立 demo 构建仍待验证。
+
+### S07.3 第三轮结论
+
+**待修正。** 基线 `78f4e08`，沿用第二轮统计范围，34 个变更文件内容指纹 `4db40b9f`。D-080 通过，沿用前序 D-074、D-075、D-077、D-078、D-079 的结论。D-076 仍有一处 P1 缺口。S07.4 待复审通过后启动。
+
+**D-080 通过。** src/animatedwidgets/inputs/compositeinputbase.cpp:1672–1749 在只读、焦点、边距和槽位显隐回调前保存原事件接收者，返回后优先检查 watchedGuard。原接收者销毁时返回 true；仅宿主失效、接收者仍存活时返回 false，避免继续访问宿主。
+
+#### D-076 · P1 · 嵌套事件循环可能在旧控件自身的事件返回前将其释放
+
+同槽 A → B → A、跨槽复用和重新挂接的原反例已通过。compositeinputbase.cpp:172–215、1083–1118 通过回收令牌、弱引用、槽位归属与父对象检查取消过期请求。但第 192 行使用 QTimer::singleShot(0, ...) 调度，第 215 行直接 delete。旧控件 A 在自己的 mousePressEvent 中调用 setLeadingWidget(B)，随后打开以存活外框为父对象的模态对话框。对话框的嵌套事件循环可执行零延时任务。此时 A 仍归原槽位宿主、未被复用，全部检查都通过，A 被释放。对话框关闭后 A 的事件处理继续访问成员时产生释放后访问。
+
+让回收决定遵守 Qt DeferredDelete 的事件循环层级，例如对独立的回收请求对象调用 deleteLater()，收到该请求的延迟删除事件时再核对令牌、控件、槽位和父对象归属。避免直接向可复用的 A 投递不可撤回的删除请求，也不要清除外部提交的 DeferredDelete。验收 A 的原事件返回前进入模态循环、嵌套期间重新挂入 A、正常回收、跨宿主转交和宿主销毁。
+
+本轮完成核心实现静态扫描、回收与事件过滤调用链复核及已跟踪源码差异格式检查。复用第三轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过及 tststage4theme、Gallery 编译结果。未重跑测试。上述反例为静态推演，真实嵌套事件循环、GUI 交互和独立 demo 构建仍待验证。
+
+### S07.3 第二轮结论
+
+**待修正。** 基线 `78f4e08`，include、src、tests 下 34 个变更文件内容指纹 `43b8ff3b`。D-075、D-077、D-078、D-079 通过，沿用 D-074 的核销结论。D-076 仍有延迟删除缺口，新增 D-080（P1）。S07.4 待复审通过后启动。
+
+#### D-080 · P1 · 被过滤的编辑器已销毁时仍继续派发事件
+
+src/animatedwidgets/inputs/compositeinputbase.cpp:1610–1634。将动画时长设为 0，设置不同的常态和只读边框颜色。对内部编辑器调用 setReadOnly(true)，在外框 currentBorderColorChanged 的一次性直连槽中只销毁 editor()，保留外框。ReadOnlyChange 过滤器调用 refreshState() 后只检查 selfGuard，随后调用默认事件过滤器返回 false。Qt 会继续向已销毁的 watched 传递原事件。
+
+在可同步触发回调前保存原事件接收者的 QPointer。原接收者失效时返回 true，宿主失效时避免继续访问成员。核对焦点、只读、边距同步与槽位显隐分支；原接收者仍有效时保留正常事件传递。
+
+#### D-076 · P1 · 旧删除请求会销毁已经重新挂入的控件
+
+compositeinputbase.cpp:1026–1037、1052–1057、1089–1096。旧控件在 hide 期间销毁及重入安装 C 的原路径已受弱引用和槽位代次保护。剩余路径为同一事件循环内依次 setLeadingWidget(A)、setLeadingWidget(B)、setLeadingWidget(A)。移除 A 时已调用 deleteLater()，随后允许将 A 重新挂回。处理 DeferredDelete 后 A 被销毁，前置槽变空。B 的 showEvent 中重新安装 A 也能触发。代次检查只能终止旧调用，无法撤回已经投递的删除事件。
+
+将槽位自身发起的回收设计为可失效的操作。真正释放前确认控件仍归原宿主管理且未重新安装，覆盖旧控件和安装中断的新控件两条清理路径。避免移除调用方独立发出的删除请求。验收同槽恢复、跨槽复用、回调重挂、转交其他父对象和正常移除，核对延迟事件处理后的指针、布局及销毁连接。
+
+#### 已通过项与验证范围
+
+- D-075：四个派生类的公开转发入口在编辑器失效后返回安全值或跳过写入。独立销毁发生在事件派发中的情形见 D-080。
+- D-077：compositeinputbase.cpp:1471–1513 在同步通知后核对 m_refreshSerial 与宿主存活，阻止旧操作覆盖新的背景、分隔线及线宽。
+- D-078：compositeinputbase.cpp:1689–1723 与 internal/inputstylepainter.cpp:39–76 在常态零线宽时按槽位与编辑区边界计算分隔位置。tests/tsticonproperties.cpp:253–341 覆盖四方向、RTL、间距和空矩形。
+- D-079：四个派生类均在第 46 行连接 contentPaddingChanged。编辑器直接设置、清除覆盖和主题应用可主动同步上下边距，多行编辑器保留专属上下间距规则。
+
+本轮完成静态调用链复核、核心实现扫描及源码差异格式检查。复用第二轮交付中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tsticonproperties 各 1/1 通过和相关 GUI 目标编译结果。未重跑测试。上述两项反例为静态推演，实际窗口事件和独立 demo 构建仍待验证。
+
+### S07.3 第一轮结论
+
+**待修正。** 基线 `78f4e08`，include、src、tests 下 19 个变更文件内容指纹 `e06ce9b8`。D-074 通过。D-075、D-076 为 P1，D-077 至 D-079 为 P2。S07.4 待复审通过后启动。
+
+**D-074 通过。** src/animatedwidgets/inputs/internal/spinboxappearance.cpp:1497–1502、1524–1646 的七个步进按钮颜色及背景读取入口统一使用 preferredStepButton()。上按钮失效时读取下按钮，双侧均缺失时使用各属性原有回退值。
+
+静态复核组合外框、四个派生类、编辑器托管属性、槽位关联、状态过渡及绘制路径，完成核心实现扫描和源码差异格式检查。复用第一轮交付记录中 Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 的 tstthemeresolver、tsticonproperties 各配置均通过及相关 GUI 目标编译结果。未重跑测试。下述反例和 D-074 均为静态推演，实际窗口交互及独立 demo 构建尚未验证。
+
+### D-075 · P1 · 内部编辑器单独销毁后公开转发接口解引用空指针
+
+src/animatedwidgets/inputs/ 下 compositelineedit.cpp:51–76、compositeplaintextedit.cpp:63–77、compositespinbox.cpp:55–62、compositedoublespinbox.cpp:55–62。四个宿主以 QPointer 保存 editor，但多个转发方法直接调用 d->m_editor->…。对 editor() 调用 deleteLater()，释放完成后保留外框，再调用 text()、plainText()、value() 或对应 setter 即访问空指针。
+
+统一处理编辑器缺失时的读写行为，检查所有转发属性和多步更新。读取返回明确的安全值，写入跳过失效目标。核对独立销毁后宿主查询、重置和布局路径。
+
+### D-076 · P1 · 槽位替换回调可使旧控件失效或在同一布局中留下两个控件
+
+compositeinputbase.cpp:934–1008。已有可见前置控件 A，外部调用 setLeadingWidget(B)。外层先清空跟踪信息再执行 previous->hide()。若 Hide 事件过滤器同步销毁 A 并消费事件，第 968 行仍对旧裸指针调用 deleteLater()。若 A 的 hideEvent 改为调用 setLeadingWidget(C)，内层已将 C 加入布局，外层只检查宿主，随后又安装 B 并覆盖跟踪连接，导致 B、C 共存。
+
+用弱引用保护旧控件，在同步事件边界核对槽位归属和请求是否已被替代，保证布局、查询结果及销毁连接只对应最终控件。覆盖隐藏时销毁、重入替换、置空及同一控件重新挂入，避免旧请求延迟删除已重新使用的控件。
+
+### D-077 · P2 · 边框通知重入后旧状态覆盖新背景、分隔线及线宽
+
+compositeinputbase.cpp:528–530、1045–1053、1360–1394。将动画时长设置为 0，为常态和错误态配置不同的边框、背景、分隔线及宽度。currentBorderColorChanged 的一次性直连槽调用 setHasError(false)，外层调用 setHasError(true)。内层已恢复常态，外层在同步通知后只检查存活，仍按旧 Error 状态写入剩余视觉目标。m_errorEpoch 只保护末尾通知。src/animatedwidgets/core/valuetransition.cpp:79–95 的立即更新会同步发出 valueChanged。
+
+让最新刷新负责整套视觉目标，回调返回后中止过期写入或按最新目标合并复核。验证最终状态、边框、背景、分隔线和线宽一致，并核对事件过滤器触发刷新期间销毁宿主的退出路径。
+
+### D-078 · P2 · 常态线宽为零时聚焦分隔线缺失
+
+compositeinputbase.cpp:1411–1436、1548–1574 根据基础线宽隐藏分隔占位，再根据占位是否隐藏决定是否生成分隔线。添加可见前置槽，启用对应方向分隔线，设置常态宽度 0、Focus 宽度 2 和红色分隔线。聚焦时外框宽度为 2，但 option.dividers 为空，internal/inputstylepainter.cpp:115 无法绘制分隔线。
+
+将稳定的槽位边界与当前态绘制条件分开。基础占位宽度为零时仍应能从有效槽位计算分隔位置。核对四个方向、RTL、槽位显隐及焦点退出后恢复，避免改变焦点时布局跳动。
+
+### D-079 · P2 · 编辑器单独修改或清除内边距后上下槽位可能保留旧边距
+
+compositelineedit.cpp:31–41、99–108，compositeinputbase.cpp:171–175、403–406、1013–1023、1494–1506。添加顶部槽，外框 setContentPadding(24)，再直接调用 editor()->clearContentPaddingOverride()。编辑器恢复默认值 10，外框未重新应用时顶部和底部仍可能保留 24。编辑器 updateGeometry() 通知的是父级 m_editorHost 的布局，当前事件过滤器却只在编辑器自身监听 LayoutRequest。直接修改 editor()->setContentPadding() 也存在该路径。
+
+按编辑器实际生效的内边距变化同步上下槽位，覆盖直接设置、清除覆盖、仅编辑器主题变化及隐藏作用域提交。避免依赖额外 sizeHint() 查询、再次设置外框或手动调用第二次 apply()。保留多行输入框自身的上下间距规则。
+
 ## S07.2 复审
 
 ### S07.2 第五轮结论
@@ -10,7 +97,7 @@
 
 **D-073 通过。** src/animatedwidgets/inputs/spinbox.cpp 与 doublespinbox.cpp:28–29 统一使用 QPointer 保存两个按钮。第 538–548 行在方向同步后确认宿主存活，再返回对应弱引用的当前值。第 411–479、630–655 行分别检查两个方向，图标尺寸可回落到存活的下按钮，连续设置尺寸、可见性和位置时在首侧调用后确认宿主存活并重新读取另一侧。
 
-#### D-074 · 非阻塞 · 上按钮单独销毁后宿主颜色读值与下按钮不一致
+#### D-074 · 已通过 S07.3 第一轮复核 · 上按钮单独销毁后宿主颜色读值与下按钮不一致
 
 src/animatedwidgets/inputs/internal/spinboxappearance.cpp:409–425 会向仍存活的下按钮同步宿主属性，但第 1516–1640 行的七个颜色和背景 getter 只读取上按钮。单独移除上按钮后调用 setStepButtonNormalColor(Qt::red)，下按钮常态内容为红色，宿主 stepButtonNormalColor() 回退到默认值 #202124。建议沿用 stepIconSize() 的顺序，优先读取上按钮，缺失时读取下按钮，两侧均缺失时再使用约定的回退值。该差异仅涉及单侧缺失后的公开读值。
 
@@ -874,6 +961,207 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S07.3 · 组合输入框族完整原生接入与 D-074 修正（第四轮待复审交付）
+
+- **阶段与状态**：S07.3 · [已通过](#s073-第四轮结论)。以下保留第四轮交付记录。
+- **本轮增量修改范围（1 个控件实现文件 + 2 个文档文件；累计相对基线 `78f4e08` 仍为 34 个源码/测试文件；无新增或删除文件，无公开头文件、`AnimatedWidgetsStyle` 或主题层变更）**：
+  - 组合输入框外框：`src/animatedwidgets/inputs/compositeinputbase.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-076（P1 · 嵌套事件循环可能在旧控件自身事件返回前将其释放）修正说明**：
+  - **回收机制的生命周期与所有权**：
+    - 在匿名命名空间新增轻量内部 `QObject` 子类 `SlotWidgetRetirementRequest`（`src/animatedwidgets/inputs/compositeinputbase.cpp:109–141`），以 `m_owner`（`CompositeInputBase*`）作为父对象并持有一次性回收回调 `m_onDeferredDelete`。
+    - `PendingSlotRetirement`（`:155–160`）除 `QPointer<QWidget> widget`、`QPointer<QWidget> expectedHost`、`quint64 token` 外同时记录 `QPointer<SlotWidgetRetirementRequest> request`。
+    - `~CompositeInputBase()`（`:696`）先调用 `d->cancelAllSlotWidgetRetirements()`（`:207–213`）清空所有未执行请求的回调并重置表项，随后释放 `d`；`~QWidget()` / `~QObject()` 析构子对象时自动释放全部 `SlotWidgetRetirementRequest`（取消其待派发 `DeferredDelete` 事件）以及仍归属于各槽位宿主的未回收子控件，析构期间不会访问已释放的 `Private`。
+    - `SlotWidgetRetirementRequest::event()`（`:124–136`）在收到 `QEvent::DeferredDelete` 时，先构造 `QPointer<SlotWidgetRetirementRequest> selfGuard(this)` 并将回调移至局部变量后调用；若 `delete widgetGuard.data()` 同步触发外部 `destroyed` 槽销毁了 `m_owner`（进而连带析构作为子对象的 `request` 自身），`if (!selfGuard) return true;` 立即退出，不访问已释放 `this` 亦不触发二次 `delete`；正常路径则交由 `QObject::event(event)` 完成 `request` 自身析构。
+  - **`DeferredDelete` 的事件循环层级时机**：
+    - `scheduleSlotWidgetRetirement()`（`:226–245`）不再使用可在嵌套事件循环触发的 `QTimer::singleShot(0, ...)`，改为创建 `SlotWidgetRetirementRequest` 并对其调用 `request->deleteLater()`，彻底避免直接向可复用的目标控件投递不可撤回的 `deleteLater()`，也不调用 `removePostedEvents(..., DeferredDelete)` 干扰调用方自发删除请求，且无轮询或重试任务链。
+    - Qt 为 `request->deleteLater()` 投递的 `QDeferredDeleteEvent` 绑定当前调用所在的事件循环层级 `L`；当旧控件在自身事件处理中进入更高层级的嵌套模态循环（如 `QDialog::exec()`，层级 `L + 1`）时，Qt 跳过层级为 `L` 的延迟删除事件，仅在嵌套循环退出且原事件处理返回至外层循环 `L` 时才派发给 `request`，从而保证原事件接收者在处理返回前保持存活。
+  - **重新挂入与取消回收逻辑**：
+    - `cancelSlotWidgetRetirement()`（`:215–224`）在目标控件重新装入同槽位或跨槽位之前调用（`:1154`），同时调用 `entry.request->cancel()` 清空回调并从 `m_pendingSlotRetirements` 移除对应记录（并顺带清理已失效弱引用）；已取消的 `request` 在外层循环收到 `DeferredDelete` 时不执行任何回收动作并自行释放。
+    - `retirePendingSlotWidget()`（`:247–266`）在回调中先检查 `ownerGuard`，再按 `token` 移除记录，并最终复核 `found && widgetGuard && hostGuard && !isWidgetInAnySlot(widgetGuard.data()) && widgetGuard->parentWidget() == hostGuard.data()`，全部成立才 `delete widgetGuard.data()`。
+- **11 项验收场景静态推演**：
+  1. **`A` 自身鼠标事件中替换为 `B` 并进入模态 `QDialog::exec()`**：外层层级 `L` 投递给 `request_1` 的 `DeferredDelete` 在模态循环 `L + 1` 期间不会被派发，`A` 全程保持存活。
+  2. **原事件处理返回前 `A` 仍存活**：`QDialog::exec()` 退出返回 `A::mousePressEvent()` 时仍处于原事件派发栈，`request_1` 尚未收到 `DeferredDelete`，`A` 访问自身成员完全安全；待返回外层循环 `L` 后 `request_1` 执行回收释放 `A`。
+  3. **嵌套事件循环期间重新安装 `A`**：模态框内调用 `setLeadingWidget(A)` 取消 `request_1`（擦除 `token=1`）、为 `B` 投递 `L + 1` 层级 `request_2` 并装回 `A`；`B` 在嵌套循环回收，退出回外层循环 `L` 后已取消的 `request_1` 空跑自毁，`A` 持续存活有效。
+  4. **`A -> B -> A`（同事件循环）**：二次挂入 `A` 取消 `request_1` 并为 `B` 创建 `request_2`；`DeferredDelete` 处理后 `A` 保持存活、在布局中、`leadingWidget() == A` 且过滤器和 `destroyed` 连接唯一，`B` 正常释放。
+  5. **`A` 从 Leading 转移至 Trailing**：无论经 `setLeadingWidget(nullptr)` 后 `setTrailingWidget(A)` 还是在 `hideEvent` 中迁移，`request_1` 被取消或未创建，且槽位归属与 `expectedHost` 校验双重拦截，`A` 在 Trailing 保持有效。
+  6. **`A` 被转交其他父控件或其他宿主**：`request_1` 收到 `DeferredDelete` 时检测到 `widgetGuard->parentWidget() != hostGuard.data()`，跳过删除且不干预新父对象所有权。
+  7. **`A` 被外部主动销毁**：`widgetGuard` 变空，`retirePendingSlotWidget` 直接返回，`request_1` 自毁无悬空访问。
+  8. **旧控件正常最终回收**：无重挂且仍归属原 `expectedHost` 时，`DeferredDelete` 触发 `delete widgetGuard.data()`，随后 `QObject::event` 释放 `request` 自身。
+  9. **回收任务执行前宿主销毁**：`~CompositeInputBase()` 调用 `cancelAllSlotWidgetRetirements()`，随后 `~QObject()` 释放 `request` 并撤回其待投递 `DeferredDelete` 事件，未回收子控件随 `slot.host` 安全析构，无 `Private` 悬空访问。
+  10. **同一控件连续多次移除与重新安装**：`A -> nullptr -> A -> nullptr` 中前序 `request_1` 被取消，仅最后一次 `request_2` 命中 `token` 并安全释放一次。
+  11. **调用方自行安排的 `A->deleteLater()`**：全程未调用 `removePostedEvents(..., DeferredDelete)`，调用方自发删除事件按正常 Qt 语义投递；若 `A` 先被外部 `deleteLater()` 释放，弱引用与 `destroyed` 连接协同清理槽位并使 `request` 无副作用退出。
+- **双 Qt 最小编译与非 GUI 测试结果（最终代码版本）**：
+  - **静态检查**：`git diff --check -- src/animatedwidgets/inputs/compositeinputbase.cpp` 零格式/空白错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.29s`）。
+    - 编译通过：`tsticonproperties`（重新编译 `compositeinputbase.cpp` 与 `AnimatedWidgetsWidgets.lib`）、`tststage4theme`（仅编译/链接）、`animatedwidgets-gallery`（仅编译/链接），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.26s`）。
+    - 编译通过：`tsticonproperties`（重新编译 `compositeinputbase.cpp` 与 `AnimatedWidgetsWidgets.lib`）、`tststage4theme`（仅编译/链接）、`animatedwidgets-gallery`（仅编译/链接），均 `exitCode: 0`。
+  - **沿用的未失效前序结果**：本轮仅修改 `compositeinputbase.cpp` 私有实现，未改动任何公开头文件、`AnimatedWidgetsStyle`、`ThemeManager`、`ThemeBinding`、`ThemeScope` 及测试源码；第一轮双 Qt 的 `tstthemeresolver`（1/1 Passed）、第二轮双 Qt 的 `tstsurfacefill` 与 `animatedwidgets-styleeditor`（含全部 11 个样式编辑器插件）编译结果以及 S07.2 第三轮双 Qt 的 `tstthememanager`（1/1 Passed）继续有效。
+- **待验证项与阶段边界**：
+  - 遵循项目 GUI 验证约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试：上述 D-076 真实嵌套模态事件循环、D-080 真实事件派发以及独立 `demo/` 构建仍待后续运行期验证。
+  - 保留 S07.3 第一至三轮全部审查结论，当前将 S07.3 更新为待复审并停止，待独立复审通过后再推进 S07.4。
+
+### S07.3 · 组合输入框族完整原生接入与 D-074 修正（第三轮待复审交付）
+
+- **阶段与状态**：S07.3 · 第三轮待修正（源码起始基线 `78f4e08`，D-080 通过，D-076 的嵌套事件循环回收路径仍开放）。
+- **本轮增量修改范围（1 个控件实现文件 + 2 个文档文件；累计相对基线 `78f4e08` 仍为 34 个源码/测试文件；无新增或删除文件，无公开头、`AnimatedWidgetsStyle` 或主题核心层变更）**：
+  - 组合输入框外框：`src/animatedwidgets/inputs/compositeinputbase.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-076（P1 · 旧删除请求会销毁已经重新挂入的控件）修正说明**：
+  - 在 `CompositeInputBase::Private` 引入可失效的槽位控件回收记录 `PendingSlotRetirement`（保存 `QPointer<QWidget> widget`、`QPointer<QWidget> expectedHost` 与递增 `quint64 token`）及三个内部辅助函数：`cancelSlotWidgetRetirement()`、`scheduleSlotWidgetRetirement()`、`retirePendingSlotWidget()`（`src/animatedwidgets/inputs/compositeinputbase.cpp:121–125`、`172–214`、`512–513`）。
+  - 替换 `setSlotWidget()` 中两处直接 `deleteLater()` 为 `d->scheduleSlotWidgetRetirement(..., target.host)`（旧控件移出路径 `:1091–1092` 与 `setParent(target.host)` 安装被重入打断的清理路径 `:1108–1120`），并在安装新控件或重新装回旧控件前调用 `d->cancelSlotWidgetRetirement(widgetGuard.data())`（`:1102`）；若控件当前父对象已是 `target.host` 则跳过冗余 `setParent()`，若 `setParent()` 回调期间被移出 `target.host` 或移入其他槽位则清空 `widgetGuard` 并继续同步当前槽位隐藏与分隔线（`:1107–1127`）。
+  - `scheduleSlotWidgetRetirement()` 通过 `QTimer::singleShot(0, m_owner, ...)` 调度一次性零延时回收，且仅在控件仍存活、未在任一槽位且父对象仍为 `expectedHost` 时登记；不使用 `QCoreApplication::removePostedEvents(..., DeferredDelete)`，不干扰调用方自行发起的 `deleteLater()`，且不引入轮询或重试链。
+  - `retirePendingSlotWidget()` 先按 `token` 移除回收项并清理失效弱引用，再复核 `found && widgetGuard && hostGuard && !isWidgetInAnySlot(widgetGuard.data()) && widgetGuard->parentWidget() == hostGuard.data()`，全部满足后才执行 `delete widgetGuard.data()`（删除前已完成所有自身状态更新，删除后不再访问任何成员）。`~CompositeInputBase()`（`:644`）清空回收表，且 `QTimer::singleShot` 绑定 `m_owner` 上下文随宿主析构自动取消，仍归属于槽位宿主的未回收子控件由 Qt 父子析构正常释放。
+- **D-080（P1 · 被过滤的编辑器已销毁时仍继续派发事件）修正说明**：
+  - 在 `CompositeInputBase::eventFilter()`（`src/animatedwidgets/inputs/compositeinputbase.cpp:1672–1750`）中明确区分过滤器宿主自身（`QPointer<CompositeInputBase> selfGuard(this)`）与原事件接收者（`QPointer<QObject> watchedGuard(watched)`），仅在可触发同步回调的分支构造守卫，不在纯读取或忽略事件分支增加无意义保护：
+    - 编辑器 `ReadOnlyChange`、`FocusIn`、`FocusOut` 分支（`:1678–1689`）：`refreshState()` 返回后先判断 `!watchedGuard` 返回 `true` 立即终止向已销毁原接收者派发事件，再判断 `!selfGuard` 返回 `false` 避免访问已释放宿主。
+    - 编辑器 `LayoutRequest`、`StyleChange`（`:1690–1701`）与 `m_editorHost` 的 `LayoutRequest`（`:1709–1720`）：`paddingSync()` 返回后执行相同双守卫检查。
+    - 四方向槽位控件 `ShowToParent`、`HideToParent` 分支（`:1723–1746`）：在 `slot.host->setVisible(shown)`、`updateDividers()`、`updateGeometry()` 三个同步边界后均先检查 `!watchedGuard` 返回 `true`、再检查 `!selfGuard` 返回 `false`。
+    - 当 `watched` 与 `this` 均存活时继续返回 `QWidget::eventFilter(watched, event)`，保留原有事件传递语义；即使回调销毁原 `watched` 并替换为新编辑器，原 `watchedGuard` 仍能准确识别已销毁接收者并返回 `true`。
+- **静态推演验收清单（含事件循环处理延迟回收后的最终状态）**：
+  - **`A -> B -> A`（同事件循环）**：`A` 被 `B` 替换时生成 `token=1`；再次 `setLeadingWidget(A)` 取消 `token=1` 并为 `B` 生成 `token=2`；事件循环处理延迟任务后，`token=1` 因未命中直接跳过，`A` 保持存活、在布局中、`leadingWidget() == A` 且事件过滤器和 `destroyed` 连接唯一；`token=2` 命中并正常释放 `B`。
+  - **`B.showEvent` 重入 `setLeadingWidget(A)`**：外层 `setLeadingWidget(B)` 为 `A` 生成 `token=1`；`B->show()` 内层移除 `B`（生成 `token=2`）、取消 `token=1`、重新安装 `A` 并递增 `generation`；外层因 `generation` 变化退出；事件循环后 `A` 保持存活有效、`B` 正常释放。
+  - **`A` 从 Leading 转移到 Trailing**：无论经 `setLeadingWidget(nullptr)` 后 `setTrailingWidget(A)` 还是在 `A` 的 `hideEvent` 中直接 `setTrailingWidget(A)`，旧回收均被取消或跳过（且 `isWidgetInAnySlot(A)` 与 `parentWidget() != leading.host` 均拦截），事件循环后 `A` 在 Trailing 保持存活有效。
+  - **`A` 转交给其他父控件或其他宿主**：移除后调用 `A->setParent(otherParent)`（或 `nullptr` / 其他 `CompositeInputBase`），事件循环中 `retirePendingSlotWidget` 检测到 `widgetGuard->parentWidget() != hostGuard.data()`，跳过删除，不误删已转交控件。
+  - **正常旧控件回收与多次移除/重挂/再移除**：`setLeadingWidget(A)` 后替换或置空时，`token` 命中且未重挂、父对象仍为原槽位宿主，事件循环正常释放旧控件；连续 `A -> nullptr -> A -> nullptr` 仅最后一次 `token` 生效释放一次。
+  - **同步回调中销毁宿主**：`hide()` / `setParent()` / `show()` 回调销毁 `CompositeInputBase` 时，`selfGuard` 拦截后续成员访问，`m_owner` 上下文自动取消已排队的 `QTimer::singleShot`，子控件随宿主父子关系安全析构。
+  - **`eventFilter` 中仅销毁 `watched`**：如 0ms 动画下 `editor()->setReadOnly(true)` 触发 `currentBorderColorChanged` 仅销毁 `editor()`（或槽位 `ShowToParent`/`HideToParent` 回调仅销毁槽位控件），`!watchedGuard` 立即返回 `true`，Qt 不再向已销毁 `watched` 派发原事件。
+  - **`eventFilter` 中同时销毁宿主与 `watched`**：`!watchedGuard` 优先返回 `true` 且不访问任何宿主成员；若宿主被销毁而 `watched` 已事先改挂至外部并存活，`!selfGuard` 返回 `false` 且不调用已销毁宿主成员。
+  - **控件销毁后延迟任务取消**：宿主析构自动取消 `QTimer::singleShot(0, m_owner, ...)`；若目标控件在定时器触发前已被外部销毁，回调中 `widgetGuard` 为空且立即返回无副作用。
+- **双 Qt 最小编译与非 GUI 测试结果（最终代码版本）**：
+  - **静态检查**：`git diff --check -- src/animatedwidgets/inputs/compositeinputbase.cpp` 零格式/空白问题。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.56s`）。
+    - 编译通过：`tsticonproperties`（重新编译 `compositeinputbase.cpp` 与 `AnimatedWidgetsWidgets.lib`）、`tststage4theme`（仅编译/链接）、`animatedwidgets-gallery`（仅编译/链接），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.24s`）。
+    - 编译通过：`tsticonproperties`（重新编译 `compositeinputbase.cpp` 与 `AnimatedWidgetsWidgets.lib`）、`tststage4theme`（仅编译/链接）、`animatedwidgets-gallery`（仅编译/链接），均 `exitCode: 0`。
+  - **沿用的未失效前序结果**：本轮仅修改 `compositeinputbase.cpp` 私有实现，未改动任何公开头文件、`AnimatedWidgetsStyle`、`ThemeManager`、`ThemeBinding`、`ThemeScope` 及测试源码；第一轮双 Qt 的 `tstthemeresolver`（1/1 Passed）、第二轮双 Qt 的 `tstsurfacefill` 与 `animatedwidgets-styleeditor`（含全部 11 个样式编辑器插件）编译结果以及 S07.2 第三轮双 Qt 的 `tstthememanager`（1/1 Passed）继续有效。
+- **待验证项与阶段边界**：
+  - 遵循项目 GUI 验证约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试：D-076 的真实事件循环延迟回收行为、D-080 的真实窗口事件过滤派发中止行为以及独立 `demo/` 构建仍待后续运行期验证。
+  - 保留 S07.3 第一轮与第二轮全部审查结论，当前将 S07.3 标记为待复审并停止，待独立复审通过后再推进 S07.4。
+
+### S07.3 · 组合输入框族完整原生接入与 D-074 修正（第二轮待复审交付）
+
+- **阶段与状态**：S07.3 · 第二轮待修正（源码起始基线 `78f4e08`，D-076、D-080 仍开放）。
+- **本轮增量修改范围（24 个源码/测试文件 + 2 个文档文件；累计相对基线 `78f4e08` 共 34 个源码/测试文件；无新增或删除文件；`AnimatedWidgetsStyle` / `ThemeManager` / `ThemeBinding` / `ThemeScope` 本轮未改动）**：
+  - 编辑器内边距变化通知（D-079）：`include/animatedwidgets/inputs/{lineedit,plaintextedit,textedit,textbrowser,spinbox,doublespinbox}.h`、`src/animatedwidgets/inputs/{lineedit,plaintextedit,textedit,textbrowser,spinbox,doublespinbox}.cpp`、`src/animatedwidgets/inputs/internal/{multilineinputappearance,spinboxappearance}.{h,cpp}`。
+  - 组合输入框外框、四类具体组合控件及纯几何分隔线辅助（D-075、D-076、D-077、D-078、D-079）：`src/animatedwidgets/inputs/internal/inputstylepainter.{h,cpp}`、`src/animatedwidgets/inputs/compositeinputbase.cpp`、`src/animatedwidgets/inputs/{compositelineedit,compositeplaintextedit,compositespinbox,compositedoublespinbox}.cpp`。
+  - 非 GUI 纯数据与元属性回归：`tests/tsticonproperties.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-075（P1 · 内部编辑器单独销毁后公开转发接口解引用空指针）修正说明**：
+  - 全面核查四个具体组合控件（`compositelineedit.cpp:54–216`、`compositeplaintextedit.cpp:55–340`、`compositespinbox.cpp:54–159`、`compositedoublespinbox.cpp:54–168`）的所有公开转发读写入口：
+    - `editor()` 在内部编辑器失效后返回 `nullptr`。
+    - 所有转发 getter 先校验 `d->m_editor`，失效时返回明确安全默认值（`QString()`、`false`、`0`、`0.0`、`QColor()`；`CompositePlainTextEdit::scrollBarStyle()` 返回函数内静态默认 `ScrollBarStyle` 引用），不重建被外部移除的编辑器。
+    - 所有转发 setter 在 `!d->m_editor` 时安全跳过；多步更新路径（`setContentPadding()`、`setStepButtonsVisible()`）在调用编辑器后经 `QPointer` 确认宿主与编辑器仍存活再执行 `setSlotMargins()` / `updateGeometry()`。
+  - 外框侧在 `CompositeInputBase::setEditorWidget()`（`compositeinputbase.cpp:1111–1135`）连接内部编辑器的 `QObject::destroyed`（析构中显式断开 `m_editorDestroyedConnection`）：独立销毁编辑器后立即清理 `m_editorWidget`、触发 `updateGeometry()` 与 `refreshState()`，避免残留旧 `ReadOnly` / `Focus` 状态。
+- **D-076（P1 · 槽位替换回调可使旧控件失效或在同一布局中留下两个控件）修正说明**：
+  - 在 `CompositeInputBase::Private::SlotData` 新增 `generation` 与 `replaceDepth`，并新增 `isWidgetInAnySlot()`（`compositeinputbase.cpp:122–132`、`154–162`）。
+  - 重构 `CompositeInputBase::setSlotWidget()`（`compositeinputbase.cpp:971–1109`）：
+    - 以 `QPointer<QWidget> previousGuard` 与 `widgetGuard` 保护旧控件和待装入控件；`previousGuard->hide()` 返回后先确认 `selfGuard` 存活，再仅当 `previousGuard && !d->isWidgetInAnySlot(previousGuard.data())` 时调用 `deleteLater()`，避免对已销毁旧控件解引用或延迟删除在回调中重新挂入任一槽位的控件。
+    - 每次替换递增 `target.generation` 并通过 `qScopeGuard` 维护 `replaceDepth`；当替换中途发生重入 `setSlotWidget(slot, nullptr)` 时同样递增 `generation` 并收起宿主与分隔线，确保“后发重入操作胜出”。
+    - 在 `hide()`、`setParent()`、`addWidget()`、`show()`、`host->setVisible()`、`updateDividers()`、`updateGeometry()` 等同步事件边界均复核 `selfGuard` 与 `target.generation == generation`；若 `setParent(target.host)` 期间被新请求取代，则对未被任何槽位持有的过期控件执行 `hide()` + `deleteLater()`，杜绝同一布局残留多个控件。
+    - 同步保护 `destroyed` 回调（`:1069–1089`），确保四方向槽位（Leading / Trailing / Top / Bottom）的布局、公开查询、事件过滤器和销毁连接始终指向同一个最终控件。
+- **D-077（P2 · 边框通知重入后旧状态覆盖新背景、分隔线及线宽）修正说明**：
+  - 在 `CompositeInputBase::Private` 新增 `m_refreshSerial`（`compositeinputbase.cpp:477`），并在 `CompositeInputBase::refreshState()`（`:1472–1514`）入口递增捕获 `serial`。
+  - 在 `m_borderTransition`、`m_dividerTransition`、`m_backgroundFill` 等可能同步触发 `currentBorderColorChanged` 或重入的更新调用后均检查 `if (!selfGuard || d->m_refreshSerial != serial) return;`。当 `animationDuration == 0` 且直连槽在 `currentBorderColorChanged` 中调用 `setHasError(false)` 或切换主题时，内层刷新已完成最新整套视觉目标写入，外层恢复后立即中止过期写入，保持最终状态、边框、背景、分隔线和线宽完全一致。
+  - 在 `CompositeInputBase::eventFilter()`（`:1606–1668`）对触发 `refreshState()` 与 `paddingSync()` 的路径统一加 `QPointer<CompositeInputBase> selfGuard(this)`，若回调销毁宿主立即返回 `true`，不继续在失效对象上调用 `QWidget::eventFilter()`。
+- **D-078（P2 · 常态线宽为零时聚焦分隔线缺失）修正说明**：
+  - 将“稳定布局占位”与“当前状态绘制条件”彻底分离：`updateDividers()`（`compositeinputbase.cpp:1531–1553`）仍严格基于基础 `m_borderWidth` 决定是否分配布局占位控件，确保焦点线宽变化不产生布局跳动。
+  - 在 `InputStylePainter` 提取纯几何计算辅助 `compositeDividerLine(CompositeDividerSlot, const CompositeDividerRects&)`（`inputstylepainter.h:15–31, 47`、`.cpp:38–76`）：当布局占位控件可见且宽度/高度大于 0 时取占位中线；当占位隐藏或为零宽（如常态 `borderWidth == 0`、Focus `borderWidth == 2`）时，依据 `slotHostRect`、`editorHostRect`、`middleHostRect` 与 `leftToRight` 精确计算四方向分隔中线（含 `spacing > 0` 时的间距中点及 RTL 左右映射）。
+  - 在 `CompositeInputBase::initPaintOption()`（`compositeinputbase.cpp:1679–1726`）按当前有效绘制条件（`m_borderVisible && m_activeBorderWidth > 0.0`）与 `isDividerEnabledForSlot(slot, leftToRight)` 遍历四方向槽位生成 `option.dividers`；焦点离开恢复 `activeBorderWidth == 0` 后自动停止生成分隔线并由 `InputStylePainter::layout()` 回退为 `Qt::NoPen`。
+- **D-079（P2 · 编辑器单独修改或清除内边距后上下槽位可能保留旧边距）修正说明**：
+  - 为六个内置输入框（`LineEdit`、`PlainTextEdit`、`TextEdit`、`TextBrowser`、`SpinBox`、`DoubleSpinBox`）的 `Q_PROPERTY(int contentPadding ...)` 增加 `NOTIFY contentPaddingChanged` 信号（并在 `LineEdit`、`MultilineInputAppearance`、`SpinBoxAppearance` 内部使用 `m_contentPaddingEpoch` + `ownerGuard` 保护，且在 `applyResolvedStyle()` 中紧随 `syncScalarPropertiesFromStyle()` 捕获 epoch，避免重入产生过期或重复通知）。
+  - 四个具体组合输入框在构造中直连内部编辑器的 `contentPaddingChanged(int)` 至 `setSlotMargins(...)`（保留 `CompositePlainTextEdit` 既有的 `QMargins(padding, qMax(4, padding / 2), padding, 0)` / `QMargins(padding, 0, padding, qMax(4, padding / 2))` 垂直间距规则）：无论直接调用 `editor()->setContentPadding()`、`editor()->clearContentPaddingOverride()`、`editor()->resetThemeOverrides()`，还是仅作用于内部编辑器的主题/作用域规则在隐藏态 `scope->apply()` 中生效，均在当次同步内立即更新上下槽位边距，不依赖 `sizeHint()` 或二次 `apply()`，且不污染编辑器的显式覆盖。
+  - 同时在 `CompositeInputBase` 为 `m_editorHost` 安装 `QEvent::LayoutRequest` 事件过滤兜底（`compositeinputbase.cpp:544, 599, 1637–1646`），兼顾通过 `setEditorWidget()` 接入的自定义编辑器。
+- **静态反例推演与非 GUI 回归证据**：
+  - **D-075**：推演四个具体组合控件对 `editor()` 执行 `deleteLater()` 并释放后依次调用全部公开转发 getter/setter 及 `setContentPadding()` / `setStepButtonsVisible()` / `resetThemeOverrides()` / `setThemeContext()`，均安全返回默认值或跳过；编辑器 `destroyed` 同步刷新外框状态。
+  - **D-076**：推演前置槽原为 A 调用 `setLeadingWidget(B)` 时 A 的 Hide 过滤器分别执行：(1) 销毁 A 并消费事件；(2) 重入 `setLeadingWidget(C)`；(3) 重入 `setLeadingWidget(nullptr)`；(4) 重入 `setLeadingWidget(A)` 或 `setTrailingWidget(A)`；以及 B 在 `setParent()` / `show()` 中重入替换或被销毁；四方向槽位均仅保留最新控件且无悬空 `deleteLater()`。
+  - **D-077**：推演 `animationDuration == 0` 下 `setHasError(true)` 经 `ValueTransition::valueChanged` 同步进入 `currentBorderColorChanged` 并调用 `setHasError(false)` 或切换主题，外层 `refreshState()` 命中 `m_refreshSerial != serial` 立即退出，视觉状态与 `hasError()` 完全一致；`eventFilter` 回调销毁宿主后安全返回 `true`。
+  - **D-078**：`tests/tsticonproperties.cpp` 新增 `compositeDividerGeometryAndEditorPaddingNotify`（`:253–341`），直接验证可见占位、零宽隐藏占位下四方向（Leading / Trailing / Top / Bottom）、LTR / RTL、非零 `spacing` 中点及空矩形边界，并静态核对 `CompositeInputBase::initPaintOption()` 与 `updateDividers()` 调用链。
+  - **D-079**：`tests/tsticonproperties.cpp` 验证六个编辑器 `contentPadding` 元属性均具备 `contentPaddingChanged` 通知信号；静态推演 `setContentPadding(24)` 后调用 `editor()->clearContentPaddingOverride()` / `resetThemeOverrides()`、直接调用 `editor()->setContentPadding()`、仅编辑器规则在隐藏态 `scope->apply()` 及多行输入框垂直边距规则。
+- **双 Qt 编译与最小非 GUI 验证结果（最终代码版本）**：
+  - **静态检查**：`git diff --check -- include/ src/ tests/` 零格式/空白问题。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`1.25s`，含新增 D-078 / D-079 回归断言）。
+    - 编译通过：`tsticonproperties`（含 `AnimatedWidgetsWidgets` 全量受影响输入源码）、`tststage4theme`（仅编译）、`tstsurfacefill`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部 11 个样式编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.40s`）。
+    - 编译通过：`tsticonproperties`、`tststage4theme`（仅编译）、`tstsurfacefill`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部 11 个样式编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **沿用的未失效前序结果**：本轮未修改 `AnimatedWidgetsStyle`、`ThemeManager`、`ThemeBinding`、`ThemeScope` 及 `tests/tstthemeresolver.cpp`，第一轮双 Qt 的 `tstthemeresolver`（1/1 Passed）及 S07.2 第三轮双 Qt 的 `tstthememanager`（1/1 Passed）持续有效。
+- **待验证项与阶段边界**：
+  - 遵循项目 GUI 验证约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试：D-075 至 D-079 的真实窗口事件回调路径（编辑器独立销毁、Hide/ParentChange 重入槽位替换、0ms 边框通知重入、零常态线宽下聚焦分隔线实际像素绘制、隐藏作用域单次提交同步槽位边距）及独立 `demo/` 构建仍待后续运行期验证。
+  - 保留 S07.3 第一轮审查结论与 D-074 通过记录，当前已将 S07.3 标记为待复审并停止，待复审通过后再推进 S07.4。
+
+### S07.3 · 组合输入框族完整原生接入与 D-074 修正（第一轮待复审交付）
+
+- **阶段与状态**：S07.3 · 第一轮待修正（源码起始基线 `78f4e08`，D-074 已通过，D-075 至 D-079 仍开放）。
+- **1. 实施起始基线与修改范围（19 个源码/测试文件 + 2 个文档文件；无新增或删除文件）**：
+  - 起始基线：`78f4e08`（`refactor(inputs,style,theme): migrate multiline editors and spin boxes to native v2 styles`）。
+  - `AnimatedWidgetsStyle`（纯数据层，无 `Qt::Widgets` / `QWidget` / `QApplication` 依赖）：
+    - `include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`（新增 `StylePropertyNames::dividerColor()`）。
+    - `include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`（新增 `ResolvedStyleV2::dividerColor(StateSet)` 并将 `dividerColor` 纳入 `StyleChangeCategory::Color`）。
+    - `src/animatedwidgets/style/styleresolverv2.cpp`（将 `dividerColor` 纳入 `BuiltInPropertyKind::ColorOnly` 校验）。
+    - `include/animatedwidgets/style/inputstyles.h`、`src/animatedwidgets/style/inputstyles.cpp`（新增 `CompositeInputStateProxy`、`CompositeInputStyleBase` 及 5 个公开组合输入框样式类）。
+  - `AnimatedWidgetsWidgets`（输入绘制、D-074 与组合输入框族）：
+    - `src/animatedwidgets/inputs/internal/spinboxappearance.h`、`src/animatedwidgets/inputs/internal/spinboxappearance.cpp`（D-074 修正）。
+    - `include/animatedwidgets/inputs/inputpaintoption.h`、`src/animatedwidgets/inputs/internal/inputstylepainter.cpp`（支持 `InputSurfaceOptions::divider` 及 `Qt::NoPen` 兜底）。
+    - `include/animatedwidgets/inputs/compositeinputbase.h`、`src/animatedwidgets/inputs/compositeinputbase.cpp`（外框 V2 `ThemeBinding`、`IThemeStyleAdapter`、状态采集、分隔线色、浮点线宽、受管编辑器及槽位生命周期）。
+    - `src/animatedwidgets/inputs/compositelineedit.cpp`、`src/animatedwidgets/inputs/compositeplaintextedit.cpp`、`src/animatedwidgets/inputs/compositespinbox.cpp`、`src/animatedwidgets/inputs/compositedoublespinbox.cpp`（延迟绑定接入具体类型链、受管编辑器非锁定配置及 `QPointer` 持有）。
+  - 纯数据与元属性测试：`tests/tstthemeresolver.cpp`、`tests/tsticonproperties.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **2. D-074 修正方案与源码依据（已通过第一轮复审）**：
+  - 在 `SpinBoxAppearance` 新增无副作用私有辅助 `preferredStepButton() const`（`src/animatedwidgets/inputs/internal/spinboxappearance.h:216`、`.cpp:1497–1501`），按“存活上按钮 → 存活下按钮 → `nullptr`”顺序选取读取目标，不重建已移除按钮。
+  - 将 `stepButtonNormalColor()`、`stepButtonHoverColor()`、`stepButtonPressedColor()`、`stepButtonDisabledColor()`、`stepButtonBackgroundHover()`、`stepButtonBackgroundPressed()`、`stepButtonBackgroundDisabled()` 七个颜色/背景 getter（`spinboxappearance.cpp:1524–1647`）及单侧存活时的 `iconHint()`（`:1503–1511`）统一切换至 `preferredStepButton()`；双侧均失效时继续返回约定的默认/透明回退值。
+  - 静态核对覆盖双按钮正常、仅上按钮存活、仅下按钮存活与双侧均失效四种情形，保留全部 D-073 弱引用与方向同步机制，`SpinBox` 与 `DoubleSpinBox` 保持一致。
+- **3. 五个新增样式类与控件接入矩阵**：
+  - 首次公开于 `AnimatedWidgetsStyle`（`include/animatedwidgets/style/inputstyles.h` / `src/animatedwidgets/style/inputstyles.cpp`）：
+    - `CompositeInputStyle`（`staticWidgetType() == "CompositeInput"`）→ 命中直接构造的 `CompositeInputBase` 及所有具体组合输入框基类层。
+    - `CompositeLineEditStyle`（`"CompositeLineEdit"`）→ 类型链 `CompositeLineEdit -> CompositeInput`。
+    - `CompositePlainTextEditStyle`（`"CompositePlainTextEdit"`）→ 类型链 `CompositePlainTextEdit -> CompositeInput`。
+    - `CompositeSpinBoxStyle`（`"CompositeSpinBox"`）→ 类型链 `CompositeSpinBox -> CompositeInput`。
+    - `CompositeDoubleSpinBoxStyle`（`"CompositeDoubleSpinBox"`）→ 类型链 `CompositeDoubleSpinBox -> CompositeInput`。
+  - 样式仅声明外框实际支持的字段：`backgroundColor`（`QColor` / `SurfaceFill`）、`borderColor`、`borderWidth`（`qreal`）、`dividerColor`、`cornerRadius`、`animationDuration`、`easingCurve`、`hoverIntensity`、`disabledOpacity`、`renderer` 及特效 `add` / `remove` / `disable`；`CompositeInputStateProxy` 支持 `hover`、`focus`、`readOnly`、`error`、`disabled` 及其任意组合。
+- **4. `CompositeInputBase` 直接构造与派生初始化方案**：
+  - 保留公开构造函数 `CompositeInputBase(QWidget* parent = nullptr)`，委托受保护构造 `CompositeInputBase(InitMode::Standalone, parent)` 并立即调用 `initializeThemeBinding({"CompositeInput"})`，确保直接实例化即拥有有效外框绑定并命中 `CompositeInputStyle`。
+  - 四个具体组合输入框使用 `CompositeInputBase(InitMode::DeferredBinding, parent)`，完成内部编辑器创建与 `configureManagedEditor()` 后，调用一次 `initializeThemeBinding({<Concrete>, "CompositeInput"})` 创建唯一外框 `ThemeBinding`；不依赖构造期虚函数分派。
+- **5. 外框与 `editor()` 样式职责划分**：
+  - **外框负责**：整体背景（`SurfaceFill`）、外框边框颜色与浮点线宽、圆角、四方向分隔线颜色与绘制、外框动画时长与缓动、外框 `InputRenderer` / `RendererRef`、外框 `GlassStyle` 与 `VisualEffect`；保持 `spacing` 与四方向分隔线显隐（`drawInput*Border`）为布局属性，未强行纳入主题模型。
+  - **内部 `editor()` 负责**：文字颜色与调色板、内容内边距、前/后置图标按钮（`IconLineEdit`）、滚动条（`PlainTextEdit`）、步进按钮（`SpinBox` / `DoubleSpinBox`）及其自身显式覆盖；嵌套宿主 `CompositeSpinBox -> SpinBox -> HoverIconButton` 与 `CompositeDoubleSpinBox -> DoubleSpinBox -> HoverIconButton` 严格分层，外框不越级覆写孙级按钮。
+- **6. 宿主管理属性与用户显式覆盖的合成方式**：
+  - 移除四个组合控件构造中对内部编辑器的 `setBackgroundNormal/Hover/Focus/Error/Disabled(Qt::transparent)`、`setAnimationDuration(0)` 与初始化 `setContentPadding(editor->contentPadding())` 写入，消除对编辑器用户显式覆盖的污染。
+  - 内部边框隐藏通过不触碰 `m_explicitOverrides` 的 `editor->setBorderVisible(false)` 控制；背景与防重复特效通过 `CompositeInputBase::configureManagedEditor()`（`compositeinputbase.cpp:76–85`、`578–588`）写入 `ThemeBinding::setHostManagedProperties()`：基础 `backgroundColor = SurfaceFill::none()` 配合 `disableEffect(Glass/Shadow/Sheen/Spotlight)`。
+  - 因 `SurfaceFill::none()` 在 `InstanceOverride` 层捕获全部单态与组合态（含 `Focus|Error`、`ReadOnly|Focus`、`Disabled|Error`、`Disabled|ReadOnly`）且派生仍保持 `None`，下层主题/作用域背景与重复特效不会泄漏到内部编辑器；用户直接在 `editor()` 上设置的覆盖仍按 `用户显式覆盖 > 宿主管理字段 > 作用域/主题 > 语义映射 > 构造默认` 胜出，调用 `editor()->resetThemeOverrides()` 仅清除用户覆盖并保留宿主管理配置。
+  - 外框 `resetThemeOverrides()` 仅清除外框自身覆盖；通过 `ManagedEditorHooks::paddingSync` 在构造、`applyResolvedStyle()`、`syncAuxiliaryState()` 与 `eventFilter(LayoutRequest/StyleChange)` 中将上下槽位边距与 `editor()->contentPadding()` 保持同步而不锁定 `contentPadding`。
+- **7. 状态采集、目标解析、动画及绘制数据流**：
+  - `CompositeInputBase::currentStyleStates()`（`compositeinputbase.cpp:692–713`）采集 `Disabled`、`ReadOnly`（经 `readOnlyProvider` 或 `editor->property("readOnly")`）、`Error`、`Focus`（`hasFocus()` 或 `isAncestorOf(QApplication::focusWidget())`，覆盖多行 `viewport()`、步进框内嵌 `QLineEdit` 及四方向槽位子控件焦点切换）、`Hover` 并经 `ResolvedStyleV2::normalizeStates()` 规范化；通过安装于 `m_editorWidget` 的 `eventFilter` 监听 `ReadOnlyChange` / `FocusIn` / `FocusOut` 确保直接调用 `editor()->setReadOnly()` 立即驱动外框刷新。
+  - `setHasError()`（`compositeinputbase.cpp:1044–1054`）采用 `m_errorEpoch` 与 `QPointer` 守卫配合双向信号连接，防止回调销毁与过期回写。
+  - 复用既有 `SurfacePipeline` 与 `InputStylePainter::draw()`：`refreshState()`（`:1360–1394`）从 `m_resolvedStyle` 按当前 `StateSet` 更新边框色过渡、分隔线色过渡（显式设置时独立过渡，未设置时回落至 `currentBorderColor()`）、背景 `SurfaceFillTransition` 与当前态浮点线宽 `m_activeBorderWidth`；`sizeHint()` / `minimumSizeHint()` 先 `ensureThemeCurrent(true)` 保证隐藏控件测量准确。
+- **8. 分隔线、浮点线宽与 RTL 布局处理**：
+  - `CompositeInputBase::borderWidth` 属性升级为 `qreal`，基础线宽 `m_borderWidth` 用于稳定布局（`initLayoutOption`、`updateFrameMargins` 使用 `qCeil(m_borderWidth)`、`updateDividers` 占位宽度 `qMax(1, qCeil(m_borderWidth))`），当前态线宽 `m_activeBorderWidth` 用于 `initPaintOption` 实际描边与分隔线画笔，避免焦点线宽变化引起布局抖动。
+  - `InputSurfaceOptions` 新增可选 `QColor divider`，`InputStylePainter::layout()`（`inputstylepainter.cpp:47–51`）在 `divider` 有效时使用该色、无效时回落至 `border`、宽度为 0 或透明色时显式设为 `Qt::NoPen`（修正原默认 `QPen` 为 `SolidLine` 导致透明分隔线画出黑线的问题）。
+  - `updateDividers()`（`compositeinputbase.cpp:1411–1435`）结合 `layoutDirection()` 处理 RTL 左右分隔线映射，并在 `setSlotWidget()` 与 `eventFilter(ShowToParent/HideToParent)` 中跟踪槽位控件隐藏与销毁，动态同步宿主持有与分隔线显隐。
+- **9. `ThemeContext` 及作用域传播**：
+  - `setEditorWidget()` 将内部编辑器 `ThemeBinding::setAnchorWidget(this)` 锚定至外框；`CompositeInputBase::event(QEvent::ParentChange)` 复用 `ThemeManager::notifySubtreeTopologyChanged(this)` 同步重挂父节点后的整个子树（含内部编辑器与孙级步进/图标按钮）。
+  - `CompositeInputBase::setThemeContext()`（`compositeinputbase.cpp:639–682`）沿用 D-069 保护机制（`targetManager` 弱引用、`m_contextChangeSerial`、`selfGuard` 与 `resolveValidTarget()` 复核），经 `ManagedEditorHooks::contextSync` 级联调用内部编辑器的 `setThemeContext(activeTarget)`（传入 `nullptr` 时恢复自动继承，不固定当前上下文），且不改绑用户放入 Leading/Trailing/Top/Bottom 槽位的自定义控件。
+- **10. 既有调用方 `CompositeComboBox`、`MultiSelectComboBox` 影响与阶段边界**：
+  - 两者当前继续调用公开默认构造函数 `CompositeInputBase(parent)`（自动获得 `CompositeInput` 外框绑定）及 `setEditorWidget()`、`onGlassChanged()`、`CompositeInputBase::event()` / `eventFilter()`；已核对无接口冲突并在双 Qt 下通过 `AnimatedWidgetsWidgets`、样式编辑器插件及 Gallery 编译；两者自身完整原生 V2 样式（`MultiSelectComboBoxStyle`、`CompositeComboBoxStyle`）按计划留至 S07.7。
+- **11. 双 Qt 编译与非 GUI 测试结果（最终代码版本）**：
+  - **静态检查**：`git diff --check -- include/ src/ tests/` 零空白/格式错误。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tstthemeresolver$"` **1/1 Passed**（`1.08s`，含新增 `v2Stage7CompositeInputsStylesChainsDividersAndManagedOverrides`）；`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.94s`，含新增 5 个组合控件元属性与 `InputStylePainter::layout()` 分隔线画笔断言）。
+    - 编译通过：`tstthemeresolver`、`tsticonproperties`（含 `AnimatedWidgetsStyle` / `AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译）、`tstsurfacefill`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部 11 个样式编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`ctest -R "^tstthemeresolver$"` **1/1 Passed**（`0.27s`）；`ctest -R "^tsticonproperties$"` **1/1 Passed**（`0.20s`）。
+    - 编译通过：`tstthemeresolver`、`tsticonproperties`、`tststage4theme`（仅编译）、`tstsurfacefill`（仅编译）、`animatedwidgets-styleeditor`（仅编译，含全部 11 个样式编辑器插件）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **沿用的未失效前序结果**：本轮未修改 `ThemeManager`、`ThemeBinding` 或 `ThemeScope`，S07.2 第三轮双 Qt 的 `tstthememanager`（1/1 Passed）持续有效。
+- **12. 尚未验证事项与后续阶段衔接**：
+  - 遵循项目约定未新增或运行 GUI、窗口交互、焦点、悬停及离屏测试：D-074 单独销毁上按钮后的运行期读值、组合控件内 `viewport()`/`QLineEdit`/槽位焦点切换、直接调用 `editor()->setReadOnly()` / `setHasError()`、四方向分隔线与 RTL 绘制、动态隐显/销毁槽位控件、重挂父节点与 `ThemeContext` 回调重入、以及独立 `demo/` 构建均记为待运行验证。
+  - 待 S07.3 独立复审通过后按计划推进 S07.4（`CheckBox`、`RadioButton`）；`MultiSelectComboBox` 与 `CompositeComboBox` 的原生 V2 样式接入衔接至 S07.7。
 
 ### S07.2 · 多行输入框与步进数值框完整原生接入（第五轮待复审交付）
 

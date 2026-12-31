@@ -42,7 +42,8 @@ public:
             || name == StylePropertyNames::trailingIconHoverBackground()
             || name == StylePropertyNames::trailingIconPressedBackground()
             || name == StylePropertyNames::trailingIconDisabledBackground()
-            || name == StylePropertyNames::highlightColor()) {
+            || name == StylePropertyNames::highlightColor()
+            || name == StylePropertyNames::dividerColor()) {
             return StyleChangeCategory::Color;
         }
         if (name == StylePropertyNames::cornerRadius()
@@ -321,6 +322,10 @@ SurfaceFill ResolvedStyleV2::backgroundFill(StateSet stateSet) const {
 
 QColor ResolvedStyleV2::borderColor(StateSet stateSet) const {
     return property(StylePropertyNames::borderColor(), stateSet).value<QColor>();
+}
+
+QColor ResolvedStyleV2::dividerColor(StateSet stateSet) const {
+    return property(StylePropertyNames::dividerColor(), stateSet).value<QColor>();
 }
 
 QColor ResolvedStyleV2::textColor(StateSet stateSet) const {

@@ -165,7 +165,10 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         }
     }
 
-    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged, bool& visualChanged) {
+    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style,
+                                       bool& geometryChanged,
+                                       bool& visualChanged,
+                                       bool& paddingChanged) {
         const int nextDuration = qMax(0, style.animationDuration(m_defaults.animationDuration));
         const QEasingCurve::Type nextCurve = style.easingCurve(m_defaults.easingCurve);
         applyTransitionsConfig(nextDuration, nextCurve);
@@ -187,6 +190,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         const int nextPadding = qMax(0, style.contentPadding(m_defaults.contentPadding));
         if (m_contentPadding != nextPadding) {
             m_contentPadding = nextPadding;
+            ++m_contentPaddingEpoch;
+            paddingChanged = true;
             geometryChanged = true;
             visualChanged = true;
         }
@@ -204,7 +209,10 @@ struct LineEdit::Private : public IThemeStyleAdapter {
 
         bool geometryChanged = false;
         bool visualChanged = false;
-        syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged);
+        bool paddingChanged = false;
+        syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged, paddingChanged);
+        const quint64 paddingEpoch = m_contentPaddingEpoch;
+        const int notifiedPadding = m_contentPadding;
 
         StyleDiffV2 diff;
         if (hadPrevious) {
@@ -228,6 +236,8 @@ struct LineEdit::Private : public IThemeStyleAdapter {
         if (visualChanged || geometryChanged)
             m_owner->update();
         m_owner->refreshInputState(immediateRefresh);
+        if (paddingChanged && ownerGuard && m_contentPaddingEpoch == paddingEpoch && m_contentPadding == notifiedPadding)
+            emit m_owner->contentPaddingChanged(notifiedPadding);
     }
 
     AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
@@ -277,6 +287,9 @@ struct LineEdit::Private : public IThemeStyleAdapter {
 
         QPointer<LineEdit> ownerGuard(m_owner);
         ThemeApplyChanges changes;
+        bool paddingChanged = false;
+        quint64 paddingEpoch = m_contentPaddingEpoch;
+        int notifiedPadding = m_contentPadding;
 
         {
             SurfacePipeline::BatchGuard batch(m_pipeline.get());
@@ -296,7 +309,9 @@ struct LineEdit::Private : public IThemeStyleAdapter {
 
             m_resolvedStyle = target;
             m_hasResolvedStyle = true;
-            syncScalarPropertiesFromStyle(target, changes.geometryChanged, changes.visualChanged);
+            syncScalarPropertiesFromStyle(target, changes.geometryChanged, changes.visualChanged, paddingChanged);
+            paddingEpoch = m_contentPaddingEpoch;
+            notifiedPadding = m_contentPadding;
 
             if (applyCtx.forceFullSync()
                 || applyCtx.diff.statePlanChanged
@@ -359,6 +374,11 @@ struct LineEdit::Private : public IThemeStyleAdapter {
             if (!ownerGuard)
                 return AdapterApplyResult::Destroyed;
         }
+        if (paddingChanged && m_contentPaddingEpoch == paddingEpoch && m_contentPadding == notifiedPadding) {
+            emit m_owner->contentPaddingChanged(notifiedPadding);
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
 
         return anyApplied ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
     }
@@ -383,6 +403,7 @@ struct LineEdit::Private : public IThemeStyleAdapter {
     bool m_borderVisible = true;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
+    quint64 m_contentPaddingEpoch = 0;
     int m_animationDuration = 300;
     QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;
     bool m_hasError = false;
@@ -975,7 +996,9 @@ void LineEdit::setContentPadding(int padding) {
             },
             false);
     }
+    const bool changed = (d->m_contentPadding != clamped);
     d->m_contentPadding = clamped;
+    const quint64 paddingEpoch = changed ? ++d->m_contentPaddingEpoch : d->m_contentPaddingEpoch;
     QPointer<LineEdit> selfGuard(this);
     updateContentMargins();
     if (!selfGuard)
@@ -983,6 +1006,8 @@ void LineEdit::setContentPadding(int padding) {
     updateGeometry();
     update();
     d->recomputeLocalResolvedStyle(false);
+    if (changed && selfGuard && d->m_contentPaddingEpoch == paddingEpoch && d->m_contentPadding == clamped)
+        emit contentPaddingChanged(clamped);
 }
 
 QMargins LineEdit::rendererInsets() const {

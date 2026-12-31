@@ -267,4 +267,164 @@ QString DoubleSpinBoxStyle::staticWidgetType() {
     return QStringLiteral("DoubleSpinBox");
 }
 
+CompositeInputStateProxy::CompositeInputStateProxy(WidgetStyleData& storage, StateSet states)
+    : Base(storage, states)
+{
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::hover() const {
+    return withState(StyleState::Hover);
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::focus() const {
+    return withState(StyleState::Focus);
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::readOnly() const {
+    return withState(StyleState::ReadOnly);
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::error() const {
+    return withState(StyleState::Error);
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::disabled() const {
+    return withState(StyleState::Disabled);
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBackgroundColor(const QColor& color) & {
+    storage().setStateProperty(states(), StylePropertyNames::backgroundColor(), WidgetStyleData::encodeFillColor(color));
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBackgroundColor(const QColor& color) && {
+    setBackgroundColor(color);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBackgroundColor(const SurfaceFill& fill) & {
+    storage().setStateProperty(states(), StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBackgroundColor(const SurfaceFill& fill) && {
+    setBackgroundColor(fill);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBackgroundColor(InheritTag) & {
+    storage().clearStateProperty(states(), StylePropertyNames::backgroundColor());
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBackgroundColor(InheritTag) && {
+    setBackgroundColor(Inherit);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBorderColor(const QColor& color) & {
+    storage().setStateProperty(states(), StylePropertyNames::borderColor(), color);
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBorderColor(const QColor& color) && {
+    setBorderColor(color);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBorderColor(InheritTag) & {
+    storage().clearStateProperty(states(), StylePropertyNames::borderColor());
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBorderColor(InheritTag) && {
+    setBorderColor(Inherit);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBorderWidth(qreal width) & {
+    storage().setStateProperty(states(), StylePropertyNames::borderWidth(), width);
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBorderWidth(qreal width) && {
+    setBorderWidth(width);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setBorderWidth(InheritTag) & {
+    storage().clearStateProperty(states(), StylePropertyNames::borderWidth());
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setBorderWidth(InheritTag) && {
+    setBorderWidth(Inherit);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setDividerColor(const QColor& color) & {
+    storage().setStateProperty(states(), StylePropertyNames::dividerColor(), color);
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setDividerColor(const QColor& color) && {
+    setDividerColor(color);
+    return rebind();
+}
+
+CompositeInputStateProxy& CompositeInputStateProxy::setDividerColor(InheritTag) & {
+    storage().clearStateProperty(states(), StylePropertyNames::dividerColor());
+    return self();
+}
+
+CompositeInputStateProxy CompositeInputStateProxy::setDividerColor(InheritTag) && {
+    setDividerColor(Inherit);
+    return rebind();
+}
+
+CompositeInputStyle::CompositeInputStyle(const QString& role)
+    : CompositeInputStyleBase<CompositeInputStyle>(staticWidgetType(), role)
+{
+}
+
+QString CompositeInputStyle::staticWidgetType() {
+    return QStringLiteral("CompositeInput");
+}
+
+CompositeLineEditStyle::CompositeLineEditStyle(const QString& role)
+    : CompositeInputStyleBase<CompositeLineEditStyle>(staticWidgetType(), role)
+{
+}
+
+QString CompositeLineEditStyle::staticWidgetType() {
+    return QStringLiteral("CompositeLineEdit");
+}
+
+CompositePlainTextEditStyle::CompositePlainTextEditStyle(const QString& role)
+    : CompositeInputStyleBase<CompositePlainTextEditStyle>(staticWidgetType(), role)
+{
+}
+
+QString CompositePlainTextEditStyle::staticWidgetType() {
+    return QStringLiteral("CompositePlainTextEdit");
+}
+
+CompositeSpinBoxStyle::CompositeSpinBoxStyle(const QString& role)
+    : CompositeInputStyleBase<CompositeSpinBoxStyle>(staticWidgetType(), role)
+{
+}
+
+QString CompositeSpinBoxStyle::staticWidgetType() {
+    return QStringLiteral("CompositeSpinBox");
+}
+
+CompositeDoubleSpinBoxStyle::CompositeDoubleSpinBoxStyle(const QString& role)
+    : CompositeInputStyleBase<CompositeDoubleSpinBoxStyle>(staticWidgetType(), role)
+{
+}
+
+QString CompositeDoubleSpinBoxStyle::staticWidgetType() {
+    return QStringLiteral("CompositeDoubleSpinBox");
+}
+
 } // namespace animatedwidgets

@@ -47,6 +47,7 @@ public:
     ~MultilineInputAppearance() override;
 
     void initialize();
+    void setContentPaddingChangedCallback(std::function<void(int)> callback);
     bool ensureThemeCurrent(bool immediate = true) const;
     void handleEvent(QEvent* event);
     void handleViewportChanged(QWidget* viewport);
@@ -183,7 +184,11 @@ private:
 
     void applyTransitionsConfig(int duration, QEasingCurve::Type curve);
     void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged,
-                                       bool& scrollBarLayoutChanged, bool& visualChanged);
+                                       bool& scrollBarLayoutChanged, bool& visualChanged,
+                                       bool& paddingChanged);
+    void notifyContentPaddingChanged(const QPointer<QAbstractScrollArea>& ownerGuard,
+                                     quint64 paddingEpoch,
+                                     int padding);
     void recomputeLocalResolvedStyle(bool immediate = false);
     void updateVisuals();
     void attachViewport(QWidget* viewport);
@@ -205,6 +210,7 @@ private:
     QStringList m_typeChain;
     std::function<bool()> m_isReadOnly;
     std::function<void(const QMargins&)> m_applyMargin;
+    std::function<void(int)> m_onContentPaddingChanged;
 
     Defaults m_defaults;
     ResolvedStyleV2 m_resolvedStyle;
@@ -229,6 +235,7 @@ private:
     bool m_borderVisible = true;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
+    quint64 m_contentPaddingEpoch = 0;
     int m_animationDuration = 300;
     QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;
     bool m_hasError = false;

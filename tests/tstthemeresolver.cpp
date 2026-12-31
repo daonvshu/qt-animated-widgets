@@ -155,6 +155,7 @@ private slots:
     void v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates();
     void v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides();
     void v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrides();
+    void v2Stage7CompositeInputsStylesChainsDividersAndManagedOverrides();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -5196,6 +5197,235 @@ void TstThemeResolver::v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrid
             StyleResolverV2::resolve(makeInputResolve(spinChain, blankTheme.snapshot(), {}, overrides));
         QCOMPARE(afterClear.style.borderWidth({}, 1.0), 1.0);
         QCOMPARE(afterClear.style.cornerRadius(), 14);
+    }
+}
+
+void TstThemeResolver::v2Stage7CompositeInputsStylesChainsDividersAndManagedOverrides() {
+    const StateSet allInputStates = StateSet(StyleState::Hover) | StyleState::Focus
+        | StyleState::ReadOnly | StyleState::Error | StyleState::Disabled;
+
+    auto makeCompositeDefaults = [] {
+        WidgetStyleData d;
+        d.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        d.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                           QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        d.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                           QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#fff8f8")))));
+        d.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                           QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#f3f5f7")))));
+        d.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#c8cdd5")));
+        d.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), QColor(QStringLiteral("#8da3c0")));
+        d.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), QColor(QStringLiteral("#3478f6")));
+        d.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(), QColor(QStringLiteral("#e5484d")));
+        d.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), QColor(QStringLiteral("#d5dae0")));
+        d.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        d.setProperty(StylePropertyNames::cornerRadius(), 6);
+        d.setProperty(StylePropertyNames::animationDuration(), 300);
+        d.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(QEasingCurve::OutCubic));
+        return d;
+    };
+
+    auto makeResolve = [&](const QStringList& typeChain,
+                           const ThemeSnapshotPtr& globalSnap,
+                           const QString& role = {},
+                           const WidgetStyleData& overrides = {},
+                           bool isComposite = true) {
+        StyleResolveInputV2 in;
+        in.typeChain = typeChain;
+        in.role = role;
+        in.defaults = makeCompositeDefaults();
+        in.semanticBindings = StyleResolverV2::standardInputBindings(typeChain.first());
+        in.derivableProperties = isComposite
+            ? QStringList{StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::borderColor(),
+                          StylePropertyNames::dividerColor()}
+            : QStringList{StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::borderColor(),
+                          StylePropertyNames::textColor()};
+        in.stateProperties = isComposite
+            ? QStringList{StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::borderColor(),
+                          StylePropertyNames::borderWidth(),
+                          StylePropertyNames::dividerColor()}
+            : QStringList{StylePropertyNames::backgroundColor(),
+                          StylePropertyNames::borderColor(),
+                          StylePropertyNames::borderWidth(),
+                          StylePropertyNames::textColor()};
+        in.supportedStates = allInputStates;
+        in.globalTheme = globalSnap;
+        in.instanceOverrides = overrides;
+        in.autoDerivation = AutoDerivationConfig::forInput();
+        return in;
+    };
+
+    const QStringList baseChain{QStringLiteral("CompositeInput")};
+    const QStringList lineChain{QStringLiteral("CompositeLineEdit"), QStringLiteral("CompositeInput")};
+    const QStringList plainChain{QStringLiteral("CompositePlainTextEdit"), QStringLiteral("CompositeInput")};
+    const QStringList spinChain{QStringLiteral("CompositeSpinBox"), QStringLiteral("CompositeInput")};
+    const QStringList doubleSpinChain{QStringLiteral("CompositeDoubleSpinBox"), QStringLiteral("CompositeInput")};
+    const QStringList innerIconLineChain{QStringLiteral("IconLineEdit"), QStringLiteral("LineEdit"), QStringLiteral("Input")};
+    const QStringList innerSpinChain{QStringLiteral("SpinBox"), QStringLiteral("Input")};
+
+    // 1. All five public composite style types, role priority over concrete type, dividerColor + ColorOnly validation.
+    {
+        QCOMPARE(CompositeInputStyle::staticWidgetType(), QStringLiteral("CompositeInput"));
+        QCOMPARE(CompositeLineEditStyle::staticWidgetType(), QStringLiteral("CompositeLineEdit"));
+        QCOMPARE(CompositePlainTextEditStyle::staticWidgetType(), QStringLiteral("CompositePlainTextEdit"));
+        QCOMPARE(CompositeSpinBoxStyle::staticWidgetType(), QStringLiteral("CompositeSpinBox"));
+        QCOMPARE(CompositeDoubleSpinBoxStyle::staticWidgetType(), QStringLiteral("CompositeDoubleSpinBox"));
+
+        Theme theme = Theme::create(QStringLiteral("CompositeMatrix"));
+        theme.setBackgroundColor(QColor(QStringLiteral("#fafafa")));
+        theme.setBorderColor(QColor(QStringLiteral("#cbd5e1")));
+        theme.setAccentColor(QColor(QStringLiteral("#0284c7")));
+        theme.setErrorColor(QColor(QStringLiteral("#dc2626")));
+        theme.setCornerRadius(10);
+        theme.setBorderWidth(1.5);
+        theme.add(GlassStyle().setEnabled(true).setBlurRadius(12.0));
+        theme.add(SheenStyle());
+
+        const QColor baseDivider(QStringLiteral("#94a3b8"));
+        const QColor focusDivider(QStringLiteral("#0ea5e9"));
+        const QColor lineBg(QStringLiteral("#f0f9ff"));
+        const QColor dangerBg(QStringLiteral("#fef2f2"));
+        const QColor plainBorder(QStringLiteral("#7c3aed"));
+        const QColor spinBorder(QStringLiteral("#059669"));
+        const QColor doubleSpinDivider(QStringLiteral("#d97706"));
+
+        CompositeInputStyle baseStyle;
+        baseStyle.setDividerColor(baseDivider);
+        baseStyle.focus().setDividerColor(focusDivider);
+        baseStyle.readOnly().focus().setBorderColor(QColor(QStringLiteral("#475569"))).setBorderWidth(2.5);
+        baseStyle.disabled().error().setBorderColor(QColor(QStringLiteral("#fca5a5"))).setBorderWidth(0.0);
+        theme.add(baseStyle);
+
+        theme.add(CompositeInputStyle(QStringLiteral("danger")).setBackgroundColor(dangerBg).setCornerRadius(4));
+        theme.add(CompositeLineEditStyle().setBackgroundColor(lineBg).setBorderWidth(0.4));
+        theme.add(CompositePlainTextEditStyle().setBorderColor(plainBorder));
+        theme.add(CompositeSpinBoxStyle().setBorderColor(spinBorder));
+        theme.add(CompositeDoubleSpinBoxStyle().setDividerColor(doubleSpinDivider));
+
+        // Inner editor rules are independent from outer composite frame rules.
+        theme.add(InputStyle().setTextColor(QColor(QStringLiteral("#111827"))));
+        IconLineEditStyle iconLineStyle;
+        iconLineStyle.focus().error().setBackgroundColor(QColor(QStringLiteral("#ff00ff")));
+        theme.add(iconLineStyle);
+        theme.add(SpinBoxStyle().setStepButtonColor(QColor(QStringLiteral("#0f766e"))));
+
+        const ThemeSnapshotPtr snap = theme.snapshot();
+        QVERIFY(StyleResolverV2::validateSnapshot(*snap).isEmpty());
+
+        // Direct CompositeInputBase hits CompositeInputStyle + global semantics.
+        const StyleResolveResultV2 baseRes = StyleResolverV2::resolve(makeResolve(baseChain, snap));
+        QVERIFY(baseRes.ok);
+        QCOMPARE(baseRes.style.backgroundFill().solidColor(), QColor(QStringLiteral("#fafafa")));
+        QCOMPARE(baseRes.style.borderColor(), QColor(QStringLiteral("#cbd5e1")));
+        QCOMPARE(baseRes.style.borderColor(StateSet(StyleState::Focus)), QColor(QStringLiteral("#0284c7")));
+        QCOMPARE(baseRes.style.borderColor(StateSet(StyleState::Error)), QColor(QStringLiteral("#dc2626")));
+        QCOMPARE(baseRes.style.dividerColor(), baseDivider);
+        QCOMPARE(baseRes.style.dividerColor(StateSet(StyleState::Focus)), focusDivider);
+        QCOMPARE(baseRes.style.borderWidth({}, 1.0), 1.5);
+        QCOMPARE(baseRes.style.borderWidth(StateSet(StyleState::ReadOnly) | StyleState::Focus, 1.0), 2.5);
+        QCOMPARE(baseRes.style.borderWidth(StateSet(StyleState::Disabled) | StyleState::Error, 1.0), 0.0);
+        QCOMPARE(baseRes.style.cornerRadius(), 10);
+        QVERIFY(baseRes.style.glass.enabled);
+        QVERIFY(baseRes.style.findResolvedEffect(SheenStyle::staticEffectId()) != nullptr);
+
+        // Concrete derived types inherit from CompositeInputStyle and override their own fields.
+        const StyleResolveResultV2 lineRes = StyleResolverV2::resolve(makeResolve(lineChain, snap));
+        QCOMPARE(lineRes.style.backgroundFill().solidColor(), lineBg);
+        QCOMPARE(lineRes.style.borderWidth({}, 1.0), 0.4);
+        QCOMPARE(lineRes.style.dividerColor(), baseDivider);
+
+        // Role rule on CompositeInput beats unroled CompositeLineEdit within the same layer.
+        const StyleResolveResultV2 dangerLineRes =
+            StyleResolverV2::resolve(makeResolve(lineChain, snap, QStringLiteral("danger")));
+        QCOMPARE(dangerLineRes.style.backgroundFill().solidColor(), dangerBg);
+        QCOMPARE(dangerLineRes.style.cornerRadius(), 4);
+        QCOMPARE(dangerLineRes.style.borderWidth({}, 1.0), 0.4);
+
+        const StyleResolveResultV2 plainRes = StyleResolverV2::resolve(makeResolve(plainChain, snap));
+        QCOMPARE(plainRes.style.borderColor(), plainBorder);
+        QCOMPARE(plainRes.style.dividerColor(), baseDivider);
+
+        const StyleResolveResultV2 spinRes = StyleResolverV2::resolve(makeResolve(spinChain, snap));
+        QCOMPARE(spinRes.style.borderColor(), spinBorder);
+
+        const StyleResolveResultV2 doubleSpinRes = StyleResolverV2::resolve(makeResolve(doubleSpinChain, snap));
+        QCOMPARE(doubleSpinRes.style.dividerColor(), doubleSpinDivider);
+
+        // 2. Host-managed transparent background + suppressed duplicate effects block lower-layer combined
+        //    backgrounds (Focus|Error, ReadOnly|Focus) & effects while preserving user explicit overrides.
+        WidgetStyleData hostManaged;
+        hostManaged.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::none()));
+        hostManaged.disableEffect(GlassStyle::staticEffectId());
+        hostManaged.disableEffect(ShadowStyle::staticEffectId());
+        hostManaged.disableEffect(SheenStyle::staticEffectId());
+        hostManaged.disableEffect(SpotlightStyle::staticEffectId());
+
+        const StyleResolveResultV2 managedEditorRes =
+            StyleResolverV2::resolve(makeResolve(innerIconLineChain, snap, {}, hostManaged, false));
+        QVERIFY(managedEditorRes.ok);
+        QCOMPARE(managedEditorRes.style.backgroundFill().type(), SurfaceFill::Type::None);
+        QCOMPARE(managedEditorRes.style.backgroundFill(StateSet(StyleState::Focus) | StyleState::Error).type(),
+                 SurfaceFill::Type::None);
+        QCOMPARE(managedEditorRes.style.backgroundFill(StateSet(StyleState::ReadOnly) | StyleState::Focus).type(),
+                 SurfaceFill::Type::None);
+        QCOMPARE(managedEditorRes.style.textColor(), QColor(QStringLiteral("#111827")));
+        QVERIFY(!managedEditorRes.style.glass.enabled);
+        QVERIFY(managedEditorRes.style.findResolvedEffect(SheenStyle::staticEffectId()) == nullptr);
+
+        // User explicit override on inner editor beats host-managed transparent fill; clearing restores None.
+        WidgetStyleData userOverManaged = hostManaged.detachedCopy();
+        const QColor userFocusBg(QStringLiteral("#ecfeff"));
+        userOverManaged.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(userFocusBg)));
+        const StyleResolveResultV2 userWinsRes =
+            StyleResolverV2::resolve(makeResolve(innerIconLineChain, snap, {}, userOverManaged, false));
+        QCOMPARE(userWinsRes.style.backgroundFill(StateSet(StyleState::Focus)).solidColor(), userFocusBg);
+        QCOMPARE(userWinsRes.style.backgroundFill().type(), SurfaceFill::Type::None);
+
+        // Nested host (CompositeSpinBox -> SpinBox): SpinBox keeps its own stepButtonColor from SpinBoxStyle.
+        const StyleResolveResultV2 innerSpinRes =
+            StyleResolverV2::resolve(makeResolve(innerSpinChain, snap, {}, hostManaged, false));
+        QCOMPARE(innerSpinRes.style.backgroundFill().type(), SurfaceFill::Type::None);
+        QCOMPARE(innerSpinRes.style.property(StylePropertyNames::stepButtonColor()).value<QColor>(),
+                 QColor(QStringLiteral("#0f766e")));
+        QVERIFY(!innerSpinRes.style.glass.enabled);
+    }
+
+    // 3. dividerColor StyleDiffV2 category, explicit transparent, Inherit restore, and invalid-type rejection.
+    {
+        Theme t1 = Theme::create(QStringLiteral("Div1"));
+        t1.add(CompositeInputStyle().setDividerColor(QColor(QStringLiteral("#64748b"))));
+
+        Theme t2 = Theme::create(QStringLiteral("Div2"));
+        t2.add(CompositeInputStyle().setDividerColor(QColor(Qt::transparent)));
+
+        Theme t3 = Theme::create(QStringLiteral("Div3"));
+        CompositeInputStyle cleared;
+        cleared.setDividerColor(QColor(QStringLiteral("#64748b"))).setDividerColor(Inherit);
+        t3.add(cleared);
+
+        const StyleResolveResultV2 r1 = StyleResolverV2::resolve(makeResolve(baseChain, t1.snapshot()));
+        const StyleResolveResultV2 r2 = StyleResolverV2::resolve(makeResolve(baseChain, t2.snapshot()));
+        const StyleResolveResultV2 r3 = StyleResolverV2::resolve(makeResolve(baseChain, t3.snapshot()));
+
+        QCOMPARE(r1.style.dividerColor(), QColor(QStringLiteral("#64748b")));
+        QVERIFY(r2.style.dividerColor().isValid());
+        QCOMPARE(r2.style.dividerColor().alpha(), 0);
+        QVERIFY(!r3.style.dividerColor().isValid());
+
+        const StyleDiffV2 diff = StyleDiffV2::compute(r1.style, r2.style);
+        QVERIFY(!diff.isEmpty());
+        QVERIFY(diff.categories.testFlag(StyleChangeCategory::Color));
+
+        // Invalid non-color value for dividerColor must be rejected by ColorOnly validation.
+        Theme badTheme = Theme::create(QStringLiteral("BadDivider"));
+        WidgetStyleData badRule(StyleTargetKey::make(QStringLiteral("CompositeInput")));
+        badRule.setProperty(StylePropertyNames::dividerColor(), 123);
+        badTheme.addWidgetStyle(badRule);
+        QVERIFY(!StyleResolverV2::validateSnapshot(*badTheme.snapshot()).isEmpty());
     }
 }
 

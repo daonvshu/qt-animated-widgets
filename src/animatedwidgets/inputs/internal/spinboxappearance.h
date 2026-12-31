@@ -43,6 +43,7 @@ public:
         std::function<QLineEdit*()> editorProvider;
         std::function<void()> onLayoutChanged;
         std::function<QAbstractSpinBox::StepEnabled()> stepEnabledProvider;
+        std::function<void(int)> onContentPaddingChanged;
     };
 
     explicit SpinBoxAppearance(QAbstractSpinBox* owner,
@@ -208,11 +209,16 @@ private:
                                           const StyleApplyOptions& options, QString* errorOut) override;
 
     void applyTransitionsConfig(int duration, QEasingCurve::Type curve);
-    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged, bool& visualChanged);
+    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged,
+                                       bool& visualChanged, bool& paddingChanged);
+    void notifyContentPaddingChanged(const QPointer<QAbstractSpinBox>& ownerGuard,
+                                     quint64 paddingEpoch,
+                                     int padding);
     bool syncStepButtonsFromStyle(const ResolvedStyleV2& target);
     bool queryStepButtonStates(const QPointer<QAbstractSpinBox>& ownerGuard,
                                bool& upEnabledOut,
                                bool& downEnabledOut) const;
+    HoverIconButton* preferredStepButton() const;
     QLineEdit* currentEditor() const;
     void recomputeLocalResolvedStyle(bool immediate = false);
     void refreshInputState(bool immediate = false);
@@ -249,6 +255,7 @@ private:
     bool m_borderVisible = true;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
+    quint64 m_contentPaddingEpoch = 0;
     int m_trailingControlWidth = 0;
     int m_animationDuration = 300;
     QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;

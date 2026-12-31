@@ -368,9 +368,21 @@ void SpinBoxAppearance::applyTransitionsConfig(int duration, QEasingCurve::Type 
     }
 }
 
+void SpinBoxAppearance::notifyContentPaddingChanged(const QPointer<QAbstractSpinBox>& ownerGuard,
+                                                    quint64 paddingEpoch,
+                                                    int padding) {
+    if (!ownerGuard || !m_callbacks.onContentPaddingChanged)
+        return;
+    if (m_contentPaddingEpoch != paddingEpoch || m_contentPadding != padding)
+        return;
+    const auto callback = m_callbacks.onContentPaddingChanged;
+    callback(padding);
+}
+
 void SpinBoxAppearance::syncScalarPropertiesFromStyle(const ResolvedStyleV2& style,
                                                       bool& geometryChanged,
-                                                      bool& visualChanged) {
+                                                      bool& visualChanged,
+                                                      bool& paddingChanged) {
     const int nextDuration = qMax(0, style.animationDuration(m_defaults.animationDuration));
     const QEasingCurve::Type nextCurve = style.easingCurve(m_defaults.easingCurve);
     applyTransitionsConfig(nextDuration, nextCurve);
@@ -392,6 +404,8 @@ void SpinBoxAppearance::syncScalarPropertiesFromStyle(const ResolvedStyleV2& sty
     const int nextPadding = qMax(0, style.contentPadding(m_defaults.contentPadding));
     if (m_contentPadding != nextPadding) {
         m_contentPadding = nextPadding;
+        ++m_contentPaddingEpoch;
+        paddingChanged = true;
         geometryChanged = true;
         visualChanged = true;
     }
@@ -435,7 +449,10 @@ void SpinBoxAppearance::recomputeLocalResolvedStyle(bool immediate) {
 
     bool geometryChanged = false;
     bool visualChanged = false;
-    syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged);
+    bool paddingChanged = false;
+    syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged, paddingChanged);
+    const quint64 paddingEpoch = m_contentPaddingEpoch;
+    const int notifiedPadding = m_contentPadding;
 
     if (syncStepButtonsFromStyle(m_resolvedStyle))
         visualChanged = true;
@@ -458,6 +475,8 @@ void SpinBoxAppearance::recomputeLocalResolvedStyle(bool immediate) {
     if (visualChanged || geometryChanged)
         m_owner->update();
     refreshInputState(immediateRefresh);
+    if (paddingChanged)
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, notifiedPadding);
 }
 
 AdapterApplyResult SpinBoxAppearance::applyResolvedStyle(const ResolvedStyleV2& target,
@@ -509,6 +528,9 @@ AdapterApplyResult SpinBoxAppearance::applyResolvedStyle(const ResolvedStyleV2& 
 
     QPointer<QAbstractSpinBox> ownerGuard(m_owner);
     ThemeApplyChanges changes;
+    bool paddingChanged = false;
+    quint64 paddingEpoch = m_contentPaddingEpoch;
+    int notifiedPadding = m_contentPadding;
     const bool firstApply = !m_hasResolvedStyle;
     const ResolvedStyleV2 previousStyle = m_resolvedStyle;
     m_resolvedStyle = applyCtx.target;
@@ -533,7 +555,10 @@ AdapterApplyResult SpinBoxAppearance::applyResolvedStyle(const ResolvedStyleV2& 
         if (applyCtx.forceFullSync() || firstApply
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
             || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
-            syncScalarPropertiesFromStyle(applyCtx.target, changes.geometryChanged, changes.visualChanged);
+            syncScalarPropertiesFromStyle(applyCtx.target, changes.geometryChanged,
+                                          changes.visualChanged, paddingChanged);
+            paddingEpoch = m_contentPaddingEpoch;
+            notifiedPadding = m_contentPadding;
         }
 
         if (applyCtx.forceFullSync() || firstApply
@@ -603,6 +628,11 @@ AdapterApplyResult SpinBoxAppearance::applyResolvedStyle(const ResolvedStyleV2& 
     }
     if (glassChanged)
         m_owner->update();
+    if (paddingChanged) {
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, notifiedPadding);
+        if (!ownerGuard)
+            return AdapterApplyResult::Destroyed;
+    }
 
     return anyApplied ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
 }
@@ -1443,6 +1473,7 @@ void SpinBoxAppearance::setContentPadding(int padding) {
     }
     const bool changed = m_contentPadding != clamped;
     m_contentPadding = clamped;
+    const quint64 paddingEpoch = changed ? ++m_contentPaddingEpoch : m_contentPaddingEpoch;
     QPointer<QAbstractSpinBox> ownerGuard(m_owner);
     if (changed) {
         updateEditorMargins();
@@ -1452,6 +1483,8 @@ void SpinBoxAppearance::setContentPadding(int padding) {
     }
     if (ownerGuard)
         recomputeLocalResolvedStyle(false);
+    if (changed)
+        notifyContentPaddingChanged(ownerGuard, paddingEpoch, clamped);
 }
 
 void SpinBoxAppearance::setTrailingControlWidth(int width) {
@@ -1494,9 +1527,17 @@ void SpinBoxAppearance::setEasingCurve(QEasingCurve::Type curve) {
     recomputeLocalResolvedStyle(false);
 }
 
+HoverIconButton* SpinBoxAppearance::preferredStepButton() const {
+    if (m_upButton)
+        return m_upButton.data();
+    return m_downButton.data();
+}
+
 bool SpinBoxAppearance::iconHint() const {
     if (m_upButton && m_downButton)
         return m_upButton->iconHint() && m_downButton->iconHint();
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->iconHint();
     return m_resolvedStyle.hasProperty(StylePropertyNames::iconHint())
         ? m_resolvedStyle.property(StylePropertyNames::iconHint()).toBool()
         : m_defaults.iconHint;
@@ -1514,8 +1555,8 @@ void SpinBoxAppearance::setIconHint(bool enabled) {
 }
 
 QColor SpinBoxAppearance::stepButtonNormalColor() const {
-    if (m_upButton)
-        return m_upButton->contentNormal();
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->contentNormal();
     return m_defaults.stepButtonColor;
 }
 
@@ -1534,8 +1575,8 @@ void SpinBoxAppearance::setStepButtonNormalColor(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonHoverColor() const {
-    if (m_upButton)
-        return m_upButton->contentHover();
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->contentHover();
     return m_defaults.stepButtonColor;
 }
 
@@ -1554,8 +1595,8 @@ void SpinBoxAppearance::setStepButtonHoverColor(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonPressedColor() const {
-    if (m_upButton)
-        return m_upButton->contentPressed();
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->contentPressed();
     return m_defaults.stepButtonColor;
 }
 
@@ -1574,8 +1615,8 @@ void SpinBoxAppearance::setStepButtonPressedColor(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonDisabledColor() const {
-    if (m_upButton)
-        return m_upButton->contentDisabled();
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->contentDisabled();
     return m_defaults.stepButtonDisabledColor;
 }
 
@@ -1594,8 +1635,8 @@ void SpinBoxAppearance::setStepButtonDisabledColor(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonBackgroundHover() const {
-    if (m_upButton)
-        return m_upButton->backgroundColor(ButtonState::Hover);
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->backgroundColor(ButtonState::Hover);
     return m_defaults.stepButtonHoverBackground;
 }
 
@@ -1612,8 +1653,8 @@ void SpinBoxAppearance::setStepButtonBackgroundHover(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonBackgroundPressed() const {
-    if (m_upButton)
-        return m_upButton->backgroundColor(ButtonState::Pressed);
+    if (const HoverIconButton* button = preferredStepButton())
+        return button->backgroundColor(ButtonState::Pressed);
     return {};
 }
 
@@ -1632,8 +1673,8 @@ void SpinBoxAppearance::setStepButtonBackgroundPressed(const QColor& color) {
 }
 
 QColor SpinBoxAppearance::stepButtonBackgroundDisabled() const {
-    if (m_upButton) {
-        const QColor color = m_upButton->backgroundColor(ButtonState::Disabled);
+    if (const HoverIconButton* button = preferredStepButton()) {
+        const QColor color = button->backgroundColor(ButtonState::Disabled);
         return color.isValid() ? color : QColor(Qt::transparent);
     }
     return QColor(Qt::transparent);

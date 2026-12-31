@@ -95,7 +95,8 @@ public:
             || name == StylePropertyNames::stepButtonDisabledColor()
             || name == StylePropertyNames::stepButtonHoverBackground()
             || name == StylePropertyNames::stepButtonPressedBackground()
-            || name == StylePropertyNames::stepButtonDisabledBackground()) {
+            || name == StylePropertyNames::stepButtonDisabledBackground()
+            || name == StylePropertyNames::dividerColor()) {
             return BuiltInPropertyKind::ColorOnly;
         }
         if (name == StylePropertyNames::hoverIntensity()

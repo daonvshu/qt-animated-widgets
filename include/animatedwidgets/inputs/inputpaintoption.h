@@ -14,6 +14,7 @@ namespace animatedwidgets {
 
 struct InputSurfaceOptions {
     QColor border;
+    QColor divider;
     bool drawBorder = true;
 };
 

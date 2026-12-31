@@ -2,120 +2,155 @@
 
 #include "animatedwidgets/inputs/spinbox.h"
 
+#include <QPointer>
+
 namespace animatedwidgets {
 
 struct CompositeSpinBox::Private {
-    SpinBox* m_editor = nullptr;
+    QPointer<SpinBox> m_editor;
 };
 
 CompositeSpinBox::CompositeSpinBox(QWidget* parent)
-    : CompositeInputBase(parent)
+    : CompositeInputBase(InitMode::DeferredBinding, parent)
     , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setHorizontalFrameInset(1);
 
-    d->m_editor = new SpinBox(this);
-    d->m_editor->setBorderVisible(false);
-    d->m_editor->setBackgroundNormal(Qt::transparent);
-    d->m_editor->setBackgroundHover(Qt::transparent);
-    d->m_editor->setBackgroundFocus(Qt::transparent);
-    d->m_editor->setBackgroundError(Qt::transparent);
-    d->m_editor->setBackgroundDisabled(Qt::transparent);
-    d->m_editor->setAnimationDuration(0);
-    setEditorWidget(d->m_editor);
-    setContentPadding(d->m_editor->contentPadding());
+    auto* editor = new SpinBox(this);
+    d->m_editor = editor;
+    editor->setBorderVisible(false);
 
-    connect(d->m_editor, QOverload<int>::of(&QSpinBox::valueChanged), this, &CompositeSpinBox::valueChanged);
-    connect(d->m_editor, &SpinBox::hasErrorChanged, this, &CompositeInputBase::setHasError);
-    connect(this, &CompositeInputBase::hasErrorChanged, d->m_editor, &SpinBox::setHasError);
+    const QPointer<SpinBox> editorGuard(editor);
+    const QPointer<CompositeSpinBox> selfGuard(this);
+    ManagedEditorHooks hooks;
+    hooks.readOnlyProvider = [editorGuard] { return editorGuard && editorGuard->isReadOnly(); };
+    hooks.contextSync = [editorGuard](ThemeContext* context) {
+        if (editorGuard)
+            editorGuard->setThemeContext(context);
+    };
+    hooks.paddingSync = [selfGuard, editorGuard] {
+        if (!selfGuard || !editorGuard)
+            return;
+        const int inset = editorGuard->contentPadding();
+        selfGuard->setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
+    };
+
+    configureManagedEditor(editor, std::move(hooks));
+    const int inset = editor->contentPadding();
+    setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
+    initializeThemeBinding(QStringList{QStringLiteral("CompositeSpinBox"), QStringLiteral("CompositeInput")});
+
+    connect(editor, QOverload<int>::of(&QSpinBox::valueChanged), this, &CompositeSpinBox::valueChanged);
+    connect(editor, &SpinBox::hasErrorChanged, this, &CompositeInputBase::setHasError);
+    connect(editor, &SpinBox::contentPaddingChanged, this, [this](int padding) {
+        setSlotMargins(QMargins(padding, 0, padding, 0), QMargins(padding, 0, padding, 0));
+    });
+    connect(this, &CompositeInputBase::hasErrorChanged, editor, &SpinBox::setHasError);
 }
 
 CompositeSpinBox::~CompositeSpinBox() = default;
 
 SpinBox* CompositeSpinBox::editor() const {
-    return d->m_editor;
+    return d->m_editor.data();
 }
 
 int CompositeSpinBox::value() const {
-    return d->m_editor->value();
+    return d->m_editor ? d->m_editor->value() : 0;
 }
 
 void CompositeSpinBox::setValue(int value) {
-    d->m_editor->setValue(value);
+    if (d->m_editor)
+        d->m_editor->setValue(value);
 }
 
 int CompositeSpinBox::minimum() const {
-    return d->m_editor->minimum();
+    return d->m_editor ? d->m_editor->minimum() : 0;
 }
 
 void CompositeSpinBox::setMinimum(int minimum) {
-    d->m_editor->setMinimum(minimum);
+    if (d->m_editor)
+        d->m_editor->setMinimum(minimum);
 }
 
 int CompositeSpinBox::maximum() const {
-    return d->m_editor->maximum();
+    return d->m_editor ? d->m_editor->maximum() : 0;
 }
 
 void CompositeSpinBox::setMaximum(int maximum) {
-    d->m_editor->setMaximum(maximum);
+    if (d->m_editor)
+        d->m_editor->setMaximum(maximum);
 }
 
 int CompositeSpinBox::singleStep() const {
-    return d->m_editor->singleStep();
+    return d->m_editor ? d->m_editor->singleStep() : 0;
 }
 
 void CompositeSpinBox::setSingleStep(int step) {
-    d->m_editor->setSingleStep(step);
+    if (d->m_editor)
+        d->m_editor->setSingleStep(step);
 }
 
 QString CompositeSpinBox::prefix() const {
-    return d->m_editor->prefix();
+    return d->m_editor ? d->m_editor->prefix() : QString();
 }
 
 void CompositeSpinBox::setPrefix(const QString& prefix) {
-    d->m_editor->setPrefix(prefix);
+    if (d->m_editor)
+        d->m_editor->setPrefix(prefix);
 }
 
 QString CompositeSpinBox::suffix() const {
-    return d->m_editor->suffix();
+    return d->m_editor ? d->m_editor->suffix() : QString();
 }
 
 void CompositeSpinBox::setSuffix(const QString& suffix) {
-    d->m_editor->setSuffix(suffix);
+    if (d->m_editor)
+        d->m_editor->setSuffix(suffix);
 }
 
 bool CompositeSpinBox::isReadOnly() const {
-    return d->m_editor->isReadOnly();
+    return d->m_editor ? d->m_editor->isReadOnly() : false;
 }
 
 void CompositeSpinBox::setReadOnly(bool readOnly) {
-    d->m_editor->setReadOnly(readOnly);
+    if (d->m_editor)
+        d->m_editor->setReadOnly(readOnly);
 }
 
 bool CompositeSpinBox::stepButtonsVisible() const {
-    return d->m_editor->stepButtonsVisible();
+    return d->m_editor ? d->m_editor->stepButtonsVisible() : false;
 }
 
 void CompositeSpinBox::setStepButtonsVisible(bool visible) {
+    if (!d->m_editor)
+        return;
+    QPointer<CompositeSpinBox> selfGuard(this);
     d->m_editor->setStepButtonsVisible(visible);
-    updateGeometry();
+    if (selfGuard)
+        updateGeometry();
 }
 
 bool CompositeSpinBox::iconHint() const {
-    return d->m_editor->iconHint();
+    return d->m_editor ? d->m_editor->iconHint() : false;
 }
 
 void CompositeSpinBox::setIconHint(bool enabled) {
-    d->m_editor->setIconHint(enabled);
+    if (d->m_editor)
+        d->m_editor->setIconHint(enabled);
 }
 
 int CompositeSpinBox::contentPadding() const {
-    return d->m_editor->contentPadding();
+    return d->m_editor ? d->m_editor->contentPadding() : 0;
 }
 
 void CompositeSpinBox::setContentPadding(int padding) {
+    if (!d->m_editor)
+        return;
+    QPointer<CompositeSpinBox> selfGuard(this);
     d->m_editor->setContentPadding(padding);
+    if (!selfGuard || !d->m_editor)
+        return;
     const int inset = d->m_editor->contentPadding();
     setSlotMargins(QMargins(inset, 0, inset, 0), QMargins(inset, 0, inset, 0));
     updateGeometry();

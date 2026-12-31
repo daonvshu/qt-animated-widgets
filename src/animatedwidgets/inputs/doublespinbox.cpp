@@ -18,7 +18,8 @@ struct DoubleSpinBox::Private {
                      SpinBoxAppearance::Callbacks{
                          [owner] { return owner->lineEdit(); },
                          [owner] { owner->updateStepButtonGeometry(); },
-                         [owner] { return owner->stepEnabled(); }
+                         [owner] { return owner->stepEnabled(); },
+                         [owner](int padding) { emit owner->contentPaddingChanged(padding); }
                      })
     {
     }
