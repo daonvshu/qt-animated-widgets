@@ -193,11 +193,17 @@ signals:
     void popupAboutToShow(PopupMenu* popup);
 
 protected:
+    QVector<SemanticPropertyBinding> compositeSemanticBindings(const QString& widgetType) const override;
+    void captureCompositeThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyCompositeThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                  bool& geometryChanged, bool& visualChanged) override;
     bool event(QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void onGlassChanged() override;
 
 private:
+    void syncManagedChildrenTheme();
+    void syncTagTheme(class TagWidget* tag) const;
     void updateContentLayout();
     void ensureEditorVisible();
     void schedulePopupLayout();

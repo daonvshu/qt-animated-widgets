@@ -11,11 +11,17 @@
 #include "animatedwidgets/buttons/hovericonbutton.h"
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarthemebridge.h"
+
+#include <QEvent>
+#include <QPointer>
+#include <memory>
 
 namespace animatedwidgets {
 
 struct CalendarYearSelector::Private {
-    CalendarStyle m_calendarStyle;
+    CalendarAppearance m_calendarStyle;
+    std::unique_ptr<CalendarSelectorThemeAdapter> m_themeAdapter;
 
     int currentFirstYear = -1;
     int currentSelectedYear = -1;
@@ -47,7 +53,9 @@ CalendarYearSelector::CalendarYearSelector(QWidget* parent)
 
 
     reloadYears();
-    setCalendarStyle(d->m_calendarStyle);
+    applyVisualAppearance(d->m_calendarStyle);
+    d->m_themeAdapter = std::make_unique<CalendarSelectorThemeAdapter>(
+        this, &d->m_calendarStyle, [this](const CalendarAppearance& style) { applyVisualAppearance(style); });
 }
 
 CalendarYearSelector::~CalendarYearSelector() = default;
@@ -163,17 +171,69 @@ void CalendarYearSelector::reloadYears() const {
 }
 
 /** @brief Returns the current calendar appearance configuration. */
-CalendarStyle CalendarYearSelector::calendarStyle() const {
+CalendarAppearance CalendarYearSelector::calendarStyle() const {
     return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
-void CalendarYearSelector::setCalendarStyle(const CalendarStyle& style) {
+void CalendarYearSelector::setCalendarStyle(const CalendarAppearance& style) {
+    if (d->m_themeAdapter) {
+        d->m_themeAdapter->setUserAppearance(style);
+        return;
+    }
     d->m_calendarStyle = style;
+    applyVisualAppearance(style);
+}
+
+QString CalendarYearSelector::styleRole() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->styleRole() : QString();
+}
+
+void CalendarYearSelector::setStyleRole(const QString& role) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setStyleRole(role);
+}
+
+ThemeContext* CalendarYearSelector::themeContext() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeContext() : nullptr;
+}
+
+void CalendarYearSelector::setThemeContext(ThemeContext* context) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setThemeContext(context);
+}
+
+const ThemeBinding* CalendarYearSelector::themeBinding() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeBinding() : nullptr;
+}
+
+const ResolvedStyleV2& CalendarYearSelector::resolvedStyle() const {
+    static const ResolvedStyleV2 empty;
+    return d->m_themeAdapter ? d->m_themeAdapter->resolvedStyle() : empty;
+}
+
+void CalendarYearSelector::resetThemeOverrides() {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->resetThemeOverrides();
+}
+
+bool CalendarYearSelector::event(QEvent* event) {
+    const QEvent::Type type = event->type();
+    QPointer<CalendarYearSelector> selfGuard(this);
+    const bool handled = QWidget::event(event);
+    if (selfGuard && d && type == QEvent::ParentChange && d->m_themeAdapter)
+        d->m_themeAdapter->handleParentChange();
+    return handled;
+}
+
+void CalendarYearSelector::applyVisualAppearance(const CalendarAppearance& style) {
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());
-    CalendarStyleUtils::applyChildren(this, style);
+    QWidget* anchor = d->m_themeAdapter && d->m_themeAdapter->themeBinding()
+        ? d->m_themeAdapter->themeBinding()->anchorWidget()
+        : nullptr;
+    CalendarStyleUtils::applyChildren(this, style, anchor);
     update();
 }
 

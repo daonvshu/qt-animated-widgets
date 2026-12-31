@@ -17,7 +17,12 @@ struct HierarchicalComboBox::Private {
 };
 
 HierarchicalComboBox::HierarchicalComboBox(QWidget* parent)
-    : ComboBox(parent)
+    : HierarchicalComboBox(InitMode::Standalone, parent)
+{
+}
+
+HierarchicalComboBox::HierarchicalComboBox(InitMode initMode, QWidget* parent)
+    : ComboBox(initMode, parent)
     , d(new Private)
 {
     connect(this, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {

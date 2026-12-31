@@ -5,8 +5,10 @@
 #include "animatedwidgets/popups/cascadercolumnview.h"
 #include "animatedwidgets/popups/internal/cascaderitemdelegate.h"
 #include "animatedwidgets/scrollbars/overlayscrollbar.h"
+#include "animatedwidgets/popups/ipopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenuliststyle.h"
-#include "animatedwidgets/popups/popupmenustyle.h"
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/treemodelutils.h"
 
 #include <QKeyEvent>
@@ -27,7 +29,7 @@ struct CascaderPopupMenu::Private {
 };
 
 CascaderPopupMenu::CascaderPopupMenu(QWidget* parent)
-    : ComboListPopup(new TreePopupModel, parent)
+    : ComboListPopup(new TreePopupModel, parent, true)
     , d(new Private)
 {
     d->m_columns = new CascaderColumnView(this);
@@ -56,6 +58,7 @@ CascaderPopupMenu::CascaderPopupMenu(QWidget* parent)
     });
     connect(d->m_columns, &CascaderColumnView::dismissRequested, this, &QWidget::close);
     connect(this, &BasePopupDlg::closeRequested, this, [this] { d->m_closing = true; });
+    initThemeBinding();
 }
 
 CascaderPopupMenu::~CascaderPopupMenu() {
@@ -77,6 +80,27 @@ void CascaderPopupMenu::setColumnWidth(int width) {
     d->m_columnWidth = qMax(80, width);
     d->m_columns->setColumnWidth(d->m_columnWidth);
     updateColumnLayout();
+}
+
+WidgetThemeSpec CascaderPopupMenu::buildSurfaceWidgetSpec() const {
+    WidgetThemeSpec spec = PopupMenu::buildSurfaceWidgetSpec();
+    spec.typeChain = QStringList{
+        QStringLiteral("CascaderPopupMenu"),
+        QStringLiteral("PopupMenu"),
+        QStringLiteral("Popup"),
+        QStringLiteral("ShadowWidget")
+    };
+    spec.semanticBindings = StyleResolverV2::standardPopupBindings(QStringLiteral("CascaderPopupMenu"));
+    return spec;
+}
+
+void CascaderPopupMenu::onStyleApplied() {
+    ComboListPopup::onStyleApplied();
+    if (!d || !d->m_columns || !listStyle())
+        return;
+    listStyle()->apply(d->m_columns);
+    for (auto* column : d->m_columns->columns())
+        configureColumn(column);
 }
 
 void CascaderPopupMenu::configureColumn(QAbstractItemView* column) {
@@ -104,6 +128,8 @@ void CascaderPopupMenu::updateColumnLayout() {
 
 void CascaderPopupMenu::setAdaptiveHeight(int width, int maximumVisibleItems) {
     if (d->m_closing || d->m_updatingLayout)
+        return;
+    if (!ensureThemeCurrent(true))
         return;
     d->m_updatingLayout = true;
     d->m_popupWidth = width > 0 ? width : 0;

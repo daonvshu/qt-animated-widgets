@@ -1,6 +1,7 @@
 #include "animatedwidgets/comboboxes/searchcombobox.h"
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QAbstractItemView>
 #include <QLineEdit>
@@ -24,7 +25,12 @@ struct SearchComboBox::Private {
 };
 
 SearchComboBox::SearchComboBox(QWidget* parent)
-    : ComboBox(parent)
+    : SearchComboBox(InitMode::Standalone, parent)
+{
+}
+
+SearchComboBox::SearchComboBox(InitMode initMode, QWidget* parent)
+    : ComboBox(InitMode::Subclassed, parent)
     , d(new Private)
 {
     setEditable(true);
@@ -39,6 +45,9 @@ SearchComboBox::SearchComboBox(QWidget* parent)
         if (d->m_searchPopup)
             d->m_searchPopup->setSearchText(QString());
     });
+
+    if (initMode == InitMode::Standalone)
+        initThemeBinding();
 }
 
 SearchComboBox::~SearchComboBox() {
@@ -54,6 +63,13 @@ bool SearchComboBox::highlightEnabled() const {
 }
 
 void SearchComboBox::setHighlightEnabled(bool enabled) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightEnabled(), enabled);
+            },
+            false);
+    }
     d->m_highlightEnabled = enabled;
     applyHighlight();
 }
@@ -65,6 +81,13 @@ QColor SearchComboBox::highlightColor() const {
 void SearchComboBox::setHighlightColor(const QColor& color) {
     if (!color.isValid())
         return;
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightColor(), color);
+            },
+            false);
+    }
     d->m_highlightColor = color;
     applyHighlight();
 }
@@ -74,8 +97,55 @@ bool SearchComboBox::highlightBold() const {
 }
 
 void SearchComboBox::setHighlightBold(bool bold) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bold](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightBold(), bold);
+            },
+            false);
+    }
     d->m_highlightBold = bold;
     applyHighlight();
+}
+
+QStringList SearchComboBox::themeTypeChain() const {
+    return QStringList{QStringLiteral("SearchComboBox"), QStringLiteral("ComboBox"), QStringLiteral("Input")};
+}
+
+void SearchComboBox::captureComboThemeDefaults(WidgetStyleData& defaults) const {
+    ComboBox::captureComboThemeDefaults(defaults);
+    defaults.setProperty(StylePropertyNames::highlightEnabled(), d->m_highlightEnabled);
+    defaults.setProperty(StylePropertyNames::highlightColor(), d->m_highlightColor);
+    defaults.setProperty(StylePropertyNames::highlightBold(), d->m_highlightBold);
+}
+
+void SearchComboBox::applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          bool& geometryChanged, bool& visualChanged) {
+    ComboBox::applyComboThemeStyle(target, diff, geometryChanged, visualChanged);
+    bool changed = false;
+    if (target.hasProperty(StylePropertyNames::highlightEnabled())) {
+        const bool nextEnabled = target.property(StylePropertyNames::highlightEnabled()).toBool();
+        if (d->m_highlightEnabled != nextEnabled) {
+            d->m_highlightEnabled = nextEnabled;
+            changed = true;
+        }
+    }
+    const QColor nextColor = target.property(StylePropertyNames::highlightColor()).value<QColor>();
+    if (nextColor.isValid() && d->m_highlightColor != nextColor) {
+        d->m_highlightColor = nextColor;
+        changed = true;
+    }
+    if (target.hasProperty(StylePropertyNames::highlightBold())) {
+        const bool nextBold = target.property(StylePropertyNames::highlightBold()).toBool();
+        if (d->m_highlightBold != nextBold) {
+            d->m_highlightBold = nextBold;
+            changed = true;
+        }
+    }
+    if (changed) {
+        applyHighlight();
+        visualChanged = true;
+    }
 }
 
 QString SearchComboBox::emptyText() const {

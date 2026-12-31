@@ -26,7 +26,7 @@
 namespace animatedwidgets {
 
 struct SearchLineEdit::Private {
-    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const PopupMenuStyle* existing) {
+    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const IPopupMenuStyle* existing) {
         DefaultPopupMenuStyle merged = target;
         const auto* current = dynamic_cast<const DefaultPopupMenuStyle*>(existing);
         if (!current)

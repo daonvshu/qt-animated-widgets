@@ -5,6 +5,9 @@
 #include "animatedwidgets/popups/groupedpopupmenumodel.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QAbstractItemView>
 #include <QEvent>
@@ -30,7 +33,7 @@ struct SearchPopupMenu::Private {
 };
 
 SearchPopupMenu::SearchPopupMenu(QWidget* parent)
-    : PopupMenu(parent)
+    : PopupMenu(parent, true)
     , d(new Private)
 {
     d->m_filterModel = new PopupMenuFilterModel(this);
@@ -79,6 +82,8 @@ SearchPopupMenu::SearchPopupMenu(QWidget* parent)
         if (guard && source.isValid())
             emit sourceItemTriggered(source);
     });
+
+    initThemeBinding();
 }
 
 SearchPopupMenu::~SearchPopupMenu() {
@@ -96,8 +101,17 @@ IconLineEdit* SearchPopupMenu::searchEditor() const {
 }
 
 void SearchPopupMenu::setIconHint(bool enabled) {
-    if (d->m_searchEditor)
-        d->m_searchEditor->setLeadingIconHint(enabled);
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor)) {
+            editorBinding->editHostManagedProperties(
+                [enabled](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::leadingIconHint(), enabled);
+                },
+                true);
+        } else {
+            d->m_searchEditor->setLeadingIconHint(enabled);
+        }
+    }
     PopupMenu::setIconHint(enabled);
 }
 
@@ -251,6 +265,13 @@ bool SearchPopupMenu::highlightEnabled() const {
 }
 
 void SearchPopupMenu::setHighlightEnabled(bool enabled) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightEnabled(), enabled);
+            },
+            false);
+    }
     d->m_filterModel->setHighlightEnabled(enabled);
 }
 
@@ -259,6 +280,13 @@ QColor SearchPopupMenu::highlightColor() const {
 }
 
 void SearchPopupMenu::setHighlightColor(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightColor(), color);
+            },
+            false);
+    }
     d->m_filterModel->setHighlightColor(color);
 }
 
@@ -267,7 +295,92 @@ bool SearchPopupMenu::highlightBold() const {
 }
 
 void SearchPopupMenu::setHighlightBold(bool bold) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bold](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightBold(), bold);
+            },
+            false);
+    }
     d->m_filterModel->setHighlightBold(bold);
+}
+
+WidgetThemeSpec SearchPopupMenu::buildSurfaceWidgetSpec() const {
+    WidgetThemeSpec spec = PopupMenu::buildSurfaceWidgetSpec();
+    spec.typeChain = QStringList{
+        QStringLiteral("SearchPopupMenu"),
+        QStringLiteral("PopupMenu"),
+        QStringLiteral("Popup"),
+        QStringLiteral("ShadowWidget")
+    };
+    spec.semanticBindings = StyleResolverV2::standardPopupBindings(QStringLiteral("SearchPopupMenu"));
+    return spec;
+}
+
+void SearchPopupMenu::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
+    PopupMenu::captureSurfaceThemeDefaults(defaults);
+    if (d->m_filterModel) {
+        defaults.style.setProperty(StylePropertyNames::highlightEnabled(), d->m_filterModel->highlightEnabled());
+        defaults.style.setProperty(StylePropertyNames::highlightColor(), d->m_filterModel->highlightColor());
+        defaults.style.setProperty(StylePropertyNames::highlightBold(), d->m_filterModel->highlightBold());
+    }
+}
+
+void SearchPopupMenu::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                        bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
+    PopupMenu::applySurfaceTheme(target, diff, forceFullSync, geometryChanged, visualChanged);
+    if (!d->m_filterModel)
+        return;
+
+    const bool nextEnabled = target.hasProperty(StylePropertyNames::highlightEnabled())
+        ? target.property(StylePropertyNames::highlightEnabled()).toBool()
+        : d->m_filterModel->highlightEnabled();
+    const QColor nextColor = target.property(StylePropertyNames::highlightColor()).value<QColor>();
+    const bool nextBold = target.hasProperty(StylePropertyNames::highlightBold())
+        ? target.property(StylePropertyNames::highlightBold()).toBool()
+        : d->m_filterModel->highlightBold();
+
+    if (d->m_filterModel->highlightEnabled() != nextEnabled) {
+        d->m_filterModel->setHighlightEnabled(nextEnabled);
+        visualChanged = true;
+    }
+    if (nextColor.isValid() && d->m_filterModel->highlightColor() != nextColor) {
+        d->m_filterModel->setHighlightColor(nextColor);
+        visualChanged = true;
+    }
+    if (d->m_filterModel->highlightBold() != nextBold) {
+        d->m_filterModel->setHighlightBold(nextBold);
+        visualChanged = true;
+    }
+}
+
+void SearchPopupMenu::onThemeContextChanged(ThemeContext* context) {
+    PopupMenu::onThemeContextChanged(context);
+    if (d->m_searchEditor)
+        d->m_searchEditor->setThemeContext(context);
+}
+
+void SearchPopupMenu::onThemeAnchorChanged(QWidget* anchor) {
+    PopupMenu::onThemeAnchorChanged(anchor);
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor))
+            editorBinding->setAnchorWidget(anchor);
+    }
+}
+
+void SearchPopupMenu::onStyleApplied() {
+    PopupMenu::onStyleApplied();
+    updateDefaultEmptyLabelStyle();
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor)) {
+            const bool hint = iconHint();
+            editorBinding->editHostManagedProperties(
+                [hint](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::leadingIconHint(), hint);
+                },
+                true);
+        }
+    }
 }
 
 bool SearchPopupMenu::eventFilter(QObject* watched, QEvent* event) {

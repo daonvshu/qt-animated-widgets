@@ -7,9 +7,9 @@ class QWidget;
 
 namespace animatedwidgets {
 
-class PopupMenuStyle {
+class IPopupMenuStyle {
 public:
-    virtual ~PopupMenuStyle() = default;
+    virtual ~IPopupMenuStyle() = default;
 
     virtual void applyPopup(QWidget* popup) const = 0;
     // Insets reserved by the popup body, excluding the outer shadow.

@@ -1,8 +1,8 @@
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
 
 namespace animatedwidgets {
 
-CalendarStyle::CalendarStyle()
+CalendarAppearance::CalendarAppearance()
 {
     itemFont.setPixelSize(14);
     titleFont.setPixelSize(14);
@@ -11,24 +11,24 @@ CalendarStyle::CalendarStyle()
     dateTitleFont.setWeight(QFont::Bold);
 }
 
-QString CalendarStyle::buttonStyleSheet() const {
+QString CalendarAppearance::buttonStyleSheet() const {
     return QStringLiteral("QPushButton{border:%1px solid %2;border-radius:%3px;color:%4;background:%5;}"
-                          "QPushButton:hover{background:%6;}QPushButton:pressed{background:%7;}"
+                          "QPushButton:hover{background:%6;color:%11;}QPushButton:pressed{background:%7;}"
                           "QPushButton:checked{color:%8;background:%9;}QPushButton:disabled{color:%10;}")
         .arg(qMax(0, buttonBorderWidth)).arg(buttonBorder.name(QColor::HexArgb)).arg(qMax(0, buttonCornerRadius))
         .arg(content.name(QColor::HexArgb), buttonBackground.name(QColor::HexArgb),
              buttonHoverBackground.name(QColor::HexArgb), buttonPressedBackground.name(QColor::HexArgb),
              buttonSelectedContent.name(QColor::HexArgb), buttonSelectedBackground.name(QColor::HexArgb),
-             disabledContent.name(QColor::HexArgb));
+             disabledContent.name(QColor::HexArgb), (hoverContent.isValid() ? hoverContent : content).name(QColor::HexArgb));
 }
 
-QString CalendarStyle::selectorStyleSheet() const {
+QString CalendarAppearance::selectorStyleSheet() const {
     return QStringLiteral("QWidget[calendarSelector=\"true\"]{background:%1;border:%2px solid %3;border-radius:%4px;}")
         .arg(background.name(QColor::HexArgb)).arg(borderVisible ? qMax(0, borderWidth) : 0)
         .arg(border.name(QColor::HexArgb)).arg(qMax(0, cornerRadius));
 }
 
-QString CalendarStyle::dateStyleSheet() const {
+QString CalendarAppearance::dateStyleSheet() const {
     return QStringLiteral("QTableView{border:none;background:%1;padding:%2px %3px %4px %5px;}"
                           "QHeaderView::section{border:none;color:%6;background:%7;}")
         .arg(background.name(QColor::HexArgb)).arg(qMax(0, dateContentPadding.top()))
@@ -37,7 +37,7 @@ QString CalendarStyle::dateStyleSheet() const {
         .arg(weekdayContent.name(QColor::HexArgb), weekdayBackground.name(QColor::HexArgb));
 }
 
-QString CalendarStyle::timeStyleSheet() const {
+QString CalendarAppearance::timeStyleSheet() const {
     const QString scrollbar = scrollbarStyleSheet.isEmpty()
         ? QStringLiteral("QScrollBar:vertical{border:none;background:transparent;width:%1px;margin:0px;}"
                          "QScrollBar::handle:vertical{background:%2;border-radius:%3px;min-height:%4px;margin:0px %5px;}"
@@ -49,11 +49,11 @@ QString CalendarStyle::timeStyleSheet() const {
     return timeListStyleSheet() + scrollbar;
 }
 
-QString CalendarStyle::timeListStyleSheet() const {
+QString CalendarAppearance::timeListStyleSheet() const {
     return QStringLiteral("QListView{border:none;background:%1;}").arg(timeBackground.name(QColor::HexArgb));
 }
 
-ScrollBarStyle CalendarStyle::timeScrollBarStyle() const {
+ScrollBarStyle CalendarAppearance::timeScrollBarStyle() const {
     if (scrollbarStyle)
         return *scrollbarStyle;
 
@@ -68,7 +68,7 @@ ScrollBarStyle CalendarStyle::timeScrollBarStyle() const {
     return style;
 }
 
-QString CalendarStyle::popupStyleSheet(const QString& objectName) const {
+QString CalendarAppearance::popupStyleSheet(const QString& objectName) const {
     return QStringLiteral("#%1{background:%2;border:%3px solid %4;border-radius:%5px;}")
         .arg(objectName, popupBackground.name(QColor::HexArgb)).arg(popupBorderVisible ? qMax(0, popupBorderWidth) : 0)
         .arg(popupBorder.name(QColor::HexArgb)).arg(qMax(0, popupCornerRadius));

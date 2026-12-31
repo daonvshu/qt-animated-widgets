@@ -1,4 +1,7 @@
 #include "animatedwidgets/style/buttonstyles.h"
+#include "animatedwidgets/style/calendarstyles.h"
+#include "animatedwidgets/style/comboboxstyles.h"
+#include "animatedwidgets/style/containerstyles.h"
 #include "animatedwidgets/style/effectschema.h"
 #include "animatedwidgets/style/effectspec.h"
 #include "animatedwidgets/style/effectstyledata.h"
@@ -7,6 +10,7 @@
 #include "animatedwidgets/style/glasspatch.h"
 #include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/style/patchvalue.h"
+#include "animatedwidgets/style/popupstyles.h"
 #include "animatedwidgets/style/rendererref.h"
 #include "animatedwidgets/style/rendererspec.h"
 #include "animatedwidgets/style/resolvedstyle.h"
@@ -158,6 +162,10 @@ private slots:
     void v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrides();
     void v2Stage7CompositeInputsStylesChainsDividersAndManagedOverrides();
     void v2Stage7SelectionsStylesHierarchyStatesFallbacksAndIsolation();
+    void v2Stage7ContainersShadowCardStylesHierarchyStatesAndEffects();
+    void v2Stage7PopupsStylesHierarchySelectedRoleAndValidation();
+    void v2Stage7ComboBoxesStylesChainsSemanticsAndIsolation();
+    void v2Stage7CalendarsStyleHierarchySemanticsStatesAndIsolation();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -5675,6 +5683,458 @@ void TstThemeResolver::v2Stage7SelectionsStylesHierarchyStatesFallbacksAndIsolat
         const QVector<StyleValidationError> errors = StyleResolverV2::validateSnapshot(*badTheme.snapshot());
         QCOMPARE(errors.size(), 3);
     }
+}
+
+void TstThemeResolver::v2Stage7ContainersShadowCardStylesHierarchyStatesAndEffects() {
+    static_assert(std::is_same_v<decltype(std::declval<ShadowWidgetStyle&>().setDisabledOpacity(0.5)), ShadowWidgetStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CardBoxStyle&>().setCornerRadius(12)), CardBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CardBoxStyle&>().setContentPadding(18)), CardBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CardBoxStyle&>().disabled()), CardBoxStateProxy>);
+
+    auto makeCardInput = [&](const ThemeSnapshotPtr& snap, const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = QStringList{QStringLiteral("CardBox"), QStringLiteral("ShadowWidget")};
+        in.role = role;
+        in.supportedStates = StateSet(StyleState::Disabled);
+        in.handlesShadowBuiltIn = true;
+        in.semanticBindings = StyleResolverV2::standardContainerBindings(QStringLiteral("CardBox"));
+        in.derivableProperties = QStringList{StylePropertyNames::backgroundColor()};
+        in.stateProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::borderWidth(),
+        };
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        in.defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#e2e6ec")));
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 12);
+        in.defaults.setProperty(StylePropertyNames::contentPadding(), 16);
+        in.defaultShadow.visible = true;
+        in.defaultShadow.color = QColor(15, 23, 42, 36);
+        in.defaultShadow.blurRadius = 14.0;
+        in.globalTheme = snap;
+        return in;
+    };
+
+    // 1. Semantic surfaceColor fallback, CardBox -> ShadowWidget inheritance, Disabled state, and built-in shadow/glass/effect.
+    Theme theme = Theme::create(QStringLiteral("ContainersTheme"));
+    theme.setSurfaceColor(QColor(QStringLiteral("#f8fafc")))
+         .setBorderColor(QColor(QStringLiteral("#cbd5e1")))
+         .setCornerRadius(10);
+
+    ShadowWidgetStyle shadowBase;
+    shadowBase.add(ShadowStyle()
+                       .setColor(QColor(15, 23, 42, 80))
+                       .setBlurRadius(18.5)
+                       .setOffset(QPointF(0.0, 4.5))
+                       .setEdges(Qt::BottomEdge | Qt::RightEdge))
+              .add(GlassStyle().setEnabled(true).setBlurRadius(14.0))
+              .add(SheenStyle().setDuration(520));
+
+    CardBoxStyle cardRule;
+    cardRule.setCornerRadius(16)
+            .setBorderWidth(2)
+            .setRenderer(RendererRef::byId(QStringLiteral("card.custom")));
+    cardRule.disabled()
+            .setBackgroundColor(QColor(QStringLiteral("#e2e8f0")))
+            .setBorderColor(QColor(QStringLiteral("#94a3b8")))
+            .setBorderWidth(1);
+
+    CardBoxStyle elevatedCard(QStringLiteral("elevated"));
+    elevatedCard.setContentPadding(24)
+                .add(ShadowStyle()
+                         .setColor(QColor(37, 99, 235, 96))
+                         .setBlurRadius(28.0)
+                         .setOffset(QPointF(0.0, 8.0))
+                         .setEdges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge));
+
+    theme.add(shadowBase).add(cardRule).add(elevatedCard);
+
+    const StyleResolveResultV2 plainCard = StyleResolverV2::resolve(makeCardInput(theme.snapshot()));
+    QVERIFY2(plainCard.ok, qPrintable(TestThemeFixtures::formatErrors(plainCard.errors)));
+    QCOMPARE(plainCard.style.backgroundFill(), SurfaceFill::solid(QColor(QStringLiteral("#f8fafc"))));
+    QCOMPARE(plainCard.style.backgroundFill(StateSet(StyleState::Disabled)),
+             SurfaceFill::solid(QColor(QStringLiteral("#e2e8f0"))));
+    QCOMPARE(plainCard.style.borderColor(), QColor(QStringLiteral("#cbd5e1")));
+    QCOMPARE(plainCard.style.borderColor(StateSet(StyleState::Disabled)), QColor(QStringLiteral("#94a3b8")));
+    QCOMPARE(plainCard.style.borderWidth(), 2.0);
+    QCOMPARE(plainCard.style.borderWidth(StateSet(StyleState::Disabled)), 1.0);
+    QCOMPARE(plainCard.style.cornerRadius(), 16);
+    QCOMPARE(plainCard.style.contentPadding(), 16);
+    QVERIFY(plainCard.style.shadow.visible);
+    QCOMPARE(plainCard.style.shadow.blurRadius, 18.5);
+    QCOMPARE(plainCard.style.shadow.offset, QPointF(0.0, 4.5));
+    QCOMPARE(plainCard.style.shadow.edges, Qt::Edges(Qt::BottomEdge | Qt::RightEdge));
+    QVERIFY(plainCard.style.glass.enabled);
+    QCOMPARE(plainCard.style.glass.blurRadius, 14.0);
+    QCOMPARE(plainCard.style.resolvedEffects.size(), 1);
+    QCOMPARE(plainCard.style.resolvedEffects.first().effectId, SheenStyle::staticEffectId());
+    QVERIFY(plainCard.style.renderer.has_value());
+    QCOMPARE(plainCard.style.renderer->rendererId(), QStringLiteral("card.custom"));
+
+    const StyleResolveResultV2 elevated = StyleResolverV2::resolve(makeCardInput(theme.snapshot(), QStringLiteral("elevated")));
+    QVERIFY(elevated.ok);
+    QCOMPARE(elevated.style.contentPadding(), 24);
+    QCOMPARE(elevated.style.shadow.blurRadius, 28.0);
+    QCOMPARE(elevated.style.shadow.edges, Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge));
+
+    const StyleDiffV2 diff = StyleDiffV2::compute(plainCard.style, elevated.style);
+    QVERIFY(!diff.isEmpty());
+    QVERIFY(diff.categories.testFlag(StyleChangeCategory::Shadow));
+    QVERIFY(diff.categories.testFlag(StyleChangeCategory::Geometry));
+
+    // 2. Inherit clears cornerRadius back to semantic global value and disabling shadow keeps built-in geometry consistent.
+    CardBoxStyle resetCard;
+    resetCard.setCornerRadius(20).setCornerRadius(Inherit).disable<ShadowStyle>();
+    Theme theme2 = Theme::create(QStringLiteral("ContainersInherit"), theme);
+    theme2.add(resetCard);
+    const StyleResolveResultV2 inherited = StyleResolverV2::resolve(makeCardInput(theme2.snapshot()));
+    QVERIFY(inherited.ok);
+    QCOMPARE(inherited.style.cornerRadius(), 10);
+    QVERIFY(!inherited.style.shadow.visible);
+}
+
+void TstThemeResolver::v2Stage7PopupsStylesHierarchySelectedRoleAndValidation() {
+    static_assert(std::is_same_v<decltype(std::declval<PopupStyle&>().setCornerRadius(8)), PopupStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<PopupMenuStyle&>().setSeparatorColor(Qt::gray)), PopupMenuStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<SearchPopupMenuStyle&>().setHighlightBold(true)), SearchPopupMenuStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<TreePopupMenuStyle&>().setHighlightColor(Qt::blue)), TreePopupMenuStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CascaderPopupMenuStyle&>().setItemSelectedBold(true)), CascaderPopupMenuStyle&>);
+
+    auto makePopupInput = [&](const QStringList& chain, const ThemeSnapshotPtr& snap, const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = chain;
+        in.role = role;
+        in.supportedStates = StateSet(StyleState::Hover) | StyleState::Checked
+            | StyleState::Selected | StyleState::Disabled;
+        in.handlesShadowBuiltIn = true;
+        in.semanticBindings = StyleResolverV2::standardPopupBindings(chain.first());
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        in.defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#dcdfe6")));
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        in.defaults.setProperty(StylePropertyNames::textColor(), QColor(QStringLiteral("#303133")));
+        in.defaults.setProperty(StylePropertyNames::separatorColor(), QColor(QStringLiteral("#e5e7eb")));
+        in.defaults.setProperty(StylePropertyNames::groupTitleColor(), QColor(QStringLiteral("#64748b")));
+        in.defaults.setProperty(StylePropertyNames::itemSelectedBold(), false);
+        in.defaults.setProperty(StylePropertyNames::iconHint(), false);
+        in.globalTheme = snap;
+        return in;
+    };
+
+    Theme theme = Theme::create(QStringLiteral("PopupTheme"));
+    theme.setSurfaceColor(QColor(QStringLiteral("#1e293b")))
+         .setBorderColor(QColor(QStringLiteral("#334155")))
+         .setTextColor(QColor(QStringLiteral("#f8fafc")))
+         .setAccentColor(QColor(QStringLiteral("#38bdf8")));
+
+    PopupStyle popupBase;
+    popupBase.setCornerRadius(10)
+             .add(ShadowStyle().setColor(QColor(0, 0, 0, 120)).setBlurRadius(20.0));
+
+    PopupMenuStyle menuRule;
+    menuRule.setListBackgroundColor(QColor(QStringLiteral("#0f172a")))
+            .setItemBackgroundColor(QColor(QStringLiteral("#1e293b")))
+            .setSeparatorColor(QColor(QStringLiteral("#475569")))
+            .setGroupTitleColor(QColor(QStringLiteral("#94a3b8")))
+            .setItemSelectedBold(true)
+            .setIconHint(true);
+    menuRule.hover().setBackgroundColor(QColor(QStringLiteral("#334155")));
+    menuRule.selected().setBackgroundColor(QColor(QStringLiteral("#0284c7")));
+    menuRule.disabled().setTextColor(QColor(QStringLiteral("#64748b")));
+
+    SearchPopupMenuStyle searchRule;
+    searchRule.setHighlightEnabled(true)
+              .setHighlightColor(QColor(QStringLiteral("#facc15")))
+              .setHighlightBold(true);
+
+    PopupMenuStyle roleMenu(QStringLiteral("compact"));
+    roleMenu.setCornerRadius(4);
+
+    theme.add(popupBase).add(menuRule).add(searchRule).add(roleMenu);
+
+    const QStringList searchChain{
+        QStringLiteral("SearchPopupMenu"), QStringLiteral("PopupMenu"),
+        QStringLiteral("Popup"), QStringLiteral("ShadowWidget")
+    };
+    const StyleResolveResultV2 searchRes = StyleResolverV2::resolve(makePopupInput(searchChain, theme.snapshot()));
+    QVERIFY2(searchRes.ok, qPrintable(TestThemeFixtures::formatErrors(searchRes.errors)));
+    QCOMPARE(searchRes.style.backgroundFill(), SurfaceFill::solid(QColor(QStringLiteral("#1e293b"))));
+    QCOMPARE(searchRes.style.backgroundFill(StateSet(StyleState::Hover)),
+             SurfaceFill::solid(QColor(QStringLiteral("#334155"))));
+    QCOMPARE(searchRes.style.backgroundFill(StateSet(StyleState::Selected) | StyleState::Checked),
+             SurfaceFill::solid(QColor(QStringLiteral("#0284c7"))));
+    QCOMPARE(searchRes.style.textColor(StateSet(StyleState::Selected) | StyleState::Checked),
+             QColor(QStringLiteral("#38bdf8")));
+    QCOMPARE(searchRes.style.textColor(StateSet(StyleState::Disabled)), QColor(QStringLiteral("#64748b")));
+    QCOMPARE(searchRes.style.cornerRadius(), 10);
+    QCOMPARE(searchRes.style.property(StylePropertyNames::listBackgroundColor()).value<QColor>(),
+             QColor(QStringLiteral("#0f172a")));
+    QCOMPARE(searchRes.style.property(StylePropertyNames::separatorColor()).value<QColor>(),
+             QColor(QStringLiteral("#475569")));
+    QCOMPARE(searchRes.style.property(StylePropertyNames::itemSelectedBold()).toBool(), true);
+    QCOMPARE(searchRes.style.property(StylePropertyNames::highlightColor()).value<QColor>(),
+             QColor(QStringLiteral("#facc15")));
+    QCOMPARE(searchRes.style.property(StylePropertyNames::highlightBold()).toBool(), true);
+    QCOMPARE(searchRes.style.iconHint(), true);
+    QVERIFY(searchRes.style.shadow.visible);
+
+    // Role on base PopupMenu beats unroled SearchPopupMenu in the same layer.
+    const StyleResolveResultV2 compactSearch =
+        StyleResolverV2::resolve(makePopupInput(searchChain, theme.snapshot(), QStringLiteral("compact")));
+    QVERIFY(compactSearch.ok);
+    QCOMPARE(compactSearch.style.cornerRadius(), 4);
+
+    // Plain Popup inherits PopupStyle and is unaffected by PopupMenuStyle rules.
+    const QStringList plainPopupChain{QStringLiteral("Popup"), QStringLiteral("ShadowWidget")};
+    const StyleResolveResultV2 plainPopup = StyleResolverV2::resolve(makePopupInput(plainPopupChain, theme.snapshot()));
+    QVERIFY(plainPopup.ok);
+    QCOMPARE(plainPopup.style.cornerRadius(), 10);
+    QCOMPARE(plainPopup.style.property(StylePropertyNames::separatorColor()).value<QColor>(),
+             QColor(QStringLiteral("#e5e7eb")));
+    QCOMPARE(plainPopup.style.iconHint(), false);
+
+    // Validation catches invalid popup property value types.
+    Theme badTheme = Theme::create(QStringLiteral("BadPopup"));
+    WidgetStyleData badRule(StyleTargetKey::make(QStringLiteral("PopupMenu")));
+    badRule.setProperty(StylePropertyNames::separatorColor(), 123);
+    badRule.setProperty(StylePropertyNames::itemSelectedBold(), QStringLiteral("yes"));
+    badTheme.addWidgetStyle(badRule);
+    QCOMPARE(StyleResolverV2::validateSnapshot(*badTheme.snapshot()).size(), 2);
+}
+
+void TstThemeResolver::v2Stage7ComboBoxesStylesChainsSemanticsAndIsolation() {
+    static_assert(std::is_same_v<decltype(std::declval<ComboBoxStyle&>().setItemIconHint(true)), ComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<SearchComboBoxStyle&>().setHighlightColor(Qt::red)), SearchComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CreatableComboBoxStyle&>().setCreateButtonContentColor(Qt::blue)), CreatableComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<TreeComboBoxStyle&>().setHighlightBold(true)), TreeComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CascaderComboBoxStyle&>().setArrowIconHint(true)), CascaderComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<MultiSelectComboBoxStyle&>().setTagCornerRadius(6)), MultiSelectComboBoxStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CompositeComboBoxStyle&>().setDividerColor(Qt::gray)), CompositeComboBoxStyle&>);
+
+    auto makeComboInput = [&](const QStringList& chain, const ThemeSnapshotPtr& snap, const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = chain;
+        in.role = role;
+        in.supportedStates = StateSet(StyleState::Hover) | StyleState::Focus
+            | StyleState::ReadOnly | StyleState::Error | StyleState::Disabled;
+        in.semanticBindings = StyleResolverV2::standardComboBoxBindings(chain.first());
+        in.derivableProperties = QStringList{StylePropertyNames::backgroundColor()};
+        in.stateProperties = QStringList{
+            StylePropertyNames::backgroundColor(),
+            StylePropertyNames::borderColor(),
+            StylePropertyNames::borderWidth(),
+            StylePropertyNames::textColor(),
+        };
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        in.defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#dcdfe6")));
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        in.defaults.setProperty(StylePropertyNames::textColor(), QColor(QStringLiteral("#303133")));
+        in.defaults.setProperty(StylePropertyNames::itemIconHint(), false);
+        in.defaults.setProperty(StylePropertyNames::arrowIconHint(), false);
+        in.globalTheme = snap;
+        return in;
+    };
+
+    Theme theme = Theme::create(QStringLiteral("ComboTheme"));
+    theme.setSurfaceColor(QColor(QStringLiteral("#ffffff")))
+         .setAccentColor(QColor(QStringLiteral("#2563eb")))
+         .setErrorColor(QColor(QStringLiteral("#dc2626")))
+         .setBorderColor(QColor(QStringLiteral("#cbd5e1")));
+
+    InputStyle inputRule;
+    inputRule.setCornerRadius(8);
+
+    ComboBoxStyle comboRule;
+    comboRule.setItemIconHint(true)
+             .setArrowIconHint(true);
+    comboRule.hover().setBorderColor(QColor(QStringLiteral("#64748b")));
+
+    SearchComboBoxStyle searchRule;
+    searchRule.setHighlightEnabled(true)
+              .setHighlightColor(QColor(QStringLiteral("#0284c7")))
+              .setHighlightBold(true);
+
+    CreatableComboBoxStyle creatableRule;
+    creatableRule.setCreateButtonContentColor(QColor(QStringLiteral("#16a34a")))
+                 .setCreateButtonHoverBackground(QColor(QStringLiteral("#dcfce7")));
+
+    MultiSelectComboBoxStyle multiRule;
+    multiRule.setTagBackgroundColor(QColor(QStringLiteral("#eff6ff")))
+             .setTagTextColor(QColor(QStringLiteral("#1d4ed8")))
+             .setTagCornerRadius(6)
+             .setClearIconHint(true)
+             .setPopupIconHint(true);
+
+    CompositeComboBoxStyle compositeComboRule;
+    compositeComboRule.setDividerColor(QColor(QStringLiteral("#94a3b8")))
+                      .setItemIconHint(false);
+
+    theme.add(inputRule).add(comboRule).add(searchRule).add(creatableRule)
+         .add(multiRule).add(compositeComboRule);
+
+    // 1. 4-level chain: CreatableComboBox -> SearchComboBox -> ComboBox -> Input.
+    const QStringList creatableChain{
+        QStringLiteral("CreatableComboBox"), QStringLiteral("SearchComboBox"),
+        QStringLiteral("ComboBox"), QStringLiteral("Input")
+    };
+    const StyleResolveResultV2 creatable = StyleResolverV2::resolve(makeComboInput(creatableChain, theme.snapshot()));
+    QVERIFY2(creatable.ok, qPrintable(TestThemeFixtures::formatErrors(creatable.errors)));
+    QCOMPARE(creatable.style.cornerRadius(), 8);
+    QCOMPARE(creatable.style.property(StylePropertyNames::itemIconHint()).toBool(), true);
+    QCOMPARE(creatable.style.property(StylePropertyNames::arrowIconHint()).toBool(), true);
+    QCOMPARE(creatable.style.property(StylePropertyNames::highlightColor()).value<QColor>(),
+             QColor(QStringLiteral("#0284c7")));
+    QCOMPARE(creatable.style.property(StylePropertyNames::createButtonContentColor()).value<QColor>(),
+             QColor(QStringLiteral("#16a34a")));
+    QCOMPARE(creatable.style.borderColor(StateSet(StyleState::Focus)), QColor(QStringLiteral("#2563eb")));
+    QCOMPARE(creatable.style.borderColor(StateSet(StyleState::Error)), QColor(QStringLiteral("#dc2626")));
+    QCOMPARE(creatable.style.borderColor(StateSet(StyleState::Hover)), QColor(QStringLiteral("#64748b")));
+
+    // 2. MultiSelectComboBox -> CompositeInput chain gets tag/clear/popup properties and does not leak Creatable rules.
+    const QStringList multiChain{QStringLiteral("MultiSelectComboBox"), QStringLiteral("CompositeInput")};
+    const StyleResolveResultV2 multi = StyleResolverV2::resolve(makeComboInput(multiChain, theme.snapshot()));
+    QVERIFY2(multi.ok, qPrintable(TestThemeFixtures::formatErrors(multi.errors)));
+    QCOMPARE(multi.style.property(StylePropertyNames::tagBackgroundColor()).value<SurfaceFill>(),
+             SurfaceFill::solid(QColor(QStringLiteral("#eff6ff"))));
+    QCOMPARE(multi.style.property(StylePropertyNames::tagCornerRadius()).toInt(), 6);
+    QCOMPARE(multi.style.property(StylePropertyNames::clearIconHint()).toBool(), true);
+    QCOMPARE(multi.style.property(StylePropertyNames::popupIconHint()).toBool(), true);
+    QCOMPARE(multi.style.property(StylePropertyNames::arrowHoverColor()).value<QColor>(),
+             QColor(QStringLiteral("#2563eb")));
+    QVERIFY(!multi.style.hasProperty(StylePropertyNames::createButtonHoverBackground()));
+
+    // 3. CompositeComboBox -> CompositeInput resolves dividerColor and overrides itemIconHint.
+    const QStringList compositeChain{QStringLiteral("CompositeComboBox"), QStringLiteral("CompositeInput")};
+    const StyleResolveResultV2 composite = StyleResolverV2::resolve(makeComboInput(compositeChain, theme.snapshot()));
+    QVERIFY2(composite.ok, qPrintable(TestThemeFixtures::formatErrors(composite.errors)));
+    QCOMPARE(composite.style.dividerColor(), QColor(QStringLiteral("#94a3b8")));
+    QCOMPARE(composite.style.property(StylePropertyNames::itemIconHint()).toBool(), false);
+}
+
+void TstThemeResolver::v2Stage7CalendarsStyleHierarchySemanticsStatesAndIsolation() {
+    static_assert(std::is_same_v<decltype(std::declval<CalendarStyle&>().setAdjacentMonthTextColor(Qt::gray)), CalendarStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CalendarStyle&>().setTodayBorderWidth(2)), CalendarStyle&>);
+    static_assert(std::is_same_v<decltype(std::declval<CalendarStyle&>().setDateCornerRadius(6)), CalendarStyle&>);
+
+    auto makeCalendarInput = [&](bool isPopup, const ThemeSnapshotPtr& snap, const QString& role = {}) {
+        StyleResolveInputV2 in;
+        in.typeChain = isPopup
+            ? QStringList{QStringLiteral("Calendar"), QStringLiteral("Popup"), QStringLiteral("ShadowWidget")}
+            : QStringList{QStringLiteral("Calendar")};
+        in.role = role;
+        in.handlesShadowBuiltIn = isPopup;
+        in.supportedStates = StateSet(StyleState::Hover) | StyleState::Selected | StyleState::Disabled;
+        in.semanticBindings = StyleResolverV2::standardCalendarBindings(QStringLiteral("Calendar"));
+        in.defaults.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(Qt::white)));
+        in.defaults.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                     QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#f1f5f9")))));
+        in.defaults.setStateProperty(StateSet(StyleState::Selected), StylePropertyNames::backgroundColor(),
+                                     QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#3b82f6")))));
+        in.defaults.setProperty(StylePropertyNames::borderColor(), QColor(QStringLiteral("#e2e8f0")));
+        in.defaults.setProperty(StylePropertyNames::borderWidth(), 1.0);
+        in.defaults.setProperty(StylePropertyNames::cornerRadius(), 6);
+        in.defaults.setProperty(StylePropertyNames::textColor(), QColor(QStringLiteral("#0f172a")));
+        in.defaults.setProperty(StylePropertyNames::todayBorderColor(), QColor(QStringLiteral("#3b82f6")));
+        in.defaults.setProperty(StylePropertyNames::todayBorderWidth(), 1);
+        in.defaults.setProperty(StylePropertyNames::dateCornerRadius(), 4);
+        in.defaults.setProperty(StylePropertyNames::navigationColor(), QColor(QStringLiteral("#475569")));
+        in.defaults.setProperty(StylePropertyNames::navigationHoverColor(), QColor(QStringLiteral("#3b82f6")));
+        in.defaults.setProperty(StylePropertyNames::actionBackgroundColor(), QColor(QStringLiteral("#3b82f6")));
+        in.defaults.setProperty(StylePropertyNames::actionTextColor(), QColor(Qt::white));
+        in.defaults.setProperty(StylePropertyNames::separatorColor(), QColor(QStringLiteral("#e2e8f0")));
+        in.defaults.setProperty(StylePropertyNames::iconHint(), false);
+        in.globalTheme = snap;
+        return in;
+    };
+
+    // 1. Semantic global bindings drive calendar colors automatically when no CalendarStyle rule is present.
+    Theme semanticTheme = Theme::create(QStringLiteral("CalendarSemantic"));
+    semanticTheme.setSurfaceColor(QColor(QStringLiteral("#0f172a")))
+                 .setAccentColor(QColor(QStringLiteral("#38bdf8")))
+                 .setBorderColor(QColor(QStringLiteral("#334155")))
+                 .setTextColor(QColor(QStringLiteral("#f1f5f9")));
+
+    const StyleResolveResultV2 semSelector = StyleResolverV2::resolve(makeCalendarInput(false, semanticTheme.snapshot()));
+    QVERIFY2(semSelector.ok, qPrintable(TestThemeFixtures::formatErrors(semSelector.errors)));
+    QCOMPARE(semSelector.style.backgroundFill(), SurfaceFill::solid(QColor(QStringLiteral("#0f172a"))));
+    QCOMPARE(semSelector.style.backgroundFill(StateSet(StyleState::Selected)),
+             SurfaceFill::solid(QColor(QStringLiteral("#38bdf8"))));
+    QCOMPARE(semSelector.style.property(StylePropertyNames::todayBorderColor()).value<QColor>(),
+             QColor(QStringLiteral("#38bdf8")));
+    QCOMPARE(semSelector.style.property(StylePropertyNames::navigationHoverColor()).value<QColor>(),
+             QColor(QStringLiteral("#38bdf8")));
+    QCOMPARE(semSelector.style.property(StylePropertyNames::actionBackgroundColor()).value<QColor>(),
+             QColor(QStringLiteral("#38bdf8")));
+    QCOMPARE(semSelector.style.property(StylePropertyNames::separatorColor()).value<QColor>(),
+             QColor(QStringLiteral("#334155")));
+    QCOMPARE(semSelector.style.property(StylePropertyNames::navigationColor()).value<QColor>(),
+             QColor(QStringLiteral("#f1f5f9")));
+
+    // 2. Popup chain inherits PopupStyle glass & shadow, while standalone Calendar selector stays lightweight.
+    Theme richTheme = Theme::create(QStringLiteral("CalendarRich"), semanticTheme);
+    PopupStyle popupBase;
+    popupBase.setCornerRadius(12)
+             .add(ShadowStyle().setColor(QColor(0, 0, 0, 90)).setBlurRadius(18.0))
+             .add(GlassStyle().setEnabled(true).setBlurRadius(16.0));
+    CalendarStyle calRule;
+    calRule.setAdjacentMonthTextColor(QColor(QStringLiteral("#64748b")))
+           .setWeekdayBackgroundColor(QColor(QStringLiteral("#1e293b")))
+           .setWeekdayTextColor(QColor(QStringLiteral("#94a3b8")))
+           .setRangeBackgroundColor(QColor(QStringLiteral("#0369a1")))
+           .setTodayBorderWidth(2)
+           .setDateCornerRadius(8)
+           .setActionTextColor(QColor(QStringLiteral("#020617")))
+           .setIconHint(true);
+    calRule.hover().setBackgroundColor(QColor(QStringLiteral("#1e293b")));
+    calRule.disabled().setTextColor(QColor(QStringLiteral("#475569")));
+
+    CalendarStyle compactCal(QStringLiteral("compact"));
+    compactCal.setDateCornerRadius(2);
+
+    richTheme.add(popupBase).add(calRule).add(compactCal);
+
+    const StyleResolveResultV2 popupRes = StyleResolverV2::resolve(makeCalendarInput(true, richTheme.snapshot()));
+    QVERIFY2(popupRes.ok, qPrintable(TestThemeFixtures::formatErrors(popupRes.errors)));
+    QCOMPARE(popupRes.style.cornerRadius(), 12);
+    QVERIFY(popupRes.style.shadow.visible);
+    QVERIFY(popupRes.style.glass.enabled);
+    QCOMPARE(popupRes.style.property(StylePropertyNames::adjacentMonthTextColor()).value<QColor>(),
+             QColor(QStringLiteral("#64748b")));
+    QCOMPARE(popupRes.style.property(StylePropertyNames::rangeBackgroundColor()).value<QColor>(),
+             QColor(QStringLiteral("#0369a1")));
+    QCOMPARE(popupRes.style.property(StylePropertyNames::todayBorderWidth()).toInt(), 2);
+    QCOMPARE(popupRes.style.property(StylePropertyNames::dateCornerRadius()).toInt(), 8);
+    QCOMPARE(popupRes.style.textColor(StateSet(StyleState::Disabled)), QColor(QStringLiteral("#475569")));
+    QCOMPARE(popupRes.style.iconHint(), true);
+
+    const StyleResolveResultV2 selectorRes = StyleResolverV2::resolve(makeCalendarInput(false, richTheme.snapshot()));
+    QVERIFY(selectorRes.ok);
+    QCOMPARE(selectorRes.style.cornerRadius(), 6);
+    QVERIFY(!selectorRes.style.glass.enabled);
+    QCOMPARE(selectorRes.style.property(StylePropertyNames::dateCornerRadius()).toInt(), 8);
+
+    const StyleResolveResultV2 compactRes =
+        StyleResolverV2::resolve(makeCalendarInput(false, richTheme.snapshot(), QStringLiteral("compact")));
+    QVERIFY(compactRes.ok);
+    QCOMPARE(compactRes.style.property(StylePropertyNames::dateCornerRadius()).toInt(), 2);
+
+    // 3. Inherit clears field back to fallback & validation rejects invalid calendar property types.
+    CalendarStyle clearedCal;
+    clearedCal.setTodayBorderWidth(3).setTodayBorderWidth(Inherit);
+    Theme clearedTheme = Theme::create(QStringLiteral("CalendarCleared"), richTheme);
+    clearedTheme.add(clearedCal);
+    const StyleResolveResultV2 clearedRes = StyleResolverV2::resolve(makeCalendarInput(false, clearedTheme.snapshot()));
+    QVERIFY(clearedRes.ok);
+    QCOMPARE(clearedRes.style.property(StylePropertyNames::todayBorderWidth()).toInt(), 1);
+
+    Theme badTheme = Theme::create(QStringLiteral("BadCalendar"));
+    WidgetStyleData badRule(StyleTargetKey::make(QStringLiteral("Calendar")));
+    badRule.setProperty(StylePropertyNames::dateCornerRadius(), -3);
+    badRule.setProperty(StylePropertyNames::rangeBackgroundColor(), 99);
+    badTheme.addWidgetStyle(badRule);
+    QCOMPARE(StyleResolverV2::validateSnapshot(*badTheme.snapshot()).size(), 2);
 }
 
 QTEST_APPLESS_MAIN(TstThemeResolver)

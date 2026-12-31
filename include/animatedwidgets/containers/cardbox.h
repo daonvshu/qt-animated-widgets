@@ -30,11 +30,17 @@ public:
     void setBackgroundColor(const QColor& color);
     SurfaceFill backgroundFill() const;
     void setBackgroundFill(const SurfaceFill& fill);
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
 
     QColor borderColor() const;
     void setBorderColor(const QColor& color);
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    void setBorderColor(StateSet states, const QColor& color);
     int borderWidth() const;
     void setBorderWidth(int width);
+    int resolvedBorderWidth(StateSet states = {}) const;
+    void setBorderWidth(StateSet states, int width);
     bool isBorderVisible() const;
     void setBorderVisible(bool visible);
 
@@ -56,16 +62,19 @@ public:
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
-    void clearBackgroundOverride();
-    void clearBorderOverride();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
     void clearCornerRadiusOverride();
-    void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
 
 protected:
+    WidgetThemeSpec buildSurfaceWidgetSpec() const override;
     QString themeFamily() const override;
     void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
     void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                            bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
+    void onThemeEnabledChanged() override;
 
     QMargins effectiveContentsMargins() const override;
     qreal glassEdgeHighlightBorderWidth() const override;

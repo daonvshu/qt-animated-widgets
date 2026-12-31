@@ -35,7 +35,12 @@ ComboListPopup::ComboListPopup(QWidget* parent)
 }
 
 ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
-    : PopupMenu(parent)
+    : ComboListPopup(model, parent, false)
+{
+}
+
+ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent, bool deferThemeInit)
+    : PopupMenu(parent, true)
     , d(new Private)
 {
     Q_INIT_RESOURCE(comboboxes);
@@ -66,6 +71,9 @@ ComboListPopup::ComboListPopup(ComboPopupModel* model, QWidget* parent)
                 emit modelIndexChosen(source);
         }
     });
+
+    if (!deferThemeInit)
+        initThemeBinding();
 }
 
 ComboListPopup::~ComboListPopup() {
@@ -225,6 +233,11 @@ void ComboListPopup::setEmptyText(const QString& text) {
         if (!d->m_defaultEmptyLabel->isHidden())
             updateFilteredLayout();
     }
+}
+
+void ComboListPopup::onStyleApplied() {
+    PopupMenu::onStyleApplied();
+    updateDefaultEmptyLabelStyle();
 }
 
 void ComboListPopup::updateDefaultEmptyLabelStyle() {

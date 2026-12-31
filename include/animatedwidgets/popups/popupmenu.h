@@ -20,7 +20,7 @@ namespace animatedwidgets {
 
 class DefaultPopupMenuModel;
 class GroupedPopupMenuModel;
-class PopupMenuStyle;
+class IPopupMenuStyle;
 class PopupMenuListStyle;
 
 class PopupMenu : public BasePopupDlg {
@@ -83,12 +83,20 @@ public:
     QAbstractItemDelegate* itemDelegate() const;
     void setItemDelegate(QAbstractItemDelegate* delegate);
 
-    PopupMenuStyle* popupStyle() const;
-    void setPopupStyle(PopupMenuStyle* style);
+    IPopupMenuStyle* popupStyle() const;
+    void setPopupStyle(IPopupMenuStyle* style);
     void refreshStyle();
     void setSurfaceMetrics(int radius, int cornerRadius);
     PopupMenuListStyle* listStyle() const;
     void setListStyle(PopupMenuListStyle* style);
+
+    void clearPopupBackgroundOverride();
+    void clearPopupBorderOverride();
+    void clearPopupCornerRadiusOverride();
+    void clearPopupBorderWidthOverride();
+    void clearItemTextOverride();
+    void clearSeparatorColorOverride();
+    void clearGroupTitleTextOverride();
 
     bool iconHint() const;
     virtual void setIconHint(bool enabled);
@@ -204,6 +212,8 @@ signals:
     void itemPathTriggered(const QList<int>& path, const QModelIndex& index);
 
 protected:
+    explicit PopupMenu(QWidget* parent, bool deferThemeInit);
+    WidgetThemeSpec buildSurfaceWidgetSpec() const override;
     void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
     bool precheckSurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
                               bool forceFullSync, QString* errorOut) const override;
@@ -212,6 +222,9 @@ protected:
     void onThemeGeometryChanged() override;
     void onThemeGlassChanged() override;
     void onThemeOverridesReset() override;
+    void onThemeContextChanged(ThemeContext* context) override;
+    void onThemeAnchorChanged(QWidget* anchor) override;
+    virtual void onStyleApplied();
 
     void hideEvent(QHideEvent* event) override;
     QMargins effectiveContentsMargins() const override;

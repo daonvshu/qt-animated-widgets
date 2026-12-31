@@ -11,6 +11,7 @@
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
 
 #include <QEvent>
 #include <QPainter>
@@ -48,40 +49,6 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
             ? m_themeBinding->context()
             : &ThemeContext::defaultContext();
         return ctx->effectRegistry();
-    }
-
-    static WidgetThemeSpec buildWidgetSpec(const QString& family, const QString& variant) {
-        WidgetThemeSpec spec;
-        spec.handlesShadowBuiltIn = true;
-        if (family == QLatin1String("card")) {
-            spec.typeChain = QStringList{QStringLiteral("CardBox"), QStringLiteral("ShadowWidget")};
-            spec.supportedStates = StateSet(StyleState::Disabled);
-            spec.semanticBindings = {
-                {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
-                 StylePropertyNames::backgroundColor(), true},
-                {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false},
-                {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false},
-                {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
-            };
-        } else if (family == QLatin1String("popup")) {
-            spec.typeChain = QStringList{QStringLiteral("PopupMenu"), QStringLiteral("Popup"), QStringLiteral("ShadowWidget")};
-            spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Checked
-                | StyleState::Selected | StyleState::Disabled;
-            spec.semanticBindings = {
-                {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
-                 StylePropertyNames::backgroundColor(), true},
-                {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false},
-                {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false},
-                {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false},
-                {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
-            };
-        } else {
-            spec.typeChain = variant.isEmpty()
-                ? QStringList{QStringLiteral("ShadowWidget")}
-                : QStringList{family + QLatin1Char(':') + variant, QStringLiteral("ShadowWidget")};
-            spec.supportedStates = StateSet(StyleState::Disabled);
-        }
-        return spec;
     }
 
     quint64 pipelineTopologyVersion() const override {
@@ -200,7 +167,7 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
                         shadow->setOffset(target.shadow.offset);
                     if (!ownerGuard)
                         return AdapterApplyResult::Destroyed;
-                    if (shadow && target.shadow.edges != Qt::Edges())
+                    if (shadow)
                         shadow->setEdges(target.shadow.edges);
                     if (!ownerGuard)
                         return AdapterApplyResult::Destroyed;
@@ -218,6 +185,7 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
                 }
             }
 
+            m_resolvedStyle = target;
             m_owner->applySurfaceTheme(target, diff, options.forceFullSync, geometryChanged, visualChanged);
             if (!ownerGuard)
                 return AdapterApplyResult::Destroyed;
@@ -302,6 +270,7 @@ struct ShadowWidget::Private : public IThemeStyleAdapter {
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
+    ResolvedStyleV2 m_resolvedStyle;
     bool m_suppressShadowOverrideRecording = false;
 };
 
@@ -332,9 +301,9 @@ ShadowWidget::~ShadowWidget() {
 void ShadowWidget::initThemeBinding() {
     if (d->m_themeBinding)
         return;
-    d->m_themeBinding = new ThemeBinding(
-        this, Private::buildWidgetSpec(themeFamily(), themeVariant()), d.get());
+    d->m_themeBinding = new ThemeBinding(this, buildSurfaceWidgetSpec(), d.get());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
+    d->m_resolvedStyle = d->m_themeBinding->resolveStyleForCurrentOverrides();
 }
 
 bool ShadowWidget::isApplyingTheme() const {
@@ -346,8 +315,11 @@ ThemeBinding* ShadowWidget::mutableThemeBinding() const {
 }
 
 void ShadowWidget::setThemeAnchorWidget(QWidget* anchor) {
+    QPointer<ShadowWidget> selfGuard(this);
     if (d->m_themeBinding)
         d->m_themeBinding->setAnchorWidget(anchor);
+    if (selfGuard)
+        onThemeAnchorChanged(anchor);
 }
 
 bool ShadowWidget::ensureThemeCurrent(bool immediate) const {
@@ -358,6 +330,17 @@ bool ShadowWidget::ensureThemeCurrent(bool immediate) const {
 
 void ShadowWidget::setSuppressShadowOverrideRecording(bool suppress) {
     d->m_suppressShadowOverrideRecording = suppress;
+}
+
+WidgetThemeSpec ShadowWidget::buildSurfaceWidgetSpec() const {
+    WidgetThemeSpec spec;
+    spec.handlesShadowBuiltIn = true;
+    const QString variant = themeVariant();
+    spec.typeChain = variant.isEmpty()
+        ? QStringList{QStringLiteral("ShadowWidget")}
+        : QStringList{themeFamily() + QLatin1Char(':') + variant, QStringLiteral("ShadowWidget")};
+    spec.supportedStates = StateSet(StyleState::Disabled);
+    return spec;
 }
 
 QString ShadowWidget::themeFamily() const {
@@ -387,6 +370,15 @@ void ShadowWidget::onThemeGlassChanged() {
 void ShadowWidget::onThemeOverridesReset() {
 }
 
+void ShadowWidget::onThemeEnabledChanged() {
+}
+
+void ShadowWidget::onThemeContextChanged(ThemeContext*) {
+}
+
+void ShadowWidget::onThemeAnchorChanged(QWidget*) {
+}
+
 QString ShadowWidget::styleRole() const {
     return d->m_themeBinding ? d->m_themeBinding->role() : QString();
 }
@@ -401,12 +393,23 @@ ThemeContext* ShadowWidget::themeContext() const {
 }
 
 void ShadowWidget::setThemeContext(ThemeContext* context) {
+    QPointer<ShadowWidget> selfGuard(this);
     if (d->m_themeBinding)
         d->m_themeBinding->setExplicitContext(context);
+    if (selfGuard)
+        onThemeContextChanged(context);
 }
 
 const ThemeBinding* ShadowWidget::themeBinding() const {
     return d->m_themeBinding;
+}
+
+const ResolvedStyleV2& ShadowWidget::resolvedStyle() const {
+    return d->m_resolvedStyle;
+}
+
+StateSet ShadowWidget::currentStyleStates() const {
+    return isEnabled() ? StateSet() : StateSet(StyleState::Disabled);
 }
 
 void ShadowWidget::resetThemeOverrides() {
@@ -439,6 +442,41 @@ void ShadowWidget::clearShadowOverride() {
         return;
     d->m_themeBinding->editExplicitShadowOverrides(
         [](ShadowFieldOverrides& overrides) { overrides.clear(); }, true);
+}
+
+void ShadowWidget::clearShadowColorOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitShadowOverrides(
+        [](ShadowFieldOverrides& overrides) { overrides.color.reset(); }, true);
+}
+
+void ShadowWidget::clearShadowRadiusOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitShadowOverrides(
+        [](ShadowFieldOverrides& overrides) { overrides.blurRadius.reset(); }, true);
+}
+
+void ShadowWidget::clearShadowVisibleOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitShadowOverrides(
+        [](ShadowFieldOverrides& overrides) { overrides.visible.reset(); }, true);
+}
+
+void ShadowWidget::clearShadowOffsetOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitShadowOverrides(
+        [](ShadowFieldOverrides& overrides) { overrides.offset.reset(); }, true);
+}
+
+void ShadowWidget::clearShadowEdgesOverride() {
+    if (!d->m_themeBinding)
+        return;
+    d->m_themeBinding->editExplicitShadowOverrides(
+        [](ShadowFieldOverrides& overrides) { overrides.edges.reset(); }, true);
 }
 
 void ShadowWidget::clearRendererOverride() {
@@ -621,6 +659,10 @@ void ShadowWidget::setContentFixedHeight(int height) {
 }
 
 void ShadowWidget::setShadowEdges(Qt::Edges edges) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying() && !d->m_suppressShadowOverrideRecording) {
+        d->m_themeBinding->editExplicitShadowOverrides(
+            [edges](ShadowFieldOverrides& overrides) { overrides.edges = edges; }, false);
+    }
     if (DropShadowEffect* effect = ensureDropShadowEffect(false))
         effect->setEdges(edges);
 }
@@ -648,12 +690,20 @@ qreal ShadowWidget::glassEdgeHighlightBorderWidth() const {
 }
 
 bool ShadowWidget::event(QEvent* event) {
-    if (d && event->type() == QEvent::Show)
+    const QEvent::Type eventType = event->type();
+    if (d && eventType == QEvent::Show)
         ensureShadowSizeExpanded();
+    QPointer<ShadowWidget> selfGuard(this);
     const bool handled = QWidget::event(event);
-    if (d && event->type() == QEvent::LayoutDirectionChange) {
+    if (!selfGuard || !d)
+        return handled;
+    if (eventType == QEvent::LayoutDirectionChange) {
         updateShadowLayoutMargins();
         update();
+    } else if (eventType == QEvent::ParentChange) {
+        ThemeManager::notifySubtreeTopologyChanged(this);
+    } else if (eventType == QEvent::EnabledChange) {
+        onThemeEnabledChanged();
     }
     return handled;
 }

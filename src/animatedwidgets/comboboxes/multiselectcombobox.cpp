@@ -1,19 +1,24 @@
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 
-#include "animatedwidgets/effects/surfaceeffects.h"
-#include <optional>
-
 #include "animatedwidgets/buttons/hovericonbutton.h"
+#include "animatedwidgets/effects/dropshadoweffect.h"
+#include "animatedwidgets/effects/sheeneffect.h"
+#include "animatedwidgets/effects/spotlighteffect.h"
+#include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/lineedit.h"
+#include "animatedwidgets/labels/tagwidget.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenumodel.h"
 #include "animatedwidgets/popups/internal/popupdismissfilter.h"
+#include "animatedwidgets/popups/ipopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
+#include "animatedwidgets/style/glassstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleresolverv2.h"
 #include "animatedwidgets/theme/themebinding.h"
-#include "animatedwidgets/labels/tagwidget.h"
-#include "animatedwidgets/utils/widgetresources.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
+#include "animatedwidgets/utils/widgetresources.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -23,11 +28,14 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTimer>
 #include <QWheelEvent>
 #include <QtMath>
+
+#include <optional>
 #include <utility>
 
 namespace animatedwidgets {
@@ -62,10 +70,28 @@ private:
     bool m_fitContent = true;
 };
 
+WidgetStyleData buildEmbeddedLineEditManagedProperties() {
+    WidgetStyleData props;
+    const QVariant transparent = QVariant::fromValue(SurfaceFill::none());
+    props.setProperty(StylePropertyNames::backgroundColor(), transparent);
+    props.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(), transparent);
+    props.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(), transparent);
+    props.setStateProperty(StateSet(StyleState::ReadOnly), StylePropertyNames::backgroundColor(), transparent);
+    props.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(), transparent);
+    props.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(), transparent);
+    props.setProperty(StylePropertyNames::contentPadding(), 0);
+    props.setProperty(StylePropertyNames::animationDuration(), 0);
+    props.disableEffect(GlassStyle::staticEffectId());
+    props.disableEffect(DropShadowEffect::staticEffectId());
+    props.disableEffect(SheenEffect::staticEffectId());
+    props.disableEffect(SpotlightEffect::staticEffectId());
+    return props;
+}
+
 } // namespace
 
 struct MultiSelectComboBox::Private {
-    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const PopupMenuStyle* existing) {
+    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const IPopupMenuStyle* existing) {
         DefaultPopupMenuStyle merged = target;
         const auto* current = dynamic_cast<const DefaultPopupMenuStyle*>(existing);
         if (!current)
@@ -115,6 +141,25 @@ struct MultiSelectComboBox::Private {
         return merged;
     }
 
+    void applyTagLayout(TagWidget* tag) const {
+        tag->setContentPadding(m_tagStyle.contentPadding);
+        tag->setIconSize(m_tagStyle.iconSize);
+        tag->setIconSpacing(m_tagStyle.iconSpacing);
+        tag->setCloseButtonVisible(m_tagStyle.closeButtonVisible);
+        tag->setCloseIcon(m_tagStyle.closeIcon);
+        tag->setCloseIconSize(m_tagStyle.closeIconSize);
+        tag->setCloseButtonSize(m_tagStyle.closeButtonSize);
+    }
+
+    void syncTagLayouts() const {
+        if (m_tagStyleFactory)
+            return;
+        for (const auto& tag : m_tags) {
+            if (tag)
+                applyTagLayout(tag);
+        }
+    }
+
     DefaultPopupMenuModel* m_model = nullptr;
     PopupMenuFilterModel* m_filterModel = nullptr;
     CompactScrollArea* m_scrollArea = nullptr;
@@ -122,16 +167,26 @@ struct MultiSelectComboBox::Private {
     QWidget* m_body = nullptr;
     QHBoxLayout* m_contentLayout = nullptr;
     QHBoxLayout* m_bodyLayout = nullptr;
-    LineEdit* m_editor = nullptr;
+    QPointer<LineEdit> m_editor;
     QLabel* m_placeholder = nullptr;
-    HoverIconButton* m_clearButton = nullptr;
-    HoverIconButton* m_arrowButton = nullptr;
-    QList<TagWidget*> m_tags;
+    QPointer<HoverIconButton> m_clearButton;
+    QPointer<HoverIconButton> m_arrowButton;
+    QList<QPointer<TagWidget>> m_tags;
     QPointer<PopupMenu> m_popup;
     QPointer<QLabel> m_emptyLabel;
     QString m_emptyText = MultiSelectComboBox::tr("No results");
     TagStyle m_tagStyle;
     TagStyleFactory m_tagStyleFactory;
+    QColor m_clearNormalColor = QColor(QStringLiteral("#64748b"));
+    QColor m_clearHoverColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_clearPressedColor;
+    QColor m_clearHoverBackground = QColor(QStringLiteral("#e9effb"));
+    QColor m_clearPressedBackground;
+    QColor m_arrowNormalColor = QColor(QStringLiteral("#64748b"));
+    QColor m_arrowHoverColor = QColor(QStringLiteral("#3478f6"));
+    QColor m_arrowHoverBackground = QColor(QStringLiteral("#e9effb"));
+    bool m_clearIconHint = false;
+    bool m_arrowIconHint = false;
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
     std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
     std::optional<ScrollBarStyle> m_popupScrollBarStyle;
@@ -151,7 +206,7 @@ struct MultiSelectComboBox::Private {
 };
 
 MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
-    : CompositeInputBase(parent)
+    : CompositeInputBase(InitMode::DeferredBinding, parent)
     , d(new Private)
 {
     WidgetResources::initializeComboBoxes();
@@ -185,14 +240,12 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
 
     d->m_editor = new LineEdit(d->m_content);
     d->m_editor->setBorderVisible(false);
-    d->m_editor->setContentPadding(0);
-    d->m_editor->setAnimationDuration(0);
-    d->m_editor->setBackgroundNormal(Qt::transparent);
-    d->m_editor->setBackgroundHover(Qt::transparent);
-    d->m_editor->setBackgroundFocus(Qt::transparent);
-    d->m_editor->setBackgroundError(Qt::transparent);
-    d->m_editor->setBackgroundDisabled(Qt::transparent);
     d->m_editor->setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
+    if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_editor)) {
+        editorBinding->setAnchorWidget(this);
+        editorBinding->setHostManagedProperties(buildEmbeddedLineEditManagedProperties(), true);
+    }
+
     d->m_placeholder = new QLabel(d->m_content);
     d->m_placeholder->setAttribute(Qt::WA_TransparentForMouseEvents);
     d->m_placeholder->setForegroundRole(QPalette::PlaceholderText);
@@ -204,15 +257,14 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     d->m_clearButton->setObjectName(QStringLiteral("clearButton"));
     d->m_arrowButton = new HoverIconButton(d->m_body);
     d->m_arrowButton->setObjectName(QStringLiteral("arrowButton"));
-    for (auto* button : {d->m_clearButton, d->m_arrowButton}) {
+    for (auto* button : {d->m_clearButton.data(), d->m_arrowButton.data()}) {
         button->setFocusPolicy(Qt::NoFocus);
         button->setFixedSize(d->m_clearButtonSize, d->m_clearButtonSize);
         button->setIconSize(QSize(14, 14));
-        button->setContentNormal(QColor(QStringLiteral("#64748b")));
-        button->setContentHover(QColor(QStringLiteral("#3478f6")));
-        button->setBackgroundHover(QColor(QStringLiteral("#e9effb")));
         button->setAnimateContentColor(true);
         button->setCursor(Qt::PointingHandCursor);
+        if (ThemeBinding* btnBinding = ThemeBinding::find(button))
+            btnBinding->setAnchorWidget(this);
     }
     d->m_clearButton->setIcon(QIcon(QStringLiteral(":/animatedwidgets/inputs/clear.svg")));
     d->m_clearButton->setAccessibleName(tr("Clear selection"));
@@ -221,11 +273,36 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     d->m_bodyLayout->addWidget(d->m_scrollArea);
     d->m_bodyLayout->addWidget(d->m_clearButton);
     d->m_bodyLayout->addWidget(d->m_arrowButton);
-    setEditorWidget(d->m_body);
+
+    const QPointer<MultiSelectComboBox> selfGuard(this);
+    ManagedEditorHooks hooks;
+    hooks.readOnlyProvider = [selfGuard]() {
+        return selfGuard && selfGuard->d->m_editor && selfGuard->d->m_editor->isReadOnly();
+    };
+    hooks.contextSync = [selfGuard](ThemeContext* context) {
+        if (!selfGuard)
+            return;
+        if (selfGuard->d->m_editor)
+            selfGuard->d->m_editor->setThemeContext(context);
+        if (selfGuard->d->m_clearButton)
+            selfGuard->d->m_clearButton->setThemeContext(context);
+        if (selfGuard->d->m_arrowButton)
+            selfGuard->d->m_arrowButton->setThemeContext(context);
+        const auto tags = selfGuard->d->m_tags;
+        for (const auto& tag : tags) {
+            if (!selfGuard)
+                return;
+            if (tag)
+                tag->setThemeContext(context);
+        }
+        if (selfGuard && selfGuard->d->m_popup)
+            selfGuard->d->m_popup->setThemeContext(context);
+    };
+    configureManagedEditor(d->m_body, std::move(hooks));
     setFocusProxy(d->m_editor);
     setFocusPolicy(Qt::ClickFocus);
 
-    for (auto* widget : {static_cast<QWidget*>(d->m_editor), d->m_content, d->m_scrollArea->viewport()})
+    for (auto* widget : {static_cast<QWidget*>(d->m_editor.data()), d->m_content, d->m_scrollArea->viewport()})
         widget->installEventFilter(this);
     SmoothScrolling::install(d->m_scrollArea);
     connect(d->m_clearButton, &QPushButton::clicked, this, &MultiSelectComboBox::clearSelection);
@@ -260,6 +337,9 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
         if (!current || !isAncestorOf(current))
             hidePopup();
     });
+
+    initializeThemeBinding(QStringList{QStringLiteral("MultiSelectComboBox"), QStringLiteral("CompositeInput")});
+    syncManagedChildrenTheme();
     setPlaceholderText(tr("Select options"));
     updateContentLayout();
 }
@@ -297,15 +377,15 @@ PopupMenuFilterModel* MultiSelectComboBox::filterModel() const {
 }
 
 LineEdit* MultiSelectComboBox::editor() const {
-    return d->m_editor;
+    return d->m_editor.data();
 }
 
 HoverIconButton* MultiSelectComboBox::clearButton() const {
-    return d->m_clearButton;
+    return d->m_clearButton.data();
 }
 
 HoverIconButton* MultiSelectComboBox::arrowButton() const {
-    return d->m_arrowButton;
+    return d->m_arrowButton.data();
 }
 
 PopupMenu* MultiSelectComboBox::currentPopup() const {
@@ -332,26 +412,28 @@ void MultiSelectComboBox::setSearchable(bool searchable) {
     if (!guard)
         return;
     d->m_searchable = searchable;
-    setFocusProxy(searchable ? static_cast<QWidget*>(d->m_editor) : d->m_content);
+    setFocusProxy(searchable && d->m_editor ? static_cast<QWidget*>(d->m_editor.data()) : d->m_content);
     updateContentLayout();
 }
 
 QString MultiSelectComboBox::placeholderText() const {
-    return d->m_editor->placeholderText();
+    return d->m_editor ? d->m_editor->placeholderText() : QString();
 }
 
 void MultiSelectComboBox::setPlaceholderText(const QString& text) {
-    d->m_editor->setPlaceholderText(text);
+    if (d->m_editor)
+        d->m_editor->setPlaceholderText(text);
     d->m_placeholder->setText(text);
     updateContentLayout();
 }
 
 QString MultiSelectComboBox::searchText() const {
-    return d->m_editor->text();
+    return d->m_editor ? d->m_editor->text() : QString();
 }
 
 void MultiSelectComboBox::setSearchText(const QString& text) {
-    d->m_editor->setText(d->m_searchable ? text : QString());
+    if (d->m_editor)
+        d->m_editor->setText(d->m_searchable ? text : QString());
 }
 
 bool MultiSelectComboBox::iconHint() const {
@@ -370,26 +452,45 @@ bool MultiSelectComboBox::tagIconHint() const {
 }
 
 void MultiSelectComboBox::setTagIconHint(bool enabled) {
-    if (d->m_tagStyle.iconHint == enabled)
-        return;
-    d->m_tagStyle.iconHint = enabled;
-    refreshTags();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagIconHint(), enabled);
+            },
+            true);
+    }
 }
 
 bool MultiSelectComboBox::clearIconHint() const {
-    return d->m_clearButton->iconHint();
+    return d->m_clearButton ? d->m_clearButton->iconHint() : d->m_clearIconHint;
 }
 
 void MultiSelectComboBox::setClearIconHint(bool enabled) {
-    d->m_clearButton->setIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearIconHint(), enabled);
+            },
+            false);
+    }
+    d->m_clearIconHint = enabled;
+    syncManagedChildrenTheme();
 }
 
 bool MultiSelectComboBox::arrowIconHint() const {
-    return d->m_arrowButton->iconHint();
+    return d->m_arrowButton ? d->m_arrowButton->iconHint() : d->m_arrowIconHint;
 }
 
 void MultiSelectComboBox::setArrowIconHint(bool enabled) {
-    d->m_arrowButton->setIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::arrowIconHint(), enabled);
+            },
+            false);
+    }
+    d->m_arrowIconHint = enabled;
+    syncManagedChildrenTheme();
 }
 
 bool MultiSelectComboBox::popupIconHint() const {
@@ -397,11 +498,11 @@ bool MultiSelectComboBox::popupIconHint() const {
 }
 
 void MultiSelectComboBox::setPopupIconHint(bool enabled) {
-    if (d->m_popupIconHint == enabled)
-        return;
-    d->m_popupIconHint = enabled;
-    if (d->m_popup)
-        d->m_popup->setIconHint(enabled);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides([enabled](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::popupIconHint(), enabled);
+        }, true);
+    }
 }
 
 int MultiSelectComboBox::contentPadding() const {
@@ -409,7 +510,15 @@ int MultiSelectComboBox::contentPadding() const {
 }
 
 void MultiSelectComboBox::setContentPadding(int padding) {
-    d->m_contentPadding = qMax(0, padding);
+    const int bounded = qMax(0, padding);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::contentPadding(), bounded);
+            },
+            false);
+    }
+    d->m_contentPadding = bounded;
     updateContentLayout();
 }
 
@@ -429,7 +538,18 @@ TagStyle MultiSelectComboBox::tagStyle() const {
 
 void MultiSelectComboBox::setTagStyle(const TagStyle& style) {
     d->m_tagStyle = style;
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides([&style](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::tagBackgroundColor(), QVariant::fromValue(style.resolvedBackgroundFill()));
+            overrides.setProperty(StylePropertyNames::tagBorderColor(), style.border);
+            overrides.setProperty(StylePropertyNames::tagTextColor(), style.content);
+            overrides.setProperty(StylePropertyNames::tagCornerRadius(), qMax(0, style.cornerRadius));
+            overrides.setProperty(StylePropertyNames::tagBorderWidth(), qMax(0, style.borderWidth));
+            overrides.setProperty(StylePropertyNames::tagIconHint(), style.iconHint);
+        }, true);
+    }
 }
 
 void MultiSelectComboBox::setTagStyleFactory(TagStyleFactory factory) {
@@ -437,8 +557,89 @@ void MultiSelectComboBox::setTagStyleFactory(TagStyleFactory factory) {
     refreshTags();
 }
 
+void MultiSelectComboBox::syncTagTheme(TagWidget* tag) const {
+    if (!tag)
+        return;
+
+    if (const ThemeBinding* selfBinding = themeBinding(); selfBinding && selfBinding->explicitContext())
+        tag->setThemeContext(selfBinding->explicitContext());
+
+    if (ThemeBinding* tagBinding = ThemeBinding::find(tag)) {
+        tagBinding->setAnchorWidget(const_cast<MultiSelectComboBox*>(this));
+        WidgetStyleData managed;
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagBackgroundColor())) {
+            managed.setProperty(StylePropertyNames::backgroundColor(),
+                                QVariant::fromValue(d->m_tagStyle.resolvedBackgroundFill()));
+        }
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagBorderColor())) {
+            managed.setProperty(StylePropertyNames::borderColor(), d->m_tagStyle.border);
+        }
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagTextColor())) {
+            managed.setProperty(StylePropertyNames::textColor(), d->m_tagStyle.content);
+        }
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagCornerRadius())) {
+            managed.setProperty(StylePropertyNames::cornerRadius(), d->m_tagStyle.cornerRadius);
+        }
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagBorderWidth())) {
+            managed.setProperty(StylePropertyNames::borderWidth(), qreal(d->m_tagStyle.borderWidth));
+        }
+        if (resolvedStyle().hasProperty(StylePropertyNames::tagIconHint())
+            || resolvedStyle().hasProperty(StylePropertyNames::iconHint())) {
+            managed.setProperty(StylePropertyNames::iconHint(), d->m_tagStyle.iconHint);
+        }
+        tagBinding->setHostManagedProperties(managed, true);
+    }
+}
+
+void MultiSelectComboBox::syncManagedChildrenTheme() {
+    auto applyButton = [this](HoverIconButton* btn,
+                              const QColor& normalColor,
+                              const QColor& hoverColor,
+                              const QColor& pressedColor,
+                              const QColor& hoverBg,
+                              const QColor& pressedBg,
+                              bool iconHintEnabled) {
+        if (!btn)
+            return;
+        if (ThemeBinding* binding = ThemeBinding::find(btn)) {
+            binding->setAnchorWidget(this);
+            WidgetStyleData managed;
+            if (normalColor.isValid())
+                managed.setProperty(StylePropertyNames::textColor(), normalColor);
+            if (hoverColor.isValid())
+                managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(), hoverColor);
+            if (pressedColor.isValid())
+                managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::textColor(), pressedColor);
+            if (hoverBg.isValid()) {
+                managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(hoverBg)));
+            }
+            if (pressedBg.isValid()) {
+                managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(pressedBg)));
+            }
+            managed.setProperty(StylePropertyNames::iconHint(), iconHintEnabled);
+            binding->setHostManagedProperties(managed, true);
+        }
+    };
+
+    applyButton(d->m_clearButton, d->m_clearNormalColor, d->m_clearHoverColor, d->m_clearPressedColor,
+                d->m_clearHoverBackground, d->m_clearPressedBackground, d->m_clearIconHint);
+    applyButton(d->m_arrowButton, d->m_arrowNormalColor, d->m_arrowHoverColor, QColor(),
+                d->m_arrowHoverBackground, QColor(), d->m_arrowIconHint);
+
+    if (!d->m_tagStyleFactory) {
+        for (const auto& tag : d->m_tags) {
+            if (tag)
+                syncTagTheme(tag);
+        }
+    }
+}
+
 void MultiSelectComboBox::refreshTags() {
-    for (auto* tag : d->m_tags) {
+    for (const auto& tag : d->m_tags) {
+        if (!tag)
+            continue;
         d->m_contentLayout->removeWidget(tag);
         tag->hide();
         tag->deleteLater();
@@ -450,7 +651,16 @@ void MultiSelectComboBox::refreshTags() {
         auto* tag = new TagWidget(d->m_content);
         tag->setText(index.data(Qt::DisplayRole).toString());
         tag->setIcon(qvariant_cast<QIcon>(index.data(Qt::DecorationRole)));
-        tag->setTagStyle(d->m_tagStyleFactory ? d->m_tagStyleFactory(index) : d->m_tagStyle);
+        if (d->m_tagStyleFactory) {
+            if (const ThemeBinding* selfBinding = themeBinding(); selfBinding && selfBinding->explicitContext())
+                tag->setThemeContext(selfBinding->explicitContext());
+            if (ThemeBinding* tagBinding = ThemeBinding::find(tag))
+                tagBinding->setAnchorWidget(this);
+            tag->setTagStyle(d->m_tagStyleFactory(index));
+        } else {
+            d->applyTagLayout(tag);
+            syncTagTheme(tag);
+        }
         tag->setEnabled(isEnabled() && index.flags().testFlag(Qt::ItemIsEnabled));
         tag->installEventFilter(this);
         connect(tag, &TagWidget::closeRequested, this, [this, itemIndex] { removeTag(itemIndex); });
@@ -478,8 +688,13 @@ void MultiSelectComboBox::setTagBackground(const QColor& color) {
 }
 
 void MultiSelectComboBox::setTagBackground(const SurfaceFill& fill) {
-    d->m_tagStyle.setBackgroundFillValue(fill);
-    refreshTags();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [fill](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagBackgroundColor(), QVariant::fromValue(fill));
+            },
+            true);
+    }
 }
 
 QColor MultiSelectComboBox::tagBorder() const {
@@ -487,8 +702,13 @@ QColor MultiSelectComboBox::tagBorder() const {
 }
 
 void MultiSelectComboBox::setTagBorder(const QColor& color) {
-    d->m_tagStyle.border = color;
-    refreshTags();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagBorderColor(), color);
+            },
+            true);
+    }
 }
 
 QColor MultiSelectComboBox::tagContent() const {
@@ -496,8 +716,13 @@ QColor MultiSelectComboBox::tagContent() const {
 }
 
 void MultiSelectComboBox::setTagContent(const QColor& color) {
-    d->m_tagStyle.content = color;
-    refreshTags();
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagTextColor(), color);
+            },
+            true);
+    }
 }
 
 int MultiSelectComboBox::tagCornerRadius() const {
@@ -505,8 +730,14 @@ int MultiSelectComboBox::tagCornerRadius() const {
 }
 
 void MultiSelectComboBox::setTagCornerRadius(int radius) {
-    d->m_tagStyle.cornerRadius = qMax(0, radius);
-    refreshTags();
+    const int bounded = qMax(0, radius);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagCornerRadius(), bounded);
+            },
+            true);
+    }
 }
 
 int MultiSelectComboBox::tagBorderWidth() const {
@@ -514,8 +745,14 @@ int MultiSelectComboBox::tagBorderWidth() const {
 }
 
 void MultiSelectComboBox::setTagBorderWidth(int width) {
-    d->m_tagStyle.borderWidth = qMax(0, width);
-    refreshTags();
+    const int bounded = qMax(0, width);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::tagBorderWidth(), bounded);
+            },
+            true);
+    }
 }
 
 int MultiSelectComboBox::tagContentPadding() const {
@@ -524,7 +761,8 @@ int MultiSelectComboBox::tagContentPadding() const {
 
 void MultiSelectComboBox::setTagContentPadding(int padding) {
     d->m_tagStyle.contentPadding = qMax(0, padding);
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 QSize MultiSelectComboBox::tagIconSize() const {
@@ -533,7 +771,8 @@ QSize MultiSelectComboBox::tagIconSize() const {
 
 void MultiSelectComboBox::setTagIconSize(const QSize& size) {
     d->m_tagStyle.iconSize = QSize(qMax(1, size.width()), qMax(1, size.height()));
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 int MultiSelectComboBox::tagIconSpacing() const {
@@ -542,7 +781,8 @@ int MultiSelectComboBox::tagIconSpacing() const {
 
 void MultiSelectComboBox::setTagIconSpacing(int spacing) {
     d->m_tagStyle.iconSpacing = qMax(0, spacing);
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 bool MultiSelectComboBox::tagCloseButtonVisible() const {
@@ -551,7 +791,8 @@ bool MultiSelectComboBox::tagCloseButtonVisible() const {
 
 void MultiSelectComboBox::setTagCloseButtonVisible(bool visible) {
     d->m_tagStyle.closeButtonVisible = visible;
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 QIcon MultiSelectComboBox::tagCloseIcon() const {
@@ -560,7 +801,8 @@ QIcon MultiSelectComboBox::tagCloseIcon() const {
 
 void MultiSelectComboBox::setTagCloseIcon(const QIcon& icon) {
     d->m_tagStyle.closeIcon = icon;
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 QSize MultiSelectComboBox::tagCloseIconSize() const {
@@ -569,7 +811,8 @@ QSize MultiSelectComboBox::tagCloseIconSize() const {
 
 void MultiSelectComboBox::setTagCloseIconSize(const QSize& size) {
     d->m_tagStyle.closeIconSize = QSize(qMax(1, size.width()), qMax(1, size.height()));
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 int MultiSelectComboBox::tagCloseButtonSize() const {
@@ -578,7 +821,8 @@ int MultiSelectComboBox::tagCloseButtonSize() const {
 
 void MultiSelectComboBox::setTagCloseButtonSize(int size) {
     d->m_tagStyle.closeButtonSize = qMax(1, size);
-    refreshTags();
+    d->syncTagLayouts();
+    updateContentLayout();
 }
 
 bool MultiSelectComboBox::clearButtonVisible() const {
@@ -591,20 +835,21 @@ void MultiSelectComboBox::setClearButtonVisible(bool visible) {
 }
 
 QIcon MultiSelectComboBox::clearIcon() const {
-    return d->m_clearButton->icon();
+    return d->m_clearButton ? d->m_clearButton->icon() : QIcon();
 }
 
 void MultiSelectComboBox::setClearIcon(const QIcon& icon) {
-    d->m_clearButton->setIcon(icon);
+    if (d->m_clearButton)
+        d->m_clearButton->setIcon(icon);
 }
 
 QSize MultiSelectComboBox::clearIconSize() const {
-    return d->m_clearButton->iconSize();
+    return d->m_clearButton ? d->m_clearButton->iconSize() : QSize();
 }
 
 void MultiSelectComboBox::setClearIconSize(const QSize& size) {
-    const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    d->m_clearButton->setIconSize(bounded);
+    if (d->m_clearButton)
+        d->m_clearButton->setIconSize(QSize(qMax(1, size.width()), qMax(1, size.height())));
 }
 
 int MultiSelectComboBox::clearButtonSize() const {
@@ -616,48 +861,89 @@ void MultiSelectComboBox::setClearButtonSize(int size) {
     if (d->m_clearButtonSize == bounded)
         return;
     d->m_clearButtonSize = bounded;
-    d->m_clearButton->setFixedSize(bounded, bounded);
+    if (d->m_clearButton)
+        d->m_clearButton->setFixedSize(bounded, bounded);
     updateContentLayout();
 }
 
 QColor MultiSelectComboBox::clearButtonNormalColor() const {
-    return d->m_clearButton->contentNormal();
+    return d->m_clearButton ? d->m_clearButton->contentNormal() : d->m_clearNormalColor;
 }
 
 void MultiSelectComboBox::setClearButtonNormalColor(const QColor& color) {
-    d->m_clearButton->setContentNormal(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearButtonColor(), color);
+            },
+            false);
+    }
+    d->m_clearNormalColor = color;
+    syncManagedChildrenTheme();
 }
 
 QColor MultiSelectComboBox::clearButtonHoverColor() const {
-    return d->m_clearButton->contentHover();
+    return d->m_clearButton ? d->m_clearButton->contentHover() : d->m_clearHoverColor;
 }
 
 void MultiSelectComboBox::setClearButtonHoverColor(const QColor& color) {
-    d->m_clearButton->setContentHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearButtonHoverColor(), color);
+            },
+            false);
+    }
+    d->m_clearHoverColor = color;
+    syncManagedChildrenTheme();
 }
 
 QColor MultiSelectComboBox::clearButtonPressedColor() const {
-    return d->m_clearButton->contentPressed();
+    return d->m_clearButton ? d->m_clearButton->contentPressed() : d->m_clearPressedColor;
 }
 
 void MultiSelectComboBox::setClearButtonPressedColor(const QColor& color) {
-    d->m_clearButton->setContentPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearButtonPressedColor(), color);
+            },
+            false);
+    }
+    d->m_clearPressedColor = color;
+    syncManagedChildrenTheme();
 }
 
 QColor MultiSelectComboBox::clearButtonBackgroundHover() const {
-    return d->m_clearButton->backgroundColor(ButtonState::Hover);
+    return d->m_clearButton ? d->m_clearButton->backgroundColor(ButtonState::Hover) : d->m_clearHoverBackground;
 }
 
 void MultiSelectComboBox::setClearButtonBackgroundHover(const QColor& color) {
-    d->m_clearButton->setBackgroundHover(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearButtonHoverBackground(), color);
+            },
+            false);
+    }
+    d->m_clearHoverBackground = color;
+    syncManagedChildrenTheme();
 }
 
 QColor MultiSelectComboBox::clearButtonBackgroundPressed() const {
-    return d->m_clearButton->backgroundColor(ButtonState::Pressed);
+    return d->m_clearButton ? d->m_clearButton->backgroundColor(ButtonState::Pressed) : d->m_clearPressedBackground;
 }
 
 void MultiSelectComboBox::setClearButtonBackgroundPressed(const QColor& color) {
-    d->m_clearButton->setBackgroundPressed(color);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::clearButtonPressedBackground(), color);
+            },
+            false);
+    }
+    d->m_clearPressedBackground = color;
+    syncManagedChildrenTheme();
 }
 
 bool MultiSelectComboBox::arrowVisible() const {
@@ -670,21 +956,24 @@ void MultiSelectComboBox::setArrowVisible(bool visible) {
 }
 
 QIcon MultiSelectComboBox::arrowIcon() const {
-    return d->m_arrowButton->icon();
+    return d->m_arrowButton ? d->m_arrowButton->icon() : QIcon();
 }
 
 void MultiSelectComboBox::setArrowIcon(const QIcon& icon) {
-    d->m_arrowButton->setIcon(icon);
+    if (d->m_arrowButton)
+        d->m_arrowButton->setIcon(icon);
 }
 
 QSize MultiSelectComboBox::arrowIconSize() const {
-    return d->m_arrowButton->iconSize();
+    return d->m_arrowButton ? d->m_arrowButton->iconSize() : QSize();
 }
 
 void MultiSelectComboBox::setArrowIconSize(const QSize& size) {
     const QSize bounded(qMax(1, size.width()), qMax(1, size.height()));
-    d->m_arrowButton->setIconSize(bounded);
-    d->m_arrowButton->setFixedSize(bounded + QSize(10, 10));
+    if (d->m_arrowButton) {
+        d->m_arrowButton->setIconSize(bounded);
+        d->m_arrowButton->setFixedSize(bounded + QSize(10, 10));
+    }
     updateContentLayout();
 }
 
@@ -759,7 +1048,15 @@ void MultiSelectComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& sty
         popup->setListStyle(new DefaultPopupMenuListStyle(style));
         if (!selfGuard || !popup || d->m_popup != popup)
             return;
-        popup->setIconHint(d->m_popupIconHint);
+        if (d->m_popupIconHint) {
+            if (ThemeBinding* popupBinding = ThemeBinding::find(popup)) {
+                popupBinding->editHostManagedProperties(
+                    [](WidgetStyleData& props) {
+                        props.setProperty(StylePropertyNames::iconHint(), true);
+                    },
+                    true);
+            }
+        }
     }
     if (d->m_emptyLabel) {
         QPalette pal = d->m_emptyLabel->palette();
@@ -786,6 +1083,104 @@ void MultiSelectComboBox::setPopupScrollBarStyleSheet(const QString& styleSheet)
     d->m_scrollBarStyleSheet = styleSheet;
     if (d->m_popup)
         d->m_popup->setScrollBarStyleSheet(styleSheet);
+}
+
+QVector<SemanticPropertyBinding> MultiSelectComboBox::compositeSemanticBindings(const QString& widgetType) const {
+    return StyleResolverV2::standardComboBoxBindings(widgetType);
+}
+
+void MultiSelectComboBox::captureCompositeThemeDefaults(WidgetStyleData& defaults) const {
+    defaults.setProperty(StylePropertyNames::contentPadding(), d->m_contentPadding);
+    defaults.setProperty(StylePropertyNames::clearButtonColor(), d->m_clearNormalColor);
+    defaults.setProperty(StylePropertyNames::clearButtonHoverColor(), d->m_clearHoverColor);
+    defaults.setProperty(StylePropertyNames::clearButtonHoverBackground(), d->m_clearHoverBackground);
+    defaults.setProperty(StylePropertyNames::arrowColor(), d->m_arrowNormalColor);
+    defaults.setProperty(StylePropertyNames::arrowHoverColor(), d->m_arrowHoverColor);
+    defaults.setProperty(StylePropertyNames::arrowHoverBackground(), d->m_arrowHoverBackground);
+}
+
+void MultiSelectComboBox::applyCompositeThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2&,
+                                                   bool& geometryChanged, bool& visualChanged) {
+    const int nextPadding = qMax(0, target.contentPadding(d->m_contentPadding));
+    if (d->m_contentPadding != nextPadding) {
+        d->m_contentPadding = nextPadding;
+        geometryChanged = true;
+        visualChanged = true;
+        updateContentLayout();
+    }
+
+    auto readColor = [&](const QString& prop, QColor& field) -> bool {
+        const QColor next = target.property(prop).value<QColor>();
+        if (field == next)
+            return false;
+        field = next;
+        return true;
+    };
+
+    bool childrenChanged = false;
+    childrenChanged |= readColor(StylePropertyNames::clearButtonColor(), d->m_clearNormalColor);
+    childrenChanged |= readColor(StylePropertyNames::clearButtonHoverColor(), d->m_clearHoverColor);
+    childrenChanged |= readColor(StylePropertyNames::clearButtonPressedColor(), d->m_clearPressedColor);
+    childrenChanged |= readColor(StylePropertyNames::clearButtonHoverBackground(), d->m_clearHoverBackground);
+    childrenChanged |= readColor(StylePropertyNames::clearButtonPressedBackground(), d->m_clearPressedBackground);
+    childrenChanged |= readColor(StylePropertyNames::arrowColor(), d->m_arrowNormalColor);
+    childrenChanged |= readColor(StylePropertyNames::arrowHoverColor(), d->m_arrowHoverColor);
+    childrenChanged |= readColor(StylePropertyNames::arrowHoverBackground(), d->m_arrowHoverBackground);
+
+    const bool nextClearHint = target.hasProperty(StylePropertyNames::clearIconHint())
+        ? target.property(StylePropertyNames::clearIconHint()).toBool()
+        : target.iconHint(false);
+    if (d->m_clearIconHint != nextClearHint) {
+        d->m_clearIconHint = nextClearHint;
+        childrenChanged = true;
+    }
+
+    const bool nextArrowHint = target.hasProperty(StylePropertyNames::arrowIconHint())
+        ? target.property(StylePropertyNames::arrowIconHint()).toBool()
+        : target.iconHint(false);
+    if (d->m_arrowIconHint != nextArrowHint) {
+        d->m_arrowIconHint = nextArrowHint;
+        childrenChanged = true;
+    }
+
+    const bool nextPopupHint = target.hasProperty(StylePropertyNames::popupIconHint())
+        ? target.property(StylePropertyNames::popupIconHint()).toBool()
+        : target.iconHint(false);
+    visualChanged |= d->m_popupIconHint != nextPopupHint;
+    d->m_popupIconHint = nextPopupHint;
+    if (ThemeBinding* popupBinding = ThemeBinding::find(d->m_popup)) {
+        popupBinding->editHostManagedProperties([&](WidgetStyleData& props) {
+            if (target.hasProperty(StylePropertyNames::popupIconHint()) || target.hasProperty(StylePropertyNames::iconHint()))
+                props.setProperty(StylePropertyNames::iconHint(), nextPopupHint);
+            else
+                props.clearProperty(StylePropertyNames::iconHint());
+        }, true);
+    }
+
+    const TagStyle defaults;
+    const QVariant background = target.property(StylePropertyNames::tagBackgroundColor());
+    if (background.isValid()) {
+        d->m_tagStyle.setBackgroundFillValue(background.userType() == qMetaTypeId<SurfaceFill>()
+            ? background.value<SurfaceFill>() : SurfaceFill::solid(background.value<QColor>()));
+    } else {
+        d->m_tagStyle.background = defaults.background;
+        d->m_tagStyle.backgroundFill = defaults.backgroundFill;
+        d->m_tagStyle.hasBackgroundFill = false;
+    }
+    d->m_tagStyle.border = target.hasProperty(StylePropertyNames::tagBorderColor())
+        ? target.property(StylePropertyNames::tagBorderColor()).value<QColor>() : defaults.border;
+    d->m_tagStyle.content = target.hasProperty(StylePropertyNames::tagTextColor())
+        ? target.property(StylePropertyNames::tagTextColor()).value<QColor>() : defaults.content;
+    d->m_tagStyle.cornerRadius = target.hasProperty(StylePropertyNames::tagCornerRadius())
+        ? qMax(0, target.property(StylePropertyNames::tagCornerRadius()).toInt()) : defaults.cornerRadius;
+    d->m_tagStyle.borderWidth = target.hasProperty(StylePropertyNames::tagBorderWidth())
+        ? qMax(0, target.property(StylePropertyNames::tagBorderWidth()).toInt()) : defaults.borderWidth;
+    d->m_tagStyle.iconHint = target.hasProperty(StylePropertyNames::tagIconHint())
+        ? target.property(StylePropertyNames::tagIconHint()).toBool() : target.iconHint(defaults.iconHint);
+
+    // A declaration can disappear without changing its value. Release the corresponding host field too.
+    visualChanged |= childrenChanged;
+    syncManagedChildrenTheme();
 }
 
 void MultiSelectComboBox::onGlassChanged() {
@@ -846,7 +1241,8 @@ bool MultiSelectComboBox::eventFilter(QObject* watched, QEvent* event) {
             }
             return true;
         }
-        if (key->key() == Qt::Key_Backspace && d->m_editor->text().isEmpty() && !d->m_preediting && key->modifiers() == Qt::NoModifier) {
+        if (key->key() == Qt::Key_Backspace && d->m_editor && d->m_editor->text().isEmpty()
+            && !d->m_preediting && key->modifiers() == Qt::NoModifier) {
             const QList<int> selected = selectedIndexes();
             if (!selected.isEmpty())
                 removeTag(selected.last());
@@ -872,20 +1268,29 @@ void MultiSelectComboBox::removeTag(int itemIndex) {
 
 void MultiSelectComboBox::updateContentLayout() {
     d->m_bodyLayout->setContentsMargins(d->m_contentPadding, 3, d->m_contentPadding, 3);
-    d->m_editor->setVisible(d->m_searchable);
+    if (d->m_editor)
+        d->m_editor->setVisible(d->m_searchable);
     d->m_placeholder->setVisible(!d->m_searchable && d->m_tags.isEmpty());
-    d->m_clearButton->setVisible(d->m_clearButtonVisible && !d->m_tags.isEmpty());
-    d->m_arrowButton->setVisible(d->m_arrowVisible);
+    if (d->m_clearButton)
+        d->m_clearButton->setVisible(d->m_clearButtonVisible && !d->m_tags.isEmpty());
+    if (d->m_arrowButton)
+        d->m_arrowButton->setVisible(d->m_arrowVisible);
 
-    const QString text = d->m_editor->text().isEmpty() && d->m_tags.isEmpty() ? placeholderText() : d->m_editor->text();
-    const QFontMetricsF metrics(d->m_editor->font());
-    d->m_editor->setFixedWidth(qMax(64, qCeil(metrics.horizontalAdvance(text)) + 16));
-    d->m_editor->setFixedHeight(d->m_editor->sizeHint().height());
-    int height = d->m_searchable ? d->m_editor->height() : 0;
+    int height = 0;
+    if (d->m_editor) {
+        const QString text = d->m_editor->text().isEmpty() && d->m_tags.isEmpty() ? placeholderText() : d->m_editor->text();
+        const QFontMetricsF metrics(d->m_editor->font());
+        d->m_editor->setFixedWidth(qMax(64, qCeil(metrics.horizontalAdvance(text)) + 16));
+        d->m_editor->setFixedHeight(d->m_editor->sizeHint().height());
+        if (d->m_searchable)
+            height = d->m_editor->height();
+    }
     if (!d->m_searchable && d->m_tags.isEmpty())
         height = d->m_placeholder->sizeHint().height();
-    for (const auto* tag : d->m_tags)
-        height = qMax(height, tag->sizeHint().height());
+    for (const auto& tag : d->m_tags) {
+        if (tag)
+            height = qMax(height, tag->sizeHint().height());
+    }
     d->m_scrollArea->setFixedHeight(height);
     d->m_scrollArea->updateGeometry();
     updateGeometry();
@@ -895,9 +1300,9 @@ void MultiSelectComboBox::updateContentLayout() {
 void MultiSelectComboBox::ensureEditorVisible() {
     QTimer::singleShot(0, this, [this] {
         d->m_contentLayout->activate();
-        if (d->m_searchable)
+        if (d->m_searchable && d->m_editor)
             d->m_scrollArea->ensureWidgetVisible(d->m_editor, 4, 0);
-        else if (!d->m_tags.isEmpty())
+        else if (!d->m_tags.isEmpty() && d->m_tags.last())
             d->m_scrollArea->ensureWidgetVisible(d->m_tags.last(), 4, 0);
     });
 }
@@ -905,7 +1310,16 @@ void MultiSelectComboBox::ensureEditorVisible() {
 void MultiSelectComboBox::showPopup() {
     if (!isEnabled() || d->m_popup || d->m_model->rowCount() == 0)
         return;
-    (d->m_searchable ? static_cast<QWidget*>(d->m_editor) : d->m_content)->setFocus(Qt::MouseFocusReason);
+
+    if (ThemeBinding* binding = mutableThemeBinding();
+        binding && binding->ensureCurrentOutcome(true) == ThemeBinding::SyncOutcome::Destroyed) {
+        return;
+    }
+
+    if (d->m_searchable && d->m_editor)
+        d->m_editor->setFocus(Qt::MouseFocusReason);
+    else
+        d->m_content->setFocus(Qt::MouseFocusReason);
 
     auto* popup = new PopupMenu(this);
     d->m_popup = popup;
@@ -922,17 +1336,28 @@ void MultiSelectComboBox::showPopup() {
         popup->refreshStyle();
     }
     popup->effects()->setGlassBackdropOwner(this);
+    if (const ThemeBinding* selfBinding = themeBinding(); selfBinding && selfBinding->explicitContext())
+        popup->setThemeContext(selfBinding->explicitContext());
     if (effects()->isGlassEnabled())
         popup->setInheritedGlassBase(effects()->glassStyle());
     if (d->m_popupStyle)
         popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, popup->popupStyle())));
     if (d->m_popupListStyle)
         popup->setListStyle(new DefaultPopupMenuListStyle(Private::mergePopupListStyle(*d->m_popupListStyle, popup->listStyle())));
-    popup->setIconHint(d->m_popupIconHint);
+    if (resolvedStyle().hasProperty(StylePropertyNames::popupIconHint()) || resolvedStyle().hasProperty(StylePropertyNames::iconHint())) {
+        if (ThemeBinding* popupBinding = ThemeBinding::find(popup)) {
+            popupBinding->editHostManagedProperties(
+                [hint = d->m_popupIconHint](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::iconHint(), hint);
+                },
+                false);
+        }
+    }
     if (d->m_popupScrollBarStyle)
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_scrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_scrollBarStyleSheet);
+
     const QPointer<MultiSelectComboBox> selfGuard(this);
     const QPointer<PopupMenu> popupGuard(popup);
     if (ThemeBinding::ensureCurrentOutcome(popup, this, true) == ThemeBinding::SyncOutcome::Destroyed
@@ -957,7 +1382,8 @@ void MultiSelectComboBox::showPopup() {
         if (d->m_popup == popup) {
             d->m_popup = nullptr;
             d->m_emptyLabel = nullptr;
-            d->m_editor->clear();
+            if (d->m_editor)
+                d->m_editor->clear();
         }
     });
     connect(popup, &PopupMenu::itemTriggered, this, [this](const QModelIndex& index) { d->m_model->triggerItem(d->m_filterModel->mapToSource(index)); });
@@ -979,7 +1405,8 @@ void MultiSelectComboBox::hidePopup() {
     d->m_popup = nullptr;
     d->m_emptyLabel = nullptr;
     popup->close();
-    d->m_editor->clear();
+    if (d->m_editor)
+        d->m_editor->clear();
 }
 
 void MultiSelectComboBox::schedulePopupLayout() {
@@ -1022,11 +1449,16 @@ void MultiSelectComboBox::movePopupSelection(int direction) {
 }
 
 bool MultiSelectComboBox::event(QEvent* event) {
+    const QEvent::Type eventType = event->type();
+    QPointer<MultiSelectComboBox> selfGuard(this);
     const bool handled = CompositeInputBase::event(event);
-    if (d->m_editor && (event->type() == QEvent::FontChange || event->type() == QEvent::EnabledChange)) {
+    if (!selfGuard || !d)
+        return handled;
+    if (d->m_editor && (eventType == QEvent::FontChange || eventType == QEvent::EnabledChange)) {
         if (!isEnabled())
             hidePopup();
-        refreshTags();
+        if (selfGuard)
+            refreshTags();
     }
     return handled;
 }

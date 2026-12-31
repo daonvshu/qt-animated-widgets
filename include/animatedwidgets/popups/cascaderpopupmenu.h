@@ -23,6 +23,8 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 protected:
+    WidgetThemeSpec buildSurfaceWidgetSpec() const override;
+    void onStyleApplied() override;
     void showEvent(QShowEvent* event) override;
     void applyScrollBarStyle() override;
 

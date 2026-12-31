@@ -67,6 +67,11 @@ signals:
     void createRequested(const QString& text);
 
 protected:
+    QStringList themeTypeChain() const override;
+    void captureComboThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                              bool& geometryChanged, bool& visualChanged) override;
+    void onThemeContextChanged(ThemeContext* context) override;
     bool event(QEvent* event) override;
     ComboListPopup* createPopup() override;
     bool canShowPopup() const override;

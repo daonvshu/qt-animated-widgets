@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/popups/treepopupmenu.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <optional>
 
@@ -29,9 +30,10 @@ struct TreeComboBox::Private {
 };
 
 TreeComboBox::TreeComboBox(QWidget* parent)
-    : HierarchicalComboBox(parent)
+    : HierarchicalComboBox(InitMode::Subclassed, parent)
     , d(new Private)
 {
+    initThemeBinding();
 }
 
 TreeComboBox::~TreeComboBox() = default;
@@ -81,6 +83,13 @@ bool TreeComboBox::highlightEnabled() const {
 }
 
 void TreeComboBox::setHighlightEnabled(bool enabled) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightEnabled(), enabled);
+            },
+            false);
+    }
     d->m_highlightEnabled = enabled;
     if (auto* popup = qobject_cast<TreePopupMenu*>(currentPopup()))
         popup->setHighlightEnabled(enabled);
@@ -93,6 +102,13 @@ QColor TreeComboBox::highlightColor() const {
 void TreeComboBox::setHighlightColor(const QColor& color) {
     if (!color.isValid())
         return;
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightColor(), color);
+            },
+            false);
+    }
     d->m_highlightColor = color;
     if (auto* popup = qobject_cast<TreePopupMenu*>(currentPopup()))
         popup->setHighlightColor(color);
@@ -103,9 +119,66 @@ bool TreeComboBox::highlightBold() const {
 }
 
 void TreeComboBox::setHighlightBold(bool bold) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bold](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightBold(), bold);
+            },
+            false);
+    }
     d->m_highlightBold = bold;
     if (auto* popup = qobject_cast<TreePopupMenu*>(currentPopup()))
         popup->setHighlightBold(bold);
+}
+
+QStringList TreeComboBox::themeTypeChain() const {
+    return QStringList{QStringLiteral("TreeComboBox"), QStringLiteral("ComboBox"), QStringLiteral("Input")};
+}
+
+void TreeComboBox::captureComboThemeDefaults(WidgetStyleData& defaults) const {
+    HierarchicalComboBox::captureComboThemeDefaults(defaults);
+    defaults.setProperty(StylePropertyNames::highlightEnabled(), d->m_highlightEnabled);
+    defaults.setProperty(StylePropertyNames::highlightColor(), d->m_highlightColor);
+    defaults.setProperty(StylePropertyNames::highlightBold(), d->m_highlightBold);
+}
+
+void TreeComboBox::applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                        bool& geometryChanged, bool& visualChanged) {
+    HierarchicalComboBox::applyComboThemeStyle(target, diff, geometryChanged, visualChanged);
+    bool changed = false;
+    if (target.hasProperty(StylePropertyNames::highlightEnabled())) {
+        const bool nextEnabled = target.property(StylePropertyNames::highlightEnabled()).toBool();
+        if (d->m_highlightEnabled != nextEnabled) {
+            d->m_highlightEnabled = nextEnabled;
+            changed = true;
+        }
+    }
+    const QColor nextColor = target.property(StylePropertyNames::highlightColor()).value<QColor>();
+    if (nextColor.isValid() && d->m_highlightColor != nextColor) {
+        d->m_highlightColor = nextColor;
+        changed = true;
+    }
+    if (target.hasProperty(StylePropertyNames::highlightBold())) {
+        const bool nextBold = target.property(StylePropertyNames::highlightBold()).toBool();
+        if (d->m_highlightBold != nextBold) {
+            d->m_highlightBold = nextBold;
+            changed = true;
+        }
+    }
+    if (changed) {
+        if (auto* popup = qobject_cast<TreePopupMenu*>(currentPopup())) {
+            if (ThemeBinding* popupBinding = ThemeBinding::find(popup)) {
+                popupBinding->editHostManagedProperties(
+                    [this](WidgetStyleData& props) {
+                        props.setProperty(StylePropertyNames::highlightEnabled(), d->m_highlightEnabled);
+                        props.setProperty(StylePropertyNames::highlightColor(), d->m_highlightColor);
+                        props.setProperty(StylePropertyNames::highlightBold(), d->m_highlightBold);
+                    },
+                    true);
+            }
+        }
+        visualChanged = true;
+    }
 }
 
 QColor TreeComboBox::searchBackgroundNormal() const {
@@ -232,9 +305,15 @@ void TreeComboBox::configurePopup(ComboListPopup* popup) {
     tree->setSearchPlaceholderText(d->m_searchPlaceholderText);
     tree->setSearchSpacing(d->m_searchSpacing);
     tree->setEmptyText(d->m_emptyText);
-    tree->setHighlightEnabled(d->m_highlightEnabled);
-    tree->setHighlightColor(d->m_highlightColor);
-    tree->setHighlightBold(d->m_highlightBold);
+    if (ThemeBinding* treeBinding = ThemeBinding::find(tree)) {
+        treeBinding->editHostManagedProperties(
+            [this](WidgetStyleData& props) {
+                props.setProperty(StylePropertyNames::highlightEnabled(), d->m_highlightEnabled);
+                props.setProperty(StylePropertyNames::highlightColor(), d->m_highlightColor);
+                props.setProperty(StylePropertyNames::highlightBold(), d->m_highlightBold);
+            },
+            true);
+    }
     applySearchEditorStyle(tree);
     tree->setCurrentModelIndex(currentModelIndex());
 }
@@ -244,36 +323,48 @@ void TreeComboBox::applySearchEditorStyle(TreePopupMenu* popup) const {
         return;
 
     auto* editor = popup->searchEditor();
-    if (d->m_searchBackgroundNormal)
-        editor->setBackgroundNormal(*d->m_searchBackgroundNormal);
-    if (d->m_searchBackgroundHover)
-        editor->setBackgroundHover(*d->m_searchBackgroundHover);
-    if (d->m_searchBackgroundFocus)
-        editor->setBackgroundFocus(*d->m_searchBackgroundFocus);
-    if (d->m_searchBorderNormal)
-        editor->setBorderNormal(*d->m_searchBorderNormal);
-    if (d->m_searchBorderHover)
-        editor->setBorderHover(*d->m_searchBorderHover);
-    if (d->m_searchBorderFocus)
-        editor->setBorderFocus(*d->m_searchBorderFocus);
-    if (d->m_searchTextColor)
-        editor->setTextColor(*d->m_searchTextColor);
-    if (d->m_searchIconColor) {
-        if (d->m_searchIconColor->isValid()) {
-            editor->setLeadingIconHint(true);
-            editor->setLeadingIconNormalColor(*d->m_searchIconColor);
-            editor->setLeadingIconHoverColor(*d->m_searchIconColor);
-            editor->setLeadingIconPressedColor(*d->m_searchIconColor);
-        } else {
-            editor->setLeadingIconHint(itemIconHint());
-        }
-    }
-    if (d->m_searchBorderWidth)
-        editor->setBorderWidth(*d->m_searchBorderWidth);
     if (d->m_searchBorderVisible)
         editor->setBorderVisible(*d->m_searchBorderVisible);
-    if (d->m_searchCornerRadius)
-        editor->setCornerRadius(*d->m_searchCornerRadius);
+
+    if (ThemeBinding* editorBinding = ThemeBinding::find(editor)) {
+        editorBinding->editHostManagedProperties(
+            [this](WidgetStyleData& props) {
+                if (d->m_searchBackgroundNormal)
+                    props.setProperty(StylePropertyNames::backgroundColor(),
+                                      QVariant::fromValue(SurfaceFill::solid(*d->m_searchBackgroundNormal)));
+                if (d->m_searchBackgroundHover)
+                    props.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(SurfaceFill::solid(*d->m_searchBackgroundHover)));
+                if (d->m_searchBackgroundFocus)
+                    props.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                           QVariant::fromValue(SurfaceFill::solid(*d->m_searchBackgroundFocus)));
+                if (d->m_searchBorderNormal)
+                    props.setProperty(StylePropertyNames::borderColor(), *d->m_searchBorderNormal);
+                if (d->m_searchBorderHover)
+                    props.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(),
+                                           *d->m_searchBorderHover);
+                if (d->m_searchBorderFocus)
+                    props.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(),
+                                           *d->m_searchBorderFocus);
+                if (d->m_searchTextColor)
+                    props.setProperty(StylePropertyNames::textColor(), *d->m_searchTextColor);
+                if (d->m_searchIconColor) {
+                    if (d->m_searchIconColor->isValid()) {
+                        props.setProperty(StylePropertyNames::leadingIconHint(), true);
+                        props.setProperty(StylePropertyNames::leadingIconColor(), *d->m_searchIconColor);
+                        props.setProperty(StylePropertyNames::leadingIconHoverColor(), *d->m_searchIconColor);
+                        props.setProperty(StylePropertyNames::leadingIconPressedColor(), *d->m_searchIconColor);
+                    } else {
+                        props.setProperty(StylePropertyNames::leadingIconHint(), itemIconHint());
+                    }
+                }
+                if (d->m_searchBorderWidth)
+                    props.setProperty(StylePropertyNames::borderWidth(), qreal(*d->m_searchBorderWidth));
+                if (d->m_searchCornerRadius)
+                    props.setProperty(StylePropertyNames::cornerRadius(), *d->m_searchCornerRadius);
+            },
+            true);
+    }
 }
 
 } // namespace animatedwidgets

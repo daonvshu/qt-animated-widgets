@@ -9,11 +9,12 @@ struct CascaderComboBox::Private {
 };
 
 CascaderComboBox::CascaderComboBox(QWidget* parent)
-    : HierarchicalComboBox(parent)
+    : HierarchicalComboBox(InitMode::Subclassed, parent)
     , d(new Private)
 {
     setShowFullPath(true);
     setPopupWidth(560);
+    initThemeBinding();
 }
 
 CascaderComboBox::~CascaderComboBox() = default;
@@ -26,6 +27,10 @@ void CascaderComboBox::setColumnWidth(int width) {
     d->m_columnWidth = qMax(80, width);
     if (auto* popup = qobject_cast<CascaderPopupMenu*>(currentPopup()))
         popup->setColumnWidth(d->m_columnWidth);
+}
+
+QStringList CascaderComboBox::themeTypeChain() const {
+    return QStringList{QStringLiteral("CascaderComboBox"), QStringLiteral("ComboBox"), QStringLiteral("Input")};
 }
 
 ComboListPopup* CascaderComboBox::createPopup() {

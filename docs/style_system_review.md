@@ -2,6 +2,30 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S07.5～S07.8 合并复审
+
+### 第二轮结论
+
+**S07 已通过自动化与静态验收。** 基线 `666b7ae`，合并交付及修正共覆盖 26 个控件，D-083 至 D-087 已核销。
+
+- D-083 日历选择器及五类弹层同步解析实例声明后再显示，重置交给绑定，透明容器保留选中与悬停状态。
+- D-084 多选框释放已撤销的按下色和标签字段，现有与新标签共用布局同步，工厂样式独立。TagWidget 的 iconHint 参与托管和重置。
+- D-085 组合框外层的图标着色通过内部编辑器的宿主管理属性传递，撤销后清除相应字段。
+- D-086 独立 BasePopupDlg 从解析结果初始化外框布局及绘制选项，派生菜单和日历继续使用各自的绘制实现。
+- D-087 子菜单复用与日历二级弹层保留主题锚点，屏幕坐标或内部按钮只负责定位。
+
+Qt 5.15.2、Qt 6.8.3 MSVC Debug 均通过 tsticonproperties，tststage4theme、Gallery、Designer 插件编译通过。沿用前轮未受影响的解析测试结果。待手动验收包括真实窗口下的跨作用域二级弹出、日历与标签复位、DPI、RTL、玻璃及阴影显示。
+
+### 第一轮结论
+
+基线 `666b7ae`，覆盖阴影容器、弹层、下拉框和日历共 26 个控件。第一轮待修正。复用合并交付的双 Qt 编译与非 GUI 结果，新增检查覆盖从声明、覆盖记录、解析到绘制及嵌套弹层的实际调用路径。
+
+- **D-083 · P2 · 日历外观恢复。** calendarthemebridge.cpp 的 setUserAppearance 直接绘制传入结构，合并后的主题值未回写。已应用主题且无实例覆盖时调用 resetThemeOverrides，提前写入默认结构后可能因差异为空而跳过恢复。五类弹层的 setCalendarStyle 也需核对稀疏配置与重置。
+- **D-084 · P2 · 多选框主题残留。** multiselectcombobox.cpp 的 captureCompositeThemeDefaults 缺少清空按钮按下色和背景，applyCompositeThemeStyle 在声明消失时跳过对应字段。标签单项设置还会启用整体托管，导致空主题或重置后继续沿用旧字段。
+- **D-085 · P2 · 组合下拉框重复覆盖。** compositecombobox.cpp 的 setItemIconHint 与 setArrowIconHint 同时调用内部编辑器公开 setter，外层重置后内部显式覆盖仍生效。应通过宿主管理通道传递，允许编辑器独立配置。
+- **D-086 · P2 · 独立弹层外框。** basepopupdlg.cpp 为直接构造的 BasePopupDlg 注册 Popup 类型，实际沿用 ShadowWidget 的空 applySurfaceTheme 及关闭填充和边框的绘制选项，无法呈现 PopupStyle 外框声明。
+- **D-087 · P2 · 二级弹层作用域。** 根弹层的定位锚点与父控件分属不同作用域时，propagateSubPopup 沿内部按钮的父链查找主题，PopupMenu 子菜单按矩形定位时又清除主题锚点。应分别保留定位目标与有效主题来源，覆盖复用和再次弹出。
+
 ## S07.4 复审
 
 ### S07.4 第三轮结论
@@ -1001,6 +1025,134 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S07.5～S07.8 · 阴影容器、弹层、下拉框与日历族合并接入（第一轮待复审交付）
+
+起始源码基线 `666b7ae`，按合并实施节奏连续完成 S07.5、S07.6、S07.7、S07.8 四个子阶段共 26 个控件的原生 V2 样式接入、命名冲突迁移、非 GUI 回归验证及双 Qt 编译验证，统一进入独立复审。
+
+#### 共享纯数据层（`AnimatedWidgetsStyle`，零 `Qt::Widgets` 依赖）
+
+- 变更文件：`include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`、`src/animatedwidgets/style/resolvedstylev2.cpp`、`include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/styleresolverv2.cpp`、`CMakeLists.txt`。
+- 新增 40 项规范属性名（弹层、下拉框、标签与日历专属属性），并在 `categoryForProperty()`、`builtInPropertyKind()` 与四组语义绑定辅助方法（`standardContainerBindings`、`standardPopupBindings`、`standardComboBoxBindings`、`standardCalendarBindings`）中统一注册校验与变更分类。
+- 静态扫描确认 `include/animatedwidgets/style/` 与 `src/animatedwidgets/style/` 不包含任何 `QWidget`、`QApplication` 或 `QtWidgets` 依赖。
+
+#### S07.5 · 阴影与卡片容器（2 个控件）
+
+- 新增文件：`include/animatedwidgets/style/containerstyles.h`、`src/animatedwidgets/style/containerstyles.cpp`。
+- 修改文件：`include/animatedwidgets/shadow/shadowwidget.h`、`src/animatedwidgets/shadow/shadowwidget.cpp`、`include/animatedwidgets/containers/cardbox.h`、`src/animatedwidgets/containers/cardbox.cpp`。
+- 公开样式 API：首次公开 `ShadowWidgetStyle`（`disabledOpacity`、`ShadowStyle`、`GlassStyle`、`VisualEffect`、`RendererRef`）、`CardBoxStyle`（背景 `SurfaceFill`、边框色、线宽、圆角、`contentPadding`、`disabled()` 状态代理 `CardBoxStateProxy`、`Inherit` 清除及链式返回）。
+- 类型链与语义：
+  - `ShadowWidget`：`ShadowWidget`，`handlesShadowBuiltIn = true`，内置 `DropShadowEffect` 保留在 `protectedEffectIds` 中受宿主保护。
+  - `CardBox`：`CardBox -> ShadowWidget`，支持 `Normal`/`Disabled` 状态；语义绑定 `backgroundColor -> surfaceColor`（回退 `backgroundColor`）、`borderColor -> borderColor`、`borderWidth -> borderWidth`、`cornerRadius -> cornerRadius`。
+- 关键实现与修正：
+  - `ShadowWidget` 增加可重写的 `buildSurfaceWidgetSpec()`、`resolvedStyle()`、`currentStyleStates()`、逐字段阴影覆盖清除（`clearShadowColorOverride` / `clearShadowRadiusOverride` / `clearShadowVisibleOverride` / `clearShadowOffsetOverride` / `clearShadowEdgesOverride`）、`setShadowEdges()` 覆盖记录、`onThemeEnabledChanged()`、`onThemeContextChanged()`、`onThemeAnchorChanged()` 及 `QEvent::ParentChange` 拓扑刷新通知；同步内置阴影时无条件写入 `target.shadow.edges`（支持显式 `Qt::Edges()`）。
+  - `CardBox` 接入 `Normal`/`Disabled` 状态解析（`resolvedBackgroundFill` / `resolvedBorderColor` / `resolvedBorderWidth` 与 `StateSet` 重载 setter/clear）、`contentPadding` 主题覆盖及清除、禁用态动态重算布局边距与重绘。
+
+#### S07.6 · 弹层与菜单（7 个控件 + `IPopupMenuStyle` 重命名）
+
+- 新增文件：`include/animatedwidgets/style/popupstyles.h`、`src/animatedwidgets/style/popupstyles.cpp`、`include/animatedwidgets/popups/ipopupmenustyle.h`。
+- 删除文件：`include/animatedwidgets/popups/popupmenustyle.h`（原接口 `PopupMenuStyle` 重命名为 `IPopupMenuStyle`，释放名称给 V2 样式类）。
+- 修改文件：`include/animatedwidgets/popups/basepopupdlg.h`、`src/animatedwidgets/popups/basepopupdlg.cpp`、`include/animatedwidgets/popups/defaultpopupmenustyle.h`、`include/animatedwidgets/popups/popupmenu.h`、`src/animatedwidgets/popups/popupmenu.cpp`、`include/animatedwidgets/comboboxes/combolistpopup.h`、`src/animatedwidgets/comboboxes/combolistpopup.cpp`、`include/animatedwidgets/popups/searchpopupmenu.h`、`src/animatedwidgets/popups/searchpopupmenu.cpp`、`include/animatedwidgets/popups/treepopupmenu.h`、`src/animatedwidgets/popups/treepopupmenu.cpp`、`include/animatedwidgets/popups/cascaderpopupmenu.h`、`src/animatedwidgets/popups/cascaderpopupmenu.cpp`、`src/animatedwidgets/utils/inputcontextmenu.cpp`、`src/animatedwidgets/inputs/searchlineedit.cpp`、`styleeditor/dialogs/styleiconresourcepopup.cpp`。
+- 公开样式 API：首次公开 `PopupStyle`、`PopupMenuStyle`、`SearchPopupMenuStyle`、`TreePopupMenuStyle`、`CascaderPopupMenuStyle` 及 `PopupStateProxy`（`hover()`、`selected()`、`disabled()`）。
+- 类型链与语义：
+  - `BasePopupDlg`：`Popup -> ShadowWidget`（不再错误附带 `PopupMenu`），新增 `anchorWidget()` / `setAnchorWidget()`。
+  - `PopupMenu` / `ComboListPopup`：`PopupMenu -> Popup -> ShadowWidget`，支持 `Hover`/`Selected`/`Checked`/`Disabled`；语义绑定背景至 `surfaceColor`、常规文字至 `textColor`、选中文字至 `accentColor`、分隔线至 `borderColor`。
+  - `SearchPopupMenu` / `TreePopupMenu` / `CascaderPopupMenu`：在延迟绑定构造函数中完成最终类型链 `SearchPopupMenu|TreePopupMenu|CascaderPopupMenu -> PopupMenu -> Popup -> ShadowWidget`，避免基类构造期虚分派限制。
+- 子控件与弹层同步：
+  - `PopupMenu::onThemeContextChanged()` 与 `openSubmenu()` 递归传播上下文、锚点与继承玻璃基底；提供 `clearPopupBackgroundOverride` 等逐字段清除接口。
+  - `SearchPopupMenu` / `TreePopupMenu` 将 `highlightEnabled`/`highlightColor`/`highlightBold` 写入过滤高亮配置，并通过非锁定的 `ThemeBinding::setHostManagedProperties()` 向内部 `IconLineEdit` 同步上下文、锚点与 `leadingIconHint`。
+  - `CascaderPopupMenu` 覆写 `onStyleApplied()` 将列表样式传播到 `CascaderColumnView` 及内部各列视图，并在 `setAdaptiveHeight()` 前执行 `ensureThemeCurrent(true)`。
+  - `ComboListPopup` 覆写 `onStyleApplied()` 同步默认空态标签文字调色板。
+
+#### S07.7 · 下拉框与组合下拉框（8 个控件）
+
+- 新增文件：`include/animatedwidgets/style/comboboxstyles.h`、`src/animatedwidgets/style/comboboxstyles.cpp`。
+- 修改文件：`include/animatedwidgets/inputs/compositeinputbase.h`、`src/animatedwidgets/inputs/compositeinputbase.cpp`、`include/animatedwidgets/comboboxes/combobox.h`、`src/animatedwidgets/comboboxes/combobox.cpp`、`include/animatedwidgets/comboboxes/hierarchicalcombobox.h`、`src/animatedwidgets/comboboxes/hierarchicalcombobox.cpp`、`include/animatedwidgets/comboboxes/searchcombobox.h`、`src/animatedwidgets/comboboxes/searchcombobox.cpp`、`include/animatedwidgets/comboboxes/creatablecombobox.h`、`src/animatedwidgets/comboboxes/creatablecombobox.cpp`、`include/animatedwidgets/comboboxes/treecombobox.h`、`src/animatedwidgets/comboboxes/treecombobox.cpp`、`include/animatedwidgets/comboboxes/cascadercombobox.h`、`src/animatedwidgets/comboboxes/cascadercombobox.cpp`、`include/animatedwidgets/comboboxes/multiselectcombobox.h`、`src/animatedwidgets/comboboxes/multiselectcombobox.cpp`、`include/animatedwidgets/comboboxes/compositecombobox.h`、`src/animatedwidgets/comboboxes/compositecombobox.cpp`。
+- 公开样式 API：首次公开 `ComboBoxStyle`、`SearchComboBoxStyle`、`CreatableComboBoxStyle`、`TreeComboBoxStyle`、`CascaderComboBoxStyle`、`MultiSelectComboBoxStyle`、`CompositeComboBoxStyle`。
+- 类型链与语义：
+  - `ComboBox` / `HierarchicalComboBox`：`ComboBox -> Input`；支持 `Hover`/`Focus`/`ReadOnly`/`Error`/`Disabled`、`AutoDerivationConfig::forInput()` 与 `standardComboBoxBindings`。
+  - `SearchComboBox`：`SearchComboBox -> ComboBox -> Input`。
+  - `CreatableComboBox`：`CreatableComboBox -> SearchComboBox -> ComboBox -> Input`。
+  - `TreeComboBox`：`TreeComboBox -> ComboBox -> Input`。
+  - `CascaderComboBox`：`CascaderComboBox -> ComboBox -> Input`。
+  - `MultiSelectComboBox`：`MultiSelectComboBox -> CompositeInput`。
+  - `CompositeComboBox`：`CompositeComboBox -> CompositeInput`。
+- 关键实现与生命周期保护：
+  - `ComboBox` 完整迁移至原生 `ResolvedStyleV2` + `InputPaletteSync` + `easingCurve` + `contentPaddingChanged(int)` 信号及逐字段覆盖清除，使用 `InitMode::Subclassed` + `initThemeBinding()` 解决全部派生类的最终类型链注册，弹出菜单与 `itemIconHint` 经非锁定托管通道同步并传递 `ThemeContext` / `anchorWidget`。
+  - `CreatableComboBox`、`TreeComboBox` 对内部 `HoverButton`（新建项按钮）、`TreePopupMenu` 高亮属性及搜索框采用 `ThemeBinding::setHostManagedProperties` / `editHostManagedProperties` 同步，避免污染 `explicitOverrides()`。
+  - `CompositeInputBase` 提供受保护扩展钩子（`compositeSemanticBindings` / `captureCompositeThemeDefaults` / `applyCompositeThemeStyle`），供 `CompositeComboBox` 和 `MultiSelectComboBox` 原生接入，同时两者将内部编辑器、清除/箭头按钮及标签持有统一转为 `QPointer` 并做空值保护（承接 S07.3 D-075 约定），消除构造期对子控件公开 setter 的显式覆盖污染。
+
+#### S07.8 · 日历选择器与日历弹层（9 个控件 + `CalendarAppearance` 重命名）
+
+- 新增文件：`include/animatedwidgets/style/calendarstyles.h`、`src/animatedwidgets/style/calendarstyles.cpp`、`include/animatedwidgets/calendars/calendarappearance.h`、`src/animatedwidgets/calendars/calendarappearance.cpp`、`src/animatedwidgets/calendars/internal/calendarthemebridge.h`、`src/animatedwidgets/calendars/internal/calendarthemebridge.cpp`。
+- 删除文件：`include/animatedwidgets/calendars/calendarstyle.h`、`src/animatedwidgets/calendars/calendarstyle.cpp`（原运行期外观结构体 `CalendarStyle` 重命名为 `CalendarAppearance`，释放名称给 V2 样式类）。
+- 修改文件：4 个独立选择器与 5 个日历弹层的头/源文件、`src/animatedwidgets/calendars/internal/calendarstyleutils.{h,cpp}`、`src/animatedwidgets/calendars/internal/calendardateitemdelegate.{h,cpp}`、`src/animatedwidgets/calendars/internal/calendartimeitemstyledelegate.{h,cpp}`、`plugins/styleeditor/calendars/calendarstyleproperties.h`、`tests/tsticonproperties.cpp`、`demo/12_calendars.cpp`。
+- 公开样式 API：首次公开 `CalendarStyle`（涵盖 `backgroundColor`、`borderColor`、`borderWidth`、`cornerRadius`、`textColor`、`adjacentMonthTextColor`、`weekdayBackgroundColor`、`weekdayTextColor`、`rangeBackgroundColor`、`todayBorderColor`、`todayBorderWidth`、`dateCornerRadius`、`navigationColor`、`navigationHoverColor`、`actionBackgroundColor`、`actionTextColor`、`separatorColor`、`iconHint`、`hover()`/`selected()`/`disabled()` 状态代理、`ShadowStyle`/`GlassStyle`/`VisualEffect`/`RendererRef` 及 `Inherit`）。
+- 类型链与语义：
+  - 4 个独立选择器（`CalendarDateSelector`、`CalendarMonthSelector`、`CalendarYearSelector`、`CalendarTimeSelector`）：类型链 `Calendar`，通过轻量 `CalendarSelectorThemeAdapter` 接入 `ThemeBinding`，暴露 `styleRole`/`themeContext`/`themeBinding`/`resolvedStyle`/`resetThemeOverrides`，保持轻量绘制不引入 `SurfacePipeline`。
+  - 5 个日历弹层（`CalendarDateSelectPopup`、`CalendarDateTimeSelectPopup`、`CalendarDateRangeSelectPopup`、`CalendarMonthSelectPopup`、`CalendarYearSelectPopup`）：类型链 `Calendar -> Popup -> ShadowWidget`，切换为 `ShadowSurfaceStylePainter` 渲染（移除 `setStyleSheet(popupStyleSheet)` 对玻璃/阴影/特效的遮挡），原生支持阴影、玻璃、视觉特效与 `ShadowSurfaceRenderer`。
+  - 语义回退：`backgroundColor -> surfaceColor`（回退 `backgroundColor`）、`backgroundColor(Selected) -> accentColor`、`borderColor`/`separatorColor -> borderColor`、`textColor`/`navigationColor -> textColor`、`todayBorderColor`/`navigationHoverColor`/`actionBackgroundColor -> accentColor`、`cornerRadius -> cornerRadius`。
+- 子控件、非主题外观与次级弹层同步：
+  - `CalendarSelectorThemeAdapter::applyHostedAppearance()` 在宿主管控下无锁同步非主题字段（字体、格子尺寸、`scrollbarStyle` 等）及主题托管属性，保持透明底色且不写入子选择器 `explicitOverrides()`。
+  - `CalendarDateSelector::createTitle()` 移除构造期直接调用 `setContentNormal()` 导致的子按钮覆盖锁定；`CalendarStyleUtils::applyChildren()` 改为经非锁定 `ThemeBinding::setHostManagedProperties()` 同步内部 `HoverIconButton`/`HoverButton`/`FilledButton`。
+  - 5 个日历弹层在 `applySurfaceTheme()` 中以 `syncShadow = false` 调用 `applyPopupAppearance()`，防止覆盖 `ShadowWidget` 从 `ResolvedShadowV2` 同步的浮点模糊半径、偏移与阴影边；`CalendarThemeBridge::propagateSubPopup()` 统一向年/月次级弹层传播上下文、锚点、玻璃基底与宿主覆盖。
+  - 仓库现状确认：当前代码库不存在独立的日期或时间输入框控件，日历弹层由宿主控件或按钮直接弹出，已逐项核对 `examples/calendarspage.cpp` 与 `demo/12_calendars.cpp`。
+
+#### 26 个控件接入完成矩阵
+
+| 阶段 | 控件 | 类型链 | V2 样式类 | 接入方式 | 特效 / 玻璃 / 渲染器 |
+| --- | --- | --- | --- | --- | --- |
+| S07.5 | `ShadowWidget` | `ShadowWidget` | `ShadowWidgetStyle` | `SurfacePipeline` + `ThemeBinding` | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.5 | `CardBox` | `CardBox -> ShadowWidget` | `CardBoxStyle` | 继承 `ShadowWidget` + `Normal`/`Disabled` | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.6 | `BasePopupDlg` | `Popup -> ShadowWidget` | `PopupStyle` | 继承 `ShadowWidget` + 锚点/上下文传播 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.6 | `PopupMenu` | `PopupMenu -> Popup -> ShadowWidget` | `PopupMenuStyle` | 继承 `BasePopupDlg` + 列表/子菜单传播 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.6 | `ComboListPopup` | `PopupMenu -> Popup -> ShadowWidget` | `PopupMenuStyle` | 继承 `PopupMenu` + 空态文本刷新 | 继承 `PopupMenu` |
+| S07.6 | `SearchPopupMenu` | `SearchPopupMenu -> PopupMenu -> Popup -> ShadowWidget` | `SearchPopupMenuStyle` | 延迟绑定 + 托管搜索框 + 高亮属性 | 继承 `PopupMenu` |
+| S07.6 | `TreePopupMenu` | `TreePopupMenu -> PopupMenu -> Popup -> ShadowWidget` | `TreePopupMenuStyle` | 延迟绑定 + 托管搜索框 + 高亮属性 | 继承 `PopupMenu` |
+| S07.6 | `CascaderPopupMenu` | `CascaderPopupMenu -> PopupMenu -> Popup -> ShadowWidget` | `CascaderPopupMenuStyle` | 延迟绑定 + 列视图样式同步 | 继承 `PopupMenu` |
+| S07.6 | `CascaderColumnView` | 内部随宿主 `CascaderPopupMenu` 同步 | 随 `CascaderPopupMenuStyle` | 宿主 `onStyleApplied()` 同步列表/滚动条样式 | 随宿主 |
+| S07.7 | `ComboBox` | `ComboBox -> Input` | `ComboBoxStyle` | 原生 `ThemeBinding` + `InputPaletteSync` + 托管弹层 | `InputSurfaceRenderer` / Glass / VisualEffect |
+| S07.7 | `HierarchicalComboBox` | `ComboBox -> Input`（派生类可覆写） | `ComboBoxStyle` | 继承 `ComboBox`（`InitMode` 延迟钩子） | 继承 `ComboBox` |
+| S07.7 | `SearchComboBox` | `SearchComboBox -> ComboBox -> Input` | `SearchComboBoxStyle` | 延迟绑定 + 过滤高亮属性 | 继承 `ComboBox` |
+| S07.7 | `CreatableComboBox` | `CreatableComboBox -> SearchComboBox -> ComboBox -> Input` | `CreatableComboBoxStyle` | 延迟绑定 + 托管创建按钮 | 继承 `SearchComboBox` |
+| S07.7 | `TreeComboBox` | `TreeComboBox -> ComboBox -> Input` | `TreeComboBoxStyle` | 延迟绑定 + 托管 `TreePopupMenu` 与搜索框 | 继承 `ComboBox` |
+| S07.7 | `CascaderComboBox` | `CascaderComboBox -> ComboBox -> Input` | `CascaderComboBoxStyle` | 延迟绑定 + 托管 `CascaderPopupMenu` | 继承 `ComboBox` |
+| S07.7 | `MultiSelectComboBox` | `MultiSelectComboBox -> CompositeInput` | `MultiSelectComboBoxStyle` | 延迟绑定 + 托管输入/按钮/标签/弹层 | 继承 `CompositeInputBase` |
+| S07.7 | `CompositeComboBox` | `CompositeComboBox -> CompositeInput` | `CompositeComboBoxStyle` | 延迟绑定 + 托管内部 `ComboBox` | 继承 `CompositeInputBase` |
+| S07.8 | `CalendarDateSelector` | `Calendar` | `CalendarStyle` | `CalendarSelectorThemeAdapter`（轻量） | 轻量绘制（无管线） |
+| S07.8 | `CalendarMonthSelector` | `Calendar` | `CalendarStyle` | `CalendarSelectorThemeAdapter`（轻量） | 轻量绘制（无管线） |
+| S07.8 | `CalendarYearSelector` | `Calendar` | `CalendarStyle` | `CalendarSelectorThemeAdapter`（轻量） | 轻量绘制（无管线） |
+| S07.8 | `CalendarTimeSelector` | `Calendar` | `CalendarStyle` | `CalendarSelectorThemeAdapter`（轻量） | 轻量绘制（无管线） |
+| S07.8 | `CalendarDateSelectPopup` | `Calendar -> Popup -> ShadowWidget` | `CalendarStyle` | 继承 `BasePopupDlg` + 托管子选择器/子弹层 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.8 | `CalendarDateTimeSelectPopup` | `Calendar -> Popup -> ShadowWidget` | `CalendarStyle` | 继承 `BasePopupDlg` + 托管日期/时间选择器/子弹层 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.8 | `CalendarDateRangeSelectPopup` | `Calendar -> Popup -> ShadowWidget` | `CalendarStyle` | 继承 `BasePopupDlg` + 托管双日期选择器/子弹层 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.8 | `CalendarMonthSelectPopup` | `Calendar -> Popup -> ShadowWidget` | `CalendarStyle` | 继承 `BasePopupDlg` + 托管月选择器 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+| S07.8 | `CalendarYearSelectPopup` | `Calendar -> Popup -> ShadowWidget` | `CalendarStyle` | 继承 `BasePopupDlg` + 托管年选择器 | 受保护内置阴影 / Glass / VisualEffect / `ShadowSurfaceRenderer` |
+
+#### 跨模块集成自审结论
+
+- `ComboBox` / `TreeComboBox` / `CascaderComboBox` / `MultiSelectComboBox` 与 `PopupMenu` / `SearchPopupMenu` / `TreePopupMenu` / `CascaderPopupMenu`、`CompositeComboBox` 与 `CompositeInputBase`、以及日历弹层与独立选择器之间的 `ThemeContext` / `anchorWidget` 传递及非锁定 `hostManagedProperties` 通道已全链路核对，避免宿主管控属性污染子控件的 `explicitOverrides()`。
+- `PopupMenu` 与旧版 V1 `StyleRulePatch` 测试（`Checked` 选中项背景/文字）通过 `Selected | Checked` 联合查询与 `WidgetDefault` 仅声明 `Selected` 保持兼容。
+- 静态检查：`git diff --check` 无空白或冲突标记错误；`AnimatedWidgetsStyle` 零 `QWidget`/`QApplication`/`QtWidgets` 依赖；旧头文件 `popups/popupmenustyle.h` 与 `calendars/calendarstyle.h` 全仓无残留引用。
+
+#### 验证结果（Qt 6.8.3 & Qt 5.15.2 MSVC Debug）
+
+- 新增非 GUI 回归用例：
+  - `tests/tstthemeresolver.cpp`：新增 4 组纯数据解析用例（`v2Stage7ContainersShadowCardStylesHierarchyStatesAndEffects`、`v2Stage7PopupsStylesHierarchySelectedRoleAndValidation`、`v2Stage7ComboBoxesStylesChainsSemanticsAndIsolation`、`v2Stage7CalendarsStyleHierarchySemanticsStatesAndIsolation`）。
+  - `tests/tsticonproperties.cpp`：新增 `stage7ContainersPopupsComboBoxesAndCalendarsMetaProperties` 元对象属性校验（覆盖全部迁移控件的 `styleRole`、`ComboBox` 的 `easingCurve`/`borderWidth`/`contentPaddingChanged` 及 `CardBox` 几何属性）。
+- **Qt 6.8.3 MSVC Debug**：
+  - 编译通过：`AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`、`tstthemeresolver`、`tsticonproperties`、`tststage4theme`、`tsteffecttheme`、`tstglass`、`tstsurfacefill`、`animatedwidgetsdesigner`、`animatedwidgets-gallery`、`animatedwidgets-styleeditor`（含全部 12 个 StyleEditor 插件）。
+  - 非 GUI 测试通过：`ctest -R "^(tstthemeresolver|tsticonproperties)$"` -> 2/2 Passed（100%）。
+- **Qt 5.15.2 MSVC Debug**：
+  - 编译通过：`AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`、`tstthemeresolver`、`tsticonproperties`、`tststage4theme`、`tsteffecttheme`、`tstglass`、`tstsurfacefill`、`animatedwidgetsdesigner`、`animatedwidgets-gallery`、`animatedwidgets-styleeditor`（含全部 12 个 StyleEditor 插件）。
+  - 非 GUI 测试通过：`ctest -R "^(tstthemeresolver|tsticonproperties)$"` -> 2/2 Passed（100%）。
+
+#### 待验证项（受非 GUI 策略限制，留待运行期人工 / 独立验证）
+
+- 26 个控件在真实窗口环境下的视觉绘制、鼠标悬停/聚焦/禁用态动画、弹出层阴影与毛玻璃背景采样效果、DPI 缩放与 RTL 布局表现。
+- 多级级联菜单、可搜索/可新建/树形/多选下拉框弹出层在跨 `ThemeScope` 与动态主题切换下的实时交互刷新。
+- 日历弹层打开年/月次级弹层时的上下文继承、锚点定位、阴影边缘及非主题外观字段（字体、滚动条样式）联动表现。
+- 独立 `demo/` 示例工程的外部独立编译与运行表现（已同步更新 `demo/12_calendars.cpp` 的 `CalendarAppearance` 接口）。
 
 ### S07.4 · 勾选与单选控件完整原生接入（第三轮待复审交付）
 

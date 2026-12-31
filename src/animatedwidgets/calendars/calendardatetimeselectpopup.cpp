@@ -15,22 +15,27 @@
 #include <QVariant>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarthemebridge.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 namespace animatedwidgets {
 
 struct CalendarDateTimeSelectPopup::Private {
-    CalendarStyle m_calendarStyle;
+    CalendarAppearance m_calendarStyle;
+    SurfaceFillPainter::Cache m_fillCache;
     QSharedPointer<struct CalendarSectionData> sectionData;
-    class CalendarDateSelector* dateSelector = nullptr;
-    class CalendarTimeSelector* timeSelector = nullptr;
+    QPointer<CalendarDateSelector> dateSelector;
+    QPointer<CalendarTimeSelector> timeSelector;
     QLabel* dateTimeLabel = nullptr;
     QString dateFormat = QStringLiteral("yyyy-MM-dd");
     QString timeFormat = QStringLiteral("HH:mm:ss");
     std::function<QString(const QDateTime&)> m_dateTimeLabelFormatter;
+    bool m_hasUserAppearance = false;
 };
 
 CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
-    : BasePopupDlg(parent)
+    : BasePopupDlg(parent, true)
     , d(new Private)
 {
     d->m_dateTimeLabelFormatter = [this](const QDateTime& value) {
@@ -124,7 +129,8 @@ CalendarDateTimeSelectPopup::CalendarDateTimeSelectPopup(QWidget* parent)
     resizeContent(dateSelectorWidth + 1 + timeSelectorWidth, dateSelectorHeight + 1 + actionHeight);
     showArrow(true);
     updateDateTimeLabel();
-    setCalendarStyle(d->m_calendarStyle);
+    applyPopupAppearance(d->m_calendarStyle);
+    initThemeBinding();
 }
 
 CalendarDateTimeSelectPopup::~CalendarDateTimeSelectPopup() = default;
@@ -174,24 +180,32 @@ void CalendarDateTimeSelectPopup::setDateTimeLabelFormatter(const std::function<
 }
 
 void CalendarDateTimeSelectPopup::showYearSelector() {
-    auto popup = new CalendarYearSelectPopup(this);
-    popup->setCalendarStyle(d->m_calendarStyle);
+    if (!d->dateSelector)
+        return;
+    auto* popup = new CalendarYearSelectPopup(this);
     popup->setCurrentYear(d->dateSelector->currentDisplayDate().year());
+    QWidget* anchor = const_cast<QWidget*>(d->dateSelector->yearTarget());
     popup->moveToTargetBottom(d->dateSelector->yearTarget(), Qt::AlignLeft, 0);
+    CalendarThemeBridge::propagateSubPopup(this, popup, d->m_calendarStyle, d->m_hasUserAppearance, anchor);
     popup->show();
     connect(popup, &CalendarYearSelectPopup::yearSelected, this, [this](int year) {
-        d->dateSelector->setCurrentDisplayDate(QDate(year, d->dateSelector->currentDisplayDate().month(), 1));
+        if (d->dateSelector)
+            d->dateSelector->setCurrentDisplayDate(QDate(year, d->dateSelector->currentDisplayDate().month(), 1));
     });
 }
 
 void CalendarDateTimeSelectPopup::showMonthSelector() {
-    auto popup = new CalendarMonthSelectPopup(this);
-    popup->setCalendarStyle(d->m_calendarStyle);
+    if (!d->dateSelector)
+        return;
+    auto* popup = new CalendarMonthSelectPopup(this);
     popup->setCurrentDate(d->dateSelector->currentDisplayDate());
+    QWidget* anchor = const_cast<QWidget*>(d->dateSelector->monthTarget());
     popup->moveToTargetBottom(d->dateSelector->monthTarget(), Qt::AlignLeft, 0);
+    CalendarThemeBridge::propagateSubPopup(this, popup, d->m_calendarStyle, d->m_hasUserAppearance, anchor);
     popup->show();
     connect(popup, &CalendarMonthSelectPopup::monthSelected, this, [this](int month) {
-        d->dateSelector->setCurrentDisplayDate(QDate(d->dateSelector->currentDisplayDate().year(), month, 1));
+        if (d->dateSelector)
+            d->dateSelector->setCurrentDisplayDate(QDate(d->dateSelector->currentDisplayDate().year(), month, 1));
     });
 }
 
@@ -200,7 +214,7 @@ void CalendarDateTimeSelectPopup::updateDateTimeLabel() const {
 }
 
 /** @brief Returns the current calendar appearance configuration. */
-CalendarStyle CalendarDateTimeSelectPopup::calendarStyle() const {
+CalendarAppearance CalendarDateTimeSelectPopup::calendarStyle() const {
     return d->m_calendarStyle;
 }
 
@@ -378,19 +392,100 @@ void CalendarDateTimeSelectPopup::setScrollBarIdleOpacity(double value) {
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
-void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarStyle& style) {
+void CalendarDateTimeSelectPopup::setCalendarStyle(const CalendarAppearance& style) {
     d->m_calendarStyle = style;
-    setStyleSheet(style.popupStyleSheet(objectName()));
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        d->m_hasUserAppearance = true;
+        CalendarThemeBridge::setPopupOverrides(*binding, style);
+        return;
+    }
+    applyPopupAppearance(d->m_calendarStyle);
+}
+
+WidgetThemeSpec CalendarDateTimeSelectPopup::buildSurfaceWidgetSpec() const {
+    return CalendarThemeBridge::buildPopupSpec();
+}
+
+void CalendarDateTimeSelectPopup::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
+    CalendarThemeBridge::captureDefaults(d->m_calendarStyle, true, defaults);
+}
+
+void CalendarDateTimeSelectPopup::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                                    bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
+    if (CalendarThemeBridge::applyResolvedStyle(target, diff, forceFullSync, true, d->m_calendarStyle, geometryChanged)
+        || forceFullSync) {
+        applyPopupAppearance(d->m_calendarStyle, false);
+        visualChanged = true;
+    }
+}
+
+void CalendarDateTimeSelectPopup::onThemeContextChanged(ThemeContext* context) {
+    BasePopupDlg::onThemeContextChanged(context);
+    if (d->dateSelector)
+        d->dateSelector->setThemeContext(context);
+    if (d->timeSelector)
+        d->timeSelector->setThemeContext(context);
+}
+
+void CalendarDateTimeSelectPopup::onThemeAnchorChanged(QWidget* anchor) {
+    BasePopupDlg::onThemeAnchorChanged(anchor);
+    QWidget* effective = anchor ? anchor : this;
+    if (d->dateSelector) {
+        if (ThemeBinding* binding = ThemeBinding::find(d->dateSelector))
+            binding->setAnchorWidget(effective);
+    }
+    if (d->timeSelector) {
+        if (ThemeBinding* binding = ThemeBinding::find(d->timeSelector))
+            binding->setAnchorWidget(effective);
+    }
+}
+
+void CalendarDateTimeSelectPopup::onThemeOverridesReset() {
+    BasePopupDlg::onThemeOverridesReset();
+    d->m_hasUserAppearance = false;
+}
+
+void CalendarDateTimeSelectPopup::initLayoutOption(ShadowSurfaceLayoutOption& option) const {
+    BasePopupDlg::initLayoutOption(option);
+    option.kind = ShadowSurfaceKind::Popup;
+    option.borderWidth = qMax(0, d->m_calendarStyle.popupBorderWidth);
+    option.borderVisible = d->m_calendarStyle.popupBorderVisible;
+    option.cornerRadius = qMax(0, d->m_calendarStyle.popupCornerRadius);
+}
+
+void CalendarDateTimeSelectPopup::initPaintOption(ShadowSurfacePaintOption& option) const {
+    BasePopupDlg::initPaintOption(option);
+    option.surface.useSurfaceFill = true;
+    option.surface.backgroundFill = d->m_calendarStyle.popupBackground.isValid()
+        ? SurfaceFill::solid(d->m_calendarStyle.popupBackground)
+        : SurfaceFill::none();
+    option.surface.border = d->m_calendarStyle.popupBorder;
+    option.surface.drawBorder = d->m_calendarStyle.popupBorderVisible && d->m_calendarStyle.popupBorderWidth > 0;
+}
+
+SurfaceFillPainter::Cache* CalendarDateTimeSelectPopup::surfaceFillCache() const {
+    return &d->m_fillCache;
+}
+
+void CalendarDateTimeSelectPopup::applyPopupAppearance(const CalendarAppearance& style, bool syncShadow) {
+    setSuppressShadowOverrideRecording(true);
     setShadowCornerRadius(qMax(0, style.popupCornerRadius));
-    setShadowColor(style.shadowColor);
     arrowFilledColor = style.popupBackground;
-    setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
-    setShadowEdges(style.shadowVisible ? Qt::Edges(Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge) : Qt::Edges());
+    if (syncShadow) {
+        setShadowColor(style.shadowColor);
+        setShadowRadius(style.shadowVisible ? qMax(0, style.shadowRadius) : 0);
+    }
+    setSuppressShadowOverrideRecording(false);
     showArrow(style.arrowVisible);
-    d->dateSelector->setCalendarStyle(style);
-    d->timeSelector->setCalendarStyle(style);
-    d->dateTimeLabel->setFont(style.itemFont);
-    CalendarStyleUtils::applyChildren(this, style);
+    d->m_fillCache.clear();
+
+    ThemeContext* explicitCtx = themeBinding() ? themeBinding()->explicitContext() : nullptr;
+    QWidget* effectiveAnchor = anchorWidget() ? anchorWidget() : this;
+    CalendarThemeBridge::configureHostedSelector(d->dateSelector, style, effectiveAnchor, explicitCtx);
+    CalendarThemeBridge::configureHostedSelector(d->timeSelector, style, effectiveAnchor, explicitCtx);
+    if (d->dateTimeLabel)
+        d->dateTimeLabel->setFont(style.itemFont);
+    CalendarStyleUtils::applyChildren(this, style, effectiveAnchor);
     update();
 }
 

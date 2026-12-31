@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/popups/popupmenustyle.h"
+#include "animatedwidgets/popups/ipopupmenustyle.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
@@ -8,7 +8,7 @@
 
 namespace animatedwidgets {
 
-class DefaultPopupMenuStyle : public PopupMenuStyle {
+class DefaultPopupMenuStyle : public IPopupMenuStyle {
 public:
     void applyPopup(QWidget* popup) const override;
     QMargins margins() const override;

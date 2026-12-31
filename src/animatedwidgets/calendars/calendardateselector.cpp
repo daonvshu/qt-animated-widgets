@@ -15,11 +15,16 @@
 #include "animatedwidgets/buttons/hoverbutton.h"
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarthemebridge.h"
+
+#include <QEvent>
+#include <memory>
 
 namespace animatedwidgets {
 
 struct CalendarDateSelector::Private {
-    CalendarStyle m_calendarStyle;
+    CalendarAppearance m_calendarStyle;
+    std::unique_ptr<CalendarSelectorThemeAdapter> m_themeAdapter;
 
     QSharedPointer<CalendarSectionData> sectionData;
     QDate curDisplayDate = QDate::currentDate();
@@ -60,7 +65,9 @@ CalendarDateSelector::CalendarDateSelector(QWidget* parent)
     vLayout->setStretch(2, 1);
 
     setCurrentDisplayDate(d->curDisplayDate);
-    setCalendarStyle(d->m_calendarStyle);
+    applyVisualAppearance(d->m_calendarStyle);
+    d->m_themeAdapter = std::make_unique<CalendarSelectorThemeAdapter>(
+        this, &d->m_calendarStyle, [this](const CalendarAppearance& style) { applyVisualAppearance(style); });
 }
 
 CalendarDateSelector::~CalendarDateSelector() = default;
@@ -170,13 +177,11 @@ QWidget* CalendarDateSelector::createTitle() {
     hLayout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum));
     d->dateYearLabel = new HoverButton(title);
     d->dateYearLabel->setObjectName(QStringLiteral("calendarDateTitleButton"));
-    d->dateYearLabel->setContentNormal(d->m_calendarStyle.content);
     d->dateYearLabel->setFont(d->m_calendarStyle.titleFont);
     connect(d->dateYearLabel, &HoverButton::clicked, this, &CalendarDateSelector::yearClicked);
     hLayout->addWidget(d->dateYearLabel);
     d->dateMonthLabel = new HoverButton(title);
     d->dateMonthLabel->setObjectName(QStringLiteral("calendarDateTitleButton"));
-    d->dateMonthLabel->setContentNormal(d->m_calendarStyle.content);
     d->dateMonthLabel->setFont(d->m_calendarStyle.titleFont);
     connect(d->dateMonthLabel, &HoverButton::clicked, this, [this] {
         emit monthClicked(d->curDisplayDate.year());
@@ -329,13 +334,62 @@ void CalendarDateSelector::refreshSelection() {
 }
 
 /** @brief Returns the current calendar appearance configuration. */
-CalendarStyle CalendarDateSelector::calendarStyle() const {
+CalendarAppearance CalendarDateSelector::calendarStyle() const {
     return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
-void CalendarDateSelector::setCalendarStyle(const CalendarStyle& style) {
+void CalendarDateSelector::setCalendarStyle(const CalendarAppearance& style) {
+    if (d->m_themeAdapter) {
+        d->m_themeAdapter->setUserAppearance(style);
+        return;
+    }
     d->m_calendarStyle = style;
+    applyVisualAppearance(style);
+}
+
+QString CalendarDateSelector::styleRole() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->styleRole() : QString();
+}
+
+void CalendarDateSelector::setStyleRole(const QString& role) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setStyleRole(role);
+}
+
+ThemeContext* CalendarDateSelector::themeContext() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeContext() : nullptr;
+}
+
+void CalendarDateSelector::setThemeContext(ThemeContext* context) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setThemeContext(context);
+}
+
+const ThemeBinding* CalendarDateSelector::themeBinding() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeBinding() : nullptr;
+}
+
+const ResolvedStyleV2& CalendarDateSelector::resolvedStyle() const {
+    static const ResolvedStyleV2 empty;
+    return d->m_themeAdapter ? d->m_themeAdapter->resolvedStyle() : empty;
+}
+
+void CalendarDateSelector::resetThemeOverrides() {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->resetThemeOverrides();
+}
+
+bool CalendarDateSelector::event(QEvent* event) {
+    const QEvent::Type type = event->type();
+    QPointer<CalendarDateSelector> selfGuard(this);
+    const bool handled = QWidget::event(event);
+    if (selfGuard && d && type == QEvent::ParentChange && d->m_themeAdapter)
+        d->m_themeAdapter->handleParentChange();
+    return handled;
+}
+
+void CalendarDateSelector::applyVisualAppearance(const CalendarAppearance& style) {
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());
@@ -344,7 +398,10 @@ void CalendarDateSelector::setCalendarStyle(const CalendarStyle& style) {
     d->dateTable->horizontalHeader()->setFont(style.titleFont);
     d->dateTable->setStyleSheet(style.dateStyleSheet());
     d->dateTable->viewport()->update();
-    CalendarStyleUtils::applyChildren(this, style);
+    QWidget* anchor = d->m_themeAdapter && d->m_themeAdapter->themeBinding()
+        ? d->m_themeAdapter->themeBinding()->anchorWidget()
+        : nullptr;
+    CalendarStyleUtils::applyChildren(this, style, anchor);
     update();
 }
 

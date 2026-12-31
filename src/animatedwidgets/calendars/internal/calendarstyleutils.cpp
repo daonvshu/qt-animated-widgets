@@ -1,8 +1,12 @@
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
-#include "animatedwidgets/calendars/calendarstyle.h"
+
 #include "animatedwidgets/buttons/filledbutton.h"
 #include "animatedwidgets/buttons/hoverbutton.h"
 #include "animatedwidgets/buttons/hovericonbutton.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
+#include "animatedwidgets/style/styleprimitives.h"
+#include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QFrame>
 #include <QLabel>
@@ -11,9 +15,19 @@
 
 namespace animatedwidgets {
 
-void CalendarStyleUtils::applyChildren(QWidget* widget, const CalendarStyle& style) {
+void CalendarStyleUtils::applyChildren(QWidget* widget, const CalendarAppearance& style, QWidget* hostAnchor) {
+    QWidget* effectiveAnchor = hostAnchor ? hostAnchor : widget;
+    // Nested selectors and secondary popups manage their own children and overrides.
+    const auto belongsToHost = [widget](QWidget* child) {
+        for (QWidget* parent = child->parentWidget(); parent && parent != widget; parent = parent->parentWidget()) {
+            if (parent->isWindow() || parent->property("calendarSelector").toBool())
+                return false;
+        }
+        return true;
+    };
+
     for (auto* line : widget->findChildren<QFrame*>()) {
-        if (line->objectName() != QStringLiteral("calendarSeparator"))
+        if (!belongsToHost(line) || line->objectName() != QStringLiteral("calendarSeparator"))
             continue;
         const bool vertical = line->property("calendarVerticalSeparator").toBool();
         line->setVisible(style.separatorVisible);
@@ -25,45 +39,73 @@ void CalendarStyleUtils::applyChildren(QWidget* widget, const CalendarStyle& sty
     }
 
     for (auto* label : widget->findChildren<QLabel*>()) {
+        if (!belongsToHost(label))
+            continue;
         label->setFont(label->objectName() == QStringLiteral("calendarValueLabel") ? style.itemFont : style.titleFont);
         label->setStyleSheet(QStringLiteral("QLabel{color:%1;background:transparent;}QLabel:disabled{color:%2;}")
             .arg(style.content.name(QColor::HexArgb), style.disabledContent.name(QColor::HexArgb)));
     }
 
     for (auto* button : widget->findChildren<QPushButton*>()) {
+        if (!belongsToHost(button))
+            continue;
         if (auto* navigation = qobject_cast<HoverIconButton*>(button)) {
             navigation->setFixedSize(style.navigationButtonSize);
             navigation->setIconSize(style.navigationIconSize);
-            navigation->setIconHint(style.iconHint);
             navigation->setAnimateContentColor(true);
-            navigation->setContentNormal(style.navigationContent);
-            navigation->setContentHover(style.navigationHoverContent);
-            navigation->setContentPressed(style.navigationHoverContent);
-            navigation->setContentDisabled(style.disabledContent);
-            navigation->setBackgroundHover(style.buttonHoverBackground);
-            navigation->setBackgroundPressed(style.buttonPressedBackground);
-            navigation->setCornerRadius(style.buttonCornerRadius);
+            if (ThemeBinding* binding = ThemeBinding::find(navigation)) {
+                binding->setAnchorWidget(effectiveAnchor);
+                WidgetStyleData managed;
+                managed.setProperty(StylePropertyNames::iconHint(), style.iconHint);
+                managed.setProperty(StylePropertyNames::textColor(), style.navigationContent);
+                managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(),
+                                         style.navigationHoverContent);
+                managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::textColor(),
+                                         style.navigationHoverContent);
+                managed.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                         style.disabledContent);
+                managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(style.buttonHoverBackground)));
+                managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(style.buttonPressedBackground)));
+                managed.setProperty(StylePropertyNames::cornerRadius(), qMax(0, style.buttonCornerRadius));
+                binding->setHostManagedProperties(managed, true);
+            }
         } else if (auto* action = qobject_cast<HoverButton*>(button)) {
-            action->setIconHint(style.iconHint);
             const bool dateTitle = action->objectName() == QStringLiteral("calendarDateTitleButton");
             action->setFont(dateTitle ? style.dateTitleFont : style.titleFont);
-            action->setContentNormal(style.content);
-            action->setContentDisabled(style.disabledContent);
-            action->setBackgroundHover(style.buttonHoverBackground);
-            action->setBackgroundPressed(style.buttonPressedBackground);
-            action->setCornerRadius(style.buttonCornerRadius);
             if (dateTitle) {
                 if (style.dateTitleButtonSize.width() > 0)
                     action->setFixedWidth(style.dateTitleButtonSize.width());
                 if (style.dateTitleButtonSize.height() > 0)
                     action->setFixedHeight(style.dateTitleButtonSize.height());
             }
+            if (ThemeBinding* binding = ThemeBinding::find(action)) {
+                binding->setAnchorWidget(effectiveAnchor);
+                WidgetStyleData managed;
+                managed.setProperty(StylePropertyNames::iconHint(), style.iconHint);
+                managed.setProperty(StylePropertyNames::textColor(), style.content);
+                managed.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                         style.disabledContent);
+                managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(style.buttonHoverBackground)));
+                managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                         QVariant::fromValue(SurfaceFill::solid(style.buttonPressedBackground)));
+                managed.setProperty(StylePropertyNames::cornerRadius(), qMax(0, style.buttonCornerRadius));
+                binding->setHostManagedProperties(managed, true);
+            }
         } else if (auto* confirm = qobject_cast<FilledButton*>(button)) {
-            confirm->setIconHint(style.iconHint);
             confirm->setFont(style.itemFont);
-            confirm->setBackgroundNormal(style.actionBackground);
-            confirm->setContentNormal(style.actionContent);
-            confirm->setCornerRadius(style.buttonCornerRadius);
+            if (ThemeBinding* binding = ThemeBinding::find(confirm)) {
+                binding->setAnchorWidget(effectiveAnchor);
+                WidgetStyleData managed;
+                managed.setProperty(StylePropertyNames::iconHint(), style.iconHint);
+                managed.setProperty(StylePropertyNames::backgroundColor(),
+                                    QVariant::fromValue(SurfaceFill::solid(style.actionBackground)));
+                managed.setProperty(StylePropertyNames::textColor(), style.actionContent);
+                managed.setProperty(StylePropertyNames::cornerRadius(), qMax(0, style.buttonCornerRadius));
+                binding->setHostManagedProperties(managed, true);
+            }
         } else {
             button->setFont(style.itemFont);
             button->setStyleSheet(style.buttonStyleSheet());

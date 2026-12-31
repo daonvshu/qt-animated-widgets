@@ -6,7 +6,7 @@
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitemdelegate.h"
 #include "animatedwidgets/popups/popupmenuliststyle.h"
-#include "animatedwidgets/popups/popupmenustyle.h"
+#include "animatedwidgets/popups/ipopupmenustyle.h"
 #include "animatedwidgets/scrollbars/scrollbar.h"
 #include "animatedwidgets/utils/smoothscrolling.h"
 

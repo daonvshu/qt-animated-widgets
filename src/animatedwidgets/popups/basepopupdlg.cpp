@@ -5,6 +5,9 @@
 
 #include "animatedwidgets/popups/fadeslidepopupanimation.h"
 #include "animatedwidgets/popups/popupanimation.h"
+#include "animatedwidgets/shadow/shadowsurfacepaintoption.h"
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -23,6 +26,9 @@ struct BasePopupDlg::Private {
     QPoint m_initPos;
     QPoint m_anchorOffset;
     QPointer<QWidget> m_anchorTarget;
+    QPointer<QWidget> m_themeAnchor;
+    mutable SurfaceFillPainter::Cache m_fillCache;
+    bool m_usesBaseSurface = false;
     Qt::Edge m_requestedEdge = Qt::TopEdge;
     Qt::Alignment m_requestedAlign = Qt::AlignHCenter;
     bool m_keepInsideHostWindow = true;
@@ -50,12 +56,81 @@ BasePopupDlg::BasePopupDlg(QWidget* parent, bool deferThemeInit)
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlags(windowFlags() | Qt::Popup | Qt::WindowStaysOnTopHint | Qt::NoDropShadowWindowHint | Qt::FramelessWindowHint);
     setPopupAnimation(new FadeSlidePopupAnimation);
-    if (!deferThemeInit)
+    if (!deferThemeInit) {
+        d->m_usesBaseSurface = true;
         initThemeBinding();
+    }
+}
+
+WidgetThemeSpec BasePopupDlg::buildSurfaceWidgetSpec() const {
+    WidgetThemeSpec spec;
+    spec.typeChain = QStringList{QStringLiteral("Popup"), QStringLiteral("ShadowWidget")};
+    spec.handlesShadowBuiltIn = true;
+    spec.supportedStates = StateSet(StyleState::Disabled);
+    spec.semanticBindings = StyleResolverV2::standardPopupBindings(QStringLiteral("Popup"));
+    spec.derivableProperties = QStringList{};
+    return spec;
 }
 
 QString BasePopupDlg::themeFamily() const {
     return QStringLiteral("popup");
+}
+
+QWidget* BasePopupDlg::anchorWidget() const {
+    return d->m_themeAnchor ? d->m_themeAnchor.data() : d->m_anchorTarget.data();
+}
+
+void BasePopupDlg::setAnchorWidget(QWidget* anchor) {
+    d->m_themeAnchor = anchor;
+    setThemeAnchorWidget(anchorWidget());
+}
+
+void BasePopupDlg::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
+    defaults.style.setProperty(StylePropertyNames::cornerRadius(), shadowCornerRadius());
+}
+
+void BasePopupDlg::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2&, bool,
+                                     bool& geometryChanged, bool& visualChanged) {
+    d->m_fillCache.clear();
+    visualChanged = true;
+    geometryChanged = true;
+    setShadowCornerRadius(qMax(0, target.cornerRadius(shadowCornerRadius())));
+}
+
+void BasePopupDlg::initLayoutOption(ShadowSurfaceLayoutOption& option) const {
+    ShadowWidget::initLayoutOption(option);
+    if (!d->m_usesBaseSurface)
+        return;
+    const StateSet states = currentStyleStates();
+    option.kind = ShadowSurfaceKind::Popup;
+    option.borderWidth = qMax(0, qRound(resolvedStyle().borderWidth(states, 1.0)));
+    option.borderVisible = option.borderWidth > 0 && resolvedStyle().borderColor(states).isValid();
+}
+
+void BasePopupDlg::initPaintOption(ShadowSurfacePaintOption& option) const {
+    ShadowWidget::initPaintOption(option);
+    if (!d->m_usesBaseSurface)
+        return;
+    const StateSet states = currentStyleStates();
+    option.surface.useSurfaceFill = resolvedStyle().property(StylePropertyNames::backgroundColor(), states).isValid();
+    option.surface.backgroundFill = resolvedStyle().backgroundFill(states);
+    if (option.surface.backgroundFill.type() == SurfaceFill::Type::Solid)
+        option.surface.arrowColor = option.surface.backgroundFill.solidColor();
+    option.surface.drawBorder = option.borderVisible;
+    option.surface.border = resolvedStyle().borderColor(states);
+}
+
+SurfaceFillPainter::Cache* BasePopupDlg::surfaceFillCache() const {
+    return &d->m_fillCache;
+}
+
+void BasePopupDlg::onThemeEnabledChanged() {
+    if (!d->m_usesBaseSurface)
+        return;
+    d->m_fillCache.clear();
+    updateShadowLayoutMargins();
+    updateGeometry();
+    update();
 }
 
 void BasePopupDlg::onThemeGeometryChanged() {
@@ -70,7 +145,7 @@ BasePopupDlg::~BasePopupDlg() {
 
 void BasePopupDlg::moveTo(const QPoint& pos, Qt::Edge edgeAlign, Qt::Alignment posAlign) {
     d->m_anchorTarget = nullptr;
-    setThemeAnchorWidget(nullptr);
+    setThemeAnchorWidget(anchorWidget());
     d->m_initPos = pos;
     d->m_hasPlacementRequest = true;
     d->m_hasAnchorRect = false;
@@ -100,31 +175,31 @@ void BasePopupDlg::moveToTarget(const QWidget* target, Qt::Edge edgeAlign, Qt::A
     if (!target)
         return;
     d->m_anchorTarget = const_cast<QWidget*>(target);
-    setThemeAnchorWidget(d->m_anchorTarget.data());
+    setThemeAnchorWidget(anchorWidget());
     moveToTargetRect(QRect(target->mapToGlobal(QPoint()), target->size()), edgeAlign, posAlign, offset);
 }
 
 void BasePopupDlg::moveToTargetBottom(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
     d->m_anchorTarget = nullptr;
-    setThemeAnchorWidget(nullptr);
+    setThemeAnchorWidget(anchorWidget());
     moveToTargetRect(rect, Qt::TopEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetTop(const QRect& rect, Qt::Alignment posAlign, int yOffset) {
     d->m_anchorTarget = nullptr;
-    setThemeAnchorWidget(nullptr);
+    setThemeAnchorWidget(anchorWidget());
     moveToTargetRect(rect, Qt::BottomEdge, posAlign, QPoint(0, yOffset));
 }
 
 void BasePopupDlg::moveToTargetLeft(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
     d->m_anchorTarget = nullptr;
-    setThemeAnchorWidget(nullptr);
+    setThemeAnchorWidget(anchorWidget());
     moveToTargetRect(rect, Qt::RightEdge, posAlign, QPoint(xOffset, 0));
 }
 
 void BasePopupDlg::moveToTargetRight(const QRect& rect, Qt::Alignment posAlign, int xOffset) {
     d->m_anchorTarget = nullptr;
-    setThemeAnchorWidget(nullptr);
+    setThemeAnchorWidget(anchorWidget());
     moveToTargetRect(rect, Qt::LeftEdge, posAlign, QPoint(xOffset, 0));
 }
 

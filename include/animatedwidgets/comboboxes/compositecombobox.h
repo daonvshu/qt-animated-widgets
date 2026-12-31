@@ -71,6 +71,9 @@ signals:
     void popupAboutToShow(PopupMenu* popup);
 
 protected:
+    QVector<SemanticPropertyBinding> compositeSemanticBindings(const QString& widgetType) const override;
+    void applyCompositeThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                  bool& geometryChanged, bool& visualChanged) override;
     void onGlassChanged() override;
 
 private:

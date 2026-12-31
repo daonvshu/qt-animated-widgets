@@ -8,11 +8,17 @@
 #include <QVariant>
 
 #include "animatedwidgets/calendars/internal/calendarstyleutils.h"
+#include "animatedwidgets/calendars/internal/calendarthemebridge.h"
+
+#include <QEvent>
+#include <QPointer>
+#include <memory>
 
 namespace animatedwidgets {
 
 struct CalendarMonthSelector::Private {
-    CalendarStyle m_calendarStyle;
+    CalendarAppearance m_calendarStyle;
+    std::unique_ptr<CalendarSelectorThemeAdapter> m_themeAdapter;
 
     int currentYear = -1;
     int currentSelectedMonth = -1;
@@ -41,7 +47,9 @@ CalendarMonthSelector::CalendarMonthSelector(QWidget* parent)
     vLayout->addWidget(createMonthSelector());
     vLayout->setStretch(2, 1);
 
-    setCalendarStyle(d->m_calendarStyle);
+    applyVisualAppearance(d->m_calendarStyle);
+    d->m_themeAdapter = std::make_unique<CalendarSelectorThemeAdapter>(
+        this, &d->m_calendarStyle, [this](const CalendarAppearance& style) { applyVisualAppearance(style); });
 }
 
 CalendarMonthSelector::~CalendarMonthSelector() = default;
@@ -121,17 +129,69 @@ QWidget* CalendarMonthSelector::createMonthSelector() {
 }
 
 /** @brief Returns the current calendar appearance configuration. */
-CalendarStyle CalendarMonthSelector::calendarStyle() const {
+CalendarAppearance CalendarMonthSelector::calendarStyle() const {
     return d->m_calendarStyle;
 }
 
 /** @brief Applies an appearance configuration to this control and its calendar children. */
-void CalendarMonthSelector::setCalendarStyle(const CalendarStyle& style) {
+void CalendarMonthSelector::setCalendarStyle(const CalendarAppearance& style) {
+    if (d->m_themeAdapter) {
+        d->m_themeAdapter->setUserAppearance(style);
+        return;
+    }
     d->m_calendarStyle = style;
+    applyVisualAppearance(style);
+}
+
+QString CalendarMonthSelector::styleRole() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->styleRole() : QString();
+}
+
+void CalendarMonthSelector::setStyleRole(const QString& role) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setStyleRole(role);
+}
+
+ThemeContext* CalendarMonthSelector::themeContext() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeContext() : nullptr;
+}
+
+void CalendarMonthSelector::setThemeContext(ThemeContext* context) {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->setThemeContext(context);
+}
+
+const ThemeBinding* CalendarMonthSelector::themeBinding() const {
+    return d->m_themeAdapter ? d->m_themeAdapter->themeBinding() : nullptr;
+}
+
+const ResolvedStyleV2& CalendarMonthSelector::resolvedStyle() const {
+    static const ResolvedStyleV2 empty;
+    return d->m_themeAdapter ? d->m_themeAdapter->resolvedStyle() : empty;
+}
+
+void CalendarMonthSelector::resetThemeOverrides() {
+    if (d->m_themeAdapter)
+        d->m_themeAdapter->resetThemeOverrides();
+}
+
+bool CalendarMonthSelector::event(QEvent* event) {
+    const QEvent::Type type = event->type();
+    QPointer<CalendarMonthSelector> selfGuard(this);
+    const bool handled = QWidget::event(event);
+    if (selfGuard && d && type == QEvent::ParentChange && d->m_themeAdapter)
+        d->m_themeAdapter->handleParentChange();
+    return handled;
+}
+
+void CalendarMonthSelector::applyVisualAppearance(const CalendarAppearance& style) {
     setAttribute(Qt::WA_StyledBackground);
     setProperty("calendarSelector", true);
     setStyleSheet(style.selectorStyleSheet());
-    CalendarStyleUtils::applyChildren(this, style);
+    QWidget* anchor = d->m_themeAdapter && d->m_themeAdapter->themeBinding()
+        ? d->m_themeAdapter->themeBinding()->anchorWidget()
+        : nullptr;
+    CalendarStyleUtils::applyChildren(this, style, anchor);
     update();
 }
 

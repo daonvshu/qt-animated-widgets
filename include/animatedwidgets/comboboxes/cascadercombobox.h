@@ -20,6 +20,7 @@ public:
     void setColumnWidth(int width);
 
 protected:
+    QStringList themeTypeChain() const override;
     ComboListPopup* createPopup() override;
     void configurePopup(ComboListPopup* popup) override;
 

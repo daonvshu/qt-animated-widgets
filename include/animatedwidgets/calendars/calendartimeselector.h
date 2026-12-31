@@ -2,7 +2,8 @@
 
 #include "animatedwidgets/namespacealias.h"
 
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 
 #include <QScopedPointer>
 #include <QWidget>
@@ -12,11 +13,15 @@
 
 namespace animatedwidgets {
 
+class ThemeBinding;
+class ThemeContext;
+
 /**
  * @brief Time selection widget.
  */
 class CalendarTimeSelector : public QWidget {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(QTime time READ currentTime WRITE setCurrentTime NOTIFY timeChanged)
     Q_PROPERTY(QString timeFormat READ displayTimeFormat WRITE setTimeFormat)
 
@@ -37,9 +42,17 @@ class CalendarTimeSelector : public QWidget {
 
 public:
     /** @brief Returns the current calendar appearance configuration. */
-    CalendarStyle calendarStyle() const;
+    CalendarAppearance calendarStyle() const;
     /** @brief Applies an appearance configuration to this control and its calendar children. */
-    void setCalendarStyle(const CalendarStyle& style);
+    void setCalendarStyle(const CalendarAppearance& style);
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+    void resetThemeOverrides();
 
     /** @brief Returns the configured time-list scrollbar appearance. */
     ScrollBarStyle scrollBarStyle() const;
@@ -98,8 +111,11 @@ public:
 signals:
     void timeChanged(const QTime& time);
 
-private:
+protected:
+    bool event(QEvent* event) override;
 
+private:
+    void applyVisualAppearance(const CalendarAppearance& style);
     QWidget* createTitle();
     QWidget* createTimeSelector();
 

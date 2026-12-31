@@ -205,6 +205,52 @@ public:
     static QString checkedIconColor();
     static QString uncheckedIconColor();
     static QString partiallyCheckedIconColor();
+
+    // Popups & menus
+    static QString listBackgroundColor();
+    static QString itemBackgroundColor();
+    static QString itemSelectedBold();
+    static QString separatorColor();
+    static QString groupTitleColor();
+
+    // ComboBoxes & composite comboboxes
+    static QString itemIconHint();
+    static QString arrowIconHint();
+    static QString createButtonContentColor();
+    static QString createButtonHoverContentColor();
+    static QString createButtonPressedContentColor();
+    static QString createButtonHoverBackground();
+    static QString createButtonPressedBackground();
+    static QString createButtonCornerRadius();
+    static QString tagBackgroundColor();
+    static QString tagBorderColor();
+    static QString tagTextColor();
+    static QString tagCornerRadius();
+    static QString tagBorderWidth();
+    static QString tagIconHint();
+    static QString clearButtonColor();
+    static QString clearButtonHoverColor();
+    static QString clearButtonPressedColor();
+    static QString clearButtonHoverBackground();
+    static QString clearButtonPressedBackground();
+    static QString clearIconHint();
+    static QString arrowColor();
+    static QString arrowHoverColor();
+    static QString arrowHoverBackground();
+    static QString popupIconHint();
+
+    // Calendars
+    static QString adjacentMonthTextColor();
+    static QString weekdayBackgroundColor();
+    static QString weekdayTextColor();
+    static QString rangeBackgroundColor();
+    static QString todayBorderColor();
+    static QString todayBorderWidth();
+    static QString dateCornerRadius();
+    static QString navigationColor();
+    static QString navigationHoverColor();
+    static QString actionBackgroundColor();
+    static QString actionTextColor();
 };
 
 // Tag bases used to disambiguate widget styles from effect styles in container APIs.

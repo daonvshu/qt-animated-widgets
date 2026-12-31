@@ -3,6 +3,9 @@
 #include "animatedwidgets/comboboxes/internal/treepopupmodel.h"
 #include "animatedwidgets/inputs/iconlineedit.h"
 #include "animatedwidgets/popups/popupmenufiltermodel.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleresolverv2.h"
+#include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/utils/treemodelutils.h"
 
 #include <QHeaderView>
@@ -31,7 +34,7 @@ struct TreePopupMenu::Private {
 };
 
 TreePopupMenu::TreePopupMenu(QWidget* parent)
-    : ComboListPopup(new TreePopupModel, parent)
+    : ComboListPopup(new TreePopupModel, parent, true)
     , d(new Private)
 {
     d->m_treeView = new QTreeView(this);
@@ -76,6 +79,8 @@ TreePopupMenu::TreePopupMenu(QWidget* parent)
             && !TreeModelUtils::isLeaf(mapToSource(index)))
             d->m_treeView->setExpanded(index, !d->m_treeView->isExpanded(index));
     });
+
+    initThemeBinding();
 }
 
 TreePopupMenu::~TreePopupMenu() = default;
@@ -89,7 +94,17 @@ IconLineEdit* TreePopupMenu::searchEditor() const {
 }
 
 void TreePopupMenu::setIconHint(bool enabled) {
-    d->m_searchEditor->setLeadingIconHint(enabled);
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor)) {
+            editorBinding->editHostManagedProperties(
+                [enabled](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::leadingIconHint(), enabled);
+                },
+                true);
+        } else {
+            d->m_searchEditor->setLeadingIconHint(enabled);
+        }
+    }
     PopupMenu::setIconHint(enabled);
 }
 
@@ -151,6 +166,13 @@ bool TreePopupMenu::highlightEnabled() const {
 }
 
 void TreePopupMenu::setHighlightEnabled(bool enabled) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightEnabled(), enabled);
+            },
+            false);
+    }
     d->m_highlightEnabled = enabled;
     applyHighlight();
 }
@@ -162,6 +184,13 @@ QColor TreePopupMenu::highlightColor() const {
 void TreePopupMenu::setHighlightColor(const QColor& color) {
     if (!color.isValid())
         return;
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightColor(), color);
+            },
+            false);
+    }
     d->m_highlightColor = color;
     applyHighlight();
 }
@@ -171,8 +200,95 @@ bool TreePopupMenu::highlightBold() const {
 }
 
 void TreePopupMenu::setHighlightBold(bool bold) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bold](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::highlightBold(), bold);
+            },
+            false);
+    }
     d->m_highlightBold = bold;
     applyHighlight();
+}
+
+WidgetThemeSpec TreePopupMenu::buildSurfaceWidgetSpec() const {
+    WidgetThemeSpec spec = PopupMenu::buildSurfaceWidgetSpec();
+    spec.typeChain = QStringList{
+        QStringLiteral("TreePopupMenu"),
+        QStringLiteral("PopupMenu"),
+        QStringLiteral("Popup"),
+        QStringLiteral("ShadowWidget")
+    };
+    spec.semanticBindings = StyleResolverV2::standardPopupBindings(QStringLiteral("TreePopupMenu"));
+    return spec;
+}
+
+void TreePopupMenu::captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const {
+    ComboListPopup::captureSurfaceThemeDefaults(defaults);
+    defaults.style.setProperty(StylePropertyNames::highlightEnabled(), d->m_highlightEnabled);
+    defaults.style.setProperty(StylePropertyNames::highlightColor(), d->m_highlightColor);
+    defaults.style.setProperty(StylePropertyNames::highlightBold(), d->m_highlightBold);
+}
+
+void TreePopupMenu::applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                      bool forceFullSync, bool& geometryChanged, bool& visualChanged) {
+    ComboListPopup::applySurfaceTheme(target, diff, forceFullSync, geometryChanged, visualChanged);
+
+    bool highlightChanged = false;
+    const bool nextEnabled = target.hasProperty(StylePropertyNames::highlightEnabled())
+        ? target.property(StylePropertyNames::highlightEnabled()).toBool()
+        : d->m_highlightEnabled;
+    if (d->m_highlightEnabled != nextEnabled) {
+        d->m_highlightEnabled = nextEnabled;
+        highlightChanged = true;
+    }
+
+    const QColor nextColor = target.property(StylePropertyNames::highlightColor()).value<QColor>();
+    if (nextColor.isValid() && d->m_highlightColor != nextColor) {
+        d->m_highlightColor = nextColor;
+        highlightChanged = true;
+    }
+
+    const bool nextBold = target.hasProperty(StylePropertyNames::highlightBold())
+        ? target.property(StylePropertyNames::highlightBold()).toBool()
+        : d->m_highlightBold;
+    if (d->m_highlightBold != nextBold) {
+        d->m_highlightBold = nextBold;
+        highlightChanged = true;
+    }
+
+    if (highlightChanged) {
+        applyHighlight();
+        visualChanged = true;
+    }
+}
+
+void TreePopupMenu::onThemeContextChanged(ThemeContext* context) {
+    ComboListPopup::onThemeContextChanged(context);
+    if (d->m_searchEditor)
+        d->m_searchEditor->setThemeContext(context);
+}
+
+void TreePopupMenu::onThemeAnchorChanged(QWidget* anchor) {
+    ComboListPopup::onThemeAnchorChanged(anchor);
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor))
+            editorBinding->setAnchorWidget(anchor);
+    }
+}
+
+void TreePopupMenu::onStyleApplied() {
+    ComboListPopup::onStyleApplied();
+    if (d->m_searchEditor) {
+        if (ThemeBinding* editorBinding = ThemeBinding::find(d->m_searchEditor)) {
+            const bool hint = iconHint();
+            editorBinding->editHostManagedProperties(
+                [hint](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::leadingIconHint(), hint);
+                },
+                true);
+        }
+    }
 }
 
 void TreePopupMenu::setItems(QAbstractItemModel* model, const QModelIndex& root, int column, int currentRow, int visibleRows, int width) {

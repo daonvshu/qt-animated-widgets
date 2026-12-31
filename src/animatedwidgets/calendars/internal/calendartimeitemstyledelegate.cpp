@@ -28,8 +28,14 @@ void CalendarTimeItemStyleDelegate::paint(QPainter* painter, const QStyleOptionV
     painter->save();
 
     painter->setFont(m_calendarStyle.itemFont);
-    painter->setPen(!option.state.testFlag(QStyle::State_Enabled) ? m_calendarStyle.disabledContent
-        : option.state.testFlag(QStyle::State_Selected) ? m_calendarStyle.timeSelectedContent : m_calendarStyle.content);
+    QColor content = m_calendarStyle.content;
+    if (!option.state.testFlag(QStyle::State_Enabled))
+        content = m_calendarStyle.disabledContent;
+    else if (option.state.testFlag(QStyle::State_Selected))
+        content = m_calendarStyle.timeSelectedContent;
+    else if (option.state.testFlag(QStyle::State_MouseOver) && m_calendarStyle.hoverContent.isValid())
+        content = m_calendarStyle.hoverContent;
+    painter->setPen(content);
     painter->drawText(backgroundRect, Qt::AlignCenter, index.data(Qt::DisplayRole).toString());
 
     painter->restore();
@@ -41,7 +47,7 @@ QSize CalendarTimeItemStyleDelegate::sizeHint(const QStyleOptionViewItem&, const
 }
 
 /** @brief Sets the appearance used for subsequent painting. */
-void CalendarTimeItemStyleDelegate::setCalendarStyle(const CalendarStyle& style) {
+void CalendarTimeItemStyleDelegate::setCalendarStyle(const CalendarAppearance& style) {
     m_calendarStyle = style;
 }
 

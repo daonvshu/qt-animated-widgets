@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../utils/styleobjectproperties.h"
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
 
 class CalendarStyleProperties {
 public:
@@ -18,34 +18,34 @@ public:
 private:
     template <typename Widget, typename Value>
     static void member(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name, const QString& label,
-                       Value animatedwidgets::CalendarStyle::* field) {
+                       Value animatedwidgets::CalendarAppearance::* field) {
         StyleObjectProperties::add<Widget>(
                 builder, group, QStringLiteral("calendar.") + name, label, field, [](Widget* widget) { return widget->calendarStyle(); },
-                [](Widget* widget, const animatedwidgets::CalendarStyle& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
+                [](Widget* widget, const animatedwidgets::CalendarAppearance& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
                 QStringLiteral("setCalendarStyle(style)"));
     }
 
     template <typename Widget>
     static void font(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name,
-                     QFont animatedwidgets::CalendarStyle::* field) {
-        StyleObjectProperties::font<Widget, animatedwidgets::CalendarStyle>(
+                     QFont animatedwidgets::CalendarAppearance::* field) {
+        StyleObjectProperties::font<Widget, animatedwidgets::CalendarAppearance>(
                 builder, group, QStringLiteral("calendar.") + name, field, [](Widget* widget) { return widget->calendarStyle(); },
-                [](Widget* widget, const animatedwidgets::CalendarStyle& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
+                [](Widget* widget, const animatedwidgets::CalendarAppearance& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
                 QStringLiteral("setCalendarStyle(style)"));
     }
 
     template <typename Widget>
     static void padding(animatedwidgets::styleeditor::StylePropertyBuilder& builder, const QString& group, const QString& name,
-                        QMargins animatedwidgets::CalendarStyle::* field) {
-        StyleObjectProperties::margins<Widget, animatedwidgets::CalendarStyle>(
+                        QMargins animatedwidgets::CalendarAppearance::* field) {
+        StyleObjectProperties::margins<Widget, animatedwidgets::CalendarAppearance>(
                 builder, group, QStringLiteral("calendar.") + name, field, [](Widget* widget) { return widget->calendarStyle(); },
-                [](Widget* widget, const animatedwidgets::CalendarStyle& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
+                [](Widget* widget, const animatedwidgets::CalendarAppearance& style) { widget->setCalendarStyle(style); }, QStringLiteral("widget->calendarStyle()"),
                 QStringLiteral("setCalendarStyle(style)"));
     }
 
     template <typename Widget>
     static void appearance(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
-        using animatedwidgets::CalendarStyle;
+        using CalendarStyle = animatedwidgets::CalendarAppearance;
         member<Widget>(builder, QStringLiteral("Appearance"), QStringLiteral("background"), QStringLiteral("Background"), &CalendarStyle::background);
         member<Widget>(builder, QStringLiteral("Appearance"), QStringLiteral("border"), QStringLiteral("Border"), &CalendarStyle::border);
         member<Widget>(builder, QStringLiteral("Appearance"), QStringLiteral("borderVisible"), QStringLiteral("Border Visible"), &CalendarStyle::borderVisible);
@@ -67,7 +67,7 @@ private:
 
     template <typename Widget>
     static void navigation(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
-        using animatedwidgets::CalendarStyle;
+        using CalendarStyle = animatedwidgets::CalendarAppearance;
         member<Widget>(builder, QStringLiteral("Navigation"), QStringLiteral("buttonBackground"), QStringLiteral("Button Background"),
                        &CalendarStyle::buttonBackground);
         member<Widget>(builder, QStringLiteral("Navigation"), QStringLiteral("buttonHoverBackground"), QStringLiteral("Button Hover Background"),
@@ -102,7 +102,7 @@ private:
 
     template <typename Widget>
     static void dateCells(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
-        using animatedwidgets::CalendarStyle;
+        using CalendarStyle = animatedwidgets::CalendarAppearance;
         member<Widget>(builder, QStringLiteral("Date cells"), QStringLiteral("adjacentMonthContent"), QStringLiteral("Adjacent Month Content"),
                        &CalendarStyle::adjacentMonthContent);
         member<Widget>(builder, QStringLiteral("Date cells"), QStringLiteral("dateHoverBackground"), QStringLiteral("Date Hover Background"),
@@ -128,7 +128,7 @@ private:
 
     template <typename Widget>
     static void timeCells(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
-        using animatedwidgets::CalendarStyle;
+        using CalendarStyle = animatedwidgets::CalendarAppearance;
         member<Widget>(builder, QStringLiteral("Time cells"), QStringLiteral("timeBackground"), QStringLiteral("Time Background"),
                        &CalendarStyle::timeBackground);
         member<Widget>(builder, QStringLiteral("Time cells"), QStringLiteral("timeHoverBackground"), QStringLiteral("Time Hover Background"),
@@ -158,7 +158,7 @@ private:
 
     template <typename Widget>
     static void popup(animatedwidgets::styleeditor::StylePropertyBuilder& builder) {
-        using animatedwidgets::CalendarStyle;
+        using CalendarStyle = animatedwidgets::CalendarAppearance;
         member<Widget>(builder, QStringLiteral("Popup"), QStringLiteral("popupBackground"), QStringLiteral("Popup Background"),
                        &CalendarStyle::popupBackground);
         member<Widget>(builder, QStringLiteral("Popup"), QStringLiteral("popupBorder"), QStringLiteral("Popup Border"), &CalendarStyle::popupBorder);

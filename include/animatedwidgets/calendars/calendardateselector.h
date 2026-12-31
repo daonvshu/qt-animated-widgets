@@ -2,7 +2,8 @@
 
 #include "animatedwidgets/namespacealias.h"
 
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 
 #include <QScopedPointer>
 #include <QWidget>
@@ -15,21 +16,32 @@
 
 namespace animatedwidgets {
 
+class ThemeBinding;
+class ThemeContext;
 
 /**
  * @brief Date selection widget.
  */
 class CalendarDateSelector : public QWidget {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(QDate selectedDate READ selectedDate WRITE setSelectedDate)
     Q_PROPERTY(QDate displayDate READ currentDisplayDate WRITE setCurrentDisplayDate NOTIFY currentDisplayDateChanged)
     Q_PROPERTY(bool rangeMode READ rangeMode WRITE setRangeMode)
 
 public:
     /** @brief Returns the current calendar appearance configuration. */
-    CalendarStyle calendarStyle() const;
+    CalendarAppearance calendarStyle() const;
     /** @brief Applies an appearance configuration to this control and its calendar children. */
-    void setCalendarStyle(const CalendarStyle& style);
+    void setCalendarStyle(const CalendarAppearance& style);
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+    void resetThemeOverrides();
 
     explicit CalendarDateSelector(QWidget* parent = nullptr);
     ~CalendarDateSelector() override;
@@ -92,8 +104,11 @@ signals:
     void yearClicked();
     void monthClicked(int curYear);
 
-private:
+protected:
+    bool event(QEvent* event) override;
 
+private:
+    void applyVisualAppearance(const CalendarAppearance& style);
     QWidget* createTitle();
     QWidget* createDateSelector();
     void testCurrentSelected(QDate dateFromItem);

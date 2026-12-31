@@ -38,6 +38,8 @@ signals:
 
 protected:
     ComboListPopup(ComboPopupModel* model, QWidget* parent);
+    ComboListPopup(ComboPopupModel* model, QWidget* parent, bool deferThemeInit);
+    void onStyleApplied() override;
     bool event(QEvent* event) override;
     void showEvent(QShowEvent* event) override;
     bool includeListInAdaptiveHeight() const override;

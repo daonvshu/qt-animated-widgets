@@ -337,6 +337,9 @@ struct CompositeInputBase::Private : public IThemeStyleAdapter {
         defaults.style.setProperty(StylePropertyNames::animationDuration(), m_defaults.animationDuration);
         defaults.style.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(m_defaults.easingCurve));
 
+        if (m_owner)
+            m_owner->captureCompositeThemeDefaults(defaults.style);
+
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
         return defaults;
     }
@@ -394,6 +397,10 @@ struct CompositeInputBase::Private : public IThemeStyleAdapter {
         bool geometryChanged = false;
         bool visualChanged = false;
         syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged);
+        const StyleDiffV2 emptyDiff;
+        m_owner->applyCompositeThemeStyle(m_resolvedStyle, emptyDiff, geometryChanged, visualChanged);
+        if (!ownerGuard)
+            return;
 
         const bool immediateRefresh = immediate || !m_owner->isVisible() || m_animationDuration == 0;
         if (geometryChanged) {
@@ -484,6 +491,11 @@ struct CompositeInputBase::Private : public IThemeStyleAdapter {
                 || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
                 syncScalarPropertiesFromStyle(applyCtx.target, changes.geometryChanged, changes.visualChanged);
             }
+
+            m_owner->applyCompositeThemeStyle(applyCtx.target, applyCtx.diff,
+                                              changes.geometryChanged, changes.visualChanged);
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
 
             if (applyCtx.forceFullSync() || firstApply
                 || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)
@@ -712,13 +724,40 @@ void CompositeInputBase::initializeThemeBinding(const QStringList& typeChain) {
     if (d->m_themeBinding)
         return;
 
-    d->m_themeBinding = new ThemeBinding(this, CompositeInputStyleUtils::buildCompositeSpec(typeChain), d.data());
+    WidgetThemeSpec spec = CompositeInputStyleUtils::buildCompositeSpec(typeChain);
+    const QString primaryType = typeChain.isEmpty() ? QStringLiteral("CompositeInput") : typeChain.first();
+    spec.semanticBindings = compositeSemanticBindings(primaryType);
+    d->m_themeBinding = new ThemeBinding(this, std::move(spec), d.data());
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
     if (!d->m_hasResolvedStyle) {
         d->m_resolvedStyle = d->m_themeBinding->resolveStyleForCurrentOverrides();
         d->m_hasResolvedStyle = true;
     }
     refreshState(true);
+}
+
+ThemeBinding* CompositeInputBase::mutableThemeBinding() const {
+    return d->m_themeBinding;
+}
+
+bool CompositeInputBase::isApplyingTheme() const {
+    return d->m_themeBinding && d->m_themeBinding->isApplying();
+}
+
+void CompositeInputBase::recomputeCompositeResolvedStyle(bool immediate) {
+    d->recomputeLocalResolvedStyle(immediate);
+}
+
+QVector<SemanticPropertyBinding> CompositeInputBase::compositeSemanticBindings(const QString& widgetType) const {
+    QVector<SemanticPropertyBinding> bindings = StyleResolverV2::standardInputBindings(widgetType);
+    bindings.append({StylePropertyNames::dividerColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}});
+    return bindings;
+}
+
+void CompositeInputBase::captureCompositeThemeDefaults(WidgetStyleData&) const {
+}
+
+void CompositeInputBase::applyCompositeThemeStyle(const ResolvedStyleV2&, const StyleDiffV2&, bool&, bool&) {
 }
 
 void CompositeInputBase::configureManagedEditor(QWidget* editor, ManagedEditorHooks hooks) {

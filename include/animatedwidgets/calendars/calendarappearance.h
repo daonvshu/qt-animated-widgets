@@ -13,9 +13,9 @@
 namespace animatedwidgets {
 
 /** @brief Calendar appearance configuration; default construction provides the default theme. */
-class CalendarStyle {
+class CalendarAppearance {
 public:
-    CalendarStyle();
+    CalendarAppearance();
 
     /** Background, border and radius of a standalone selector. */
     QColor background = Qt::transparent; /**< Selector background. */
@@ -26,6 +26,7 @@ public:
 
     /** Common text colors and fonts. */
     QColor content = QColor(0x212329); /**< Normal content color. */
+    QColor hoverContent; /**< Hovered item text, falling back to the normal content color. */
     QColor disabledContent = QColor(0xBFC1C7); /**< Disabled content color. */
     QColor adjacentMonthContent = QColor(0xBFC1C7); /**< Color for dates outside the displayed month. */
     QFont itemFont; /**< Font used by date and time items. */

@@ -6,15 +6,20 @@
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QColor>
 #include <QComboBox>
+#include <QEasingCurve>
 #include <QIcon>
 #include <QMargins>
 #include <QScopedPointer>
 #include <QSharedPointer>
 #include <QString>
+#include <QStringList>
+#include <QVector>
 
 namespace animatedwidgets {
 
@@ -22,6 +27,8 @@ class ComboListPopup;
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
+struct SemanticPropertyBinding;
+class WidgetStyleData;
 
 class ComboBox : public QComboBox {
     Q_OBJECT
@@ -42,8 +49,9 @@ class ComboBox : public QComboBox {
     Q_PROPERTY(int borderWidth READ borderWidth WRITE setBorderWidth)
     Q_PROPERTY(bool borderVisible READ isBorderVisible WRITE setBorderVisible)
     Q_PROPERTY(int cornerRadius READ cornerRadius WRITE setCornerRadius)
-    Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding)
+    Q_PROPERTY(int contentPadding READ contentPadding WRITE setContentPadding NOTIFY contentPaddingChanged)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve::Type easingCurve READ easingCurve WRITE setEasingCurve)
     Q_PROPERTY(QIcon arrowIcon READ arrowIcon WRITE setArrowIcon)
     Q_PROPERTY(bool iconHint READ iconHint WRITE setIconHint DESIGNABLE false STORED false)
     Q_PROPERTY(bool itemIconHint READ itemIconHint WRITE setItemIconHint)
@@ -74,11 +82,29 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+
+    StateSet currentStyleStates() const;
+    SurfaceFill resolvedBackgroundFill(StateSet states = {}) const;
+    QColor resolvedBorderColor(StateSet states = {}) const;
+    qreal resolvedBorderWidth(StateSet states = {}) const;
+    QColor resolvedTextColor(StateSet states = {}) const;
+
+    void setBackgroundFill(StateSet states, const SurfaceFill& fill);
+    void setBorderColor(StateSet states, const QColor& color);
+    void setTextColor(StateSet states, const QColor& color);
 
     void resetThemeOverrides();
+    void clearBackgroundOverride(StateSet states = {});
+    void clearBorderOverride(StateSet states = {});
+    void clearTextOverride(StateSet states = {});
     void clearCornerRadiusOverride();
-    void clearBorderWidthOverride();
+    void clearBorderWidthOverride(StateSet states = {});
+    void clearContentPaddingOverride();
     void clearAnimationDurationOverride();
+    void clearEasingCurveOverride();
+    void clearItemIconHintOverride();
+    void clearArrowIconHintOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -140,6 +166,8 @@ public:
     void setContentPadding(int padding);
     int animationDuration() const;
     void setAnimationDuration(int duration);
+    QEasingCurve::Type easingCurve() const;
+    void setEasingCurve(QEasingCurve::Type curve);
 
     QIcon arrowIcon() const;
     void setArrowIcon(const QIcon& icon);
@@ -180,9 +208,27 @@ public:
 
 signals:
     void hasErrorChanged(bool error);
+    void contentPaddingChanged(int padding);
     void popupAboutToShow(PopupMenu* popup);
 
 protected:
+    enum class InitMode {
+        Standalone,
+        Subclassed
+    };
+
+    explicit ComboBox(InitMode initMode, QWidget* parent = nullptr);
+    void initThemeBinding();
+    ThemeBinding* mutableThemeBinding() const;
+    bool isApplyingTheme() const;
+    void recomputeLocalResolvedStyle(bool immediate = false);
+
+    virtual QStringList themeTypeChain() const;
+    virtual QVector<SemanticPropertyBinding> themeSemanticBindings() const;
+    virtual void captureComboThemeDefaults(WidgetStyleData& defaults) const;
+    virtual void applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                      bool& geometryChanged, bool& visualChanged);
+    virtual void onThemeContextChanged(ThemeContext* context);
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     // Call the base implementation first. Size hints, hit-testing, and painting use these layout inputs.

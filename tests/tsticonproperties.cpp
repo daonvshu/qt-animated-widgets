@@ -1,11 +1,21 @@
 #include "animatedwidgets/buttons/internal/checkableiconanimator.h"
 #include "animatedwidgets/buttons/variantbuttons.h"
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
+#include "animatedwidgets/calendars/calendardaterangeselectpopup.h"
+#include "animatedwidgets/calendars/calendardateselector.h"
+#include "animatedwidgets/calendars/calendardateselectpopup.h"
+#include "animatedwidgets/calendars/calendardatetimeselectpopup.h"
+#include "animatedwidgets/calendars/calendarmonthselector.h"
+#include "animatedwidgets/calendars/calendarmonthselectpopup.h"
+#include "animatedwidgets/calendars/calendartimeselector.h"
+#include "animatedwidgets/calendars/calendaryearselector.h"
+#include "animatedwidgets/calendars/calendaryearselectpopup.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
 #include "animatedwidgets/comboboxes/compositecombobox.h"
 #include "animatedwidgets/comboboxes/creatablecombobox.h"
 #include "animatedwidgets/comboboxes/multiselectcombobox.h"
 #include "animatedwidgets/comboboxes/treecombobox.h"
+#include "animatedwidgets/containers/cardbox.h"
 #include "animatedwidgets/inputs/compositedoublespinbox.h"
 #include "animatedwidgets/inputs/compositelineedit.h"
 #include "animatedwidgets/inputs/compositeplaintextedit.h"
@@ -53,6 +63,7 @@ private slots:
     void inputFloatBorderWidthGeometryPreservation();
     void compositeDividerGeometryAndEditorPaddingNotify();
     void selectionThemePropertiesAndIsolation();
+    void stage7ContainersPopupsComboBoxesAndCalendarsMetaProperties();
 };
 
 void IconPropertiesTest::discoverableProperties() {
@@ -111,7 +122,7 @@ void IconPropertiesTest::originalColorsByDefault() {
     const animatedwidgets::IconTextOptions content;
     const animatedwidgets::TagStyle tag;
     const animatedwidgets::DefaultPopupMenuListStyle list;
-    const animatedwidgets::CalendarStyle calendar;
+    const animatedwidgets::CalendarAppearance calendar;
     QVERIFY(!content.iconHint);
     QVERIFY(!tag.iconHint);
     QVERIFY(!list.iconHint);
@@ -500,6 +511,67 @@ void IconPropertiesTest::selectionThemePropertiesAndIsolation() {
         QVERIFY(!CheckableIconAnimator::appearanceChangeAffectsRendering(true, true, true, 0.0));
         QVERIFY(CheckableIconAnimator::appearanceChangeAffectsRendering(true, false, true, 0.2));
         QVERIFY(CheckableIconAnimator::appearanceChangeAffectsRendering(false, true, true, 0.8));
+    }
+}
+
+void IconPropertiesTest::stage7ContainersPopupsComboBoxesAndCalendarsMetaProperties() {
+    using namespace animatedwidgets;
+
+    // All 26 controls migrated in S07.5-S07.8 expose styleRole on their meta-objects.
+    const QMetaObject* controls[] = {
+        &ShadowWidget::staticMetaObject,
+        &CardBox::staticMetaObject,
+        &BasePopupDlg::staticMetaObject,
+        &PopupMenu::staticMetaObject,
+        &SearchPopupMenu::staticMetaObject,
+        &TreePopupMenu::staticMetaObject,
+        &CascaderPopupMenu::staticMetaObject,
+        &ComboBox::staticMetaObject,
+        &SearchComboBox::staticMetaObject,
+        &CreatableComboBox::staticMetaObject,
+        &TreeComboBox::staticMetaObject,
+        &CascaderComboBox::staticMetaObject,
+        &MultiSelectComboBox::staticMetaObject,
+        &CompositeComboBox::staticMetaObject,
+        &CalendarDateSelector::staticMetaObject,
+        &CalendarMonthSelector::staticMetaObject,
+        &CalendarYearSelector::staticMetaObject,
+        &CalendarTimeSelector::staticMetaObject,
+        &CalendarDateSelectPopup::staticMetaObject,
+        &CalendarDateTimeSelectPopup::staticMetaObject,
+        &CalendarDateRangeSelectPopup::staticMetaObject,
+        &CalendarMonthSelectPopup::staticMetaObject,
+        &CalendarYearSelectPopup::staticMetaObject,
+    };
+
+    for (const QMetaObject* meta : controls) {
+        const int idx = meta->indexOfProperty("styleRole");
+        QVERIFY2(idx >= 0, meta->className());
+        const QMetaProperty prop = meta->property(idx);
+        QCOMPARE(prop.userType(), int(QMetaType::QString));
+        QVERIFY2(prop.isReadable() && prop.isWritable(), meta->className());
+    }
+
+    // ComboBox exposes V2 easingCurve, int borderWidth, and contentPaddingChanged(int) signal.
+    {
+        const QMetaObject& meta = ComboBox::staticMetaObject;
+        const int bwIdx = meta.indexOfProperty("borderWidth");
+        QVERIFY(bwIdx >= 0);
+        QCOMPARE(meta.property(bwIdx).userType(), int(QMetaType::Int));
+        const int curveIdx = meta.indexOfProperty("easingCurve");
+        QVERIFY(curveIdx >= 0);
+        QVERIFY(meta.property(curveIdx).isReadable() && meta.property(curveIdx).isWritable());
+        QVERIFY(meta.indexOfSignal("contentPaddingChanged(int)") >= 0);
+    }
+
+    // CardBox exposes contentPadding, borderWidth, and cornerRadius properties.
+    {
+        const QMetaObject& meta = CardBox::staticMetaObject;
+        for (const char* name : {"contentPadding", "borderWidth", "cornerRadius"}) {
+            const int idx = meta.indexOfProperty(name);
+            QVERIFY2(idx >= 0, name);
+            QCOMPARE(meta.property(idx).userType(), int(QMetaType::Int));
+        }
     }
 }
 

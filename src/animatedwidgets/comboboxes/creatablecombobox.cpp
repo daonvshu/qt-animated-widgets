@@ -4,6 +4,7 @@
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/comboboxes/internal/combocreationutils.h"
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QAbstractItemView>
 #include <QAbstractItemModel>
@@ -37,13 +38,14 @@ struct CreatableComboBox::Private {
 };
 
 CreatableComboBox::CreatableComboBox(QWidget* parent)
-    : SearchComboBox(parent)
+    : SearchComboBox(InitMode::Subclassed, parent)
     , d(new Private)
 {
     connect(this, &QComboBox::editTextChanged, this, [this] {
         selectCreationEntry(false);
         updateCreationEntry();
     });
+    initThemeBinding();
 }
 
 CreatableComboBox::~CreatableComboBox() {
@@ -92,6 +94,13 @@ QColor CreatableComboBox::createButtonContentNormal() const {
 }
 
 void CreatableComboBox::setCreateButtonContentNormal(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonContentColor(), color);
+            },
+            false);
+    }
     d->m_createButtonContentNormal = color;
     applyCreateButtonStyle();
 }
@@ -101,6 +110,13 @@ QColor CreatableComboBox::createButtonContentHover() const {
 }
 
 void CreatableComboBox::setCreateButtonContentHover(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonHoverContentColor(), color);
+            },
+            false);
+    }
     d->m_createButtonContentHover = color;
     applyCreateButtonStyle();
 }
@@ -110,6 +126,13 @@ QColor CreatableComboBox::createButtonContentPressed() const {
 }
 
 void CreatableComboBox::setCreateButtonContentPressed(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonPressedContentColor(), color);
+            },
+            false);
+    }
     d->m_createButtonContentPressed = color;
     applyCreateButtonStyle();
 }
@@ -119,6 +142,13 @@ QColor CreatableComboBox::createButtonBackgroundHover() const {
 }
 
 void CreatableComboBox::setCreateButtonBackgroundHover(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonHoverBackground(), color);
+            },
+            false);
+    }
     d->m_createButtonBackgroundHover = color;
     applyCreateButtonStyle();
 }
@@ -128,6 +158,13 @@ QColor CreatableComboBox::createButtonBackgroundPressed() const {
 }
 
 void CreatableComboBox::setCreateButtonBackgroundPressed(const QColor& color) {
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [color](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonPressedBackground(), color);
+            },
+            false);
+    }
     d->m_createButtonBackgroundPressed = color;
     applyCreateButtonStyle();
 }
@@ -137,8 +174,89 @@ int CreatableComboBox::createButtonCornerRadius() const {
 }
 
 void CreatableComboBox::setCreateButtonCornerRadius(int radius) {
-    d->m_createButtonCornerRadius = qMax(0, radius);
+    const int bounded = qMax(0, radius);
+    if (ThemeBinding* binding = mutableThemeBinding(); binding && !binding->isApplying()) {
+        binding->editExplicitOverrides(
+            [bounded](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::createButtonCornerRadius(), bounded);
+            },
+            false);
+    }
+    d->m_createButtonCornerRadius = bounded;
     applyCreateButtonStyle();
+}
+
+QStringList CreatableComboBox::themeTypeChain() const {
+    return QStringList{
+        QStringLiteral("CreatableComboBox"),
+        QStringLiteral("SearchComboBox"),
+        QStringLiteral("ComboBox"),
+        QStringLiteral("Input")
+    };
+}
+
+void CreatableComboBox::captureComboThemeDefaults(WidgetStyleData& defaults) const {
+    SearchComboBox::captureComboThemeDefaults(defaults);
+    defaults.setProperty(StylePropertyNames::createButtonContentColor(), d->m_createButtonContentNormal);
+    defaults.setProperty(StylePropertyNames::createButtonCornerRadius(), d->m_createButtonCornerRadius);
+}
+
+void CreatableComboBox::applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                             bool& geometryChanged, bool& visualChanged) {
+    SearchComboBox::applyComboThemeStyle(target, diff, geometryChanged, visualChanged);
+    bool changed = false;
+
+    const QColor nextNormal = target.property(StylePropertyNames::createButtonContentColor()).value<QColor>();
+    if (nextNormal.isValid() && d->m_createButtonContentNormal != nextNormal) {
+        d->m_createButtonContentNormal = nextNormal;
+        changed = true;
+    }
+
+    const QColor nextHover = target.property(StylePropertyNames::createButtonHoverContentColor()).value<QColor>();
+    if (d->m_createButtonContentHover != nextHover) {
+        d->m_createButtonContentHover = nextHover;
+        changed = true;
+    }
+
+    const QColor nextPressed = target.property(StylePropertyNames::createButtonPressedContentColor()).value<QColor>();
+    if (d->m_createButtonContentPressed != nextPressed) {
+        d->m_createButtonContentPressed = nextPressed;
+        changed = true;
+    }
+
+    const std::optional<QColor> nextHoverBg =
+        target.hasProperty(StylePropertyNames::createButtonHoverBackground())
+        ? std::optional<QColor>(target.property(StylePropertyNames::createButtonHoverBackground()).value<QColor>())
+        : std::nullopt;
+    if (d->m_createButtonBackgroundHover != nextHoverBg) {
+        d->m_createButtonBackgroundHover = nextHoverBg;
+        changed = true;
+    }
+
+    const QColor nextPressedBg = target.property(StylePropertyNames::createButtonPressedBackground()).value<QColor>();
+    if (d->m_createButtonBackgroundPressed != nextPressedBg) {
+        d->m_createButtonBackgroundPressed = nextPressedBg;
+        changed = true;
+    }
+
+    if (target.hasProperty(StylePropertyNames::createButtonCornerRadius())) {
+        const int nextRadius = qMax(0, target.property(StylePropertyNames::createButtonCornerRadius()).toInt());
+        if (d->m_createButtonCornerRadius != nextRadius) {
+            d->m_createButtonCornerRadius = nextRadius;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        applyCreateButtonStyle();
+        visualChanged = true;
+    }
+}
+
+void CreatableComboBox::onThemeContextChanged(ThemeContext* context) {
+    SearchComboBox::onThemeContextChanged(context);
+    if (d->m_createButton)
+        d->m_createButton->setThemeContext(context);
 }
 
 QString CreatableComboBox::creationCandidate() const {
@@ -215,16 +333,8 @@ bool CreatableComboBox::canShowPopup() const {
 
 void CreatableComboBox::configurePopup(ComboListPopup* popup) {
     SearchComboBox::configurePopup(popup);
-    if (d->m_createButton) {
-        if (const auto* listStyle = dynamic_cast<const DefaultPopupMenuListStyle*>(popup->listStyle())) {
-            if (!d->m_createButtonBackgroundHover.has_value()
-                && d->m_createButton->backgroundColor(ButtonState::Hover) == d->m_appliedCreateButtonHoverBackground) {
-                d->m_appliedCreateButtonHoverBackground = listStyle->itemHoverBackground;
-                d->m_createButton->setBackgroundHover(listStyle->itemHoverBackground);
-                d->m_createButton->setBackgroundChecked(listStyle->itemHoverBackground);
-            }
-        }
-    }
+    if (d->m_createButton)
+        applyCreateButtonStyle(popup);
     disconnectCreationModel();
 
     auto* source = model();
@@ -260,14 +370,36 @@ void CreatableComboBox::applyCreateButtonStyle(const ComboListPopup* popup) {
         : (listStyle ? listStyle->itemHoverBackground : QColor(QStringLiteral("#f2f3f5")));
 
     d->m_appliedCreateButtonHoverBackground = hoverBackground;
-    d->m_createButton->setContentNormal(d->m_createButtonContentNormal);
-    d->m_createButton->setContentHover(d->m_createButtonContentHover);
-    d->m_createButton->setContentPressed(d->m_createButtonContentPressed);
-    d->m_createButton->setContentChecked(d->m_createButtonContentHover);
-    d->m_createButton->setBackgroundHover(hoverBackground);
-    d->m_createButton->setBackgroundPressed(d->m_createButtonBackgroundPressed);
-    d->m_createButton->setBackgroundChecked(hoverBackground);
-    d->m_createButton->setCornerRadius(d->m_createButtonCornerRadius);
+
+    if (const ThemeBinding* selfBinding = themeBinding(); selfBinding && selfBinding->explicitContext())
+        d->m_createButton->setThemeContext(selfBinding->explicitContext());
+
+    if (ThemeBinding* buttonBinding = ThemeBinding::find(d->m_createButton)) {
+        buttonBinding->setAnchorWidget(this);
+        WidgetStyleData managed;
+        managed.setProperty(StylePropertyNames::textColor(), d->m_createButtonContentNormal);
+        if (d->m_createButtonContentHover.isValid()) {
+            managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::textColor(),
+                                     d->m_createButtonContentHover);
+            managed.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(),
+                                     d->m_createButtonContentHover);
+        }
+        if (d->m_createButtonContentPressed.isValid()) {
+            managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::textColor(),
+                                     d->m_createButtonContentPressed);
+        }
+        if (hoverBackground.isValid()) {
+            const QVariant fill = QVariant::fromValue(SurfaceFill::solid(hoverBackground));
+            managed.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(), fill);
+            managed.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(), fill);
+        }
+        if (d->m_createButtonBackgroundPressed.isValid()) {
+            managed.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::backgroundColor(),
+                                     QVariant::fromValue(SurfaceFill::solid(d->m_createButtonBackgroundPressed)));
+        }
+        managed.setProperty(StylePropertyNames::cornerRadius(), d->m_createButtonCornerRadius);
+        buttonBinding->setHostManagedProperties(managed, true);
+    }
 }
 
 void CreatableComboBox::updateCreationEntry() {

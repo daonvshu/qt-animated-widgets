@@ -45,8 +45,14 @@ target_link_libraries(AnimatedWidgetsCore PUBLIC Qt${QT_VERSION_MAJOR}::Core)
 set(animatedwidgets_style_sources
     include/animatedwidgets/style/buttonstyles.h
     src/animatedwidgets/style/buttonstyles.cpp
+    include/animatedwidgets/style/calendarstyles.h
+    src/animatedwidgets/style/calendarstyles.cpp
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
+    include/animatedwidgets/style/comboboxstyles.h
+    src/animatedwidgets/style/comboboxstyles.cpp
+    include/animatedwidgets/style/containerstyles.h
+    src/animatedwidgets/style/containerstyles.cpp
     include/animatedwidgets/style/effectschema.h
     src/animatedwidgets/style/effectschema.cpp
     include/animatedwidgets/style/effectspec.h
@@ -59,6 +65,8 @@ set(animatedwidgets_style_sources
     include/animatedwidgets/style/inputstyles.h
     src/animatedwidgets/style/inputstyles.cpp
     include/animatedwidgets/style/patchvalue.h
+    include/animatedwidgets/style/popupstyles.h
+    src/animatedwidgets/style/popupstyles.cpp
     include/animatedwidgets/style/rendererref.h
     src/animatedwidgets/style/rendererref.cpp
     include/animatedwidgets/style/rendererspec.h
@@ -203,9 +211,9 @@ set(animatedwidgets_calendars_sources
     src/animatedwidgets/calendars/calendarmonthselector.cpp
     include/animatedwidgets/calendars/calendarmonthselectpopup.h
     src/animatedwidgets/calendars/calendarmonthselectpopup.cpp
+    include/animatedwidgets/calendars/calendarappearance.h
+    src/animatedwidgets/calendars/calendarappearance.cpp
     include/animatedwidgets/calendars/calendarsectiondata.h
-    include/animatedwidgets/calendars/calendarstyle.h
-    src/animatedwidgets/calendars/calendarstyle.cpp
     include/animatedwidgets/calendars/calendartimeselector.h
     src/animatedwidgets/calendars/calendartimeselector.cpp
     include/animatedwidgets/calendars/calendaryearselector.h
@@ -219,6 +227,8 @@ set(animatedwidgets_calendars_sources
     src/animatedwidgets/calendars/internal/calendardateutils.h
     src/animatedwidgets/calendars/internal/calendarstyleutils.cpp
     src/animatedwidgets/calendars/internal/calendarstyleutils.h
+    src/animatedwidgets/calendars/internal/calendarthemebridge.cpp
+    src/animatedwidgets/calendars/internal/calendarthemebridge.h
     src/animatedwidgets/calendars/internal/calendartimeitemstyledelegate.cpp
     src/animatedwidgets/calendars/internal/calendartimeitemstyledelegate.h
 
@@ -403,8 +413,8 @@ set(animatedwidgets_popups_sources
     include/animatedwidgets/popups/popupmenuliststyle.h
     include/animatedwidgets/popups/popupmenunode.h
     src/animatedwidgets/popups/popupmenunode.cpp
+    include/animatedwidgets/popups/ipopupmenustyle.h
     include/animatedwidgets/popups/popupmenurowtype.h
-    include/animatedwidgets/popups/popupmenustyle.h
     include/animatedwidgets/popups/searchpopupmenu.h
     src/animatedwidgets/popups/searchpopupmenu.cpp
     include/animatedwidgets/popups/treepopupmenu.h

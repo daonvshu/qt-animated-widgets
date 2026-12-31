@@ -52,6 +52,13 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 protected:
+    WidgetThemeSpec buildSurfaceWidgetSpec() const override;
+    void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
+    void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                           bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
+    void onThemeContextChanged(ThemeContext* context) override;
+    void onThemeAnchorChanged(QWidget* anchor) override;
+    void onStyleApplied() override;
     void showEvent(QShowEvent* event) override;
 
 private:

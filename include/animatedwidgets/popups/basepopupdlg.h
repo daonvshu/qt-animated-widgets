@@ -30,6 +30,8 @@ public:
     void setPopupAnimation(PopupAnimation* animation);
     bool keepInsideHostWindow() const;
     void setKeepInsideHostWindow(bool enabled);
+    QWidget* anchorWidget() const;
+    void setAnchorWidget(QWidget* anchor);
 
     void setVisible(bool visible) override;
 
@@ -39,7 +41,15 @@ signals:
 
 protected:
     explicit BasePopupDlg(QWidget* parent, bool deferThemeInit);
+    WidgetThemeSpec buildSurfaceWidgetSpec() const override;
     QString themeFamily() const override;
+    void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const override;
+    void applySurfaceTheme(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                           bool forceFullSync, bool& geometryChanged, bool& visualChanged) override;
+    void initLayoutOption(ShadowSurfaceLayoutOption& option) const override;
+    void initPaintOption(ShadowSurfacePaintOption& option) const override;
+    SurfaceFillPainter::Cache* surfaceFillCache() const override;
+    void onThemeEnabledChanged() override;
     void onThemeGeometryChanged() override;
 
     void updatePopupPlacement();

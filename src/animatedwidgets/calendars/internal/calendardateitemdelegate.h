@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/calendars/calendarstyle.h"
+#include "animatedwidgets/calendars/calendarappearance.h"
 
 #include "animatedwidgets/calendars/calendarsectiondata.h"
 
@@ -16,7 +16,7 @@ namespace animatedwidgets {
 class CalendarDateItemDelegate : public QStyledItemDelegate {
 public:
     /** @brief Sets the appearance used for subsequent painting. */
-    void setCalendarStyle(const CalendarStyle& style);
+    void setCalendarStyle(const CalendarAppearance& style);
 
     explicit CalendarDateItemDelegate(QObject* parent = nullptr);
 
@@ -32,7 +32,7 @@ private:
     void drawSelectedBox(QPainter* painter, const QRectF& sectionBox, const QRectF& dstRect, bool isFromBox, bool isToBox) const;
 
 private:
-    CalendarStyle m_calendarStyle;
+    CalendarAppearance m_calendarStyle;
 };
 
 } // namespace animatedwidgets

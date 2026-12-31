@@ -1,7 +1,9 @@
 #pragma once
 
-#include "animatedwidgets/style/glassstyle.h"
 #include "animatedwidgets/shadow/shadowsurfacerenderer.h"
+#include "animatedwidgets/style/glassstyle.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefillpainter.h"
 
 #include <QColor>
@@ -18,9 +20,8 @@ class DropShadowEffect;
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
-struct ResolvedStyleV2;
-struct StyleDiffV2;
 struct ThemeWidgetDefaults;
+struct WidgetThemeSpec;
 
 class ShadowWidget : public QWidget {
     Q_OBJECT
@@ -42,9 +43,16 @@ public:
     ThemeContext* themeContext() const;
     void setThemeContext(ThemeContext* context);
     const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+    virtual StateSet currentStyleStates() const;
 
     void resetThemeOverrides();
     void clearShadowOverride();
+    void clearShadowColorOverride();
+    void clearShadowRadiusOverride();
+    void clearShadowVisibleOverride();
+    void clearShadowOffsetOverride();
+    void clearShadowEdgesOverride();
     void clearRendererOverride();
 
     SurfaceEffects* effects() const;
@@ -81,6 +89,7 @@ protected:
     bool ensureThemeCurrent(bool immediate = true) const;
     void setSuppressShadowOverrideRecording(bool suppress);
 
+    virtual WidgetThemeSpec buildSurfaceWidgetSpec() const;
     virtual QString themeFamily() const;
     virtual QString themeVariant() const;
     virtual void captureSurfaceThemeDefaults(ThemeWidgetDefaults& defaults) const;
@@ -91,6 +100,9 @@ protected:
     virtual void onThemeGeometryChanged();
     virtual void onThemeGlassChanged();
     virtual void onThemeOverridesReset();
+    virtual void onThemeEnabledChanged();
+    virtual void onThemeContextChanged(ThemeContext* context);
+    virtual void onThemeAnchorChanged(QWidget* anchor);
 
     void setShadowEdges(Qt::Edges edges);
     void setAutoExpandShadowSize(bool enabled);

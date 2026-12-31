@@ -1,25 +1,29 @@
 #include "animatedwidgets/comboboxes/combobox.h"
-#include <memory>
-#include <optional>
-#include <QPointer>
-#include <QCompleter>
-#include "animatedwidgets/core/valuetransition.h"
+
 #include "animatedwidgets/comboboxes/combolistpopup.h"
 #include "animatedwidgets/comboboxes/internal/comboboxstylepainter.h"
+#include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/inputs/internal/inputthemesync.h"
+#include "animatedwidgets/inputs/internal/inputpalettesync.h"
+#include "animatedwidgets/popups/internal/popupdismissfilter.h"
+#include "animatedwidgets/popups/ipopupmenustyle.h"
 #include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/styleresolverv2.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
+#include "animatedwidgets/utils/colortransitionutils.h"
 #include "animatedwidgets/utils/inputcontextmenu.h"
-#include "animatedwidgets/popups/internal/popupdismissfilter.h"
+#include "animatedwidgets/utils/inputsurfacefillstate.h"
+#include "animatedwidgets/utils/widgetmarginutils.h"
 
-#include <QApplication>
 #include <QAbstractItemView>
+#include <QApplication>
+#include <QCompleter>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QInputMethodEvent>
@@ -27,16 +31,45 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
-
-#include "animatedwidgets/utils/colortransitionutils.h"
-#include "animatedwidgets/utils/inputsurfacefillstate.h"
-#include "animatedwidgets/utils/widgetmarginutils.h"
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QTimer>
 
+#include <memory>
+#include <optional>
+
 namespace animatedwidgets {
+
+namespace {
+
+struct ComboBoxDefaults {
+    SurfaceFill normalBackground = SurfaceFill::solid(Qt::white);
+    SurfaceFill focusBackground = SurfaceFill::solid(Qt::white);
+    SurfaceFill errorBackground = SurfaceFill::solid(Qt::white);
+    SurfaceFill disabledBackground = SurfaceFill::solid(QColor(QStringLiteral("#f5f7fa")));
+    QColor normalBorder = QColor(QStringLiteral("#c8cdd5"));
+    QColor hoverBorder = QColor(QStringLiteral("#8da3c0"));
+    QColor focusBorder = QColor(QStringLiteral("#3478f6"));
+    QColor errorBorder = QColor(QStringLiteral("#e5484d"));
+    QColor disabledBorder = QColor(QStringLiteral("#d5dae0"));
+    QColor textColor = QColor(QStringLiteral("#20242a"));
+    QColor disabledTextColor = QColor(QStringLiteral("#9298a2"));
+    int borderWidth = 1;
+    int cornerRadius = 6;
+    int contentPadding = 10;
+    int animationDuration = 300;
+    QEasingCurve::Type easingCurve = QEasingCurve::OutCubic;
+    bool itemIconHint = false;
+    bool arrowIconHint = false;
+};
+
+constexpr StateSet kComboSupportedStates =
+    StateSet(StyleState::Hover) | StyleState::Focus | StyleState::ReadOnly
+    | StyleState::Error | StyleState::Disabled;
+
+} // namespace
 
 struct ComboBox::Private : public IThemeStyleAdapter {
     explicit Private(ComboBox* owner)
@@ -45,6 +78,8 @@ struct ComboBox::Private : public IThemeStyleAdapter {
         , m_backgroundFill(owner)
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
         , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
+        , m_paletteSync(owner, InputPaletteSync::TargetMode::PrimaryAndSecondary,
+                        [this]() -> QWidget* { return m_editor.data(); })
     {
         SurfaceEffectsBridge::Options opts;
         opts.effectSync = &m_effectSync;
@@ -77,20 +112,185 @@ struct ComboBox::Private : public IThemeStyleAdapter {
     }
 
     ThemeWidgetDefaults captureThemeDefaults() const override {
-        InputThemeDefaultsInput input;
-        input.backgroundFill = &m_backgroundFill;
-        input.normalBorderColor = m_normalBorderColor;
-        input.hoverBorderColor = m_hoverBorderColor;
-        input.focusBorderColor = m_focusBorderColor;
-        input.errorBorderColor = m_errorBorderColor;
-        input.disabledBorderColor = m_disabledBorderColor;
-        input.textColor = m_textColor;
-        input.disabledTextColor = m_disabledTextColor;
-        input.borderWidth = m_borderWidth;
-        input.cornerRadius = m_cornerRadius;
-        input.animationDuration = m_animationDuration;
-        input.pipeline = m_pipeline.get();
-        return InputThemeSync::captureDefaults(input);
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::backgroundColor(),
+                                   QVariant::fromValue(m_defaults.normalBackground));
+        defaults.style.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_defaults.focusBackground));
+        defaults.style.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_defaults.errorBackground));
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
+                                        QVariant::fromValue(m_defaults.disabledBackground));
+
+        defaults.style.setProperty(StylePropertyNames::borderColor(), m_defaults.normalBorder);
+        defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(),
+                                        m_defaults.hoverBorder);
+        defaults.style.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(),
+                                        m_defaults.focusBorder);
+        defaults.style.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(),
+                                        m_defaults.errorBorder);
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(),
+                                        m_defaults.disabledBorder);
+
+        defaults.style.setProperty(StylePropertyNames::textColor(), m_defaults.textColor);
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
+                                        m_defaults.disabledTextColor);
+
+        defaults.style.setProperty(StylePropertyNames::borderWidth(), qreal(m_defaults.borderWidth));
+        defaults.style.setProperty(StylePropertyNames::cornerRadius(), m_defaults.cornerRadius);
+        defaults.style.setProperty(StylePropertyNames::contentPadding(), m_defaults.contentPadding);
+        defaults.style.setProperty(StylePropertyNames::animationDuration(), m_defaults.animationDuration);
+        defaults.style.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(m_defaults.easingCurve));
+
+        if (m_owner)
+            m_owner->captureComboThemeDefaults(defaults.style);
+
+        defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
+        return defaults;
+    }
+
+    void syncScalarPropertiesFromStyle(const ResolvedStyleV2& style, bool& geometryChanged,
+                                       bool& visualChanged, bool& paddingChanged) {
+        const int nextDuration = qMax(0, style.animationDuration(m_defaults.animationDuration));
+        if (m_animationDuration != nextDuration) {
+            m_animationDuration = nextDuration;
+            m_borderTransition.setDuration(m_animationDuration);
+            m_backgroundFill.setAnimationDuration(m_animationDuration);
+        }
+
+        const QEasingCurve::Type nextCurve = style.easingCurve(m_defaults.easingCurve);
+        if (m_easingCurve != nextCurve) {
+            m_easingCurve = nextCurve;
+            m_borderTransition.setEasingCurve(m_easingCurve);
+            m_backgroundFill.setEasingCurve(m_easingCurve);
+        }
+
+        const int nextBorderWidth = qMax(0, qRound(style.borderWidth({}, qreal(m_defaults.borderWidth))));
+        if (m_borderWidth != nextBorderWidth) {
+            m_borderWidth = nextBorderWidth;
+            geometryChanged = true;
+            visualChanged = true;
+        }
+
+        const int nextRadius = qMax(0, style.cornerRadius(m_defaults.cornerRadius));
+        if (m_cornerRadius != nextRadius) {
+            m_cornerRadius = nextRadius;
+            geometryChanged = true;
+            visualChanged = true;
+        }
+
+        const int nextPadding = qMax(0, style.contentPadding(m_defaults.contentPadding));
+        if (m_contentPadding != nextPadding) {
+            m_contentPadding = nextPadding;
+            geometryChanged = true;
+            visualChanged = true;
+            paddingChanged = true;
+        }
+
+        const bool nextItemHint = style.hasProperty(StylePropertyNames::itemIconHint())
+            ? style.property(StylePropertyNames::itemIconHint()).toBool()
+            : style.iconHint(m_defaults.itemIconHint);
+        visualChanged |= m_itemIconHint != nextItemHint;
+        m_itemIconHint = nextItemHint;
+        if (ThemeBinding* popupBinding = ThemeBinding::find(m_popup)) {
+            popupBinding->editHostManagedProperties([&](WidgetStyleData& props) {
+                if (style.hasProperty(StylePropertyNames::itemIconHint()) || style.hasProperty(StylePropertyNames::iconHint()))
+                    props.setProperty(StylePropertyNames::iconHint(), nextItemHint);
+                else
+                    props.clearProperty(StylePropertyNames::iconHint());
+            }, true);
+        }
+
+        const bool nextArrowHint = style.hasProperty(StylePropertyNames::arrowIconHint())
+            ? style.property(StylePropertyNames::arrowIconHint()).toBool()
+            : style.iconHint(m_defaults.arrowIconHint);
+        if (m_arrowIconHint != nextArrowHint) {
+            m_arrowIconHint = nextArrowHint;
+            visualChanged = true;
+        }
+    }
+
+    QColor resolveBorderForState(StateSet states) const {
+        if (m_hasResolvedStyle) {
+            const QColor resolved = m_resolvedStyle.borderColor(states);
+            if (resolved.isValid())
+                return resolved;
+        }
+        if (states.contains(StyleState::Disabled))
+            return m_defaults.disabledBorder;
+        if (states.contains(StyleState::Error))
+            return m_defaults.errorBorder;
+        if (states.contains(StyleState::Focus))
+            return m_defaults.focusBorder;
+        if (states.contains(StyleState::Hover))
+            return m_defaults.hoverBorder;
+        return m_defaults.normalBorder;
+    }
+
+    SurfaceFill resolveBackgroundForState(StateSet states) const {
+        if (m_hasResolvedStyle)
+            return m_resolvedStyle.backgroundFill(states);
+        if (states.contains(StyleState::Disabled))
+            return m_defaults.disabledBackground;
+        return m_defaults.normalBackground;
+    }
+
+    QColor resolveTextForState(StateSet states) const {
+        if (m_hasResolvedStyle) {
+            const QColor resolved = m_resolvedStyle.textColor(states);
+            if (resolved.isValid())
+                return resolved;
+        }
+        return states.contains(StyleState::Disabled) ? m_defaults.disabledTextColor : m_defaults.textColor;
+    }
+
+    int resolveBorderWidthForState(StateSet states) const {
+        if (m_hasResolvedStyle)
+            return qMax(0, qRound(m_resolvedStyle.borderWidth(states, qreal(m_borderWidth))));
+        return m_borderWidth;
+    }
+
+    void recomputeLocalResolvedStyle(bool immediate = false) {
+        if (!m_themeBinding || !m_owner)
+            return;
+
+        QPointer<ComboBox> ownerGuard(m_owner);
+        const ResolvedStyleV2 nextStyle = m_themeBinding->resolveStyleForCurrentOverrides();
+        const StyleDiffV2 diff = StyleDiffV2::compute(m_resolvedStyle, nextStyle);
+        m_resolvedStyle = nextStyle;
+        m_hasResolvedStyle = true;
+
+        bool geometryChanged = false;
+        bool visualChanged = false;
+        bool paddingChanged = false;
+        syncScalarPropertiesFromStyle(m_resolvedStyle, geometryChanged, visualChanged, paddingChanged);
+        if (!ownerGuard)
+            return;
+
+        m_owner->applyComboThemeStyle(m_resolvedStyle, diff, geometryChanged, visualChanged);
+        if (!ownerGuard)
+            return;
+
+        const bool immediateRefresh = immediate || !m_owner->isVisible() || m_animationDuration == 0;
+        m_owner->updateEditorPalette();
+        if (!ownerGuard)
+            return;
+        if (geometryChanged) {
+            m_owner->updateEditorMargins();
+            if (!ownerGuard)
+                return;
+            m_owner->updateGeometry();
+        }
+        m_owner->refreshState(immediateRefresh);
+        if (!ownerGuard)
+            return;
+        if (paddingChanged) {
+            emit m_owner->contentPaddingChanged(m_contentPadding);
+            if (!ownerGuard)
+                return;
+        }
+        if (visualChanged || geometryChanged)
+            m_owner->update();
     }
 
     AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
@@ -140,6 +340,11 @@ struct ComboBox::Private : public IThemeStyleAdapter {
 
         QPointer<ComboBox> ownerGuard(m_owner);
         ThemeApplyChanges changes;
+        bool paddingChanged = false;
+        const bool firstApply = !m_hasResolvedStyle;
+        const ResolvedStyleV2 previousStyle = m_resolvedStyle;
+        m_resolvedStyle = applyCtx.target;
+        m_hasResolvedStyle = true;
 
         {
             SurfacePipeline::BatchGuard batch(m_pipeline.get());
@@ -157,12 +362,32 @@ struct ComboBox::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
-            InputThemeStateRefs stateRefs{
-                m_backgroundFill, m_borderTransition, m_normalBorderColor, m_hoverBorderColor,
-                m_focusBorderColor, m_errorBorderColor, m_disabledBorderColor, m_textColor,
-                m_disabledTextColor, m_borderWidth, m_cornerRadius, m_animationDuration
-            };
-            InputThemeSync::applySurfaceFields(applyCtx, stateRefs, changes);
+            if (applyCtx.forceFullSync() || firstApply
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Color)
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
+                syncScalarPropertiesFromStyle(applyCtx.target, changes.geometryChanged,
+                                              changes.visualChanged, paddingChanged);
+                if (!ownerGuard)
+                    return AdapterApplyResult::Destroyed;
+            }
+
+            m_owner->applyComboThemeStyle(applyCtx.target, applyCtx.diff,
+                                          changes.geometryChanged, changes.visualChanged);
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+
+            if (applyCtx.forceFullSync() || firstApply
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Color)
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)
+                || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)
+                || applyCtx.diff.statePlanChanged
+                || previousStyle != applyCtx.target) {
+                changes.stateRefreshNeeded = true;
+                changes.paletteChanged = true;
+                changes.visualChanged = true;
+            }
 
             if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
                 if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.forceFullSync())) {
@@ -184,16 +409,29 @@ struct ComboBox::Private : public IThemeStyleAdapter {
         if (!ownerGuard)
             return AdapterApplyResult::Destroyed;
 
-        if (changes.paletteChanged)
+        if (changes.paletteChanged) {
             m_owner->updateEditorPalette();
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
         if (changes.geometryChanged) {
             m_owner->updateEditorMargins();
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
             m_owner->updateGeometry();
         }
-        if (changes.stateRefreshNeeded)
+        if (changes.stateRefreshNeeded) {
             m_owner->refreshState(applyCtx.immediate() || !m_owner->isVisible() || m_animationDuration == 0);
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
         if (changes.glassChanged && m_popup) {
             m_popup->setInheritedGlassBase(m_effects->glassStyle());
+            if (!ownerGuard)
+                return AdapterApplyResult::Destroyed;
+        }
+        if (paddingChanged) {
+            emit m_owner->contentPaddingChanged(m_contentPadding);
             if (!ownerGuard)
                 return AdapterApplyResult::Destroyed;
         }
@@ -203,7 +441,7 @@ struct ComboBox::Private : public IThemeStyleAdapter {
         return changes.anyApplied() ? AdapterApplyResult::Applied : AdapterApplyResult::Unchanged;
     }
 
-    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const PopupMenuStyle* existing) {
+    static DefaultPopupMenuStyle mergePopupStyle(const DefaultPopupMenuStyle& target, const IPopupMenuStyle* existing) {
         DefaultPopupMenuStyle merged = target;
         const auto* current = dynamic_cast<const DefaultPopupMenuStyle*>(existing);
         if (!current)
@@ -259,20 +497,17 @@ struct ComboBox::Private : public IThemeStyleAdapter {
     std::unique_ptr<SurfacePipeline> m_pipeline;
     PipelineEffectSync m_effectSync;
     std::unique_ptr<SurfaceEffects> m_effects;
+    InputPaletteSync m_paletteSync;
     RendererPtr m_renderer;
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
+    ComboBoxDefaults m_defaults;
+    ResolvedStyleV2 m_resolvedStyle;
+    bool m_hasResolvedStyle = false;
     QPointer<QLineEdit> m_editor;
     QPointer<ComboListPopup> m_popup;
     QPointer<QCompleter> m_inlineCompleter;
     QCompleter::CompletionMode m_savedCompletionMode = QCompleter::PopupCompletion;
-    QColor m_normalBorderColor = QColor(QStringLiteral("#c8cdd5"));
-    QColor m_hoverBorderColor = QColor(QStringLiteral("#8da3c0"));
-    QColor m_focusBorderColor = QColor(QStringLiteral("#3478f6"));
-    QColor m_errorBorderColor = QColor(QStringLiteral("#e5484d"));
-    QColor m_disabledBorderColor = QColor(QStringLiteral("#d5dae0"));
-    QColor m_textColor = QColor(QStringLiteral("#20242a"));
-    QColor m_disabledTextColor = QColor(QStringLiteral("#9298a2"));
     QIcon m_arrowIcon;
     QSize m_arrowIconSize = QSize(14, 14);
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
@@ -280,12 +515,15 @@ struct ComboBox::Private : public IThemeStyleAdapter {
     std::optional<ScrollBarStyle> m_popupScrollBarStyle;
     QString m_popupScrollBarStyleSheet;
     int m_borderWidth = 1;
+    int m_activeBorderWidth = 1;
     int m_cornerRadius = 6;
     int m_contentPadding = 10;
     int m_animationDuration = 300;
+    QEasingCurve::Type m_easingCurve = QEasingCurve::OutCubic;
     int m_arrowRightMargin = 10;
     int m_popupWidth = 0;
     Qt::Alignment m_popupAlign = Qt::AlignLeft;
+    quint64 m_errorEpoch = 0;
     bool m_borderVisible = true;
     bool m_arrowVisible = true;
     bool m_itemIconHint = false;
@@ -300,6 +538,11 @@ struct ComboBox::Private : public IThemeStyleAdapter {
 };
 
 ComboBox::ComboBox(QWidget* parent)
+    : ComboBox(InitMode::Standalone, parent)
+{
+}
+
+ComboBox::ComboBox(InitMode initMode, QWidget* parent)
     : QComboBox(parent)
     , d(new Private(this))
 {
@@ -316,9 +559,10 @@ ComboBox::ComboBox(QWidget* parent)
 
     ColorTransitionUtils::configure(d->m_borderTransition);
     d->m_borderTransition.setDuration(d->m_animationDuration);
-    d->m_borderTransition.setEasingCurve(QEasingCurve::OutCubic);
+    d->m_borderTransition.setEasingCurve(d->m_easingCurve);
     connect(&d->m_borderTransition, &ValueTransition::valueChanged, this, [this] { update(); });
     d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
+    d->m_backgroundFill.setEasingCurve(d->m_easingCurve);
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* old, QWidget* current) {
         if (old == this || current == this || (old && isAncestorOf(old)) || (current && isAncestorOf(current)))
             refreshState();
@@ -327,10 +571,8 @@ ComboBox::ComboBox(QWidget* parent)
         if (!d->m_fitPopupItems)
             updateGeometry();
     });
-    refreshState(true);
-    d->m_themeBinding = new ThemeBinding(
-        this, InputThemeSync::buildWidgetSpec({QStringLiteral("ComboBox"), QStringLiteral("Input")}), d.get());
-    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
+    if (initMode == InitMode::Standalone)
+        initThemeBinding();
 }
 
 ComboBox::~ComboBox() {
@@ -346,6 +588,57 @@ ComboBox::~ComboBox() {
     }
     for (auto* popup : findChildren<ComboListPopup*>(QString(), Qt::FindDirectChildrenOnly))
         disconnect(popup, nullptr, this, nullptr);
+}
+
+void ComboBox::initThemeBinding() {
+    if (d->m_themeBinding)
+        return;
+
+    WidgetThemeSpec spec;
+    spec.typeChain = themeTypeChain();
+    spec.supportedStates = kComboSupportedStates;
+    spec.semanticBindings = themeSemanticBindings();
+    spec.derivableProperties = QStringList{
+        StylePropertyNames::backgroundColor(),
+        StylePropertyNames::borderColor()
+    };
+    spec.autoDerivation = AutoDerivationConfig::forInput();
+
+    d->m_themeBinding = new ThemeBinding(this, std::move(spec), d.get());
+    SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
+    d->m_resolvedStyle = d->m_themeBinding->resolveStyleForCurrentOverrides();
+    d->m_hasResolvedStyle = true;
+    refreshState(true);
+}
+
+ThemeBinding* ComboBox::mutableThemeBinding() const {
+    return d->m_themeBinding;
+}
+
+bool ComboBox::isApplyingTheme() const {
+    return d->m_themeBinding && d->m_themeBinding->isApplying();
+}
+
+void ComboBox::recomputeLocalResolvedStyle(bool immediate) {
+    d->recomputeLocalResolvedStyle(immediate);
+}
+
+QStringList ComboBox::themeTypeChain() const {
+    return QStringList{QStringLiteral("ComboBox"), QStringLiteral("Input")};
+}
+
+QVector<SemanticPropertyBinding> ComboBox::themeSemanticBindings() const {
+    const QStringList chain = themeTypeChain();
+    return StyleResolverV2::standardComboBoxBindings(chain.isEmpty() ? QStringLiteral("ComboBox") : chain.first());
+}
+
+void ComboBox::captureComboThemeDefaults(WidgetStyleData&) const {
+}
+
+void ComboBox::applyComboThemeStyle(const ResolvedStyleV2&, const StyleDiffV2&, bool&, bool&) {
+}
+
+void ComboBox::onThemeContextChanged(ThemeContext*) {
 }
 
 void ComboBox::setComboBoxRenderer(const RendererPtr& renderer) {
@@ -383,8 +676,12 @@ QString ComboBox::styleRole() const {
 }
 
 void ComboBox::setStyleRole(const QString& role) {
-    if (d->m_themeBinding)
-        d->m_themeBinding->setRole(role);
+    if (!d->m_themeBinding)
+        return;
+    const QString previous = d->m_themeBinding->role();
+    d->m_themeBinding->setRole(role);
+    if (d->m_themeBinding->role() != previous && !isVisible())
+        d->recomputeLocalResolvedStyle(true);
 }
 
 ThemeContext* ComboBox::themeContext() const {
@@ -392,12 +689,101 @@ ThemeContext* ComboBox::themeContext() const {
 }
 
 void ComboBox::setThemeContext(ThemeContext* context) {
+    QPointer<ComboBox> selfGuard(this);
     if (d->m_themeBinding)
         d->m_themeBinding->setExplicitContext(context);
+    if (!selfGuard)
+        return;
+    if (d->m_popup)
+        d->m_popup->setThemeContext(context);
+    if (selfGuard)
+        onThemeContextChanged(context);
 }
 
 const ThemeBinding* ComboBox::themeBinding() const {
     return d->m_themeBinding;
+}
+
+const ResolvedStyleV2& ComboBox::resolvedStyle() const {
+    return d->m_resolvedStyle;
+}
+
+StateSet ComboBox::currentStyleStates() const {
+    StateSet raw;
+    if (!isEnabled())
+        raw |= StyleState::Disabled;
+    if (d->m_hasError)
+        raw |= StyleState::Error;
+    if (isEditable() && lineEdit() && lineEdit()->isReadOnly())
+        raw |= StyleState::ReadOnly;
+    QWidget* focused = QApplication::focusWidget();
+    if (d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
+        raw |= StyleState::Focus;
+    if (d->m_hovered)
+        raw |= StyleState::Hover;
+    return ResolvedStyleV2::normalizeStates(raw, kComboSupportedStates);
+}
+
+SurfaceFill ComboBox::resolvedBackgroundFill(StateSet states) const {
+    return d->resolveBackgroundForState(ResolvedStyleV2::normalizeStates(states, kComboSupportedStates));
+}
+
+QColor ComboBox::resolvedBorderColor(StateSet states) const {
+    return d->resolveBorderForState(ResolvedStyleV2::normalizeStates(states, kComboSupportedStates));
+}
+
+qreal ComboBox::resolvedBorderWidth(StateSet states) const {
+    return qreal(d->resolveBorderWidthForState(ResolvedStyleV2::normalizeStates(states, kComboSupportedStates)));
+}
+
+QColor ComboBox::resolvedTextColor(StateSet states) const {
+    return d->resolveTextForState(ResolvedStyleV2::normalizeStates(states, kComboSupportedStates));
+}
+
+void ComboBox::setBackgroundFill(StateSet states, const SurfaceFill& fill) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized, fill](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+                else
+                    overrides.setStateProperty(normalized, StylePropertyNames::backgroundColor(),
+                                               QVariant::fromValue(fill));
+            },
+            false);
+        d->recomputeLocalResolvedStyle();
+    }
+}
+
+void ComboBox::setBorderColor(StateSet states, const QColor& color) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized, color](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.setProperty(StylePropertyNames::borderColor(), color);
+                else
+                    overrides.setStateProperty(normalized, StylePropertyNames::borderColor(), color);
+            },
+            false);
+        d->recomputeLocalResolvedStyle();
+    }
+}
+
+void ComboBox::setTextColor(StateSet states, const QColor& color) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized, color](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.setProperty(StylePropertyNames::textColor(), color);
+                else
+                    overrides.setStateProperty(normalized, StylePropertyNames::textColor(), color);
+            },
+            false);
+        d->recomputeLocalResolvedStyle();
+    }
 }
 
 void ComboBox::resetThemeOverrides() {
@@ -415,12 +801,63 @@ void ComboBox::resetThemeOverrides() {
         } else if ((hadRenderer || hadEffectOverrides) && d->m_themeBinding->hasAppliedStyle()) {
             d->m_themeBinding->markLocalDirty();
             d->m_themeBinding->syncNow(true);
+        } else if (hadRenderer) {
+            d->m_renderer.reset();
+            updateEditorMargins();
+            updateGeometry();
+            update();
         }
+        if (!selfGuard)
+            return;
+        if (!d->m_themeBinding->hasAppliedStyle())
+            d->recomputeLocalResolvedStyle(true);
         if (!selfGuard)
             return;
     }
     if (hadEffectOverrides && (!d->m_themeBinding || !d->m_themeBinding->hasAppliedStyle()))
         d->m_pipeline->clearThemeManagedEffects();
+}
+
+void ComboBox::clearBackgroundOverride(StateSet states) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.clearProperty(StylePropertyNames::backgroundColor());
+                else
+                    overrides.clearStateProperty(normalized, StylePropertyNames::backgroundColor());
+            },
+            true);
+    }
+}
+
+void ComboBox::clearBorderOverride(StateSet states) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.clearProperty(StylePropertyNames::borderColor());
+                else
+                    overrides.clearStateProperty(normalized, StylePropertyNames::borderColor());
+            },
+            true);
+    }
+}
+
+void ComboBox::clearTextOverride(StateSet states) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [normalized](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.clearProperty(StylePropertyNames::textColor());
+                else
+                    overrides.clearStateProperty(normalized, StylePropertyNames::textColor());
+            },
+            true);
+    }
 }
 
 void ComboBox::clearCornerRadiusOverride() {
@@ -430,10 +867,24 @@ void ComboBox::clearCornerRadiusOverride() {
     }
 }
 
-void ComboBox::clearBorderWidthOverride() {
+void ComboBox::clearBorderWidthOverride(StateSet states) {
+    const StateSet normalized = ResolvedStyleV2::normalizeStates(states, kComboSupportedStates);
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
-            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::borderWidth()); }, true);
+            [normalized](WidgetStyleData& overrides) {
+                if (normalized.isEmpty())
+                    overrides.clearProperty(StylePropertyNames::borderWidth());
+                else
+                    overrides.clearStateProperty(normalized, StylePropertyNames::borderWidth());
+            },
+            true);
+    }
+}
+
+void ComboBox::clearContentPaddingOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::contentPadding()); }, true);
     }
 }
 
@@ -441,6 +892,27 @@ void ComboBox::clearAnimationDurationOverride() {
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
             [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::animationDuration()); }, true);
+    }
+}
+
+void ComboBox::clearEasingCurveOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::easingCurve()); }, true);
+    }
+}
+
+void ComboBox::clearItemIconHintOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::itemIconHint()); }, true);
+    }
+}
+
+void ComboBox::clearArrowIconHintOverride() {
+    if (d->m_themeBinding) {
+        d->m_themeBinding->editExplicitOverrides(
+            [](WidgetStyleData& overrides) { overrides.clearProperty(StylePropertyNames::arrowIconHint()); }, true);
     }
 }
 
@@ -517,11 +989,27 @@ bool ComboBox::itemIconHint() const {
 }
 
 void ComboBox::setItemIconHint(bool enabled) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::itemIconHint(), enabled);
+            },
+            false);
+    }
     if (d->m_itemIconHint == enabled)
         return;
     d->m_itemIconHint = enabled;
-    if (d->m_popup)
-        d->m_popup->setIconHint(enabled);
+    if (d->m_popup) {
+        if (ThemeBinding* popupBinding = ThemeBinding::find(d->m_popup)) {
+            popupBinding->editHostManagedProperties(
+                [enabled](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::iconHint(), enabled);
+                },
+                true);
+        } else {
+            d->m_popup->setIconHint(enabled);
+        }
+    }
     update();
 }
 
@@ -530,6 +1018,13 @@ bool ComboBox::arrowIconHint() const {
 }
 
 void ComboBox::setArrowIconHint(bool enabled) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [enabled](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::arrowIconHint(), enabled);
+            },
+            false);
+    }
     if (d->m_arrowIconHint == enabled)
         return;
     d->m_arrowIconHint = enabled;
@@ -544,90 +1039,56 @@ void ComboBox::setHasError(bool error) {
     if (d->m_hasError == error)
         return;
     d->m_hasError = error;
+    const quint64 epoch = ++d->m_errorEpoch;
+    QPointer<ComboBox> selfGuard(this);
     refreshState();
+    if (!selfGuard || d->m_errorEpoch != epoch || d->m_hasError != error)
+        return;
     emit hasErrorChanged(error);
 }
 
 QColor ComboBox::borderNormal() const {
-    return d->m_normalBorderColor;
+    return resolvedBorderColor();
 }
 
 void ComboBox::setBorderNormal(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::borderColor(), color); },
-            false);
-    }
-    d->m_normalBorderColor = color;
-    refreshState();
+    setBorderColor(StateSet(), color);
 }
 
 QColor ComboBox::borderHover() const {
-    return d->m_hoverBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Hover));
 }
 
 void ComboBox::setBorderHover(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    d->m_hoverBorderColor = color;
-    refreshState();
+    setBorderColor(StateSet(StyleState::Hover), color);
 }
 
 QColor ComboBox::borderFocus() const {
-    return d->m_focusBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Focus));
 }
 
 void ComboBox::setBorderFocus(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    d->m_focusBorderColor = color;
-    refreshState();
+    setBorderColor(StateSet(StyleState::Focus), color);
 }
 
 QColor ComboBox::borderError() const {
-    return d->m_errorBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Error));
 }
 
 void ComboBox::setBorderError(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    d->m_errorBorderColor = color;
-    refreshState();
+    setBorderColor(StateSet(StyleState::Error), color);
 }
 
 QColor ComboBox::borderDisabled() const {
-    return d->m_disabledBorderColor;
+    return resolvedBorderColor(StateSet(StyleState::Disabled));
 }
 
 void ComboBox::setBorderDisabled(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
-            },
-            false);
-    }
-    d->m_disabledBorderColor = color;
-    refreshState();
+    setBorderColor(StateSet(StyleState::Disabled), color);
 }
 
 QString ComboBox::backgroundNormal() const {
-    return d->m_backgroundFill.css(InputSurfaceFillState::State::Normal);
+    return resolvedBackgroundFill().toCssString();
 }
 
 void ComboBox::setBackgroundNormal(const QString& css) {
@@ -642,19 +1103,11 @@ void ComboBox::setBackgroundNormal(const QColor& color) {
 }
 
 void ComboBox::setBackgroundNormal(const SurfaceFill& fill) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Normal, fill))
-        refreshState();
+    setBackgroundFill(StateSet(), fill);
 }
 
 QString ComboBox::backgroundHover() const {
-    return d->m_backgroundFill.css(InputSurfaceFillState::State::Hover);
+    return resolvedBackgroundFill(StateSet(StyleState::Hover)).toCssString();
 }
 
 void ComboBox::setBackgroundHover(const QString& css) {
@@ -669,20 +1122,11 @@ void ComboBox::setBackgroundHover(const QColor& color) {
 }
 
 void ComboBox::setBackgroundHover(const SurfaceFill& fill) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Hover, fill))
-        refreshState();
+    setBackgroundFill(StateSet(StyleState::Hover), fill);
 }
 
 QString ComboBox::backgroundFocus() const {
-    return d->m_backgroundFill.css(InputSurfaceFillState::State::Focus);
+    return resolvedBackgroundFill(StateSet(StyleState::Focus)).toCssString();
 }
 
 void ComboBox::setBackgroundFocus(const QString& css) {
@@ -697,20 +1141,11 @@ void ComboBox::setBackgroundFocus(const QColor& color) {
 }
 
 void ComboBox::setBackgroundFocus(const SurfaceFill& fill) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Focus), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Focus, fill))
-        refreshState();
+    setBackgroundFill(StateSet(StyleState::Focus), fill);
 }
 
 QString ComboBox::backgroundError() const {
-    return d->m_backgroundFill.css(InputSurfaceFillState::State::Error);
+    return resolvedBackgroundFill(StateSet(StyleState::Error)).toCssString();
 }
 
 void ComboBox::setBackgroundError(const QString& css) {
@@ -725,20 +1160,11 @@ void ComboBox::setBackgroundError(const QColor& color) {
 }
 
 void ComboBox::setBackgroundError(const SurfaceFill& fill) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Error), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Error, fill))
-        refreshState();
+    setBackgroundFill(StateSet(StyleState::Error), fill);
 }
 
 QString ComboBox::backgroundDisabled() const {
-    return d->m_backgroundFill.css(InputSurfaceFillState::State::Disabled);
+    return resolvedBackgroundFill(StateSet(StyleState::Disabled)).toCssString();
 }
 
 void ComboBox::setBackgroundDisabled(const QString& css) {
@@ -753,48 +1179,23 @@ void ComboBox::setBackgroundDisabled(const QColor& color) {
 }
 
 void ComboBox::setBackgroundDisabled(const SurfaceFill& fill) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [fill](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
-                                           QVariant::fromValue(fill));
-            },
-            false);
-    }
-    if (d->m_backgroundFill.setFill(InputSurfaceFillState::State::Disabled, fill))
-        refreshState();
+    setBackgroundFill(StateSet(StyleState::Disabled), fill);
 }
 
 QColor ComboBox::textColor() const {
-    return d->m_textColor;
+    return resolvedTextColor();
 }
 
 void ComboBox::setTextColor(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::textColor(), color); },
-            false);
-    }
-    d->m_textColor = color;
-    updateEditorPalette();
-    update();
+    setTextColor(StateSet(), color);
 }
 
 QColor ComboBox::disabledTextColor() const {
-    return d->m_disabledTextColor;
+    return resolvedTextColor(StateSet(StyleState::Disabled));
 }
 
 void ComboBox::setDisabledTextColor(const QColor& color) {
-    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
-        d->m_themeBinding->editExplicitOverrides(
-            [color](WidgetStyleData& overrides) {
-                overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
-            },
-            false);
-    }
-    d->m_disabledTextColor = color;
-    updateEditorPalette();
-    update();
+    setTextColor(StateSet(StyleState::Disabled), color);
 }
 
 int ComboBox::borderWidth() const {
@@ -809,8 +1210,11 @@ void ComboBox::setBorderWidth(int width) {
                 overrides.setProperty(StylePropertyNames::borderWidth(), qreal(clamped));
             },
             false);
+        d->recomputeLocalResolvedStyle();
+        return;
     }
     d->m_borderWidth = clamped;
+    d->m_activeBorderWidth = clamped;
     updateEditorMargins();
     updateGeometry();
     update();
@@ -839,6 +1243,8 @@ void ComboBox::setCornerRadius(int radius) {
         d->m_themeBinding->editExplicitOverrides(
             [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::cornerRadius(), clamped); },
             false);
+        d->recomputeLocalResolvedStyle();
+        return;
     }
     d->m_cornerRadius = clamped;
     updateEditorMargins();
@@ -851,10 +1257,21 @@ int ComboBox::contentPadding() const {
 }
 
 void ComboBox::setContentPadding(int padding) {
-    d->m_contentPadding = qMax(0, padding);
+    const int clamped = qMax(0, padding);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [clamped](WidgetStyleData& overrides) { overrides.setProperty(StylePropertyNames::contentPadding(), clamped); },
+            false);
+        d->recomputeLocalResolvedStyle();
+        return;
+    }
+    const bool changed = d->m_contentPadding != clamped;
+    d->m_contentPadding = clamped;
     updateEditorMargins();
     updateGeometry();
     update();
+    if (changed)
+        emit contentPaddingChanged(clamped);
 }
 
 int ComboBox::animationDuration() const {
@@ -869,12 +1286,33 @@ void ComboBox::setAnimationDuration(int duration) {
                 overrides.setProperty(StylePropertyNames::animationDuration(), clamped);
             },
             false);
+        d->recomputeLocalResolvedStyle(clamped == 0);
+        return;
     }
     d->m_animationDuration = clamped;
     d->m_borderTransition.setDuration(d->m_animationDuration);
     d->m_backgroundFill.setAnimationDuration(d->m_animationDuration);
     if (d->m_animationDuration == 0)
         refreshState(true);
+}
+
+QEasingCurve::Type ComboBox::easingCurve() const {
+    return d->m_easingCurve;
+}
+
+void ComboBox::setEasingCurve(QEasingCurve::Type curve) {
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides(
+            [curve](WidgetStyleData& overrides) {
+                overrides.setProperty(StylePropertyNames::easingCurve(), static_cast<int>(curve));
+            },
+            false);
+        d->recomputeLocalResolvedStyle();
+        return;
+    }
+    d->m_easingCurve = curve;
+    d->m_borderTransition.setEasingCurve(curve);
+    d->m_backgroundFill.setEasingCurve(curve);
 }
 
 QIcon ComboBox::arrowIcon() const {
@@ -967,7 +1405,15 @@ void ComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
         popup->setListStyle(new DefaultPopupMenuListStyle(style));
         if (!selfGuard || !popup || d->m_popup != popup)
             return;
-        popup->setIconHint(d->m_itemIconHint);
+        if (d->m_itemIconHint) {
+            if (ThemeBinding* popupBinding = ThemeBinding::find(popup)) {
+                popupBinding->editHostManagedProperties(
+                    [](WidgetStyleData& props) {
+                        props.setProperty(StylePropertyNames::iconHint(), true);
+                    },
+                    true);
+            }
+        }
     }
 }
 
@@ -1033,7 +1479,7 @@ QSize ComboBox::sizeHint() const {
     }
 
     const QMargins extra = rendererInsets();
-    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int border = d->m_borderVisible ? 2 * d->m_activeBorderWidth : 0;
     const int width = contentWidth + 2 * d->m_contentPadding + arrowButtonWidth() + border
         + margins.left() + margins.right() + extra.left() + extra.right()
         + (d->m_fitPopupItems && contentWidth > 0 ? 4 : 0);
@@ -1050,7 +1496,7 @@ QSize ComboBox::minimumSizeHint() const {
     }
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const QMargins extra = rendererInsets();
-    const int border = d->m_borderVisible ? 2 * d->m_borderWidth : 0;
+    const int border = d->m_borderVisible ? 2 * d->m_activeBorderWidth : 0;
     const int width = 2 * d->m_contentPadding + arrowButtonWidth() + border
         + margins.left() + margins.right() + extra.left() + extra.right();
     const int requiredHeight = qMax(QFontMetrics(font()).height(), d->m_arrowVisible ? d->m_arrowIconSize.height() : 0)
@@ -1079,6 +1525,8 @@ bool ComboBox::eventFilter(QObject* watched, QEvent* event) {
                     hidePopup();
             });
         }
+        if (watched == lineEdit() && event->type() == QEvent::ReadOnlyChange)
+            refreshState();
         if (event->type() == QEvent::KeyPress && d->m_popup) {
             const auto* key = static_cast<QKeyEvent*>(event);
             if (d->m_preediting)
@@ -1129,12 +1577,24 @@ void ComboBox::showPopup() {
         popup->setPopupStyle(new DefaultPopupMenuStyle(Private::mergePopupStyle(*d->m_popupStyle, popup->popupStyle())));
     if (d->m_popupListStyle)
         popup->setListStyle(new DefaultPopupMenuListStyle(Private::mergePopupListStyle(*d->m_popupListStyle, popup->listStyle())));
-    popup->setIconHint(d->m_itemIconHint);
+    if (d->m_itemIconHint || d->m_resolvedStyle.hasProperty(StylePropertyNames::itemIconHint())
+        || d->m_resolvedStyle.hasProperty(StylePropertyNames::iconHint())
+        || (d->m_themeBinding && d->m_themeBinding->explicitOverrides().hasProperty(StylePropertyNames::itemIconHint()))) {
+        if (ThemeBinding* popupBinding = ThemeBinding::find(popup)) {
+            const bool hint = d->m_itemIconHint;
+            popupBinding->editHostManagedProperties(
+                [hint](WidgetStyleData& props) {
+                    props.setProperty(StylePropertyNames::iconHint(), hint);
+                },
+                false);
+        }
+    }
     if (d->m_popupScrollBarStyle)
         popup->setScrollBarStyle(*d->m_popupScrollBarStyle);
     if (!d->m_popupScrollBarStyleSheet.isNull())
         popup->setScrollBarStyleSheet(d->m_popupScrollBarStyleSheet);
-    // Synchronize popup theme against this anchor before measuring items and positioning (§5.2).
+
+    // Synchronize popup theme against this anchor before measuring items and positioning.
     const QPointer<ComboBox> selfGuard(this);
     const QPointer<ComboListPopup> popupGuard(popup);
     if (ThemeBinding::ensureCurrentOutcome(popup, this, true) == ThemeBinding::SyncOutcome::Destroyed
@@ -1208,23 +1668,23 @@ QMargins ComboBox::rendererInsets() const {
 }
 
 QColor ComboBox::targetBorderColor() const {
-    if (!isEnabled())
-        return d->m_disabledBorderColor;
-    if (d->m_hasError)
-        return d->m_errorBorderColor;
-    QWidget* focused = QApplication::focusWidget();
-    if (d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused)))
-        return d->m_focusBorderColor;
-    if (d->m_hovered)
-        return d->m_hoverBorderColor;
-    return d->m_normalBorderColor;
+    return resolvedBorderColor(currentStyleStates());
 }
 
 void ComboBox::refreshState(bool immediate) {
-    ColorTransitionUtils::setTarget(d->m_borderTransition, targetBorderColor(), immediate || !isVisible());
-    QWidget* focused = QApplication::focusWidget();
-    const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
-    d->m_backgroundFill.refresh(isEnabled(), d->m_hasError, isFocused, d->m_hovered, immediate);
+    const StateSet activeStates = currentStyleStates();
+    const bool instant = immediate || !isVisible() || d->m_animationDuration == 0;
+
+    const int nextBorderWidth = d->resolveBorderWidthForState(activeStates);
+    if (d->m_activeBorderWidth != nextBorderWidth) {
+        d->m_activeBorderWidth = nextBorderWidth;
+        updateEditorMargins();
+        updateGeometry();
+    }
+
+    ColorTransitionUtils::setTarget(d->m_borderTransition, d->resolveBorderForState(activeStates), instant);
+    d->m_backgroundFill.setTargetFill(d->resolveBackgroundForState(activeStates), instant);
+    updateEditorPalette();
 }
 
 void ComboBox::syncEditor() {
@@ -1277,21 +1737,20 @@ void ComboBox::updateCompleter() {
 void ComboBox::updateEditorPalette() {
     if (!d->m_editor)
         return;
-    QPalette colors = d->m_editor->palette();
-    const QColor transparent(0, 0, 0, 0);
-    for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
-        colors.setColor(group, QPalette::Base, transparent);
-    colors.setColor(QPalette::Active, QPalette::Text, d->m_textColor);
-    colors.setColor(QPalette::Inactive, QPalette::Text, d->m_textColor);
-    colors.setColor(QPalette::Disabled, QPalette::Text, d->m_disabledTextColor);
-    d->m_editor->setPalette(colors);
+    d->m_paletteSync.sync([this]() -> InputPaletteSync::Targets {
+        const StateSet activeStates = currentStyleStates();
+        return InputPaletteSync::Targets{
+            d->resolveTextForState(activeStates.without(StyleState::Disabled)),
+            d->resolveTextForState(activeStates | StyleState::Disabled)
+        };
+    });
 }
 
 void ComboBox::updateEditorMargins() {
     if (!d->m_editor)
         return;
 
-    const int inset = d->m_borderVisible ? d->m_borderWidth : 0;
+    const int inset = d->m_borderVisible ? d->m_activeBorderWidth : 0;
     const QMargins margins = WidgetMarginUtils::contentMargins(*this);
     const QMargins extra = rendererInsets();
     QRect editorRect = rect().adjusted(qMax(inset, margins.left()) + extra.left(),
@@ -1343,13 +1802,18 @@ void ComboBox::mousePressEvent(QMouseEvent* event) {
 }
 
 bool ComboBox::event(QEvent* event) {
-    if (event->type() == QEvent::Enter)
+    const QEvent::Type eventType = event->type();
+    if (eventType == QEvent::Enter)
         d->m_hovered = true;
-    if (event->type() == QEvent::Leave)
+    if (eventType == QEvent::Leave)
         d->m_hovered = false;
 
+    QPointer<ComboBox> selfGuard(this);
     const bool handled = QComboBox::event(event);
-    switch (event->type()) {
+    if (!selfGuard || !d)
+        return handled;
+
+    switch (eventType) {
         case QEvent::Enter:
         case QEvent::Leave:
         case QEvent::FocusIn:
@@ -1357,10 +1821,15 @@ bool ComboBox::event(QEvent* event) {
         case QEvent::EnabledChange:
             refreshState();
             break;
+        case QEvent::ParentChange:
+            ThemeManager::notifySubtreeTopologyChanged(this);
+            break;
         case QEvent::StyleChange:
         case QEvent::Polish:
             syncEditor();
             updateEditorPalette();
+            if (!selfGuard)
+                return handled;
             updateEditorMargins();
             updateGeometry();
             break;
@@ -1399,7 +1868,7 @@ void ComboBox::paintEvent(QPaintEvent*) {
 }
 
 void ComboBox::initLayoutOption(ComboBoxLayoutOption& option) const {
-    option.borderWidth = d->m_borderWidth;
+    option.borderWidth = d->m_activeBorderWidth;
     option.borderVisible = d->m_borderVisible;
     option.cornerRadius = d->m_cornerRadius;
     option.contentPadding = d->m_contentPadding;
@@ -1415,15 +1884,16 @@ void ComboBox::initLayoutOption(ComboBoxLayoutOption& option) const {
 void ComboBox::initPaintOption(ComboBoxPaintOption& option) const {
     option.rect = QRectF(rect());
     option.contentRect = WidgetMarginUtils::contentRectF(*this);
+    const StateSet activeStates = currentStyleStates();
     QWidget* focused = QApplication::focusWidget();
     const bool isFocused = d->m_popupOpen || hasFocus() || (focused && isAncestorOf(focused));
     option.state = ComboBoxStylePainter::resolveState(isEnabled(), d->m_hasError, isFocused, d->m_hovered);
     option.popupOpen = d->m_popupOpen;
     option.surface.border = animatedBorderColor();
-    option.surface.drawBorder = d->m_borderVisible;
+    option.surface.drawBorder = d->m_borderVisible && d->m_activeBorderWidth > 0;
     option.content.icon = (!isEditable() && currentIndex() >= 0) ? itemIcon(currentIndex()) : QIcon();
     option.content.text = isEditable() ? QString() : displayText();
-    option.content.textColor = isEnabled() ? d->m_textColor : d->m_disabledTextColor;
+    option.content.textColor = d->resolveTextForState(activeStates);
     option.content.itemIconHint = d->m_itemIconHint;
     option.content.arrowIcon = d->m_arrowIcon;
     option.content.arrowIconHint = d->m_arrowIconHint;

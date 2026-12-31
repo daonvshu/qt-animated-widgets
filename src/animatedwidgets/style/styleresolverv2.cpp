@@ -65,7 +65,8 @@ class ResolverV2Helpers final {
 public:
     static BuiltInPropertyKind builtInPropertyKind(const QString& name) {
         if (name == StylePropertyNames::backgroundColor()
-            || name == StylePropertyNames::surfaceColor()) {
+            || name == StylePropertyNames::surfaceColor()
+            || name == StylePropertyNames::tagBackgroundColor()) {
             return BuiltInPropertyKind::FillOrColor;
         }
         if (name == StylePropertyNames::accentColor()
@@ -99,7 +100,35 @@ public:
             || name == StylePropertyNames::dividerColor()
             || name == StylePropertyNames::checkedIconColor()
             || name == StylePropertyNames::uncheckedIconColor()
-            || name == StylePropertyNames::partiallyCheckedIconColor()) {
+            || name == StylePropertyNames::partiallyCheckedIconColor()
+            || name == StylePropertyNames::listBackgroundColor()
+            || name == StylePropertyNames::itemBackgroundColor()
+            || name == StylePropertyNames::separatorColor()
+            || name == StylePropertyNames::groupTitleColor()
+            || name == StylePropertyNames::createButtonContentColor()
+            || name == StylePropertyNames::createButtonHoverContentColor()
+            || name == StylePropertyNames::createButtonPressedContentColor()
+            || name == StylePropertyNames::createButtonHoverBackground()
+            || name == StylePropertyNames::createButtonPressedBackground()
+            || name == StylePropertyNames::tagBorderColor()
+            || name == StylePropertyNames::tagTextColor()
+            || name == StylePropertyNames::clearButtonColor()
+            || name == StylePropertyNames::clearButtonHoverColor()
+            || name == StylePropertyNames::clearButtonPressedColor()
+            || name == StylePropertyNames::clearButtonHoverBackground()
+            || name == StylePropertyNames::clearButtonPressedBackground()
+            || name == StylePropertyNames::arrowColor()
+            || name == StylePropertyNames::arrowHoverColor()
+            || name == StylePropertyNames::arrowHoverBackground()
+            || name == StylePropertyNames::adjacentMonthTextColor()
+            || name == StylePropertyNames::weekdayBackgroundColor()
+            || name == StylePropertyNames::weekdayTextColor()
+            || name == StylePropertyNames::rangeBackgroundColor()
+            || name == StylePropertyNames::todayBorderColor()
+            || name == StylePropertyNames::navigationColor()
+            || name == StylePropertyNames::navigationHoverColor()
+            || name == StylePropertyNames::actionBackgroundColor()
+            || name == StylePropertyNames::actionTextColor()) {
             return BuiltInPropertyKind::ColorOnly;
         }
         if (name == StylePropertyNames::hoverIntensity()
@@ -114,7 +143,12 @@ public:
         if (name == StylePropertyNames::cornerRadius()
             || name == StylePropertyNames::animationDuration()
             || name == StylePropertyNames::iconSpacing()
-            || name == StylePropertyNames::contentPadding()) {
+            || name == StylePropertyNames::contentPadding()
+            || name == StylePropertyNames::createButtonCornerRadius()
+            || name == StylePropertyNames::tagCornerRadius()
+            || name == StylePropertyNames::tagBorderWidth()
+            || name == StylePropertyNames::todayBorderWidth()
+            || name == StylePropertyNames::dateCornerRadius()) {
             return BuiltInPropertyKind::NonNegativeInt;
         }
         if (name == StylePropertyNames::easingCurve())
@@ -123,7 +157,13 @@ public:
             || name == StylePropertyNames::leadingIconHint()
             || name == StylePropertyNames::trailingIconHint()
             || name == StylePropertyNames::highlightEnabled()
-            || name == StylePropertyNames::highlightBold()) {
+            || name == StylePropertyNames::highlightBold()
+            || name == StylePropertyNames::itemSelectedBold()
+            || name == StylePropertyNames::itemIconHint()
+            || name == StylePropertyNames::arrowIconHint()
+            || name == StylePropertyNames::tagIconHint()
+            || name == StylePropertyNames::clearIconHint()
+            || name == StylePropertyNames::popupIconHint()) {
             return BuiltInPropertyKind::BoolOnly;
         }
         return BuiltInPropertyKind::None;
@@ -1518,6 +1558,94 @@ QMap<QString, QString> StyleResolverV2::standardSelectionPropertyFallbacks(const
         };
     }
     return {};
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardContainerBindings(const QString& containerType) {
+    if (containerType == QLatin1String("CardBox")) {
+        return {
+            {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
+             StylePropertyNames::backgroundColor(), true, false, {}, {}},
+            {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+            {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false, false, {}, {}},
+            {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}}
+        };
+    }
+    return {};
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardPopupBindings(const QString& popupType) {
+    const StateSet itemStates =
+        StateSet(StyleState::Hover) | StyleState::Selected | StyleState::Checked;
+    QVector<SemanticPropertyBinding> bindings = {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
+         StylePropertyNames::backgroundColor(), true, false, {}, itemStates},
+        {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false, false, {}, {}},
+        {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}}
+    };
+
+    if (popupType != QLatin1String("Popup")) {
+        bindings.append({StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {},
+                         StateSet(StyleState::Disabled) | StyleState::Selected | StyleState::Checked});
+        bindings.append({StylePropertyNames::textColor(), StylePropertyNames::accentColor(), {}, false, false,
+                         StateSet(StyleState::Selected), StateSet(StyleState::Disabled)});
+        bindings.append({StylePropertyNames::separatorColor(), StylePropertyNames::borderColor(), {}, false, false,
+                         {}, {}});
+        if (popupType == QLatin1String("SearchPopupMenu") || popupType == QLatin1String("TreePopupMenu")) {
+            bindings.append({StylePropertyNames::highlightColor(), StylePropertyNames::accentColor(), {}, false, false,
+                             {}, {}});
+        }
+    }
+    return bindings;
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardComboBoxBindings(const QString& comboBoxType) {
+    QVector<SemanticPropertyBinding> bindings = standardInputBindings(comboBoxType);
+    if (comboBoxType == QLatin1String("SearchComboBox")
+        || comboBoxType == QLatin1String("CreatableComboBox")
+        || comboBoxType == QLatin1String("TreeComboBox")) {
+        bindings.append({StylePropertyNames::highlightColor(), StylePropertyNames::accentColor(), {}, false, false,
+                         {}, {}});
+    }
+    if (comboBoxType == QLatin1String("CreatableComboBox")) {
+        bindings.append({StylePropertyNames::createButtonContentColor(), StylePropertyNames::accentColor(), {}, false,
+                         false, {}, {}});
+    }
+    if (comboBoxType == QLatin1String("MultiSelectComboBox")) {
+        bindings.append({StylePropertyNames::dividerColor(), StylePropertyNames::borderColor(), {}, false, false,
+                         {}, {}});
+        bindings.append({StylePropertyNames::tagBorderColor(), StylePropertyNames::borderColor(), {}, false, false,
+                         {}, {}});
+        bindings.append({StylePropertyNames::tagTextColor(), StylePropertyNames::textColor(), {}, false, false,
+                         {}, {}});
+        bindings.append({StylePropertyNames::clearButtonHoverColor(), StylePropertyNames::accentColor(), {}, false,
+                         false, {}, {}});
+        bindings.append({StylePropertyNames::arrowHoverColor(), StylePropertyNames::accentColor(), {}, false, false,
+                         {}, {}});
+    } else if (comboBoxType == QLatin1String("CompositeComboBox")) {
+        bindings.append({StylePropertyNames::dividerColor(), StylePropertyNames::borderColor(), {}, false, false,
+                         {}, {}});
+    }
+    return bindings;
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardCalendarBindings(const QString&) {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::surfaceColor(),
+         StylePropertyNames::backgroundColor(), true, false, {},
+         StateSet(StyleState::Hover) | StyleState::Selected},
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::accentColor(), {}, true, false,
+         StateSet(StyleState::Selected), StateSet(StyleState::Disabled)},
+        {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::separatorColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {},
+         StateSet(StyleState::Selected) | StyleState::Disabled},
+        {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}},
+        {StylePropertyNames::todayBorderColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::navigationColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::navigationHoverColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::actionBackgroundColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}}
+    };
 }
 
 QVector<StyleValidationError> StyleResolverV2::validateSnapshot(

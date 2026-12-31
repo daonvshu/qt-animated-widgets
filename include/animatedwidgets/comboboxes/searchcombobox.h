@@ -36,6 +36,11 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 protected:
+    explicit SearchComboBox(InitMode initMode, QWidget* parent = nullptr);
+    QStringList themeTypeChain() const override;
+    void captureComboThemeDefaults(WidgetStyleData& defaults) const override;
+    void applyComboThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                              bool& geometryChanged, bool& visualChanged) override;
     bool event(QEvent* event) override;
     void configurePopup(ComboListPopup* popup) override;
     void popupClosed() override;

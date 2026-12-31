@@ -121,6 +121,11 @@ public:
     // Built-in semantic global bindings and property fallbacks for standard selection controls.
     static QVector<SemanticPropertyBinding> standardSelectionBindings(const QString& selectionType = {});
     static QMap<QString, QString> standardSelectionPropertyFallbacks(const QString& selectionType = {});
+    // Built-in semantic global bindings for shadow/card containers, popups, comboboxes, and calendars.
+    static QVector<SemanticPropertyBinding> standardContainerBindings(const QString& containerType = {});
+    static QVector<SemanticPropertyBinding> standardPopupBindings(const QString& popupType = {});
+    static QVector<SemanticPropertyBinding> standardComboBoxBindings(const QString& comboBoxType = {});
+    static QVector<SemanticPropertyBinding> standardCalendarBindings(const QString& calendarType = {});
 };
 
 } // namespace animatedwidgets

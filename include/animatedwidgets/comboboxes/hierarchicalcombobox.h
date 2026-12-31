@@ -37,6 +37,7 @@ signals:
     void modelIndexActivated(const QModelIndex& index);
 
 protected:
+    explicit HierarchicalComboBox(InitMode initMode, QWidget* parent = nullptr);
     QString displayText() const override;
     QModelIndex popupRootModelIndex() const override;
     void choosePopupIndex(const QModelIndex& index) override;

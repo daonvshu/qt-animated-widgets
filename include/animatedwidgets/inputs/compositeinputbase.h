@@ -12,6 +12,7 @@
 #include <QSharedPointer>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <QWidget>
 
 #include <functional>
@@ -23,7 +24,10 @@ namespace animatedwidgets {
 class SurfaceEffects;
 class ThemeBinding;
 class ThemeContext;
+class WidgetStyleData;
 struct ResolvedStyleV2;
+struct SemanticPropertyBinding;
+struct StyleDiffV2;
 
 class CompositeInputBase : public QWidget {
     Q_OBJECT
@@ -185,6 +189,13 @@ protected:
 
     void initializeThemeBinding(const QStringList& typeChain);
     void configureManagedEditor(QWidget* editor, ManagedEditorHooks hooks);
+    ThemeBinding* mutableThemeBinding() const;
+    bool isApplyingTheme() const;
+    void recomputeCompositeResolvedStyle(bool immediate = false);
+    virtual QVector<SemanticPropertyBinding> compositeSemanticBindings(const QString& widgetType) const;
+    virtual void captureCompositeThemeDefaults(WidgetStyleData& defaults) const;
+    virtual void applyCompositeThemeStyle(const ResolvedStyleV2& target, const StyleDiffV2& diff,
+                                          bool& geometryChanged, bool& visualChanged);
     void setEditorWidget(QWidget* editor);
     void setSlotMargins(const QMargins& top, const QMargins& bottom);
     void setHorizontalFrameInset(int extra);

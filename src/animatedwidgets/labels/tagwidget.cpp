@@ -33,6 +33,7 @@ struct TagStyleFieldTracker {
     LayeredOverrideSlot<QColor> disabledContent;
     LayeredOverrideSlot<int> borderWidth;
     LayeredOverrideSlot<int> cornerRadius;
+    LayeredOverrideSlot<bool> iconHint;
 
     void clearAll() {
         background.clear();
@@ -41,6 +42,7 @@ struct TagStyleFieldTracker {
         disabledContent.clear();
         borderWidth.clear();
         cornerRadius.clear();
+        iconHint.clear();
     }
 };
 
@@ -113,6 +115,7 @@ struct TagWidget::Private : public IThemeStyleAdapter {
         }
         defaults.style.setProperty(StylePropertyNames::borderWidth(), qreal(m_style.borderWidth));
         defaults.style.setProperty(StylePropertyNames::cornerRadius(), m_style.cornerRadius);
+        defaults.style.setProperty(StylePropertyNames::iconHint(), m_style.iconHint);
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
         return defaults;
     }
@@ -209,6 +212,10 @@ struct TagWidget::Private : public IThemeStyleAdapter {
                 }
             }
             if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Geometry)) {
+                if (m_style.iconHint != target.iconHint(false)) {
+                    m_style.iconHint = target.iconHint(false);
+                    changes.visualChanged = true;
+                }
                 const int bw = qMax(0, qRound(applyCtx.target.borderWidth({}, qreal(m_style.borderWidth))));
                 if (m_style.borderWidth != bw) {
                     m_style.borderWidth = bw;
@@ -470,6 +477,12 @@ bool TagWidget::iconHint() const {
 }
 
 void TagWidget::setIconHint(bool enabled) {
+    d->m_fieldTracker.iconHint.setDirect(enabled);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([enabled](WidgetStyleData& overrides) {
+            overrides.setProperty(StylePropertyNames::iconHint(), enabled);
+        }, false);
+    }
     if (d->m_style.iconHint == enabled)
         return;
     d->m_style.iconHint = enabled;
@@ -503,6 +516,9 @@ void TagWidget::setTagStyle(const TagStyle& style) {
     ft.disabledContent.setFromStyle(style.disabledContent, style.disabledContent != defaults.disabledContent);
     ft.borderWidth.setFromStyle(clampedBorderWidth, clampedBorderWidth != defaults.borderWidth);
     ft.cornerRadius.setFromStyle(clampedCornerRadius, clampedCornerRadius != defaults.cornerRadius);
+    ft.iconHint.setFromStyle(style.iconHint, style.iconHint != defaults.iconHint);
+    if (const auto eff = ft.iconHint.effective())
+        d->m_style.iconHint = *eff;
 
     // Apply any surviving direct locks immediately for non-themed widgets.
     if (const auto eff = ft.background.effective())
@@ -520,6 +536,10 @@ void TagWidget::setTagStyle(const TagStyle& style) {
 
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
+            if (const auto eff = ft.iconHint.effective())
+                overrides.setProperty(StylePropertyNames::iconHint(), *eff);
+            else
+                overrides.clearProperty(StylePropertyNames::iconHint());
             if (const auto eff = ft.background.effective())
                 overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(*eff));
             else

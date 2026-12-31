@@ -75,6 +75,8 @@ void CalendarDateItemDelegate::paint(QPainter* painter, const QStyleOptionViewIt
     if (!isCurrentMonth) {
         textColor = m_calendarStyle.adjacentMonthContent;
     } else if (option.state.testFlag(QStyle::State_Enabled)) {
+        if (option.state.testFlag(QStyle::State_MouseOver) && m_calendarStyle.hoverContent.isValid())
+            textColor = m_calendarStyle.hoverContent;
         if (sectionData->rangeModeEnabled) {
             if (sectionData->isSelectFrom(dateForItem) || sectionData->isSelectTo(dateForItem)) {
                 textColor = m_calendarStyle.dateSelectedContent;
@@ -124,7 +126,7 @@ void CalendarDateItemDelegate::drawSelectedBox(QPainter* painter, const QRectF& 
 }
 
 /** @brief Sets the appearance used for subsequent painting. */
-void CalendarDateItemDelegate::setCalendarStyle(const CalendarStyle& style) {
+void CalendarDateItemDelegate::setCalendarStyle(const CalendarAppearance& style) {
     m_calendarStyle = style;
 }
 

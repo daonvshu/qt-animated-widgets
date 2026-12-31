@@ -4,11 +4,11 @@ class QWidget;
 
 namespace animatedwidgets {
 
-class CalendarStyle;
+class CalendarAppearance;
 
 class CalendarStyleUtils {
 public:
-    static void applyChildren(QWidget* widget, const CalendarStyle& style);
+    static void applyChildren(QWidget* widget, const CalendarAppearance& style, QWidget* hostAnchor = nullptr);
 };
 
 } // namespace animatedwidgets
