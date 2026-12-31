@@ -1,6 +1,6 @@
 # 主题系统对外 API 调整设计
 
-状态为设计草案。主题从命名空白配置开始。基础公共属性直接通过 `Theme` 的 setter 设置，控件样式和特效通过 `add()` 添加。控件自动继承主题属性并推导交互状态色。下文代码展示拟议接口，具体签名尚未定稿。
+主题从具名空白配置开始。基础公共属性通过 `Theme` 的 setter 设置，控件样式和特效通过 `add()` 添加。控件自动继承主题属性并推导交互状态色。独立预设由 `ThemePresets::light()` 和 `ThemePresets::dark()` 提供。
 
 本轮允许破坏性调整主题 API、类结构和文件格式。库内控件、示例、插件、编辑器和测试直接采用新接口。旧 API 适配层、弃用过渡期和旧文件转换器均排除在实施范围外。Qt 5 与 Qt 6 均使用同一套新接口。
 
@@ -163,7 +163,7 @@ theme.add(button);
 
 第一版特效采用静态样式。主题与控件样式通过 `add()` 配置特效，状态配置对象仅提供状态选择和属性设置。悬停、按下、选中等变化期间，特效实例、启用配置和样式参数保持稳定，样式系统无需在两套特效配置之间执行动画过渡。特效自身的动画和输入响应仍由特效管理。
 
-## 拟议的公共接口
+## 公共接口
 
 ### 属性命名与组合
 
@@ -448,7 +448,7 @@ BadgeButton 继承圆角 12，角标颜色和半径仅作用于该派生类型�
 
 ### 独立 QWidget 与第三方控件
 
-在控件初始化完成后调用拟议的 `ThemeBinding::attach()`，通过显式列表接入现有 Qt 属性。构造函数末尾可传入 `this`，外部接入时直接传入控件指针。
+在控件初始化完成后调用 `ThemeBinding::attach()`，通过显式列表接入现有 Qt 属性。构造函数末尾可传入 `this`，外部接入时直接传入控件指针。
 
 ```cpp
 auto* card = new ThirdPartyCard(parent);
@@ -496,7 +496,7 @@ theme.add(BadgeButtonStyle()
 
 ### 自定义渲染器
 
-拟议的 `registerRenderer<T>()` 根据渲染器接口选择现有控件族工厂，在当前上下文关联类型与稳定标识。样式可以按类型或注册标识引用渲染器。
+`registerRenderer<T>()` 根据渲染器接口选择现有控件族工厂，在当前上下文关联类型与稳定标识。样式可以按类型或注册标识引用渲染器。
 
 ```cpp
 context.rendererRegistry().registerRenderer<MyButtonRenderer>("custom-button");
@@ -671,26 +671,26 @@ Reason: Invalid color value
 Value: #123XYZ
 ```
 
-## 类职责与待定事项
+## 类职责与接口约定
 
 - `Theme` 表达可编辑的稀疏配置，发布入口负责校验并生成不可变快照。复制、派生及 JSON 往返均需区分缺省和显式默认值。
-- `StyleResolver` 负责分层匹配与状态推导。状态集合、候选来源和最终绘制值分开表示。`ThemeBinding` 负责同步和差异应用。
+- `StyleResolverV2` 负责分层匹配与状态推导。状态集合、候选来源和最终绘制值分开表示。`ThemeBinding` 负责同步和差异应用。
 - `ThemeManager` 统一按名称管理注册表和发布事务，`ThemeScope::create()` 统一创建和复用作用域。`ThemeCodec` 只读写新格式。
 
-| 议题 | 负责阶段 | 定稿行为与待决产品歧义 |
+| 议题 | 负责阶段 | V2 行为 |
 | --- | --- | --- |
 | 文件读写 | S10 | `Theme::save()` 返回 `bool` 并支持 `ThemeLoadError*` 诊断，经 `QSaveFile` 原子落盘；新增 `ThemeLoadMode { Lenient, Strict }`（默认 `Lenient`）；`loadThemes()` / `saveThemes()` 按文件名稳定排序并返回 `ThemeBatchReport`（含 `ok`、`succeededNames`、`skipped`、`errors`、`exportedFiles`），单文件失败不污染既有注册项；导出文件名按主题名清理非法字符，同批冲突附加稳定短哈希后缀 |
-| 自定义属性 | S09（编辑器元数据 S11） | 普通 Qt 属性在未提供显式 setter 钩子时仅按值差异或显式 `ThemeBinding` 覆盖接口锁定；属性校验使用 `QMetaProperty` 类型/枚举/标志检查加可选约束表，编辑器分组元数据留在 `StyleEditorApi`；复杂类型通过 `ThemeContext::registerPropertyCodec<T>()` 注册纯数据编解码器。**待决产品歧义**：是否要求普通第三方 `Q_PROPERTY` 的同值重复赋值自动锁定（C++ 侧无拦截钩子时需明确显式调用契约） |
+| 自定义属性 | S09（编辑器元数据 S11） | 普通 Qt 属性在未提供显式 setter 钩子时仅按值差异或显式 `ThemeBinding` 覆盖接口锁定；属性校验使用 `QMetaProperty` 类型/枚举/标志检查加可选约束表，编辑器分组元数据留在 `StyleEditorApi`；复杂类型通过 `ThemeContext::registerPropertyCodec<T>()` 注册纯数据编解码器。同值锁定使用 `ThemeBinding::setPropertyOverride()`，单项解除使用 `clearPropertyOverride()`。 |
 | 扩展类型标识 | S09（编解码 S10） | 同名异型或同型异名注册返回 `false` 并输出诊断（需先 `unregister*` 才允许替换；同名同型覆盖工厂）；`Lenient` 模式下未知特效或渲染器原样保留于不可变快照，绑定时跳过挂载并记非致命诊断，其余合法配置继续生效；`Strict` 模式加载即报错并返回完整 JSON 路径 |
-| 状态色推导 | S02（控件接入 S06–S08） | `intensity ∈ [-1, 1]`：`0` 保持原填充；正值向黑混合 `rgb * (1 - k)`；负值向白混合 `rgb + (255 - rgb) * (-k)`（纯黑可稳定提亮，完全透明保持透明）；图片填充按 `k` 叠加半透明黑/白遮罩；`disabledOpacity ∈ [0, 1]` 仅对 `SurfaceFill::opacity()` 缩放**一次**（不重复缩放色标 Alpha），独立 `QColor` 仅缩放自身 Alpha 一次，确保最终有效透明度等于原始有效透明度乘以一次倍率（例：整体 `0.8`、色标 `0.5`、倍率 `0.45` 得有效 Alpha `0.18`）；未设系数时沿用控件 Auto 行为。**待决产品歧义**：强调背景上的文字对比度默认由显式/继承 `textColor` 决定，不自动反色，后续如需要再以独立开关扩展 |
-| 状态冲突 | S02 | 等状态数冲突优先级固定为 `disabled > pressed > focus > error > readonly > checked > selected > hover`；交互背景继续执行专用 4 步顺序（含当前交互态的显式组合 → 持续态推导 → 单一交互态 → 基础色推导）；`error` 与 `readonly` 均属持续态，允许与 `focus`/`hover` 组合。**待决产品歧义**：输入框同时处于 `error` 与 `focus` 且未设 `error:focus` 时，若业务希望 `error` 边框优先于 `focus` 边框，可在 S02 确认是否在输入框映射层单独处理或提升 `error` 优先级 |
+| 状态色推导 | S02（控件接入 S06–S08） | `intensity ∈ [-1, 1]`：`0` 保持原填充；正值向黑混合 `rgb * (1 - k)`；负值向白混合 `rgb + (255 - rgb) * (-k)`（纯黑可稳定提亮，完全透明保持透明）；图片填充按 `k` 叠加半透明黑/白遮罩；`disabledOpacity ∈ [0, 1]` 仅对 `SurfaceFill::opacity()` 缩放**一次**（不重复缩放色标 Alpha），独立 `QColor` 仅缩放自身 Alpha 一次，确保最终有效透明度等于原始有效透明度乘以一次倍率（例：整体 `0.8`、色标 `0.5`、倍率 `0.45` 得有效 Alpha `0.18`）；未设系数时沿用控件 Auto 行为。强调背景上的文字按 `textColor` 声明与继承结果显示。 |
+| 状态冲突 | S02 | 等状态数冲突优先级固定为 `disabled > pressed > focus > error > readonly > checked > selected > hover`；交互背景继续执行专用 4 步顺序（含当前交互态的显式组合 → 持续态推导 → 单一交互态 → 基础色推导）；`error` 与 `readonly` 均属持续态，允许与 `focus`/`hover` 组合。输入框同层的焦点边框优先于错误边框，可通过 `focus:error` 单独声明组合值。 |
 | 控件入口 | S01（基础/按钮样式）、S07–S08（其余样式与控件） | 样式对象通过构造函数可选参数传角色，例如 `FilledButtonStyle("danger")`、`WidgetStyle<BadgeButton>("danger")`；控件实例继续统一保留 `Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)`（兼容 C++、QSS 与 Qt Designer） |
-| 明暗提示 | S01（API）、S08（预设）、S10（JSON） | `Theme` 提供可选 `ColorScheme { Unspecified, Light, Dark }`（默认 `Unspecified`，预设分别标为 `Light` / `Dark`），替代旧 `bool isDark()`。**待决产品歧义**：JSON V2 根节点是否输出可选字段 `"colorScheme": "light" \| "dark"`（默认 `Unspecified` 时省略） |
+| 明暗提示 | S01（API）、S08（预设）、S10（JSON） | `Theme` 提供可选 `ColorScheme { Unspecified, Light, Dark }`（默认 `Unspecified`，预设分别标为 `Light` / `Dark`），替代旧 `bool isDark()`。JSON 根节点使用 `colorScheme` 保存 `light` 或 `dark`，`Unspecified` 时省略该字段。 |
 | 样式诊断 | S02（纯数据追踪）、S11（编辑器） | 与可编辑 `Theme` API 解耦；`StyleResolver` 提供可选 `StyleResolveTrace` 输出，`ThemeBinding::inspectStyle()` 返回只读逐属性诊断（生效值、来源层、命中规则、推导来源、是否实例覆盖）供样式编辑器与调试使用 |
 
 ## 变更设计与分阶段实施计划
 
-当前阶段为 S12（待开始）。各阶段以本节的范围、本文对应设计条款和下方行为验收场景为准。问题编号沿用[样式系统审查记录](style_system_review.md)。
+当前阶段为 S12（自动验收已完成，人工场景单列）。各阶段以本节的范围、本文对应设计条款和下方行为验收场景为准。问题编号沿用[样式系统审查记录](style_system_review.md)。
 
 ### 推进与复审
 
@@ -708,7 +708,7 @@ Value: #123XYZ
 | S09 | 自定义控件、特效和渲染器 | 已通过 | D-011 |
 | S10 | JSON V2、文件与批量读写 | 已通过 | D-009、D-011、D-013 |
 | S11 | 编辑器、插件与示例 | 已通过 | S00 调用方清单 |
-| S12 | 全链路复审与收尾 | 待开始 | D-001 至 D-013 |
+| S12 | 全链路复审与收尾 | 已通过 | [D-001 至 D-013 与 32 项行为验收](style_system_review.md#s12-全链路验收) |
 
 #### S07 子阶段推进表
 

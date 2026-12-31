@@ -1,6 +1,62 @@
 # 样式系统易用性审查
 
-源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
+样式系统 V2 的 S00 至 S12 已完成静态与自动化验收。原始审查基线 `bf543af`，设计修订基线 `3a1921e0`。阶段结论、设计问题与[行为验收场景](theme_public_api_design.md#行为验收场景)的对应关系见下表，手动验收项单列。
+
+## S12 全链路验收
+
+**通过，手动场景待验收。** 收尾基线 `973bc82`。D-001 至 D-013 均已映射到实现与验证证据，S07 合并交付以来的 D-083 至 D-105 已核销。
+
+- **D-103 · 安装与清理。** 移除 WidgetTheme、ColorPalette 及构建引用，保留默认活动色。核对两套构建生成的 AnimatedWidgetsConfig.cmake 与 AnimatedWidgetsTargets.cmake。Core、Style、Widgets 短名指向原导入目标，Core 和 StyleEditorApi 向消费方传播 C++17。核对 202 个公开头文件及项目内引用，旧主题类型与旧头文件引用扫描通过。
+- **D-104 · 上下文与缓存。** ThemeBinding::syncNow 在属性初始化、预检和应用边界复核管理器存活、绑定上下文及注册目录版本。WidgetPropertyBinding 按调用使用编解码目录，状态刷新前检查绑定是否过期。解析计划保留候选快照，按状态缓存，跨作用域及上下文变化触发重新解析。
+- **D-105 · 回调重入。** 属性初始化与同步期间重复 attach 或写入显式扩展值会返回诊断，避免替换遍历中的属性表。检查直接信号后的对象存活、发布队列、作用域取消与首次同步中途切换到空主题的恢复路径。
+
+Qt 5.15.2、Qt 6.8.3 MSVC Debug 均通过 tstbuttonstatecolors（含默认活动色断言）。本轮两套配置均编译通过 tstthememanager、tstbuttontheme、tststage5theme、StyleEditor、Designer 插件与 Gallery。主题管理、解析、编解码及编辑器的其他非 GUI 结果沿用前序有效记录。GUI 测试仅编译。
+
+### 待手动验收
+
+1. 在真实窗口中检查显示前提交、嵌套作用域、跨窗口重挂、二级菜单及日历锚点。验证控件重置后立即恢复角色或继承值。
+2. 切换明暗主题、焦点、禁用与选择状态，观察动画反向、玻璃采样、阴影边距、原生样式表、RTL 和高 DPI 表现。
+3. 在派生按钮与第三方控件上检查属性撤销、回调中切换或销毁上下文、插件卸载和重新注册。
+4. 在 Designer 和 StyleEditor 中编辑角色、切换项目、重开草稿，对照隔离预览、来源诊断、导出 JSON 和生成的 C++。在独立消费工程内验证安装包及本地 demo。
+
+### 行为验收映射
+
+顺序对应[行为验收场景](theme_public_api_design.md#行为验收场景)。自动验证复用各阶段最后一次有效的非 GUI 结果。涉及窗口显示、真实输入或绘制的项目保留手动验收标记。
+
+| 场景 | 实现入口与验证证据 | 结论 |
+| --- | --- | --- |
+| 1 · 同层与跨层悬停、系数清除（D-007、D-013） | StyleResolverV2 分层查找，v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence、sparseExplicitZeroTransparentAndInheritRestore | 自动通过 |
+| 2 · 首次显示前同步与重入延迟（D-008） | ThemeScope::apply、ThemeManager::commitScope、ThemeBinding::syncNow；sameSnapshotConvergenceHiddenDeferralAndPreMeasure 已编译 | 静态通过，待手动验收 |
+| 3 · 同序特效跨层及 JSON 顺序（D-009） | resourceFileAndMemoryPreserveEffectOrder 检查 spotlight 在 sheen 前且属性被具体规则覆盖 | 自动通过，绘制待手动验收 |
+| 4 · 上下文标识与重入预览（D-011、D-012） | customStyleCatalogAndRegistration、reentrantThemeUpdatedSameNamePreviewIsolation | 自动通过 |
+| 5 · 禁用透明度（D-018） | v2BidirectionalColorAndFillDerivation 检查纯色及渐变 0.8 × 0.5 × 0.45 = 0.18 | 自动通过 |
+| 6 · 文件、资源、内存、无效色和空主题 | resourceFileAndMemoryPreserveEffectOrder、validationErrorsLocateExactFields、roundTripBuiltInThemes | 自动通过 |
+| 7 · 批量导出及另存名称 | batchImportExportAndDeferredValidation 校验同名预览独立、冲突文件名和重新加载 | 自动通过 |
+| 8 · 加载后绑定自定义控件 | deferredExtensionsAndStrictMode、WidgetPropertyBinding::prepare 和 apply | 数据通过，实例待手动验收 |
+| 9 · 严格模式、字段路径 | ThemeJson::decodeWidgets、decodeLayer；validationErrorsLocateExactFields、deferredExtensionsAndStrictMode | 自动通过 |
+| 10 · 稳定标识、零值与未知扩展 | WidgetStyleMetadata::name、ThemeCodecContext::widget、sparseExplicitZeroTransparentAndInheritRestore、deferredExtensionsAndStrictMode | 自动及静态通过 |
+| 11 · 派生按钮继承及恢复 | WidgetPropertyBinding::initialize 捕获初值，apply 撤销字段，customStyleCatalogAndRegistration 核对元属性 | 数据通过，实例待手动验收 |
+| 12 · 第三方白名单与类型 | ThemeBinding::attach、WidgetPropertyBinding::describe、validateRule，customStyleCatalogAndRegistration | 数据通过，实例待手动验收 |
+| 13 · 泛型与强类型扩展 | CustomWidgetStyle、CustomEffectStyle、registerRenderer，customStyleCatalogAndRegistration | 自动通过 |
+| 14 · 同名替换与失败保护（D-001） | executeAddTheme、registryOrderCaseSensitivityUnicodeAndCopyIsolation、validationFailuresAndInvalidThemeRejection | 自动通过 |
+| 15 · 独立预览与注册更新（D-012） | applicationSourceAndSameNamePreviewIsolation、reentrantThemeUpdatedSameNamePreviewIsolation | 自动通过 |
+| 16 · 移除、清空、重置 | removeClearAndResetSemantics | 自动通过 |
+| 17 · 上下文隔离 | dualThemeContextStrictIsolation | 自动通过 |
+| 18 · 同根作用域复用（D-005） | ThemeScope::create 两个重载，单参数路径复用原有模式与上下文 | 静态通过，待手动验收 |
+| 19 · 合并刷新与提前提交（D-008） | scheduleBatchedFlush 检查批次标识，apply 先执行 cancelPendingFlush | 静态通过，待手动验收 |
+| 20 · 作用域移除和销毁 | find、remove、detachFromRoot、根节点销毁连接与队列标识 | 静态通过，待手动验收 |
+| 21 · 嵌套继承和独立主题 | captureScopeSnapshot、v2NestedReplaceInheritScopesAndInstanceOverrideRestore | 数据通过，面板联动待手动验收 |
+| 22 · 双向系数与零强度（D-004） | v2BidirectionalColorAndFillDerivation、v2CoefficientChangeDiffTraceAndValidation | 自动通过 |
+| 23 · 组合顺序、持续态和禁用冲突（D-006、D-007） | stateSetOrderIndependenceAndProxyLifetimeContracts、v2CombinedStatesConflictResolutionAndBackgroundRule | 自动通过 |
+| 24 · 特效状态切换 | PipelineEffectSync 与 SurfacePipeline，themeEffectLifecycleAndAnimationContinuity 已编译 | 静态通过，动画待手动验收 |
+| 25 · 空白主题恢复 | v2DefaultsIsolationAndClosedLoop、各控件族默认值捕获与状态解析 | 数据通过，外观待手动验收 |
+| 26 · 玻璃禁用与恢复（D-010） | v2EffectsWholeReplacementDisableInheritStableOrderAndGlass、宿主能力检查 | 数据通过，玻璃采样待手动验收 |
+| 27 · 特效整体替换（D-010） | sparseWholeReplacementButtonStylesEffectsAndRendererRef、v2EffectsWholeReplacementDisableInheritStableOrderAndGlass | 自动通过 |
+| 28 · 单独设置主色（D-002、D-004） | standardButtonBindings、v2Stage6ButtonFamilyMatrixDangerTraceAndCombinedStates、v2Stage8ControlStylesAndPresets | 自动通过 |
+| 29 · 稀疏主题切换 | v2DefaultsIsolationAndClosedLoop、v2CoefficientChangeDiffTraceAndValidation | 自动通过 |
+| 30 · 族角色优先（D-002） | v2LayeredPriorityRoleFirstTypeChainAndOrderIndependence | 自动通过 |
+| 31 · 实例覆盖即时恢复（D-003） | editExplicitOverrides、resetExplicitOverrides、sameValueLockingAndImmediateUnlock 已编译 | 静态通过，控件待手动验收 |
+| 32 · 本地编辑和发布失败隔离（D-001） | sparseThemeCopyDerivationAndSnapshotIsolation、validationFailuresAndInvalidThemeRejection | 自动通过 |
 
 ## S11 复审
 

@@ -1,6 +1,8 @@
 #include "animatedwidgets/theme/internal/widgetpropertybinding.h"
 
 #include "animatedwidgets/theme/customstyles.h"
+#include "animatedwidgets/theme/themecontext.h"
+#include "animatedwidgets/theme/thememanager.h"
 
 #include <QAbstractButton>
 #include <QMetaEnum>
@@ -170,23 +172,23 @@ bool WidgetPropertyBinding::initialize(QWidget* widget, const ThemeCodecContext&
             return false;
     }
     m_properties = std::move(properties);
-    m_catalog = catalog;
     m_schema = std::move(schema);
     return true;
 }
 
-bool WidgetPropertyBinding::prepare(QWidget* widget, const StyleResolveInputV2& input, QString* field, QString* error) {
+bool WidgetPropertyBinding::prepare(QWidget* widget, const StyleResolveInputV2& input, ThemeCodecContext catalog,
+                                     QString* field, QString* error) {
     QPointer<QWidget> guard(widget);
     const auto validate = [&](const ThemeSnapshotPtr& snapshot) {
         if (!snapshot)
             return true;
         for (const auto& type : m_customTypes) {
             const auto* base = snapshot->findWidgetStyle(StyleTargetKey::make(type));
-            if (base && !validateRule(m_catalog, m_schema, *base, field, error))
+            if (base && !validateRule(catalog, m_schema, *base, field, error))
                 return false;
             if (!input.role.isEmpty()) {
                 const auto* role = snapshot->findWidgetStyle(StyleTargetKey::make(type, input.role));
-                if (role && !validateRule(m_catalog, m_schema, *role, field, error))
+                if (role && !validateRule(catalog, m_schema, *role, field, error))
                     return false;
             }
         }
@@ -221,7 +223,16 @@ bool WidgetPropertyBinding::prepare(QWidget* widget, const StyleResolveInputV2& 
     return true;
 }
 
-AdapterApplyResult WidgetPropertyBinding::apply(QWidget* widget, const ResolvedStyleV2& target, QString* error) {
+AdapterApplyResult WidgetPropertyBinding::apply(ThemeBinding* binding, const ResolvedStyleV2& target, QString* error) {
+    if (m_properties.isEmpty())
+        return AdapterApplyResult::Unchanged;
+    auto* widget = binding->widget();
+    QPointer<ThemeBinding> owner(binding);
+    QPointer<ThemeManager> manager(&binding->context()->themeManager());
+    const auto revision = manager->context().codecContext().revision();
+    const auto current = [&] {
+        return manager && binding->context() == &manager->context() && manager->context().codecContext().revision() == revision;
+    };
     StateSet states;
     if (!widget->isEnabled())
         states |= StyleState::Disabled;
@@ -238,19 +249,28 @@ AdapterApplyResult WidgetPropertyBinding::apply(QWidget* widget, const ResolvedS
     QPointer<QWidget> guard(widget);
     bool changed = false;
     for (auto it = m_properties.begin(); it != m_properties.end(); ++it) {
+        if (!current())
+            break;
         Property& property = it.value();
         if (property.locked)
             continue;
         const StateSet query = m_schema.stateProperties.contains(it.key()) ? states : StateSet();
         const QVariant value = target.property(it.key(), query);
         QVariant next = property.initial;
-        if (value.isValid() && !m_catalog.normalizeProperty(m_schema.extensions.value(it.key()), value, &next, error))
-            return AdapterApplyResult::PrecheckFailed;
-        if (!guard)
-            return AdapterApplyResult::Destroyed;
+        if (value.isValid()) {
+            const auto descriptor = m_schema.extensions.value(it.key());
+            if (!manager->context().codecContext().normalizeProperty(descriptor, value, &next, error))
+                return AdapterApplyResult::PrecheckFailed;
+            if (!owner || !guard)
+                return AdapterApplyResult::Destroyed;
+            if (!current())
+                break;
+        }
         const QVariant before = property.meta.read(widget);
-        if (!guard)
+        if (!owner || !guard)
             return AdapterApplyResult::Destroyed;
+        if (!current())
+            break;
         if (!property.restoring && before != property.last) {
             property.locked = true;
             continue;
@@ -261,14 +281,14 @@ AdapterApplyResult WidgetPropertyBinding::apply(QWidget* widget, const ResolvedS
             continue;
         }
         const bool ok = property.meta.write(widget, next);
-        if (!guard)
+        if (!owner || !guard)
             return AdapterApplyResult::Destroyed;
         if (!ok) {
             *error = QStringLiteral("Writing property '%1' failed").arg(it.key());
             return AdapterApplyResult::ApplyFailed;
         }
         const QVariant written = property.meta.read(widget);
-        if (!guard)
+        if (!owner || !guard)
             return AdapterApplyResult::Destroyed;
         property.last = written;
         changed = true;

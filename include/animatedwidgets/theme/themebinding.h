@@ -260,6 +260,7 @@ private:
     const QMetaObject* m_observedMeta = nullptr;
     const ThemeContext* m_propertyContext = nullptr;
     quint64 m_catalogRevision = 0;
+    bool m_initializingProperties = false;
     bool m_stateSignalsConnected = false;
     bool m_propertyStatePending = false;
     QString m_role;

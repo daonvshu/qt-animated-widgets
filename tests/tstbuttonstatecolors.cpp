@@ -21,6 +21,7 @@ private slots:
 };
 
 void ButtonStateColorsTest::defaultFallbacks() {
+    QCOMPARE(ButtonStateColorUtils::defaultActiveFill(), QColor(QStringLiteral("#3478f6")));
     const QColor normal("#808080");
     const ButtonStateColors colors{normal, {}, {}, {}, {}};
 

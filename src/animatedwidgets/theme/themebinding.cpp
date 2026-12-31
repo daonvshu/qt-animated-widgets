@@ -320,6 +320,11 @@ ThemeBinding* ThemeBinding::attach(QWidget* widget, const QString& id, const QSt
         return nullptr;
     }
     QPointer<ThemeBinding> binding = find(widget);
+    if (binding && (binding->m_initializingProperties || binding->m_inSync || binding->m_applying)) {
+        if (error)
+            *error = QStringLiteral("Cannot attach properties during theme initialization or synchronization");
+        return nullptr;
+    }
     const bool created = !binding;
     if (created) {
         WidgetThemeSpec spec;
@@ -353,7 +358,7 @@ ThemeBinding* ThemeBinding::attach(QWidget* widget, const QString& id, const QSt
         binding->setExplicitContext(context);
     if (!binding)
         return nullptr;
-    if (!binding->refreshPropertyBinding(target, error)) {
+    if (!binding->refreshPropertyBinding(binding->context(), error)) {
         if (created && binding)
             delete binding.data();
         return nullptr;
@@ -368,7 +373,8 @@ ThemeBinding* ThemeBinding::attach(QWidget* widget, const QString& id, const QSt
 bool ThemeBinding::refreshPropertyBinding(ThemeContext* context, QString* error) {
     const auto* meta = m_widget->metaObject();
     const auto& catalog = context->codecContext();
-    if (m_observedMeta == meta && m_propertyContext == context && m_catalogRevision == catalog.revision())
+    const auto revision = catalog.revision();
+    if (m_observedMeta == meta && m_propertyContext == context && m_catalogRevision == revision)
         return true;
 
     const QString className = QString::fromUtf8(meta->className());
@@ -379,10 +385,19 @@ bool ThemeBinding::refreshPropertyBinding(ThemeContext* context, QString* error)
         if (!m_propertyBinding)
             m_propertyBinding = QSharedPointer<WidgetPropertyBinding>::create();
         QPointer<ThemeBinding> guard(this);
+        QPointer<ThemeManager> manager(&context->themeManager());
         const auto properties = m_propertyBinding;
+        SafeFlagGuard initializingGuard(this, m_initializingProperties);
         properties->explicitId = m_explicitStyleId;
         if (!properties->initialize(m_widget, catalog, m_explicitProperties, m_nativeTypes, error) || !guard)
             return false;
+        // Property getters and restoration setters can change or destroy the active context.
+        if (!manager || manager != m_boundManager || revision != manager->context().codecContext().revision()) {
+            m_observedMeta = nullptr;
+            if (error)
+                *error = QStringLiteral("Theme context changed during property initialization");
+            return false;
+        }
         m_spec.typeChain = properties->types;
         m_forceFullSyncNextPass = true;
         if (properties->stateful() && !m_stateSignalsConnected) {
@@ -396,22 +411,37 @@ bool ThemeBinding::refreshPropertyBinding(ThemeContext* context, QString* error)
     }
     m_observedMeta = meta;
     m_propertyContext = context;
-    m_catalogRevision = catalog.revision();
+    m_catalogRevision = revision;
     return true;
 }
 
 void ThemeBinding::refreshPropertyStates() {
-    if (m_applying || !m_widget || !m_propertyBinding || !m_propertyBinding->stateful() || !m_hasAppliedStyle)
+    if (m_initializingProperties || m_applying || m_inSync || !m_widget || !m_propertyBinding || !m_propertyBinding->stateful() || !m_hasAppliedStyle)
         return;
+    if (isDirty()) {
+        m_forceFullSyncNextPass = true;
+        syncNow(true);
+        return;
+    }
+    QPointer<ThemeBinding> guard(this);
     const auto properties = m_propertyBinding;
-    const ResolvedStyleV2 style = m_lastAppliedStyle;
-    SafeFlagGuard applyGuard(this, m_applying);
-    QString error;
-    properties->apply(m_widget, style, &error);
+    {
+        SafeFlagGuard syncGuard(this, m_inSync);
+        SafeFlagGuard applyGuard(this, m_applying);
+        QString error;
+        properties->apply(this, m_lastAppliedStyle, &error);
+    }
+    if (guard && (m_resyncRequested || isDirty()))
+        syncNow(true);
 }
 
 bool ThemeBinding::setPropertyOverride(const QString& name, const QVariant& value, QString* error) {
-    if (m_applying || !m_widget || !refreshPropertyBinding(context(), error) || !m_propertyBinding
+    if (m_initializingProperties || m_inSync || m_applying) {
+        if (error)
+            *error = QStringLiteral("Cannot override properties during theme initialization or synchronization");
+        return false;
+    }
+    if (!m_widget || !refreshPropertyBinding(context(), error) || !m_propertyBinding
         || !m_propertyBinding->validateValue(name, value, error))
         return false;
     m_propertyBinding->release(name);
@@ -925,6 +955,10 @@ void ThemeBinding::handleContextDestroyed(ThemeContext* dyingContext) {
         m_explicitManager.clear();
     if (m_boundManager && &m_boundManager->context() == dyingContext)
         m_boundManager.clear();
+    if (m_propertyContext == dyingContext)
+        m_propertyContext = nullptr;
+    if (m_appliedContext == dyingContext)
+        m_appliedContext = nullptr;
 
     markLocalDirty();
     if (!QCoreApplication::closingDown() && m_widget)
@@ -985,7 +1019,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
     if (!m_widget || !m_adapter)
         return SyncOutcome::Destroyed;
 
-    if (m_inSync) {
+    if (m_inSync || m_initializingProperties) {
         m_resyncRequested = true;
         return SyncOutcome::Deferred;
     }
@@ -1004,10 +1038,19 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const ScopeSnapshot snapshot = captureScopeSnapshot();
         rebindManager(snapshot.context);
 
+        const QPointer<ThemeManager> contextGuard = m_boundManager;
+        const auto catalogRevision = snapshot.context->codecContext().revision();
+        const auto contextChanged = [&] {
+            return !contextGuard || contextGuard != m_boundManager
+                || contextGuard->context().codecContext().revision() != catalogRevision;
+        };
         QString propertyError;
-        if (!refreshPropertyBinding(snapshot.context, &propertyError)) {
-            if (!selfGuard || !widgetGuard)
-                return SyncOutcome::Destroyed;
+        const bool initialized = refreshPropertyBinding(snapshot.context, &propertyError);
+        if (!selfGuard || !widgetGuard)
+            return SyncOutcome::Destroyed;
+        if (contextChanged())
+            continue;
+        if (!initialized) {
             m_failedForCurrentTarget = true;
             if (diagnosticOut) {
                 diagnosticOut->widget = m_widget;
@@ -1050,11 +1093,14 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
 
         const auto input = resolveInput(capturedGlobalSnapshot, snapshot.layers, snapshot.context);
-        QPointer<ThemeManager> contextGuard = snapshot.context ? &snapshot.context->themeManager() : nullptr;
         QString propertyField;
-        if (extension && !extension->prepare(m_widget, input, &propertyField, &propertyError)) {
-            if (!selfGuard || !widgetGuard)
-                return SyncOutcome::Destroyed;
+        const bool prepared = !extension || extension->prepare(m_widget, input, snapshot.context->codecContext(),
+                                                               &propertyField, &propertyError);
+        if (!selfGuard || !widgetGuard)
+            return SyncOutcome::Destroyed;
+        if (contextChanged())
+            continue;
+        if (!prepared) {
             m_failedForCurrentTarget = true;
             if (diagnosticOut) {
                 diagnosticOut->widget = m_widget;
@@ -1064,10 +1110,6 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             }
             return SyncOutcome::Failed;
         }
-        if (!selfGuard || !widgetGuard)
-            return SyncOutcome::Destroyed;
-        if (snapshot.context && !contextGuard)
-            continue;
         StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
         if (!selfGuard || !widgetGuard)
             return SyncOutcome::Destroyed;
@@ -1138,9 +1180,9 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             {
                 SafeFlagGuard applyGuard(this, m_applying);
                 applyResult = m_adapter->applyResolvedStyle(resolved.style, diff, applyOptions, &applyError);
-                if (extension && selfGuard && widgetGuard
+                if (extension && selfGuard && widgetGuard && !contextChanged()
                     && (applyResult == AdapterApplyResult::Applied || applyResult == AdapterApplyResult::Unchanged)) {
-                    const auto result = extension->apply(m_widget, resolved.style, &applyError);
+                    const auto result = extension->apply(this, resolved.style, &applyError);
                     if (result != AdapterApplyResult::Unchanged)
                         applyResult = result;
                 }
@@ -1151,6 +1193,11 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
 
             if (applyResult == AdapterApplyResult::PrecheckFailed
                 || applyResult == AdapterApplyResult::ApplyFailed) {
+                if (contextChanged()) {
+                    m_forceFullSyncNextPass = true;
+                    m_explicitRestoreRequested = true;
+                    continue;
+                }
                 m_failedForCurrentTarget = true;
                 if (diagnosticOut) {
                     diagnosticOut->widget = m_widget;
@@ -1176,7 +1223,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const ScopeSnapshot postApplySnapshot = captureScopeSnapshot();
         const quint64 postGlobalRev =
             postApplySnapshot.context ? postApplySnapshot.context->themeManager().revision() : 0;
-        if (m_resyncRequested || m_mutationCounter != preMutation
+        if (m_resyncRequested || m_mutationCounter != preMutation || contextChanged()
             || postApplySnapshot.context != snapshot.context
             || postApplySnapshot.scopeHash != snapshot.scopeHash
             || (snapshot.dependsOnGlobalTheme && postGlobalRev != currentGlobalRev)) {

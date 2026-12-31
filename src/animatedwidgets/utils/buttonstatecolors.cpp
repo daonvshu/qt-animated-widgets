@@ -1,7 +1,5 @@
 #include "animatedwidgets/utils/buttonstatecolors.h"
 
-#include "animatedwidgets/style/colorpalette.h"
-
 namespace animatedwidgets {
 
 QColor ButtonStateColorUtils::darker(const QColor& color, int darkerStep, int multiplier) {
@@ -72,7 +70,7 @@ QColor ButtonStateColorUtils::resolveHoverOnly(const ButtonStateColors& colors, 
 }
 
 QColor ButtonStateColorUtils::defaultActiveFill() {
-    static const QColor color = ColorPalette().accent;
+    static const QColor color(0x3478f6);
     return color;
 }
 

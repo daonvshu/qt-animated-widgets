@@ -36,6 +36,7 @@ set(animatedwidgets_core_sources
 
 add_library(AnimatedWidgetsCore ${animatedwidgets_core_sources})
 add_library(AnimatedWidgets::Core ALIAS AnimatedWidgetsCore)
+target_compile_features(AnimatedWidgetsCore PUBLIC cxx_std_17)
 target_include_directories(AnimatedWidgetsCore PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -52,8 +53,6 @@ set(animatedwidgets_style_sources
     include/animatedwidgets/style/scrollbarstyles.h
     include/animatedwidgets/style/sliderstyles.h
     include/animatedwidgets/style/switchstyles.h
-    include/animatedwidgets/style/colorpalette.h
-    src/animatedwidgets/style/colorpalette.cpp
     include/animatedwidgets/style/comboboxstyles.h
     src/animatedwidgets/style/comboboxstyles.cpp
     include/animatedwidgets/style/containerstyles.h
@@ -105,8 +104,6 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/themecodeccontext.cpp
     include/animatedwidgets/style/widgetstyledata.h
     src/animatedwidgets/style/widgetstyledata.cpp
-    include/animatedwidgets/style/widgettheme.h
-    src/animatedwidgets/style/widgettheme.cpp
 
     src/animatedwidgets/style/internal/aurorafillrenderer.cpp
     src/animatedwidgets/style/internal/aurorafillrenderer.h
@@ -134,6 +131,7 @@ target_link_libraries(AnimatedWidgetsStyle PUBLIC AnimatedWidgetsCore Qt${QT_VER
 
 add_library(AnimatedWidgetsStyleEditorApi INTERFACE)
 add_library(AnimatedWidgets::StyleEditorApi ALIAS AnimatedWidgetsStyleEditorApi)
+target_compile_features(AnimatedWidgetsStyleEditorApi INTERFACE cxx_std_17)
 set_target_properties(AnimatedWidgetsStyleEditorApi PROPERTIES EXPORT_NAME StyleEditorApi)
 target_include_directories(AnimatedWidgetsStyleEditorApi INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -17,8 +17,9 @@ public:
 
     bool initialize(QWidget* widget, const ThemeCodecContext& catalog, const QStringList& explicitNames,
                     const QStringList& nativeTypes, QString* error);
-    bool prepare(QWidget* widget, const StyleResolveInputV2& input, QString* field, QString* error);
-    AdapterApplyResult apply(QWidget* widget, const ResolvedStyleV2& target, QString* error);
+    bool prepare(QWidget* widget, const StyleResolveInputV2& input, ThemeCodecContext catalog,
+                 QString* field, QString* error);
+    AdapterApplyResult apply(ThemeBinding* binding, const ResolvedStyleV2& target, QString* error);
     bool validateValue(const QString& name, const QVariant& value, QString* error) const;
     bool stateful() const;
     bool hasOverrides() const;
@@ -42,7 +43,6 @@ private:
         bool locked = false;
         bool restoring = false;
     };
-    ThemeCodecContext m_catalog;
     WidgetStyleSchema m_schema;
     QMap<QString, Property> m_properties;
     QStringList m_customTypes;

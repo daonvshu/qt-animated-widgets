@@ -5,3 +5,10 @@ if(@ANIMATEDWIDGETS_HAS_SMOOTHSCROLLBAR@)
     find_dependency(SmoothScrollbar CONFIG)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/AnimatedWidgetsTargets.cmake")
+
+# Keep installed target names available alongside the build-tree aliases.
+foreach(_aw_component IN ITEMS Core Style Widgets)
+    if(NOT TARGET AnimatedWidgets::${_aw_component})
+        add_library(AnimatedWidgets::${_aw_component} ALIAS AnimatedWidgets::AnimatedWidgets${_aw_component})
+    endif()
+endforeach()
