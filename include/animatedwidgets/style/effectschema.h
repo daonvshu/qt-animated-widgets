@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonValue>
 #include <QPointF>
 #include <QString>
 #include <QStringList>
@@ -58,8 +59,9 @@ struct StyleValidationError {
     QString selector;
     QString field;
     QString effectId;
-    QString tokenKey;
+    QString path;
     QString message;
+    QJsonValue value = QJsonValue::Undefined;
 
     bool isValid() const {
         return !message.isEmpty();
@@ -67,7 +69,7 @@ struct StyleValidationError {
 
     bool operator==(const StyleValidationError& other) const {
         return themeId == other.themeId && selector == other.selector && field == other.field
-            && effectId == other.effectId && tokenKey == other.tokenKey && message == other.message;
+            && effectId == other.effectId && path == other.path && message == other.message && value == other.value;
     }
 
     bool operator!=(const StyleValidationError& other) const {

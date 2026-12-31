@@ -35,18 +35,6 @@ constexpr StateSet kInteractiveMask =
 constexpr StateSet kPersistentMask =
     StateSet(StyleState::Checked) | StyleState::Selected | StyleState::Error | StyleState::ReadOnly;
 
-enum class BuiltInPropertyKind {
-    None,
-    FillOrColor,
-    ColorOnly,
-    SignedIntensity,
-    UnitOpacity,
-    NonNegativeReal,
-    NonNegativeInt,
-    EasingCurve,
-    BoolOnly
-};
-
 struct LayerLookupResult {
     bool found = false;
     QVariant value;
@@ -1714,6 +1702,10 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardLabelBindings() {
     return {
         {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}}
     };
+}
+
+BuiltInPropertyKind StyleResolverV2::propertyKind(const QString& name) {
+    return ResolverV2Helpers::builtInPropertyKind(name);
 }
 
 QVector<StyleValidationError> StyleResolverV2::validateSnapshot(

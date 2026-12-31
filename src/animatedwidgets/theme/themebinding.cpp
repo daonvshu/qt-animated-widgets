@@ -1,6 +1,5 @@
 #include "animatedwidgets/theme/themebinding.h"
 
-#include "animatedwidgets/style/internal/legacythemeprojection.h"
 #include "animatedwidgets/theme/customstyles.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/internal/widgetpropertybinding.h"
@@ -43,6 +42,27 @@ private:
     QPointer<ThemeBinding> m_binding;
     bool& m_flag;
     bool m_previous = false;
+};
+
+class DeferredExtensions final {
+public:
+    static QStringList filter(ResolvedStyleV2& style, const ThemeCodecContext& catalog) {
+        QStringList unavailable;
+        const auto renderer = style.renderer;
+        if (renderer && renderer->isDeferred() && catalog.rendererFamily(renderer->rendererId()).isEmpty()) {
+            unavailable.append(renderer->rendererId());
+            style.renderer.reset();
+        }
+        for (const auto& effect : style.effects) {
+            if (!effect.deferred || !effect.isEnabled() || catalog.effectSchemas().contains(effect.effectId))
+                continue;
+            const int index = style.indexOfResolvedEffect(effect.effectId);
+            if (index >= 0)
+                style.resolvedEffects.removeAt(index);
+            unavailable.append(effect.effectId);
+        }
+        return unavailable;
+    }
 };
 
 class ScopeHashUtils final {
@@ -560,15 +580,8 @@ ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
     input.derivableProperties = m_spec.derivableProperties;
     input.stateProperties = m_spec.stateProperties;
     input.supportedStates = m_spec.supportedStates;
-    input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(m_appliedGlobalSnapshot);
-    input.scopes.reserve(m_appliedScopeLayers.size());
-    for (const ScopeLayerV2& layer : m_appliedScopeLayers) {
-        ScopeLayerV2 projectedLayer;
-        projectedLayer.mode = layer.mode;
-        projectedLayer.replaceTheme = LegacyThemeProjection::projectToV2Snapshot(layer.replaceTheme);
-        projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
-        input.scopes.append(std::move(projectedLayer));
-    }
+    input.globalTheme = m_appliedGlobalSnapshot;
+    input.scopes = m_appliedScopeLayers;
     input.instanceOverrides = effectiveInstanceOverrides();
     input.autoDerivation = m_spec.autoDerivation;
     ThemeContext* ctx = context();
@@ -582,6 +595,8 @@ ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
         resolved.style.glass = m_explicitGlassOverrides.applyTo(resolved.style.glass);
     if (!m_explicitShadowOverrides.isEmpty())
         resolved.style.shadow = m_explicitShadowOverrides.applyTo(resolved.style.shadow);
+    if (ctx)
+        DeferredExtensions::filter(resolved.style, ctx->codecContext());
     return resolved.style;
 }
 
@@ -1030,15 +1045,8 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         input.derivableProperties = m_spec.derivableProperties;
         input.stateProperties = m_spec.stateProperties;
         input.supportedStates = m_spec.supportedStates;
-        input.globalTheme = LegacyThemeProjection::projectToV2Snapshot(capturedGlobalSnapshot);
-        input.scopes.reserve(snapshot.layers.size());
-        for (const ScopeLayerV2& layer : snapshot.layers) {
-            ScopeLayerV2 projectedLayer;
-            projectedLayer.mode = layer.mode;
-            projectedLayer.replaceTheme = LegacyThemeProjection::projectToV2Snapshot(layer.replaceTheme);
-            projectedLayer.patch = LegacyThemeProjection::projectToV2Snapshot(layer.patch);
-            input.scopes.append(std::move(projectedLayer));
-        }
+        input.globalTheme = capturedGlobalSnapshot;
+        input.scopes = snapshot.layers;
         input.instanceOverrides = effectiveInstanceOverrides();
         input.autoDerivation = m_spec.autoDerivation;
         input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
@@ -1046,6 +1054,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         input.defaultShadow = m_defaults.shadow;
         input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
 
+        QPointer<ThemeManager> contextGuard = snapshot.context ? &snapshot.context->themeManager() : nullptr;
         QString propertyField;
         if (extension && !extension->prepare(m_widget, input, &propertyField, &propertyError)) {
             if (!selfGuard || !widgetGuard)
@@ -1059,6 +1068,10 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
             }
             return SyncOutcome::Failed;
         }
+        if (!selfGuard || !widgetGuard)
+            return SyncOutcome::Destroyed;
+        if (snapshot.context && !contextGuard)
+            continue;
         StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
         if (!selfGuard || !widgetGuard)
             return SyncOutcome::Destroyed;
@@ -1094,6 +1107,14 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         if (!m_explicitShadowOverrides.isEmpty())
             resolved.style.shadow = m_explicitShadowOverrides.applyTo(resolved.style.shadow);
 
+        const auto unavailable = DeferredExtensions::filter(resolved.style, snapshot.context
+            ? snapshot.context->codecContext() : ThemeCodecContext::builtIn());
+        if (diagnosticOut && !unavailable.isEmpty()) {
+            diagnosticOut->widget = m_widget;
+            diagnosticOut->selector = selectorString();
+            diagnosticOut->field = QStringLiteral("extensions");
+            diagnosticOut->reason = QStringLiteral("Unregistered extensions skipped: %1").arg(unavailable.join(QStringLiteral(", ")));
+        }
         const StyleDiffV2 diff = StyleDiffV2::compute(m_lastAppliedStyle, resolved.style);
         const bool forceFullSync =
             !m_hasAppliedStyle || m_explicitModifiedSinceSync || m_explicitRestoreRequested || m_forceFullSyncNextPass;

@@ -19,6 +19,16 @@ RendererRef RendererRef::byId(const QString& rendererId, const QVariantMap& prop
     return ref;
 }
 
+RendererRef RendererRef::deferredById(const QString& rendererId, const QVariantMap& properties) {
+    RendererRef result = byId(rendererId, properties);
+    result.m_deferred = !result.isNone();
+    return result;
+}
+
+bool RendererRef::isDeferred() const {
+    return m_deferred;
+}
+
 RendererRef RendererRef::runtimeHandle(quintptr identity) {
     RendererRef ref;
     if (identity == 0)
@@ -84,7 +94,7 @@ RendererRef RendererRef::detachedCopy() const {
 }
 
 bool RendererRef::operator==(const RendererRef& other) const {
-    if (m_kind != other.m_kind)
+    if (m_kind != other.m_kind || m_deferred != other.m_deferred)
         return false;
 
     switch (m_kind) {

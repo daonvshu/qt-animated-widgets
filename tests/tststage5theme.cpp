@@ -12,7 +12,7 @@
 #include "animatedwidgets/sliders/slider2.h"
 #include "animatedwidgets/sliders/sliderrenderer.h"
 #include "animatedwidgets/style/theme.h"
-#include "testlegacythemehelper.h"
+#include "themefixtures.h"
 #include "animatedwidgets/style/themecodec.h"
 #include "animatedwidgets/switches/switch.h"
 #include "animatedwidgets/switches/switchrenderer.h"
@@ -129,12 +129,12 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
         QStringLiteral("tag.custom"), [customRenderer](const QVariantMap&) { return customRenderer; }));
 
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
-            r.glass().enabled = true;
-            r.glass().blurRadius = 10.0;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("tag.custom")));
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(420).styleData()));
+    const Theme dark = ThemeFixture::dark()
+        .edit(QStringLiteral("Tag"), [](WidgetStyleData& r) {
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(10.0).styleData());
+            r.setRenderer(RendererRef::byId(QStringLiteral("tag.custom")));
+            r.setEffect(SheenStyle().setDuration(420).styleData());
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark.isValid());
@@ -146,9 +146,9 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
     tag.setText(QStringLiteral("Alpha"));
     showOffscreen(&tag);
 
-    const QColor lightBg = legacyTokens(light).surfaceHover;
+    const QColor lightBg = light.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor();
     QCOMPARE(tag.backgroundColor(), lightBg);
-    QCOMPARE(tag.content(), legacyTokens(light).textPrimary);
+    QCOMPARE(tag.content(), light.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
 
     // Same-value locking on borderWidth
     const int lockedBorderWidth = tag.borderWidth();
@@ -163,7 +163,7 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
     ctx.themeManager().setTheme(dark);
     QCOMPARE(tag.backgroundColor(), QColor(QStringLiteral("#fef08a")));
     QCOMPARE(tag.borderWidth(), lockedBorderWidth);
-    QCOMPARE(tag.content(), legacyTokens(dark).textPrimary);
+    QCOMPARE(tag.content(), dark.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
     QVERIFY(tag.effects()->isGlassEnabled());
     QCOMPARE(tag.effects()->glassStyle().blurRadius, 10.0);
     QCOMPARE(tag.tagRenderer(), customRenderer);
@@ -171,15 +171,15 @@ void Stage5ThemeTest::tagWidgetThemeLockStyleObjectGlassRendererEffects() {
 
     // Replacing TagAppearance with defaults revokes background override back to theme while keeping direct borderWidth lock
     tag.setTagStyle(TagAppearance{});
-    QCOMPARE(tag.backgroundColor(), legacyTokens(dark).surfaceHover);
+    QCOMPARE(tag.backgroundColor(), dark.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor());
     QCOMPARE(tag.borderWidth(), lockedBorderWidth);
 
     // Single-field glass lock must not lock other glass fields
     tag.effects()->setGlass([](GlassStyle& g) { g.blurRadius = 14.0; });
-    const Theme dark2 = LegacyThemeDraft::from(dark, QStringLiteral("dark2"))
-        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
-            r.glass().blurRadius = 8.0;
-            r.glass().edgeHighlight = true;
+    const Theme dark2 = ThemeFixture::from(dark, QStringLiteral("dark2"))
+        .edit(QStringLiteral("Tag"), [](WidgetStyleData& r) {
+            r.setEffect(GlassStyle().setBlurRadius(8.0)
+                .setEdgeHighlight(true).styleData());
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark2.isValid());
@@ -198,13 +198,13 @@ void Stage5ThemeTest::switchThemeLockGlassRendererEffects() {
         QStringLiteral("switch.custom"), [customRenderer](const QVariantMap&) { return customRenderer; }));
 
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .rule(QStringLiteral("switch"), [](StyleRulePatch& r) {
-            r.surface().animationDuration = 180;
-            r.glass().enabled = true;
-            r.glass().blurRadius = 9.0;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("switch.custom")));
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData()));
+    const Theme dark = ThemeFixture::dark()
+        .edit(QStringLiteral("Switch"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::animationDuration(), 180);
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(9.0).styleData());
+            r.setRenderer(RendererRef::byId(QStringLiteral("switch.custom")));
+            r.setEffect(SheenStyle().setDuration(500).styleData());
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark.isValid());
@@ -215,15 +215,15 @@ void Stage5ThemeTest::switchThemeLockGlassRendererEffects() {
     sw.setThemeContext(&ctx);
     showOffscreen(&sw);
 
-    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(legacyTokens(light).accent));
-    QCOMPARE(sw.uncheckedTrackFill(), SurfaceFill::solid(legacyTokens(light).border));
+    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(sw.uncheckedTrackFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
 
     // Same-value lock on checkedTrackColor
-    sw.setCheckedTrackColor(legacyTokens(light).accent);
+    sw.setCheckedTrackColor(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>());
 
     ctx.themeManager().setTheme(dark);
-    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(legacyTokens(light).accent));
-    QCOMPARE(sw.uncheckedTrackFill(), SurfaceFill::solid(legacyTokens(dark).border));
+    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(sw.uncheckedTrackFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
     QCOMPARE(sw.animationDuration(), 180);
     QVERIFY(sw.effects()->isGlassEnabled());
     QCOMPARE(sw.effects()->glassStyle().blurRadius, 9.0);
@@ -231,7 +231,7 @@ void Stage5ThemeTest::switchThemeLockGlassRendererEffects() {
     QVERIFY(sw.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
     sw.resetThemeOverrides();
-    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(legacyTokens(dark).accent));
+    QCOMPARE(sw.checkedTrackFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
 }
 
 void Stage5ThemeTest::progressBar2ThemeLockStyleObjectGlassRendererEffects() {
@@ -241,13 +241,13 @@ void Stage5ThemeTest::progressBar2ThemeLockStyleObjectGlassRendererEffects() {
         QStringLiteral("progress.custom"), [customRenderer](const QVariantMap&) { return customRenderer; }));
 
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) {
-            r.surface().cornerRadius = 4;
-            r.glass().enabled = true;
-            r.glass().blurRadius = 7.0;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("progress.custom")));
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(350).styleData()));
+    const Theme dark = ThemeFixture::dark()
+        .edit(QStringLiteral("ProgressBar"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), 4);
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(7.0).styleData());
+            r.setRenderer(RendererRef::byId(QStringLiteral("progress.custom")));
+            r.setEffect(SheenStyle().setDuration(350).styleData());
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark.isValid());
@@ -259,20 +259,20 @@ void Stage5ThemeTest::progressBar2ThemeLockStyleObjectGlassRendererEffects() {
     bar.setValue(50);
     showOffscreen(&bar);
 
-    QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).surfaceHover));
-    QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(legacyTokens(light).accent));
-    QCOMPARE(bar.textNormal(), legacyTokens(light).textPrimary);
+    QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
+    QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(bar.textNormal(), light.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
 
     // Direct lock on textNormal + style-object lock on fillNormal
-    bar.setTextNormal(legacyTokens(light).textPrimary);
+    bar.setTextNormal(light.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
     ProgressBarAppearance customStyle;
     customStyle.fill.setNormalFillValue(SurfaceFill::solid(QColor(QStringLiteral("#ec4899"))));
     bar.setProgressBarStyle(customStyle);
 
     ctx.themeManager().setTheme(dark);
-    QCOMPARE(bar.textNormal(), legacyTokens(light).textPrimary);
+    QCOMPARE(bar.textNormal(), light.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
     QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(QColor(QStringLiteral("#ec4899"))));
-    QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfaceHover));
+    QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
     QCOMPARE(bar.trackCornerRadius(), 4);
     QVERIFY(bar.effects()->isGlassEnabled());
     QCOMPARE(bar.effects()->glassStyle().blurRadius, 7.0);
@@ -281,11 +281,11 @@ void Stage5ThemeTest::progressBar2ThemeLockStyleObjectGlassRendererEffects() {
 
     // Replacing style object with defaults revokes fillNormal back to theme while keeping direct textNormal lock
     bar.setProgressBarStyle(ProgressBarAppearance{});
-    QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(legacyTokens(dark).accent));
-    QCOMPARE(bar.textNormal(), legacyTokens(light).textPrimary);
+    QCOMPARE(bar.fillNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(bar.textNormal(), light.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
 
     bar.resetThemeOverrides();
-    QCOMPARE(bar.textNormal(), legacyTokens(dark).textPrimary);
+    QCOMPARE(bar.textNormal(), dark.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
 }
 
 void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
@@ -295,18 +295,18 @@ void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
         QStringLiteral("slider.custom"), [customRenderer](const QVariantMap&) { return customRenderer; }));
 
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .rule(QStringLiteral("slider"), [](StyleRulePatch& r) {
-            r.glass().enabled = true;
-            r.glass().blurRadius = 8.0;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("slider.custom")));
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(400).styleData()));
+    const Theme dark = ThemeFixture::dark()
+        .edit(QStringLiteral("Slider"), [](WidgetStyleData& r) {
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(8.0).styleData());
+            r.setRenderer(RendererRef::byId(QStringLiteral("slider.custom")));
+            r.setEffect(SheenStyle().setDuration(400).styleData());
         })
-        .rule(QStringLiteral("slider:single"), [](StyleRulePatch& r) {
-            r.setExtraValue(QStringLiteral("trackNormal"), QColor(QStringLiteral("#10b981")));
+        .edit(QStringLiteral("Slider2"), [](WidgetStyleData& r) {
+            r.setProperty(QStringLiteral("trackColor"), QColor(QStringLiteral("#10b981")));
         })
-        .rule(QStringLiteral("slider:range"), [](StyleRulePatch& r) {
-            r.setExtraValue(QStringLiteral("trackNormal"), QColor(QStringLiteral("#f59e0b")));
+        .edit(QStringLiteral("RangeSlider"), [](WidgetStyleData& r) {
+            r.setProperty(QStringLiteral("trackColor"), QColor(QStringLiteral("#f59e0b")));
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark.isValid());
@@ -320,12 +320,12 @@ void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
     showOffscreen(&single);
     showOffscreen(&range);
 
-    QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).accent));
-    QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).accent));
-    QVERIFY(single.railHoverFill().isEmpty());
+    QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+    QCOMPARE(single.railHoverFill(), single.railNormalFill());
 
     // Lock railNormal directly on single, style-object override handleBorderNormal on range
-    single.setRailNormal(legacyTokens(light).surfacePressed);
+    single.setRailNormal(light.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>());
     SliderAppearance rangeCustom;
     rangeCustom.handle.borderNormal = QColor(QStringLiteral("#a855f7"));
     range.setSliderStyle(rangeCustom);
@@ -334,8 +334,8 @@ void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
 
     QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(QColor(QStringLiteral("#10b981"))));
     QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(QColor(QStringLiteral("#f59e0b"))));
-    QCOMPARE(single.railNormalFill(), SurfaceFill::solid(legacyTokens(light).surfacePressed));
-    QCOMPARE(range.railNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfacePressed));
+    QCOMPARE(single.railNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
+    QCOMPARE(range.railNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
     QCOMPARE(range.handleBorderNormal(), QColor(QStringLiteral("#a855f7")));
     QVERIFY(single.effects()->isGlassEnabled());
     QVERIFY(range.effects()->isGlassEnabled());
@@ -346,10 +346,10 @@ void Stage5ThemeTest::slidersThemeVariantsStyleObjectGlassRendererEffects() {
 
     // Revoke range's style-object override
     range.setSliderStyle(SliderAppearance{});
-    QCOMPARE(range.handleBorderNormal(), legacyTokens(dark).accent);
+    QCOMPARE(range.handleBorderNormal(), dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>());
 
     single.resetThemeOverrides();
-    QCOMPARE(single.railNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfacePressed));
+    QCOMPARE(single.railNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
 }
 
 void Stage5ThemeTest::scrollBarAndOverlayScrollBarThemeAndRenderer() {
@@ -359,11 +359,11 @@ void Stage5ThemeTest::scrollBarAndOverlayScrollBarThemeAndRenderer() {
         QStringLiteral("scrollbar.custom"), [customRenderer](const QVariantMap&) { return customRenderer; }));
 
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) {
-            r.surface().cornerRadius = 5;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("scrollbar.custom")));
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(300).styleData()));
+    const Theme dark = ThemeFixture::dark()
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), 5);
+            r.setRenderer(RendererRef::byId(QStringLiteral("scrollbar.custom")));
+            r.setEffect(SheenStyle().setDuration(300).styleData());
         })
         .build(&ctx.effectSchemas());
     QVERIFY(dark.isValid());
@@ -374,9 +374,9 @@ void Stage5ThemeTest::scrollBarAndOverlayScrollBarThemeAndRenderer() {
     bar.setThemeContext(&ctx);
     showOffscreen(&bar);
 
-    QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(100, 116, 139, 96)));
-    QVERIFY(bar.handleHoverFill().isEmpty());
-    QVERIFY(bar.handlePressedFill().isEmpty());
+    QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0xcbd5e1)));
+    QCOMPARE(bar.handleHoverFill(), bar.handleNormalFill());
+    QCOMPARE(bar.handlePressedFill(), SurfaceFill::solid(QColor(0x2563eb)));
 
     QScrollArea area;
     auto* content = new QWidget(&area);
@@ -389,16 +389,16 @@ void Stage5ThemeTest::scrollBarAndOverlayScrollBarThemeAndRenderer() {
     showOffscreen(&area);
 
     QVERIFY(overlay->verticalScrollBar());
-    QCOMPARE(overlay->verticalScrollBar()->handleNormalFill(), SurfaceFill::solid(QColor(100, 116, 139, 96)));
+    QCOMPARE(overlay->verticalScrollBar()->handleNormalFill(), SurfaceFill::solid(QColor(0xcbd5e1)));
 
     ctx.themeManager().setTheme(dark);
 
-    QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
+    QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0x475569)));
     QCOMPARE(bar.cornerRadius(), 5);
     QCOMPARE(bar.scrollBarRenderer(), customRenderer);
     QVERIFY(bar.effects()->effect(SheenEffect::staticEffectId()) != nullptr);
 
-    QCOMPARE(overlay->verticalScrollBar()->handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
+    QCOMPARE(overlay->verticalScrollBar()->handleNormalFill(), SurfaceFill::solid(QColor(0x475569)));
     QCOMPARE(overlay->verticalScrollBar()->cornerRadius(), 5);
     QCOMPARE(overlay->verticalScrollBar()->scrollBarRenderer(), customRenderer);
 }
@@ -419,22 +419,20 @@ void Stage5ThemeTest::overlayScrollBarInheritsLibraryScrollBarWithoutLockingThem
     QVERIFY(ctx2.rendererRegistry().registerScrollBarRenderer(
         QStringLiteral("sb.ctx2"), [ctx2Renderer](const QVariantMap&) { return ctx2Renderer; }));
 
-    const Theme theme1 = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("s5-12-t1"))
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) {
-            r.surface().cornerRadius = 8;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("sb.base")));
+    const Theme theme1 = ThemeFixture::dark(QStringLiteral("s5-12-t1"))
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), 8);
+            r.setRenderer(RendererRef::byId(QStringLiteral("sb.base")));
         })
-        .rule(QStringLiteral("scrollbar.accent"), [](StyleRulePatch& r) {
-            r.surface().cornerRadius = 11;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("sb.accent")));
+        .editRole(QStringLiteral("ScrollBar"), QStringLiteral("accent"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), 11);
+            r.setRenderer(RendererRef::byId(QStringLiteral("sb.accent")));
         })
         .build();
-    const Theme theme2 = LegacyThemeDraft::light()
-        .setId(QStringLiteral("s5-12-t2"))
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) {
-            r.surface().cornerRadius = 14;
-            r.setRenderer(RendererSpec::registered(QStringLiteral("sb.ctx2")));
+    const Theme theme2 = ThemeFixture::light(QStringLiteral("s5-12-t2"))
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), 14);
+            r.setRenderer(RendererRef::byId(QStringLiteral("sb.ctx2")));
         })
         .build();
     QVERIFY(theme1.isValid() && theme2.isValid());
@@ -489,19 +487,17 @@ void Stage5ThemeTest::overlayScrollBarInheritsLibraryScrollBarWithoutLockingThem
 
 void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
     ThemeContext ctx;
-    const Theme light = LegacyThemeDraft::light()
-        .setId(QStringLiteral("s5-05-light"))
-        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) { r.surface().cornerRadius = 6; })
-        .rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) { r.surface().cornerRadius = 4; })
-        .rule(QStringLiteral("slider"), [](StyleRulePatch& r) { r.surface().animationDuration = 120; })
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) { r.surface().cornerRadius = 3; })
+    const Theme light = ThemeFixture::light(QStringLiteral("s5-05-light"))
+        .edit(QStringLiteral("Tag"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 6); })
+        .edit(QStringLiteral("ProgressBar"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 4); })
+        .edit(QStringLiteral("Slider"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::animationDuration(), 120); })
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 3); })
         .build();
-    const Theme dark = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("s5-05-dark"))
-        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) { r.surface().cornerRadius = 9; })
-        .rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) { r.surface().cornerRadius = 8; })
-        .rule(QStringLiteral("slider"), [](StyleRulePatch& r) { r.surface().animationDuration = 260; })
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) { r.surface().cornerRadius = 7; })
+    const Theme dark = ThemeFixture::dark(QStringLiteral("s5-05-dark"))
+        .edit(QStringLiteral("Tag"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 9); })
+        .edit(QStringLiteral("ProgressBar"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 8); })
+        .edit(QStringLiteral("Slider"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::animationDuration(), 260); })
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 7); })
         .build();
     QVERIFY(light.isValid() && dark.isValid());
     ctx.themeManager().setTheme(dark);
@@ -512,7 +508,7 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         TagWidget tag;
         tag.setThemeContext(&ctx);
         showOffscreen(&tag);
-        QCOMPARE(tag.backgroundColor(), legacyTokens(dark).surfaceHover);
+        QCOMPARE(tag.backgroundColor(), dark.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor());
         QCOMPARE(tag.cornerRadius(), 9);
 
         tag.setCornerRadius(17);
@@ -520,15 +516,15 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         style23.cornerRadius = 23;
         tag.setTagStyle(style23);
         QCOMPARE(tag.cornerRadius(), 23);
-        QCOMPARE(tag.backgroundColor(), legacyTokens(dark).surfaceHover);
+        QCOMPARE(tag.backgroundColor(), dark.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor());
 
         tag.setTagStyle(TagAppearance{});
         QCOMPARE(tag.cornerRadius(), 17);
-        QCOMPARE(tag.backgroundColor(), legacyTokens(dark).surfaceHover);
+        QCOMPARE(tag.backgroundColor(), dark.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor());
 
         ctx.themeManager().setTheme(light);
         QCOMPARE(tag.cornerRadius(), 17);
-        QCOMPARE(tag.backgroundColor(), legacyTokens(light).surfaceHover);
+        QCOMPARE(tag.backgroundColor(), light.snapshot()->globalProperty(StylePropertyNames::surfaceColor()).value<SurfaceFill>().solidColor());
 
         tag.clearCornerRadiusOverride();
         QCOMPARE(tag.cornerRadius(), 6);
@@ -540,7 +536,7 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         ProgressBar2 bar;
         bar.setThemeContext(&ctx);
         showOffscreen(&bar);
-        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfaceHover));
+        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
         QCOMPARE(bar.trackCornerRadius(), 8);
 
         bar.setTrackCornerRadius(17);
@@ -548,15 +544,15 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         style23.track.cornerRadius = 23;
         bar.setProgressBarStyle(style23);
         QCOMPARE(bar.trackCornerRadius(), 23);
-        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfaceHover));
+        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
 
         bar.setProgressBarStyle(ProgressBarAppearance{});
         QCOMPARE(bar.trackCornerRadius(), 17);
-        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).surfaceHover));
+        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
 
         ctx.themeManager().setTheme(light);
         QCOMPARE(bar.trackCornerRadius(), 17);
-        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).surfaceHover));
+        QCOMPARE(bar.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::borderColor()).value<QColor>()));
 
         bar.clearTrackCornerRadiusOverride();
         QCOMPARE(bar.trackCornerRadius(), 4);
@@ -583,21 +579,21 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         range.setSliderStyle(style230);
         QCOMPARE(single.stateAnimationDuration(), 230);
         QCOMPARE(range.stateAnimationDuration(), 230);
-        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).accent));
-        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).accent));
+        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
 
         single.setSliderStyle(SliderAppearance{});
         range.setSliderStyle(SliderAppearance{});
         QCOMPARE(single.stateAnimationDuration(), 175);
         QCOMPARE(range.stateAnimationDuration(), 175);
-        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).accent));
-        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(legacyTokens(dark).accent));
+        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
 
         ctx.themeManager().setTheme(light);
         QCOMPARE(single.stateAnimationDuration(), 175);
         QCOMPARE(range.stateAnimationDuration(), 175);
-        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).accent));
-        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(legacyTokens(light).accent));
+        QCOMPARE(single.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
+        QCOMPARE(range.trackNormalFill(), SurfaceFill::solid(light.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
 
         single.clearStateAnimationDurationOverride();
         range.clearStateAnimationDurationOverride();
@@ -612,22 +608,22 @@ void Stage5ThemeTest::layeredDirectVsStyleObjectOverridesImmediateMerge() {
         bar.setThemeContext(&ctx);
         showOffscreen(&bar);
         QCOMPARE(bar.cornerRadius(), 7);
-        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
+        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0x475569)));
 
         bar.setCornerRadius(11);
         ScrollBarAppearance style15;
         style15.cornerRadius = 15;
         bar.setScrollBarStyle(style15);
         QCOMPARE(bar.cornerRadius(), 15);
-        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
+        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0x475569)));
 
         bar.setScrollBarStyle(ScrollBarAppearance{});
         QCOMPARE(bar.cornerRadius(), 11);
-        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(148, 163, 184, 110)));
+        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0x475569)));
 
         ctx.themeManager().setTheme(light);
         QCOMPARE(bar.cornerRadius(), 11);
-        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(100, 116, 139, 96)));
+        QCOMPARE(bar.handleNormalFill(), SurfaceFill::solid(QColor(0xcbd5e1)));
 
         bar.clearCornerRadiusOverride();
         QCOMPARE(bar.cornerRadius(), 3);
@@ -639,25 +635,23 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
     const QColor themeTint(12, 34, 56, 180);
     const QColor themeTint2(90, 20, 140, 160);
 
-    const auto configureGlassRule = [&](StyleRulePatch& r, qreal blur, const QColor& tint) {
-        r.glass().enabled = false;
-        r.glass().blurRadius = blur;
-        r.glass().tint = tint;
+    const auto configureGlassRule = [&](WidgetStyleData& r, qreal blur, const QColor& tint) {
+        r.setEffect(GlassStyle().setEnabled(false)
+            .setBlurRadius(blur)
+            .setTint(tint).styleData());
     };
 
-    const Theme theme1 = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("s5-06-t1"))
-        .rule(QStringLiteral("tag"), [&](StyleRulePatch& r) { configureGlassRule(r, 22.0, themeTint); })
-        .rule(QStringLiteral("switch"), [&](StyleRulePatch& r) { configureGlassRule(r, 22.0, themeTint); })
-        .rule(QStringLiteral("progressbar"), [&](StyleRulePatch& r) { configureGlassRule(r, 22.0, themeTint); })
-        .rule(QStringLiteral("slider"), [&](StyleRulePatch& r) { configureGlassRule(r, 22.0, themeTint); })
+    const Theme theme1 = ThemeFixture::dark(QStringLiteral("s5-06-t1"))
+        .edit(QStringLiteral("Tag"), [&](WidgetStyleData& r) { configureGlassRule(r, 22.0, themeTint); })
+        .edit(QStringLiteral("Switch"), [&](WidgetStyleData& r) { configureGlassRule(r, 22.0, themeTint); })
+        .edit(QStringLiteral("ProgressBar"), [&](WidgetStyleData& r) { configureGlassRule(r, 22.0, themeTint); })
+        .edit(QStringLiteral("Slider"), [&](WidgetStyleData& r) { configureGlassRule(r, 22.0, themeTint); })
         .build();
-    const Theme theme2 = LegacyThemeDraft::light()
-        .setId(QStringLiteral("s5-06-t2"))
-        .rule(QStringLiteral("tag"), [&](StyleRulePatch& r) { configureGlassRule(r, 18.0, themeTint2); })
-        .rule(QStringLiteral("switch"), [&](StyleRulePatch& r) { configureGlassRule(r, 18.0, themeTint2); })
-        .rule(QStringLiteral("progressbar"), [&](StyleRulePatch& r) { configureGlassRule(r, 18.0, themeTint2); })
-        .rule(QStringLiteral("slider"), [&](StyleRulePatch& r) { configureGlassRule(r, 18.0, themeTint2); })
+    const Theme theme2 = ThemeFixture::light(QStringLiteral("s5-06-t2"))
+        .edit(QStringLiteral("Tag"), [&](WidgetStyleData& r) { configureGlassRule(r, 18.0, themeTint2); })
+        .edit(QStringLiteral("Switch"), [&](WidgetStyleData& r) { configureGlassRule(r, 18.0, themeTint2); })
+        .edit(QStringLiteral("ProgressBar"), [&](WidgetStyleData& r) { configureGlassRule(r, 18.0, themeTint2); })
+        .edit(QStringLiteral("Slider"), [&](WidgetStyleData& r) { configureGlassRule(r, 18.0, themeTint2); })
         .build();
     QVERIFY(theme1.isValid() && theme2.isValid());
 
@@ -769,9 +763,8 @@ void Stage5ThemeTest::lazyGlassInitializationPreservesThemeFields() {
 void Stage5ThemeTest::overlayScrollBarDanglingThemeContextOnSecondAxis() {
     ThemeContext fallbackCtx;
     const Theme light = makeLightTheme();
-    const Theme dark = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("s5-07-dark"))
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) { r.surface().cornerRadius = 9; })
+    const Theme dark = ThemeFixture::dark(QStringLiteral("s5-07-dark"))
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) { r.setProperty(StylePropertyNames::cornerRadius(), 9); })
         .build();
     QVERIFY(dark.isValid());
     fallbackCtx.themeManager().setTheme(light);
@@ -817,9 +810,8 @@ void Stage5ThemeTest::dualContextAndPreviewCanvasStrictIsolation() {
     ThemeContext::setApplicationStyleSheetOwner(&mainCtx);
     mainCtx.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
 
-    const Theme mainTheme = LegacyThemeDraft::light()
-        .setId(QStringLiteral("main-host"))
-        .nativeStyleSheet(QStringLiteral("QPushButton { color: #112233; }"))
+    const Theme mainTheme = ThemeFixture::light(QStringLiteral("main-host"))
+        .setNativeStyleSheet(QStringLiteral("QPushButton { color: #112233; }"))
         .build();
     QVERIFY(mainTheme.isValid());
     mainCtx.themeManager().setTheme(mainTheme);
@@ -831,15 +823,14 @@ void Stage5ThemeTest::dualContextAndPreviewCanvasStrictIsolation() {
         canvas.addPreview(previewBtn);
         showOffscreen(&canvas);
 
-        const Theme previewDark = LegacyThemeDraft::dark()
-            .setId(QStringLiteral("preview-dark"))
-            .nativeStyleSheet(QStringLiteral("QLabel { color: #ff00ff; }"))
+        const Theme previewDark = ThemeFixture::dark(QStringLiteral("preview-dark"))
+            .setNativeStyleSheet(QStringLiteral("QLabel { color: #ff00ff; }"))
             .build();
         QVERIFY(previewDark.isValid());
 
         canvas.setPreviewTheme(previewDark);
         // Preview canvas updates its own isolated context and local stylesheet without polluting qApp!
-        QCOMPARE(previewBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(legacyTokens(previewDark).accent));
+        QCOMPARE(previewBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(previewDark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
         QCOMPARE(qApp->styleSheet(), QStringLiteral("QPushButton { color: #112233; }"));
         QVERIFY(canvas.styleSheet().contains(QStringLiteral("#ff00ff")));
     }
@@ -868,18 +859,17 @@ void Stage5ThemeTest::previewCanvasThemeProtocolAndDiagnostics() {
     QString err;
     QVERIFY(canvas.applyThemeValue(QStringLiteral("dark"), &err));
     QVERIFY(err.isEmpty());
-    QCOMPARE(btn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(legacyTokens(makeDarkTheme()).accent));
+    QCOMPARE(btn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(makeDarkTheme().snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
     QCOMPARE(qApp->styleSheet(), hostBaseline);
 
     QVERIFY(canvas.applyThemeValue(QStringLiteral("light"), &err));
-    QCOMPARE(btn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(legacyTokens(makeLightTheme()).accent));
+    QCOMPARE(btn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(makeLightTheme().snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
 
     // 2. Full custom ThemeCodec JSON object
-    const Theme customTheme = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("preview-custom"))
-        .nativeStyleSheet(QStringLiteral("QLabel { color: #00ffcc; }"))
-        .rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
-            r.surface().background.normal = SurfaceFill::solid(QColor(QStringLiteral("#e11d48")));
+    const Theme customTheme = ThemeFixture::dark(QStringLiteral("preview-custom"))
+        .setNativeStyleSheet(QStringLiteral("QLabel { color: #00ffcc; }"))
+        .edit(QStringLiteral("FilledButton"), [](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(QColor(QStringLiteral("#e11d48")))));
         })
         .build();
     QVERIFY(customTheme.isValid());
@@ -1151,12 +1141,12 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
     QCOMPARE(int(subtreeBindings.size()), 1);
     QCOMPARE(subtreeBindings.first()->context(), &hostContext);
 
-    const Theme pluginTheme = LegacyThemeDraft::dark()
-        .setId(QStringLiteral("with-plugin-assets"))
-        .rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
-            r.setRenderer(RendererSpec::registered(QStringLiteral("testplugin.button")));
-            r.addEffect(EffectSpec::add(QStringLiteral("testplugin.badge"))
-                            .setProperty(QStringLiteral("intensity"), 0.75));
+    const Theme pluginTheme = ThemeFixture::dark(QStringLiteral("with-plugin-assets"))
+        .edit(QStringLiteral("FilledButton"), [](WidgetStyleData& r) {
+            r.setRenderer(RendererRef::byId(QStringLiteral("testplugin.button")));
+            auto badge = EffectStyleData::enabled(QStringLiteral("testplugin.badge"));
+            badge.setProperty(QStringLiteral("intensity"), 0.75);
+            r.setEffect(badge);
         })
         .build(&hostContext.effectSchemas());
     QVERIFY(pluginTheme.isValid());
@@ -1167,13 +1157,13 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
 
     // Verify plugin-created widget received theme updates from hostContext via QMetaObject properties
     QCOMPARE(pluginWidget->property("backgroundNormal").toString(),
-             SurfaceFill::solid(legacyTokens(pluginTheme).accent).toCssString());
+             SurfaceFill::solid(pluginTheme.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()).toCssString());
 
     // Also verify a host-created widget can use the plugin-registered renderer and effect
     auto* hostBtn = new FilledButton(&hostContainer);
     showOffscreen(hostBtn);
     QCOMPARE(hostBtn->themeContext(), &hostContext);
-    QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(legacyTokens(pluginTheme).accent));
+    QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(pluginTheme.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
     QVERIFY(hostBtn->effects()->effect(QStringLiteral("testplugin.badge")) != nullptr);
     QCOMPARE(hostBtn->effects()->effect(QStringLiteral("testplugin.badge"))->property("intensity").toDouble(), 0.75);
 
@@ -1197,7 +1187,7 @@ void Stage5ThemeTest::crossPluginSharedThemeContextAndDeferredUnload() {
     QVERIFY(registry.loadedPluginIds().isEmpty());
 
     // Host context and host widget remain completely healthy after plugin unload
-    QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(legacyTokens(plainLight).accent));
+    QCOMPARE(hostBtn->backgroundFill(ButtonState::Normal), SurfaceFill::solid(plainLight.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>()));
     QVERIFY(hostBtn->effects()->effect(QStringLiteral("testplugin.badge")) == nullptr);
 }
 
@@ -1209,9 +1199,8 @@ void Stage5ThemeTest::crossPluginMultiRendererUnloadFailureAndQssOwner() {
     ThemeContext hostContext;
     ThemeContext::setApplicationStyleSheetOwner(&hostContext);
     hostContext.themeManager().setNativeStyleSheetPolicy(NativeStyleSheetPolicy::Replace);
-    const Theme hostTheme = LegacyThemeDraft::light()
-        .setId(QStringLiteral("s5-09-host"))
-        .nativeStyleSheet(QStringLiteral("QPushButton { color: #224466; }"))
+    const Theme hostTheme = ThemeFixture::light(QStringLiteral("s5-09-host"))
+        .setNativeStyleSheet(QStringLiteral("QPushButton { color: #224466; }"))
         .build();
     QVERIFY(hostTheme.isValid());
     hostContext.themeManager().setTheme(hostTheme);
@@ -1413,13 +1402,13 @@ void Stage5ThemeTest::previewCanvasDestroyingSiblingBindingDuringSyncContinuesCl
                      Qt::DirectConnection);
 
     const QColor expectedC(QStringLiteral("#0f766e"));
-    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr05-ok"));
-    builder.rule(QStringLiteral("button:filled.roleA"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.killB")));
+    ThemeFixture builder = ThemeFixture::light(QStringLiteral("lr05-ok"));
+    builder.editRole(QStringLiteral("FilledButton"), QStringLiteral("roleA"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr05.killB")));
     });
-    builder.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
-        r.surface().background.normal = SurfaceFill::solid(expectedC);
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.failC")));
+    builder.editRole(QStringLiteral("FilledButton"), QStringLiteral("roleC"), [&](WidgetStyleData& r) {
+        r.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(SurfaceFill::solid(expectedC)));
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr05.failC")));
     });
     const Theme themeOk = builder.build(&ctx.effectSchemas());
     QVERIFY(themeOk.isValid());
@@ -1440,13 +1429,13 @@ void Stage5ThemeTest::previewCanvasDestroyingSiblingBindingDuringSyncContinuesCl
     btnB2->setStyleRole(QStringLiteral("roleB"));
     siblingB = btnB2;
 
-    LegacyThemeDraft builderFail = LegacyThemeDraft::dark().setId(QStringLiteral("lr05-fail"));
-    builderFail.rule(QStringLiteral("button:filled.roleA"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.killB"),
+    ThemeFixture builderFail = ThemeFixture::dark(QStringLiteral("lr05-fail"));
+    builderFail.editRole(QStringLiteral("FilledButton"), QStringLiteral("roleA"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr05.killB"),
                                                {{QStringLiteral("step"), 2}}));
     });
-    builderFail.rule(QStringLiteral("button:filled.roleC"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr05.failC"),
+    builderFail.editRole(QStringLiteral("FilledButton"), QStringLiteral("roleC"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr05.failC"),
                                                {{QStringLiteral("step"), 2}}));
     });
     const Theme themeFail = builderFail.build(&ctx.effectSchemas());
@@ -1517,21 +1506,21 @@ void Stage5ThemeTest::clearRendererAndStyleObjectDestructionSafety() {
             return QSharedPointer<const ScrollBarRenderer>(new CustomScrollBarRenderer);
         }));
 
-    LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr03-s5"));
-    builder.rule(QStringLiteral("tag"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.tag")));
+    ThemeFixture builder = ThemeFixture::light(QStringLiteral("lr03-s5"));
+    builder.edit(QStringLiteral("Tag"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr03.tag")));
     });
-    builder.rule(QStringLiteral("switch"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.switch")));
+    builder.edit(QStringLiteral("Switch"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr03.switch")));
     });
-    builder.rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.progress")));
+    builder.edit(QStringLiteral("ProgressBar"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr03.progress")));
     });
-    builder.rule(QStringLiteral("slider"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.slider")));
+    builder.edit(QStringLiteral("Slider"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr03.slider")));
     });
-    builder.rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) {
-        r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.scrollbar")));
+    builder.edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) {
+        r.setRenderer(RendererRef::byId(QStringLiteral("lr03.scrollbar")));
     });
     const Theme theme = builder.build(&ctx.effectSchemas());
     QVERIFY(theme.isValid());
@@ -1692,18 +1681,18 @@ void Stage5ThemeTest::overlayScrollBarDualAxisForwardingSafety() {
     // horizontal axes must handle Context destruction, Overlay destruction, and reentrant updates.
     auto makeScrollBarTheme = [](const QString& id, int baseRadius,
                                  int accentRadius = -1, int finalRadius = -1) {
-        LegacyThemeDraft b = LegacyThemeDraft::light().setId(id);
-        b.rule(QStringLiteral("scrollbar"), [baseRadius](StyleRulePatch& r) {
-            r.surface().cornerRadius = baseRadius;
+        ThemeFixture b = ThemeFixture::light(id);
+        b.edit(QStringLiteral("ScrollBar"), [baseRadius](WidgetStyleData& r) {
+            r.setProperty(StylePropertyNames::cornerRadius(), baseRadius);
         });
         if (accentRadius >= 0) {
-            b.rule(QStringLiteral("scrollbar.accent"), [accentRadius](StyleRulePatch& r) {
-                r.surface().cornerRadius = accentRadius;
+            b.editRole(QStringLiteral("ScrollBar"), QStringLiteral("accent"), [accentRadius](WidgetStyleData& r) {
+                r.setProperty(StylePropertyNames::cornerRadius(), accentRadius);
             });
         }
         if (finalRadius >= 0) {
-            b.rule(QStringLiteral("scrollbar.final"), [finalRadius](StyleRulePatch& r) {
-                r.surface().cornerRadius = finalRadius;
+            b.editRole(QStringLiteral("ScrollBar"), QStringLiteral("final"), [finalRadius](WidgetStyleData& r) {
+                r.setProperty(StylePropertyNames::cornerRadius(), finalRadius);
             });
         }
         return b.build();
@@ -1898,13 +1887,12 @@ void Stage5ThemeTest::stage5WidgetsResetThemeOverridesHandlesEffectOnlyOverrides
     }
 
     ThemeContext ctx;
-    const Theme theme = LegacyThemeDraft::light()
-        .setId(QStringLiteral("fx09-theme"))
-        .rule(QStringLiteral("switch"), [](StyleRulePatch& r) { r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData())); })
-        .rule(QStringLiteral("tag"), [](StyleRulePatch& r) { r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData())); })
-        .rule(QStringLiteral("scrollbar"), [](StyleRulePatch& r) { r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData())); })
-        .rule(QStringLiteral("slider"), [](StyleRulePatch& r) { r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData())); })
-        .rule(QStringLiteral("progressbar"), [](StyleRulePatch& r) { r.addEffect(LegacyThemeDraft::effect(SheenStyle().setDuration(500).styleData())); })
+    const Theme theme = ThemeFixture::light(QStringLiteral("fx09-theme"))
+        .edit(QStringLiteral("Switch"), [](WidgetStyleData& r) { r.setEffect(SheenStyle().setDuration(500).styleData()); })
+        .edit(QStringLiteral("Tag"), [](WidgetStyleData& r) { r.setEffect(SheenStyle().setDuration(500).styleData()); })
+        .edit(QStringLiteral("ScrollBar"), [](WidgetStyleData& r) { r.setEffect(SheenStyle().setDuration(500).styleData()); })
+        .edit(QStringLiteral("Slider"), [](WidgetStyleData& r) { r.setEffect(SheenStyle().setDuration(500).styleData()); })
+        .edit(QStringLiteral("ProgressBar"), [](WidgetStyleData& r) { r.setEffect(SheenStyle().setDuration(500).styleData()); })
         .build(&ctx.effectSchemas());
     QVERIFY(theme.isValid());
     ctx.themeManager().setTheme(theme);
@@ -1945,22 +1933,20 @@ void Stage5ThemeTest::previewWorkerEffectDefaultsAndResetPreserveThemeInheritanc
     const QColor tintA(0x10, 0x80, 0x40, 0x90);
     const QColor tintB(0x20, 0x90, 0xc0, 0xa0);
 
-    const Theme themeA = LegacyThemeDraft::light()
-        .setId(QStringLiteral("fx04-theme-a"))
-        .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setColor(QColor(Qt::blue)).setDuration(400).styleData()));
-            r.glass().enabled = true;
-            r.glass().blurRadius = 14.0;
-            r.glass().tint = tintA;
+    const Theme themeA = ThemeFixture::light(QStringLiteral("fx04-theme-a"))
+        .edit(QStringLiteral("Button"), [&](WidgetStyleData& r) {
+            r.setEffect(SheenStyle().setColor(QColor(Qt::blue)).setDuration(400).styleData());
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(14.0)
+                .setTint(tintA).styleData());
         })
         .build(&schemaCtx.effectSchemas());
-    const Theme themeB = LegacyThemeDraft::light()
-        .setId(QStringLiteral("fx04-theme-b"))
-        .rule(QStringLiteral("button"), [&](StyleRulePatch& r) {
-            r.addEffect(LegacyThemeDraft::effect(SheenStyle().setColor(QColor(Qt::yellow)).setDuration(900).styleData()));
-            r.glass().enabled = true;
-            r.glass().blurRadius = 10.0;
-            r.glass().tint = tintB;
+    const Theme themeB = ThemeFixture::light(QStringLiteral("fx04-theme-b"))
+        .edit(QStringLiteral("Button"), [&](WidgetStyleData& r) {
+            r.setEffect(SheenStyle().setColor(QColor(Qt::yellow)).setDuration(900).styleData());
+            r.setEffect(GlassStyle().setEnabled(true)
+                .setBlurRadius(10.0)
+                .setTint(tintB).styleData());
         })
         .build(&schemaCtx.effectSchemas());
     QVERIFY(themeA.isValid() && themeB.isValid());

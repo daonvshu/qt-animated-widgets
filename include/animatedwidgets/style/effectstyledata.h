@@ -24,6 +24,7 @@ struct EffectStyleData {
     EffectPolicy policy = EffectPolicy::Enable;
     std::optional<int> zOrder;
     QVariantMap properties;
+    bool deferred = false;
 
     static EffectStyleData enabled(const QString& effectId);
     static EffectStyleData disabled(const QString& effectId);

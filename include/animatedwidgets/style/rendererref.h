@@ -24,6 +24,7 @@ public:
 
     static RendererRef none();
     static RendererRef byId(const QString& rendererId, const QVariantMap& properties = {});
+    static RendererRef deferredById(const QString& rendererId, const QVariantMap& properties = {});
     static RendererRef runtimeHandle(quintptr identity);
 
     template <typename T>
@@ -36,6 +37,7 @@ public:
     bool isNone() const;
     bool isRuntimeHandle() const;
     bool isTypeLookup() const;
+    bool isDeferred() const;
     bool isSerializable() const;
 
     QString rendererId() const;
@@ -52,6 +54,7 @@ private:
     static RendererRef byTypeIndex(std::type_index typeIndex, const QVariantMap& properties);
 
     Kind m_kind = Kind::None;
+    bool m_deferred = false;
     QString m_rendererId;
     std::optional<std::type_index> m_typeIndex;
     quintptr m_runtimeIdentity = 0;

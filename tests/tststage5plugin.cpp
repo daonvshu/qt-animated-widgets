@@ -4,7 +4,7 @@
 #include "animatedwidgets/buttons/filledbutton.h"
 #include "animatedwidgets/effects/visualeffect.h"
 #include "animatedwidgets/style/theme.h"
-#include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/theme/effectregistry.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -160,7 +160,7 @@ void Stage5TestThemePlugin::tryOverwriteQAppQssFromPluginDefaultContext() {
     auto& defCtx = animatedwidgets::ThemeContext::defaultContext();
     defCtx.themeManager().setNativeStyleSheetPolicy(animatedwidgets::NativeStyleSheetPolicy::Replace);
     animatedwidgets::Theme hijackTheme =
-        animatedwidgets::LegacyThemeBridge::makeDark(QStringLiteral("plugin-hijack"));
+        animatedwidgets::Theme::create(QStringLiteral("plugin-hijack"), animatedwidgets::ThemePresets::dark());
     hijackTheme.setNativeStyleSheet(QStringLiteral("QPushButton { color: #ff0000; }"));
     if (hijackTheme.isValid())
         defCtx.themeManager().setTheme(hijackTheme);

@@ -10,7 +10,7 @@
 #include "animatedwidgets/style/sheenstyle.h"
 #include "animatedwidgets/style/spotlightstyle.h"
 #include "animatedwidgets/style/theme.h"
-#include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themecontext.h"
 #include "animatedwidgets/theme/thememanager.h"
@@ -19,6 +19,7 @@
 #include <QEasingCurve>
 #include <QPointer>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
 
@@ -132,6 +133,7 @@ class ThemeManagerTest : public QObject {
 
 private slots:
     void initialStateAndThemeValueSemantics();
+    void batchImportExportAndDeferredValidation();
     void customStyleCatalogAndRegistration();
     void registryOrderCaseSensitivityUnicodeAndCopyIsolation();
     void applicationSourceAndSameNamePreviewIsolation();
@@ -148,6 +150,58 @@ private slots:
     void dualThemeContextStrictIsolation();
     void rendererRefRegistryLookupAndCommitScopeNullHandling();
 };
+
+void ThemeManagerTest::batchImportExportAndDeferredValidation() {
+    ThemeContext context;
+    auto& manager = context.themeManager();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto ocean = QStringLiteral("Ocean");
+    const auto original = Theme::create(ocean).setCornerRadius(7);
+    const auto preview = Theme::create(ocean).setCornerRadius(11);
+    QVERIFY(manager.addTheme(original).ok);
+    QVERIFY(manager.setTheme(preview).ok);
+    const auto revision = manager.revision();
+    QFile invalid(dir.filePath(QStringLiteral("a.json")));
+    QVERIFY(invalid.open(QIODevice::WriteOnly));
+    QVERIFY(invalid.write(R"({"version":2,"name":"Ocean","cornerRadius":-1})") > 0);
+    invalid.close();
+    const auto other = Theme::create(QStringLiteral("a/b"));
+    QVERIFY(other.save(dir.filePath(QStringLiteral("b.json"))));
+    QVERIFY(Theme::create(QStringLiteral("A_B")).save(dir.filePath(QStringLiteral("c.JSON"))));
+    QVERIFY(dir.isValid() && QDir(dir.path()).mkdir(QStringLiteral("child")));
+    const auto report = manager.loadThemes(dir.path());
+    QVERIFY(!report.ok);
+    QCOMPARE(report.errors.size(), 1);
+    QCOMPARE(report.skipped.size(), 1);
+    QCOMPARE(report.succeededNames, (QStringList{other.name(), QStringLiteral("A_B")}));
+    QCOMPARE(manager.theme(ocean).value(), original);
+    QCOMPARE(manager.revision(), revision);
+    QVERIFY(Theme::create(ocean).setCornerRadius(15).save(invalid.fileName()));
+    QVERIFY(manager.loadTheme(invalid.fileName()).ok);
+    QCOMPARE(manager.currentSnapshot()->globalProperty(StylePropertyNames::cornerRadius()).toInt(), 11);
+    QCOMPARE(manager.revision(), revision);
+    const auto saved = manager.saveThemes(dir.filePath(QStringLiteral("export")));
+    QVERIFY(saved.ok);
+    QCOMPARE(saved.exportedFiles.size(), 3);
+    QVERIFY(saved.exportedFiles.value(other.name()).toCaseFolded()
+            != saved.exportedFiles.value(QStringLiteral("A_B")).toCaseFolded());
+    for (auto it = saved.exportedFiles.cbegin(); it != saved.exportedFiles.cend(); ++it)
+        QCOMPARE(Theme::load(it.value()).name(), it.key());
+
+    const auto late = Theme::fromJson(R"({"version":2,"name":"late","widgets":{"Badge":{"badgeRadius":7}}})");
+    QVERIFY(late.isValid());
+    QVERIFY(context.registerWidgetStyle<BadgeButton>(QStringLiteral("Badge"), {},
+        {{QStringLiteral("badgeRadius"), WidgetPropertyRange{0, 12}}}));
+    QVERIFY(manager.addTheme(late).ok);
+    const auto bad = Theme::fromJson(R"({"version":2,"name":"late","widgets":{"Badge":{"badgeRadius":13}}})");
+    QVERIFY(!manager.addTheme(bad).ok);
+    QCOMPARE(manager.theme(late.name()).value(), late);
+    ThemeLoadError issue;
+    QVERIFY(!Theme::fromJson(R"({"version":2,"name":"duplicate","widgets":{"Badge":{},"BadgeButton":{}}})",
+                            context.codecContext(), &issue).isValid());
+    QCOMPARE(issue.path, QStringLiteral("widgets.BadgeButton"));
+}
 
 void ThemeManagerTest::initialStateAndThemeValueSemantics() {
     ThemeContext ctx;
@@ -1055,6 +1109,18 @@ void ThemeManagerTest::customStyleCatalogAndRegistration() {
     QVERIFY(!registry.registerRenderer<CustomRenderer>(QStringLiteral("different")));
     QVERIFY(registry.createButtonRenderer(RendererRef::byType<CustomRenderer>()));
     QVERIFY(!b.rendererRegistry().createButtonRenderer(RendererRef::byType<CustomRenderer>()));
+    Theme typed = Theme::create(QStringLiteral("typed"));
+    typed.add(FilledButtonStyle().setRenderer<CustomRenderer>());
+    QVERIFY(typed.toJson(b.codecContext()).isEmpty());
+    QVERIFY(b.rendererRegistry().registerRenderer<CustomRenderer>(QStringLiteral("alternate")));
+    const auto encodedId = [&](const ThemeContext& context) {
+        const auto bytes = typed.toJson(context.codecContext());
+        const auto widgets = QJsonDocument::fromJson(bytes).object().value(QStringLiteral("widgets")).toObject();
+        const auto button = widgets.value(FilledButtonStyle::staticWidgetType()).toObject();
+        return button.value(QStringLiteral("renderer")).toObject().value(QStringLiteral("type")).toString();
+    };
+    QCOMPARE(encodedId(a), QStringLiteral("custom"));
+    QCOMPARE(encodedId(b), QStringLiteral("alternate"));
     QVERIFY(registry.registerButtonRenderer(QStringLiteral("factory"), [](const QVariantMap&) {
         return QSharedPointer<ButtonRenderer>::create();
     }));

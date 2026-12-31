@@ -60,28 +60,22 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/containerstyles.cpp
     include/animatedwidgets/style/effectschema.h
     src/animatedwidgets/style/effectschema.cpp
-    include/animatedwidgets/style/effectspec.h
-    src/animatedwidgets/style/effectspec.cpp
     include/animatedwidgets/style/effectstyledata.h
     src/animatedwidgets/style/effectstyledata.cpp
-    include/animatedwidgets/style/glasspatch.h
     include/animatedwidgets/style/glassstyle.h
     src/animatedwidgets/style/glassstyle.cpp
     include/animatedwidgets/style/inputstyles.h
     src/animatedwidgets/style/inputstyles.cpp
-    include/animatedwidgets/style/patchvalue.h
     include/animatedwidgets/style/popupstyles.h
     src/animatedwidgets/style/popupstyles.cpp
     include/animatedwidgets/style/rendererref.h
     src/animatedwidgets/style/rendererref.cpp
-    include/animatedwidgets/style/rendererspec.h
     include/animatedwidgets/style/resolvedstyle.h
     src/animatedwidgets/style/resolvedstyle.cpp
     include/animatedwidgets/style/resolvedstylev2.h
     src/animatedwidgets/style/resolvedstylev2.cpp
     include/animatedwidgets/style/selectionstyles.h
     src/animatedwidgets/style/selectionstyles.cpp
-    include/animatedwidgets/style/shadowpatch.h
     include/animatedwidgets/style/shadowstyle.h
     src/animatedwidgets/style/shadowstyle.cpp
     include/animatedwidgets/style/sheenstyle.h
@@ -93,12 +87,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/stylederivation.cpp
     include/animatedwidgets/style/styleprimitives.h
     src/animatedwidgets/style/styleprimitives.cpp
-    include/animatedwidgets/style/styleresolver.h
-    src/animatedwidgets/style/styleresolver.cpp
     include/animatedwidgets/style/styleresolverv2.h
     src/animatedwidgets/style/styleresolverv2.cpp
-    include/animatedwidgets/style/stylerule.h
-    src/animatedwidgets/style/stylerule.cpp
     include/animatedwidgets/style/surfacefill.h
     src/animatedwidgets/style/surfacefill.cpp
     include/animatedwidgets/style/surfacefillpainter.h
@@ -113,10 +103,6 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/themecodec.cpp
     include/animatedwidgets/style/themecodeccontext.h
     src/animatedwidgets/style/themecodeccontext.cpp
-    include/animatedwidgets/style/themepatch.h
-    src/animatedwidgets/style/themepatch.cpp
-    include/animatedwidgets/style/themetokens.h
-    src/animatedwidgets/style/themetokens.cpp
     include/animatedwidgets/style/widgetstyledata.h
     src/animatedwidgets/style/widgetstyledata.cpp
     include/animatedwidgets/style/widgettheme.h
@@ -126,8 +112,6 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/internal/aurorafillrenderer.h
     src/animatedwidgets/style/internal/imagefillrenderer.cpp
     src/animatedwidgets/style/internal/imagefillrenderer.h
-    src/animatedwidgets/style/internal/legacythemeprojection.cpp
-    src/animatedwidgets/style/internal/legacythemeprojection.h
     src/animatedwidgets/style/internal/meshfillrenderer.cpp
     src/animatedwidgets/style/internal/meshfillrenderer.h
     src/animatedwidgets/style/internal/resolvedstateplan.h

@@ -1,4 +1,5 @@
 #include "animatedwidgets/style/effectschema.h"
+#include "animatedwidgets/style/themecodeccontext.h"
 
 #include <cmath>
 #include <limits>
@@ -545,6 +546,24 @@ bool EffectSchemaTable::validateProperty(const QString& effectId, const QString&
         return false;
     }
 
+    if (value.userType() == QMetaType::QJsonValue) {
+        const auto raw = value.value<QJsonValue>();
+        QVariant decoded = raw.isDouble() ? QVariant(raw.toDouble()) : raw.toVariant();
+        if (raw.isDouble() && prop->type != EffectPropertyType::Double) {
+            const double number = raw.toDouble();
+            if (number >= std::numeric_limits<int>::min() && number <= std::numeric_limits<int>::max()
+                && std::trunc(number) == number)
+                decoded = static_cast<int>(number);
+        }
+        if (prop->type == EffectPropertyType::PointF || prop->type == EffectPropertyType::Color) {
+            const int type = prop->type == EffectPropertyType::PointF ? QMetaType::QPointF : QMetaType::QColor;
+            const auto* codec = ThemeCodecContext::builtIn().propertyCodec(type);
+            if (!codec)
+                return false;
+            decoded = codec->decode(raw, errorOut);
+        }
+        return EffectSchemaDetail::validateValueForProperty(*prop, decoded, normalizedOut, errorOut);
+    }
     return EffectSchemaDetail::validateValueForProperty(*prop, value, normalizedOut, errorOut);
 }
 

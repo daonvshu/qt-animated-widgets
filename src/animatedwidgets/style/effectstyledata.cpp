@@ -62,6 +62,7 @@ EffectStyleData EffectStyleData::detachedCopy() const {
     EffectStyleData copy;
     copy.effectId = StyleSnapshotUtils::detachedString(effectId);
     copy.policy = policy;
+    copy.deferred = deferred;
     copy.zOrder = zOrder;
     copy.properties = StyleSnapshotUtils::detachedMap(properties);
     return copy;
@@ -118,6 +119,7 @@ const EffectStyleData* EffectStyleData::findInList(const QVector<EffectStyleData
 bool EffectStyleData::operator==(const EffectStyleData& other) const {
     return effectId == other.effectId
         && policy == other.policy
+        && deferred == other.deferred
         && zOrder == other.zOrder
         && StyleSnapshotUtils::mapsEqual(properties, other.properties);
 }

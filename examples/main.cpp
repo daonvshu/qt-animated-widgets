@@ -13,7 +13,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/style/theme.h"
-#include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/theme/thememanager.h"
 
 #include <QApplication>
@@ -58,13 +58,10 @@ int main(int argc, char* argv[]) {
     addPage(new PopupMenusPage(&gallery), QObject::tr("Popup Menus"));
     addPage(new GlassPage(&gallery), QObject::tr("Glass & Cards"));
 
-    const aw::Theme lightTheme = aw::LegacyThemeBridge::makeLight(QStringLiteral("light"));
-    const aw::Theme darkTheme = aw::LegacyThemeBridge::makeDark(QStringLiteral("dark"));
+    const aw::Theme lightTheme = aw::Theme::create(QStringLiteral("light"), aw::ThemePresets::light());
+    const aw::Theme darkTheme = aw::Theme::create(QStringLiteral("dark"), aw::ThemePresets::dark());
     aw::Theme brandTheme = aw::Theme::create(QStringLiteral("brand-violet"), lightTheme);
-    aw::LegacyThemeBridge::editTokens(brandTheme).accent = QColor(QStringLiteral("#7c3aed"));
-    aw::LegacyThemeBridge::editTokens(brandTheme).accentHover = QColor(QStringLiteral("#6d28d9"));
-    aw::LegacyThemeBridge::editTokens(brandTheme).accentPressed = QColor(QStringLiteral("#5b21b6"));
-    aw::LegacyThemeBridge::editTokens(brandTheme).cornerRadius = 12;
+    brandTheme.setAccentColor(QColor(QStringLiteral("#7c3aed"))).setCornerRadius(12);
 
     auto& themeManager = aw::ThemeManager::instance();
     themeManager.addTheme(lightTheme);

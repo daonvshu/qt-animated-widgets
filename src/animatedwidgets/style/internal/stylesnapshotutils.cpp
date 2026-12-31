@@ -1,6 +1,5 @@
 #include "animatedwidgets/style/internal/stylesnapshotutils.h"
 
-#include "animatedwidgets/style/patchvalue.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QByteArray>
@@ -139,8 +138,6 @@ bool StyleSnapshotUtils::variantsEqual(const QVariant& a, const QVariant& b) {
         return fillA == fillB;
     }
 
-    if (type == qMetaTypeId<TokenRef>())
-        return a.value<TokenRef>() == b.value<TokenRef>();
     if (type == QMetaType::Double || type == QMetaType::Float)
         return qFuzzyCompare(a.toDouble() + 1.0, b.toDouble() + 1.0);
     if (type == QMetaType::QColor)

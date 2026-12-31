@@ -12,7 +12,7 @@ class WidgetPropertyBinding final : public IThemeStyleAdapter {
 public:
     static bool describe(const QMetaObject& meta, const QStringList& properties, const ThemeCodecContext& catalog,
                          WidgetStyleSchema& schema, QString* error);
-    static bool validateRule(const WidgetStyleSchema& schema, const WidgetStyleData& rule,
+    static bool validateRule(const ThemeCodecContext& catalog, const WidgetStyleSchema& schema, const WidgetStyleData& rule,
                              QString* field, QString* error);
 
     bool initialize(QWidget* widget, const ThemeCodecContext& catalog, const QStringList& explicitNames,
@@ -42,6 +42,7 @@ private:
         bool locked = false;
         bool restoring = false;
     };
+    ThemeCodecContext m_catalog;
     WidgetStyleSchema m_schema;
     QMap<QString, Property> m_properties;
     QStringList m_customTypes;

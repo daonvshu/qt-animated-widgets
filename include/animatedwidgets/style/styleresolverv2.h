@@ -4,7 +4,6 @@
 #include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/stylederivation.h"
 #include "animatedwidgets/style/styleprimitives.h"
-#include "animatedwidgets/style/styleresolver.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/widgetstyledata.h"
 
@@ -17,6 +16,20 @@
 #include <functional>
 
 namespace animatedwidgets {
+
+enum class BuiltInPropertyKind {
+    None,
+    FillOrColor,
+    ColorOnly,
+    SignedIntensity,
+    UnitOpacity,
+    NonNegativeReal,
+    NonNegativeInt,
+    EasingCurve,
+    BoolOnly
+};
+
+enum class ScopeMode { Inherit, Replace };
 
 // Maps a widget property to a Theme/Scope global property in Layer 2 (below explicit widget rules).
 struct SemanticPropertyBinding {
@@ -101,6 +114,7 @@ public:
     using CustomPropertyValidator =
         std::function<bool(const QString& propertyName, const QVariant& value, QString* errorOut)>;
 
+    static BuiltInPropertyKind propertyKind(const QString& name);
     static StyleResolveResultV2 resolve(const StyleResolveInputV2& input);
 
     static QVector<StyleValidationError> validateSnapshot(

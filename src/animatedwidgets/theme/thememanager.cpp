@@ -1,7 +1,6 @@
 #include "animatedwidgets/theme/thememanager.h"
 
 #include "animatedwidgets/style/styleresolverv2.h"
-#include "animatedwidgets/style/themepatch.h"
 #include "animatedwidgets/theme/internal/nativestylesheetcontroller.h"
 #include "animatedwidgets/theme/internal/widgetpropertybinding.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -11,6 +10,9 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QHash>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QRegularExpression>
 #include <QSet>
 #include <QThread>
 #include <QWidget>
@@ -215,14 +217,14 @@ bool ThemeManager::validateSnapshot(const ThemeSnapshotPtr& snapshot,
 
     const EffectSchemaTable& schemas = m_context.effectSchemas();
     QVector<StyleValidationError> errors = StyleResolverV2::validateSnapshot(*snapshot, {}, &schemas);
-    const auto& catalog = m_context.codecContext();
+    const auto catalog = m_context.codecContext();
     for (const auto& rule : snapshot->widgetStyles()) {
         const auto* schema = catalog.widget(rule.target().widgetType);
         StyleValidationError error;
         error.themeId = snapshot->name();
         error.selector = rule.target().toKey();
         if (schema && !schema->className.isEmpty()
-            && !WidgetPropertyBinding::validateRule(*schema, rule, &error.field, &error.message))
+            && !WidgetPropertyBinding::validateRule(catalog, *schema, rule, &error.field, &error.message))
             errors.append(error);
         const auto renderer = rule.renderer();
         if (renderer && renderer->isTypeLookup() && catalog.rendererId(*renderer->typeIndex()).isEmpty()) {
@@ -230,11 +232,6 @@ bool ThemeManager::validateSnapshot(const ThemeSnapshotPtr& snapshot,
             error.message = QStringLiteral("Renderer type is not registered in this context");
             errors.append(error);
         }
-    }
-    if (LegacyThemeBridge::hasPayload(*snapshot)) {
-        const QVector<StyleValidationError> legacyErrors = LegacyThemeBridge::validate(*snapshot, &schemas);
-        for (const StyleValidationError& err : legacyErrors)
-            errors.append(err);
     }
 
     if (!errors.isEmpty()) {
@@ -266,6 +263,129 @@ bool ThemeManager::validateTheme(const Theme& theme, ThemeSnapshotPtr* snapshotO
     if (snapshotOut)
         *snapshotOut = std::move(snap);
     return true;
+}
+
+ThemeCommitReport ThemeManager::loadTheme(const QString& path, ThemeLoadError* error) {
+    return loadTheme(path, ThemeLoadMode::Lenient, error);
+}
+
+ThemeCommitReport ThemeManager::loadTheme(const QString& path, ThemeLoadMode mode, ThemeLoadError* error) {
+    if (!isGuiThread()) {
+        auto report = makeOffThreadReport(QStringLiteral("loadTheme"), {});
+        if (error)
+            *error = {path, {}, QStringLiteral("Loading themes requires the GUI thread")};
+        return report;
+    }
+    ThemeLoadError issue;
+    QPointer<ThemeManager> guard(this);
+    const auto revision = m_revision;
+    const Theme loaded = Theme::load(path, m_context.codecContext(), mode, &issue);
+    if (!guard) {
+        if (error)
+            *error = {path, {}, QStringLiteral("Theme manager was destroyed during loading")};
+        return makeValidationFailureReport(revision, {}, {});
+    }
+    if (!loaded.isValid()) {
+        if (error)
+            *error = issue;
+        StyleValidationError invalid;
+        invalid.field = issue.path;
+        invalid.path = issue.path;
+        invalid.value = issue.value;
+        invalid.message = issue.message();
+        return makeValidationFailureReport(m_revision, {}, {invalid});
+    }
+    auto report = addTheme(loaded);
+    if (error) {
+        *error = {};
+        if (!report.ok) {
+            const auto first = report.validationErrors.value(0);
+            *error = {path, first.field, first.message.isEmpty() ? QStringLiteral("Theme registration failed") : first.message};
+        }
+    }
+    if (report.ok && report.themeName.isEmpty())
+        report.themeName = loaded.name();
+    return report;
+}
+
+ThemeBatchReport ThemeManager::loadThemes(const QString& directory, ThemeLoadMode mode) {
+    ThemeBatchReport report;
+    QDir dir(directory);
+    if (!isGuiThread() || directory.isEmpty() || !dir.exists() || !dir.isReadable()) {
+        report.ok = false;
+        report.errors.append(ThemeLoadError{directory, {}, QStringLiteral("A readable directory and the GUI thread are required")});
+        return report;
+    }
+    QPointer<ThemeManager> guard(this);
+    const auto entries = dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name);
+    for (const auto& file : entries) {
+        if (!file.isFile() || file.suffix().compare(QStringLiteral("json"), Qt::CaseInsensitive) != 0) {
+            report.skipped.append(ThemeBatchReport::SkippedEntry{file.filePath(), QStringLiteral("Not a JSON file")});
+            continue;
+        }
+        ThemeLoadError issue;
+        const auto result = loadTheme(file.filePath(), mode, &issue);
+        if (result.ok)
+            report.succeededNames.append(result.themeName);
+        else
+            report.errors.append(issue);
+        if (!guard) {
+            report.errors.append(ThemeLoadError{directory, {}, QStringLiteral("Theme manager was destroyed during loading")});
+            break;
+        }
+    }
+    report.ok = report.errors.isEmpty();
+    return report;
+}
+
+ThemeBatchReport ThemeManager::saveThemes(const QString& directory) const {
+    ThemeBatchReport report;
+    if (!isGuiThread() || directory.isEmpty() || directory.startsWith(QLatin1Char(':')) || !QDir().mkpath(directory)) {
+        report.ok = false;
+        report.errors.append(ThemeLoadError{directory, {}, QStringLiteral("A writable directory and the GUI thread are required")});
+        return report;
+    }
+    const QDir dir(directory);
+    static const QRegularExpression invalid(QStringLiteral(R"([<>:"/\\|?*\x00-\x1f])"));
+    static const QRegularExpression reserved(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])([.]|$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    QSet<QString> occupied;
+    QMap<QString, QString> files;
+    QStringList names = themeNames();
+    names.sort();
+    for (const auto& name : names) {
+        QString base = name;
+        base.replace(invalid, QStringLiteral("_"));
+        while (base.endsWith(QLatin1Char('.')) || base.endsWith(QLatin1Char(' ')))
+            base.chop(1);
+        if (base.isEmpty() || reserved.match(base).hasMatch())
+            base.prepend(QLatin1Char('_'));
+        QString candidate = base;
+        int attempt = 0;
+        while (occupied.contains(candidate.toCaseFolded())) {
+            const QByteArray key = name.toUtf8() + QByteArray::number(attempt++);
+            const QByteArray hash = QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex().left(10);
+            candidate = base + QLatin1Char('-') + QString::fromLatin1(hash);
+        }
+        occupied.insert(candidate.toCaseFolded());
+        files.insert(candidate + QStringLiteral(".json"), name);
+    }
+    const auto catalog = m_context.codecContext();
+    QMap<QString, Theme> snapshots;
+    for (const auto& name : names)
+        snapshots.insert(name, *theme(name));
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        const QString path = dir.filePath(it.key());
+        ThemeLoadError issue;
+        if (snapshots.value(it.value()).save(path, catalog, &issue)) {
+            report.succeededNames.append(it.value());
+            report.exportedFiles.insert(it.value(), path);
+        } else {
+            report.errors.append(issue);
+        }
+    }
+    report.ok = report.errors.isEmpty();
+    return report;
 }
 
 ThemeCommitReport ThemeManager::addTheme(const Theme& theme) {
@@ -664,7 +784,10 @@ ThemeCommitReport ThemeManager::executeAddTheme(const Theme& theme, bool fromQue
     // Step 1: Validate input before mutating any state.
     ThemeSnapshotPtr snap;
     QVector<StyleValidationError> validationErrors;
-    if (!validateTheme(theme, &snap, &validationErrors)) {
+    const bool valid = validateTheme(theme, &snap, &validationErrors);
+    if (!selfGuard || m_destroying)
+        return makeValidationFailureReport(0, {}, std::move(validationErrors));
+    if (!valid) {
         ThemeCommitReport report = makeValidationFailureReport(m_revision, theme.name(), std::move(validationErrors));
         if (fromQueue && selfGuard && !m_destroying)
             emit commitCompleted(report);
@@ -761,7 +884,10 @@ ThemeCommitReport ThemeManager::executeSetThemeSnapshot(const Theme& theme, bool
         return report;
     }
 
-    if (!validateTheme(theme, &snap, &validationErrors)) {
+    const bool valid = validateTheme(theme, &snap, &validationErrors);
+    if (!selfGuard || m_destroying)
+        return makeValidationFailureReport(0, {}, std::move(validationErrors));
+    if (!valid) {
         ThemeCommitReport report = makeValidationFailureReport(m_revision, theme.name(), std::move(validationErrors));
         if (fromQueue && selfGuard && !m_destroying)
             emit commitCompleted(report);
@@ -814,7 +940,10 @@ ThemeCommitReport ThemeManager::executeSetThemeByName(const QString& rawName, bo
 
     // Re-validate the registered snapshot against the context's live effect schemas (D-043).
     QVector<StyleValidationError> validationErrors;
-    if (!validateSnapshot(snap, &validationErrors)) {
+    const bool valid = validateSnapshot(snap, &validationErrors);
+    if (!selfGuard || m_destroying)
+        return makeValidationFailureReport(0, {}, std::move(validationErrors));
+    if (!valid) {
         ThemeCommitReport report =
             makeValidationFailureReport(m_revision, registryName, std::move(validationErrors));
         if (fromQueue && selfGuard && !m_destroying)
@@ -938,7 +1067,7 @@ ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& requ
     constexpr int kMaxScopeContextHops = 4;
 
     QPointer<ThemeManager> selfGuard(this);
-    const QPointer<ThemeScope>& scope = request.scope;
+    const QPointer<ThemeScope> scope = request.scope;
     const bool explicitApply = (request.trigger == ScopeCommitTrigger::ExplicitApply);
     const bool notifyCompletion = (request.completion == ScopeCompletionMode::EmitCommitCompleted);
 
@@ -1003,12 +1132,20 @@ ThemeCommitReport ThemeManager::executeApplyScope(const ScopeCommitRequest& requ
         QVector<StyleValidationError> patchErrors;
         if (!validateSnapshot(patchSnap, &patchErrors))
             validationErrors.append(patchErrors);
+        if (!selfGuard || m_destroying || !scope || scope->isDetached())
+            return finishWithoutApply(makeValidationFailureReport(report.revision, report.themeName, std::move(validationErrors)));
+        if (forwardIfContextSwitched(scope->context(), &report))
+            return report;
     }
     if (scope->mode() == ScopeMode::Replace) {
         if (const ThemeSnapshotPtr replaceSnap = scope->themeSnapshot(); replaceSnap && replaceSnap->isValid()) {
             QVector<StyleValidationError> replaceErrors;
             if (!validateSnapshot(replaceSnap, &replaceErrors))
                 validationErrors.append(replaceErrors);
+            if (!selfGuard || m_destroying || !scope || scope->isDetached())
+                return finishWithoutApply(makeValidationFailureReport(report.revision, report.themeName, std::move(validationErrors)));
+            if (forwardIfContextSwitched(scope->context(), &report))
+                return report;
         }
     }
     if (!validationErrors.isEmpty()) {
@@ -1336,7 +1473,7 @@ ThemeCommitReport ThemeManager::commitScopeInternal(const ScopeCommitRequest& re
     if (!isGuiThread())
         return makeOffThreadReport(explicitApply ? QStringLiteral("ThemeScope::apply") : QStringLiteral("ThemeScope::flush"));
 
-    const QPointer<ThemeScope>& scope = request.scope;
+    const QPointer<ThemeScope> scope = request.scope;
     const bool forwardedWithNotification = (request.completion == ScopeCompletionMode::EmitCommitCompleted);
     if (m_destroying || !scope || scope->isDetached()) {
         ThemeCommitReport report;
@@ -1583,6 +1720,8 @@ ThemeCommitReport ThemeManager::commitTargets(const QVector<QPointer<ThemeBindin
                 } else if (outcome == ThemeBinding::SyncOutcome::Applied
                            || outcome == ThemeBinding::SyncOutcome::Unchanged) {
                     ++report.syncedCount;
+                    if (!diag.reason.isEmpty())
+                        report.diagnostics.append(diag);
                     if (glassRefreshCandidatesOut && binding && binding->widget()
                         && binding->widget()->isVisible() && binding->hasActiveGlass()) {
                         glassRefreshCandidatesOut->append(binding);

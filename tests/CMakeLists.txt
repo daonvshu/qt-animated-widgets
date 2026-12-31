@@ -18,7 +18,7 @@ target_link_libraries(tstthemeresolver PRIVATE AnimatedWidgets::Style Qt${QT_VER
 target_include_directories(tstthemeresolver PRIVATE "${PROJECT_SOURCE_DIR}/src")
 add_test(NAME tstthemeresolver COMMAND tstthemeresolver)
 
-add_executable(tstthemecodec tstthemecodec.cpp)
+add_executable(tstthemecodec tstthemecodec.cpp themecodec.qrc)
 target_link_libraries(tstthemecodec PRIVATE AnimatedWidgets::Style Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME tstthemecodec COMMAND tstthemecodec)
 

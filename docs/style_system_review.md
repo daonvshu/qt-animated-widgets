@@ -2,6 +2,18 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S10 复审
+
+**已通过自动化与静态验收。** 基线 `4e4a241`。ThemeCodec 采用版本 2 的声明式主题，文件、资源和内存入口共享编解码上下文。ThemeManager 按文件名处理目录、分项报告、清理导出名并处理同名冲突。移除旧令牌、规则补丁、效果描述和投影层，保留运行期解析所需的通用类型。显式 Light、Dark 写入 colorScheme，Unspecified 省略。
+
+- **D-094 · 已修复。** 基础颜色和坐标解码可在无自定义编解码器的环境下工作。
+- **D-095 · 已修复。** 读写共同检查静态属性、状态与保留字段，拒绝重复别名。QSaveFile 在成功编码后原子提交。
+- **D-096 · 已修复。** 保留未知扩展原值，延迟绑定按当前上下文校验；未注册效果和渲染器跳过挂载并记录诊断。
+- **D-097 · 已修复。** 编解码使用目录快照，批量保存先捕获注册快照；加载、提交和局部作用域校验回调后检查宿主存活。
+- **D-098 · 已修复。** 测试使用 V2 类型与状态，输入及下拉框按 Focus 和 Error 设置，菜单选中使用 Selected。多行输入按具体类型声明。
+
+Qt 5.15.2、Qt 6.8.3 MSVC Debug 下 tstthemecodec、tstthemeresolver、tstthememanager 通过，覆盖资源、文件、内存、同序特效顺序、延迟校验、批量失败隔离及预览保护。两套配置均编译通过 tstbuttontheme、tsteffecttheme、tststage4theme、tststage5theme、StyleEditor 和 Gallery。待手动验收包括真实界面的导入后刷新及运行时扩展挂载。
+
 ## S09 复审
 
 **已通过自动化与静态验收。** 基线 `99e21e7`。WidgetStyle、CustomWidgetStyle、EffectStyle、CustomEffectStyle 和 AW_STYLE_* 宏共用标准样式存储。ThemeBinding::attach 复用原生绑定，独立控件通过 WidgetPropertyBinding 捕获初始值。ThemeContext 维护独立的属性、控件、特效和渲染器目录。

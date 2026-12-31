@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/style/themecodec.h"
-#include "animatedwidgets/style/themepatch.h"
+#include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/theme/themescope.h"
@@ -228,23 +228,12 @@ bool StylePreviewCanvas::syncPreviewBindings(QString* errorOut) {
 
 bool StylePreviewCanvas::applyThemeValue(const QJsonValue& themeValue, QString* errorOut) {
     if (themeValue.isObject()) {
-        QVector<animatedwidgets::StyleValidationError> errors;
+        animatedwidgets::ThemeLoadError error;
         const animatedwidgets::Theme decoded = animatedwidgets::ThemeCodec::themeFromJsonObject(
-            themeValue.toObject(), &m_previewThemeContext.effectSchemas(), &errors);
+            themeValue.toObject(), m_previewThemeContext.codecContext(), animatedwidgets::ThemeLoadMode::Lenient, &error);
         if (!decoded.isValid()) {
-            if (errorOut) {
-                QString detail = QStringLiteral("Invalid preview theme JSON.");
-                if (!errors.isEmpty()) {
-                    const auto& first = errors.first();
-                    const QString loc = first.selector.isEmpty()
-                        ? first.field
-                        : QStringLiteral("%1 (%2)").arg(first.field, first.selector);
-                    detail = loc.isEmpty()
-                        ? QStringLiteral("Invalid preview theme: %1").arg(first.message)
-                        : QStringLiteral("Invalid preview theme at '%1': %2").arg(loc, first.message);
-                }
-                *errorOut = detail;
-            }
+            if (errorOut)
+                *errorOut = error.message();
             return false;
         }
         return setPreviewTheme(decoded, errorOut);
@@ -253,9 +242,9 @@ bool StylePreviewCanvas::applyThemeValue(const QJsonValue& themeValue, QString* 
     if (themeValue.isString()) {
         const QString id = themeValue.toString();
         if (id == QLatin1String("dark"))
-            return setPreviewTheme(animatedwidgets::LegacyThemeBridge::makeDark(), errorOut);
+            return setPreviewTheme(animatedwidgets::ThemePresets::dark(), errorOut);
         if (id == QLatin1String("light"))
-            return setPreviewTheme(animatedwidgets::LegacyThemeBridge::makeLight(), errorOut);
+            return setPreviewTheme(animatedwidgets::ThemePresets::light(), errorOut);
         if (id.isEmpty())
             return setPreviewTheme(std::nullopt, errorOut);
         if (errorOut)

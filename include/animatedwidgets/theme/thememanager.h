@@ -58,6 +58,18 @@ struct ThemeCommitReport {
     QVector<ThemeCommitDiagnostic> diagnostics;
 };
 
+struct ThemeBatchReport {
+    struct SkippedEntry {
+        QString source;
+        QString reason;
+    };
+    bool ok = true;
+    QStringList succeededNames;
+    QVector<SkippedEntry> skipped;
+    QVector<ThemeLoadError> errors;
+    QHash<QString, QString> exportedFiles;
+};
+
 // Context-scoped theme registry and transactional publisher; ThemeManager::instance() accesses defaultContext().
 class ThemeManager : public QObject {
     Q_OBJECT
@@ -72,6 +84,11 @@ public:
 
     // Registry operations (names are trimmed, case-sensitive, Unicode-preserving, ordered by first insertion).
     ThemeCommitReport addTheme(const Theme& theme);
+    ThemeCommitReport loadTheme(const QString& path, ThemeLoadMode mode = ThemeLoadMode::Lenient,
+                                ThemeLoadError* error = nullptr);
+    ThemeCommitReport loadTheme(const QString& path, ThemeLoadError* error);
+    ThemeBatchReport loadThemes(const QString& directory, ThemeLoadMode mode = ThemeLoadMode::Lenient);
+    ThemeBatchReport saveThemes(const QString& directory) const;
     bool removeTheme(const QString& name);
     void clearThemes();
     bool containsTheme(const QString& name) const;

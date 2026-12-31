@@ -70,7 +70,7 @@ bool WidgetPropertyBinding::describe(const QMetaObject& meta, const QStringList&
     return true;
 }
 
-bool WidgetPropertyBinding::validateRule(const WidgetStyleSchema& schema, const WidgetStyleData& rule,
+bool WidgetPropertyBinding::validateRule(const ThemeCodecContext& catalog, const WidgetStyleSchema& schema, const WidgetStyleData& rule,
                                          QString* field, QString* error) {
     const auto check = [&](const QVariantMap& values, StateSet states) {
         for (auto it = values.cbegin(); it != values.cend(); ++it) {
@@ -81,7 +81,7 @@ bool WidgetPropertyBinding::validateRule(const WidgetStyleSchema& schema, const 
                 return false;
             }
             const auto descriptor = schema.extensions.constFind(it.key());
-            if (descriptor != schema.extensions.cend() && !descriptor->normalize(it.value(), nullptr, error))
+            if (descriptor != schema.extensions.cend() && !catalog.normalizeProperty(*descriptor, it.value(), nullptr, error))
                 return false;
         }
         return true;
@@ -170,21 +170,23 @@ bool WidgetPropertyBinding::initialize(QWidget* widget, const ThemeCodecContext&
             return false;
     }
     m_properties = std::move(properties);
+    m_catalog = catalog;
     m_schema = std::move(schema);
     return true;
 }
 
 bool WidgetPropertyBinding::prepare(QWidget* widget, const StyleResolveInputV2& input, QString* field, QString* error) {
+    QPointer<QWidget> guard(widget);
     const auto validate = [&](const ThemeSnapshotPtr& snapshot) {
         if (!snapshot)
             return true;
         for (const auto& type : m_customTypes) {
             const auto* base = snapshot->findWidgetStyle(StyleTargetKey::make(type));
-            if (base && !validateRule(m_schema, *base, field, error))
+            if (base && !validateRule(m_catalog, m_schema, *base, field, error))
                 return false;
             if (!input.role.isEmpty()) {
                 const auto* role = snapshot->findWidgetStyle(StyleTargetKey::make(type, input.role));
-                if (role && !validateRule(m_schema, *role, field, error))
+                if (role && !validateRule(m_catalog, m_schema, *role, field, error))
                     return false;
             }
         }
@@ -205,7 +207,8 @@ bool WidgetPropertyBinding::prepare(QWidget* widget, const StyleResolveInputV2& 
         if (!validate(scope.replaceTheme) || !validate(scope.patch))
             return false;
     }
-    QPointer<QWidget> guard(widget);
+    if (!guard)
+        return false;
     for (auto& property : m_properties) {
         if (!property.locked && !property.restoring) {
             const QVariant value = property.meta.read(widget);
@@ -241,8 +244,10 @@ AdapterApplyResult WidgetPropertyBinding::apply(QWidget* widget, const ResolvedS
         const StateSet query = m_schema.stateProperties.contains(it.key()) ? states : StateSet();
         const QVariant value = target.property(it.key(), query);
         QVariant next = property.initial;
-        if (value.isValid() && !m_schema.extensions.value(it.key()).normalize(value, &next, error))
+        if (value.isValid() && !m_catalog.normalizeProperty(m_schema.extensions.value(it.key()), value, &next, error))
             return AdapterApplyResult::PrecheckFailed;
+        if (!guard)
+            return AdapterApplyResult::Destroyed;
         const QVariant before = property.meta.read(widget);
         if (!guard)
             return AdapterApplyResult::Destroyed;

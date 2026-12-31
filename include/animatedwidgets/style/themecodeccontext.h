@@ -43,6 +43,8 @@ struct ThemePropertyCodec {
 class ThemeCodecContext {
 public:
     static const ThemeCodecContext& builtIn();
+    bool normalizeProperty(const ThemePropertySchema& schema, const QVariant& value,
+                           QVariant* result, QString* error) const;
 
     const EffectSchemaTable& effectSchemas() const;
     void setEffectSchemas(const EffectSchemaTable& schemas);

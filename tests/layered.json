@@ -1,0 +1,15 @@
+{
+    "version": 2,
+    "name": "Layered",
+    "effects": [
+        { "type": "spotlight", "zOrder": 12, "radius": 90 },
+        { "type": "sheen", "zOrder": 12, "duration": 400 }
+    ],
+    "widgets": {
+        "Button": {
+            "effects": [
+                { "type": "spotlight", "zOrder": 12, "radius": 150 }
+            ]
+        }
+    }
+}

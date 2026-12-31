@@ -8,6 +8,8 @@
 
 #include <QColor>
 #include <QEasingCurve>
+#include <QJsonDocument>
+#include <QJsonValue>
 #include <QMap>
 #include <QSharedDataPointer>
 #include <QSharedPointer>
@@ -23,8 +25,18 @@
 
 namespace animatedwidgets {
 
-class LegacyThemeBridge;
-struct LegacyThemePayload;
+class ThemeCodecContext;
+
+enum class ThemeLoadMode { Lenient, Strict };
+
+struct ThemeLoadError {
+    QString source;
+    QString path;
+    QString reason;
+    QJsonValue value = QJsonValue::Undefined;
+
+    QString message() const;
+};
 class Theme;
 
 // Immutable, deep-detached snapshot produced when publishing or registering a Theme.
@@ -65,7 +77,6 @@ public:
     bool operator!=(const ThemeSnapshot& other) const;
 
 private:
-    friend class LegacyThemeBridge;
     friend class Theme;
 
     QString m_name;
@@ -75,7 +86,6 @@ private:
     QMap<StateSet, StatePropertyBag> m_globalStateProperties;
     QMap<StyleTargetKey, WidgetStyleData> m_widgetStyles;
     QVector<EffectStyleData> m_themeEffects;
-    std::unique_ptr<LegacyThemePayload> m_legacyPayload;
 };
 
 using ThemeSnapshotPtr = QSharedPointer<const ThemeSnapshot>;
@@ -159,6 +169,22 @@ public:
     static Theme create(const QString& name);
     static Theme create(const QString& name, const Theme& base);
     static Theme fromSnapshot(const ThemeSnapshotPtr& snapshot);
+
+    static Theme load(const QString& path, ThemeLoadMode mode = ThemeLoadMode::Lenient, ThemeLoadError* error = nullptr);
+    static Theme load(const QString& path, ThemeLoadError* error);
+    static Theme load(const QString& path, const ThemeCodecContext& context,
+                      ThemeLoadMode mode = ThemeLoadMode::Lenient, ThemeLoadError* error = nullptr);
+    static Theme load(const QString& path, const ThemeCodecContext& context, ThemeLoadError* error);
+    static Theme fromJson(const QByteArray& json, ThemeLoadMode mode = ThemeLoadMode::Lenient, ThemeLoadError* error = nullptr);
+    static Theme fromJson(const QByteArray& json, ThemeLoadError* error);
+    static Theme fromJson(const QByteArray& json, const ThemeCodecContext& context,
+                          ThemeLoadMode mode = ThemeLoadMode::Lenient, ThemeLoadError* error = nullptr);
+    static Theme fromJson(const QByteArray& json, const ThemeCodecContext& context, ThemeLoadError* error);
+    bool save(const QString& path, ThemeLoadError* error = nullptr) const;
+    bool save(const QString& path, const ThemeCodecContext& context, ThemeLoadError* error = nullptr) const;
+    QByteArray toJson(QJsonDocument::JsonFormat format = QJsonDocument::Indented, ThemeLoadError* error = nullptr) const;
+    QByteArray toJson(const ThemeCodecContext& context, QJsonDocument::JsonFormat format = QJsonDocument::Indented,
+                      ThemeLoadError* error = nullptr) const;
 
     bool isValid() const;
     QString name() const;
@@ -363,7 +389,6 @@ public:
     bool operator!=(const Theme& other) const;
 
 private:
-    friend class LegacyThemeBridge;
 
     class Private;
     QSharedDataPointer<Private> d;
