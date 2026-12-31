@@ -112,11 +112,16 @@ struct ResolvedStyleV2 {
 
     bool hasProperty(const QString& name, StateSet stateSet = {}) const;
     QVariant property(const QString& name, StateSet stateSet = {}) const;
+    // Returns the state selector that matched the winning rule for `(name, stateSet)` in on-demand plans.
+    StateSet matchedStatesForProperty(const QString& name, StateSet stateSet = {}) const;
 
     SurfaceFill backgroundFill(StateSet stateSet = {}) const;
     QColor borderColor(StateSet stateSet = {}) const;
     QColor dividerColor(StateSet stateSet = {}) const;
     QColor textColor(StateSet stateSet = {}) const;
+    QColor checkedIconColor(StateSet stateSet = {}) const;
+    QColor uncheckedIconColor(StateSet stateSet = {}) const;
+    QColor partiallyCheckedIconColor(StateSet stateSet = {}) const;
     qreal borderWidth(StateSet stateSet = {}, qreal fallback = 1.0) const;
     int cornerRadius(int fallback = 6) const;
     int animationDuration(int fallback = 300) const;

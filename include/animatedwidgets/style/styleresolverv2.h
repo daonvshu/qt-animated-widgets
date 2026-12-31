@@ -8,6 +8,7 @@
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/widgetstyledata.h"
 
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -58,6 +59,8 @@ struct StyleResolveInputV2 {
     QString role;
     WidgetStyleData defaults;
     QVector<SemanticPropertyBinding> semanticBindings;
+    // Cross-layer widget-property fallback pairs (e.g. partiallyCheckedIconColor -> checkedIconColor).
+    QMap<QString, QString> propertyFallbacks;
     QStringList derivableProperties = { StylePropertyNames::backgroundColor() };
     QStringList stateProperties = {
         StylePropertyNames::backgroundColor(),
@@ -115,6 +118,9 @@ public:
     static QVector<SemanticPropertyBinding> standardButtonBindings(const QString& buttonType);
     // Built-in semantic global bindings for standard input controls.
     static QVector<SemanticPropertyBinding> standardInputBindings(const QString& inputType = {});
+    // Built-in semantic global bindings and property fallbacks for standard selection controls.
+    static QVector<SemanticPropertyBinding> standardSelectionBindings(const QString& selectionType = {});
+    static QMap<QString, QString> standardSelectionPropertyFallbacks(const QString& selectionType = {});
 };
 
 } // namespace animatedwidgets

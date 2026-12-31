@@ -2,6 +2,46 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S07.4 复审
+
+### S07.4 第三轮结论
+
+**S07.4 已通过，S07.5 待开始。** 基线 `820d1f7`，复核第三轮工作区交付。D-082 本轮核销，D-081 沿用第二轮通过结论。当前子阶段无未关闭问题。
+
+**D-082 通过。** src/animatedwidgets/buttons/internal/checkableiconanimator.cpp:29 在切换目标前保存当前权重，第 206 行绘制调用 checkableiconanimator.h:36 的 forEachActiveLayer，固定按 Unchecked、PartiallyChecked、Checked 遍历正权重槽位。反向零进度时权重和图层顺序均保持一致，消除了因目标切换改变 SourceOver 叠加顺序产生的跳色。tests/tsticonproperties.cpp:412 使用同一遍历入口，逐项比较 50%、20% 处反向及三层混合反向前后的槽位和权重。
+
+**验证范围。** 静态复核动画起点、绘制路径、回归断言及 D-081 三态同步入口，git diff --check 通过。Qt 5.15.2 与 Qt 6.8.3 的 tsticonproperties 通过结果引用第三轮交付记录。本轮未重复构建或运行测试，未进行 GUI 视觉验证。
+
+### S07.4 第二轮结论
+
+**待修正。** 基线 `820d1f7`，复核第二轮工作区交付。D-081 通过，D-082 保留 P2。沿用第一轮其余结论。
+
+**D-081 通过。** src/animatedwidgets/buttons/internal/selectionappearance.cpp:381、401、427、553 直接比对原始三态和动画目标，绘制准备及外观刷新可补偿被屏蔽的通知，显示时可直接定格。相同目标提前返回，选中与半选共用 Checked 仍可独立切换图标。
+
+**D-082 部分修复。** 无关颜色更新已不会清除混合起点。src/animatedwidgets/buttons/internal/checkableiconanimator.cpp:29、213–225 保留反向瞬间的权重，但始终将目标槽位画在最后。src/animatedwidgets/buttons/checkableiconpainter.cpp:35 和 src/animatedwidgets/utils/iconpainter.cpp:55 通过透明度逐层 SourceOver 绘制。以黑底上两个完全重叠的不透明像素为例，未选中为红、选中为蓝，两者权重均为 0.5。反向前先红后蓝，归一化 RGB 为 (0.25, 0, 0.5)，反向后零进度先蓝后红，得到 (0.5, 0, 0.25)。仅切换目标即可产生跳色。
+
+建议采用与目标无关的稳定槽位绘制顺序，或保证已有活跃图层的相对顺序在反向时保持一致。tests/tsticonproperties.cpp:409–463 已覆盖权重和重绘判定，建议用实际绘制共用的遍历逻辑补充非 GUI 断言，比较反向前后非零权重槽位的顺序及权重。
+
+**验证范围。** 静态追踪 Show、绘制准备、三态补偿、动画进度与图标合成路径，按 SourceOver 公式核算重叠像素。git diff --check 通过。双 Qt 编译与 tsticonproperties 结果引用第二轮交付记录，本轮未重复执行，未运行 GUI 测试。
+
+### S07.4 第一轮结论
+
+**待修正。** 基线 `820d1f7`，审查范围为当前工作区 S07.4 交付，含新增的 selectionstyles 和 selectionappearance 文件。D-081、D-082 均为 P2。
+
+#### D-081 · P2 · 屏蔽信号设置三态后指示器可能停留在旧状态
+
+为 CheckBox 配置不同的选中和半选图标，先设为选中，再在 QSignalBlocker 作用域内调用 setCheckState(Qt::PartiallyChecked)。Qt 的 setCheckState 路径在内部设置布尔选中值时抑制 checkStateSet 回调，stateChanged 又被屏蔽。两个状态均映射为 Checked，下一帧仅比较 StateSet 无法发现变化，图标仍取旧槽位。即便之后刷新颜色，刷新逻辑也没有校正动画目标。
+
+证据见 src/animatedwidgets/buttons/checkbox.cpp:47、174 和 src/animatedwidgets/buttons/internal/selectionappearance.cpp:120、381、390、458。建议在绘制准备阶段核对原始三态与动画目标，仅在目标不同且错过通知时校正。验收覆盖选中与半选双向切换、隐藏期间赋值及正常切换不重复启动。
+
+#### D-082 · P2 · 无关色槽变化会丢弃反向动画的混合起点
+
+未选中向选中过渡到约两成时反向，动画器保存当前混合帧，同时将 m_fromState 设为上一目标 Checked。此时仅更新半选颜色，即使半选图标未参与过渡，setStateAppearance 仍丢弃快照。下一帧按原进度从完整选中图标开始淡出，造成明显跳变。关闭 iconHint 时仅颜色变化同样会触发该路径。
+
+证据见 src/animatedwidgets/buttons/internal/checkableiconanimator.cpp:49、125、132、190 和 src/animatedwidgets/buttons/internal/selectionappearance.cpp:557。建议保留各源槽位的混合贡献或等价的连续起点，避免无关属性使快照失效。验收覆盖快速反向后更新无关色槽、关闭着色时更新颜色以及参与过渡的颜色变化。
+
+**验证范围。** 本轮静态追踪状态通知、主题覆盖恢复、颜色回退、绘制与动画路径，git diff --check 通过。双 Qt 构建与非 GUI 测试结果引用本阶段交付记录，本轮未重复执行。上述场景由代码路径推导，未运行 GUI 测试。
+
 ## S07.3 复审
 
 ### S07.3 第四轮结论
@@ -961,6 +1001,134 @@ S00.5 第 846–865 行宣称 12 族，表中实际为 15 组控件加预设。�
 | D-013 | 单项恢复继承 | `Inherit` 清除单字段，显式零值可保留 |
 
 ## 分阶段交付与复审记录
+
+### S07.4 · 勾选与单选控件完整原生接入（第三轮待复审交付）
+
+- **阶段与状态**：S07.4 · 待复审（源码起始基线 `820d1f7`，保留已通过的 D-081 同步逻辑、现有 `BlendWeights` 权重模型及实时颜色/透明度更新能力，本轮仅修复 D-082 剩余的绘制顺序跳色问题）。
+- **本轮增量修改范围（3 个源码/测试文件 + 2 个文档文件；累计相对基线 `820d1f7` 仍为 22 个源码/构建/测试文件；无新增或删除文件，无 `SelectionAppearance`、`AnimatedWidgetsStyle`、公共头文件或主题层变更）**：
+  - 选择控件动画器：`src/animatedwidgets/buttons/internal/checkableiconanimator.h`、`src/animatedwidgets/buttons/internal/checkableiconanimator.cpp`。
+  - 非 GUI 回归测试：`tests/tsticonproperties.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-082（P2 · 固定槽位绘制顺序消除反向 SourceOver 跳色）修正说明**：
+  - 在 `CheckableIconAnimator::BlendWeights` 新增共用遍历方法 `forEachActiveLayer(qreal mix, bool running, Visitor&& visit)`（`src/animatedwidgets/buttons/internal/checkableiconanimator.h:33–42`），始终按固定槽位顺序 `Unchecked -> PartiallyChecked -> Checked` 遍历所有 `weights[slot] > 0.0` 的活跃图层，目标槽位仅参与权重计算，不再单独放到最后绘制，且无任何离屏快照或额外图像分配。
+  - `CheckableIconAnimator::paint()`（`src/animatedwidgets/buttons/internal/checkableiconanimator.cpp:203–211`）改为直接调用 `m_blend.forEachActiveLayer(mix, running, ...)` 按实时权重、当前 `m_iconHint`、实时颜色和每槽不透明度绘制：
+    - 静止态（`running == false`）：仅 `target` 槽位权重为 `1.0`，单次绘制目标图标。
+    - 二态反向（如 `Unchecked -> Checked` 在 `0.5` 或 `0.2` 处反向至 `Unchecked`）：反向瞬间 `mix == 0.0` 的活跃槽位序列与权重与反向前完全一致（均为 `Unchecked -> Checked`），在 Qt 默认 `SourceOver` 合成下重叠像素颜色严格连续，无任何跳色。
+    - 三态连续交叉切换与反向：活跃图层始终维持 `Unchecked -> PartiallyChecked -> Checked` 固定顺序，权重和恒为 `1.0`。
+  - **非 GUI 回归测试**（`tests/tsticonproperties.cpp:411–490`）：改为直接调用与 `paint()` 共用的 `BlendWeights::forEachActiveLayer()`，验证：
+    - `Unchecked -> Checked` 在 `0.5` 处反向至 `Unchecked` 时，`mix == 0.0` 的 `(slot, weight)` 序列与反向前完全一致（覆盖复审反例）；
+    - `0.2` 处反向、反向中点（`0.5`）、同目标空操作、进入 `PartiallyChecked` 的三态交叉混合以及从三层混合状态再次反向时的活跃槽位顺序与权重连续性；
+    - 静止/定格状态仅遍历目标单槽位且权重为 `1.0`。
+- **双 Qt 编译与非 GUI 验证结果（最终代码版本）**：
+  - **静态检查**：`git diff --check` 通过，核对修改文件无敏感信息或本机环境路径。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`tsticonproperties` **1/1 Passed**（`0.22s`，含共用 `forEachActiveLayer()` 顺序与权重连续性断言）。
+    - 受影响 GUI 目标编译：`tststage4theme`（仅编译）通过（`exitCode: 0`）。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`tsticonproperties` **1/1 Passed**（`0.22s`）。
+    - 受影响 GUI 目标编译：`tststage4theme`（仅编译）通过（`exitCode: 0`）。
+  - **复用有效前序验证**：本轮仅修改 `checkableiconanimator.{h,cpp}` 与 `tsticonproperties.cpp`，前序在 Qt 6.8.3 与 Qt 5.15.2 下通过的 `tstthemeresolver`、`tstthememanager`、`animatedwidgetsdesigner`、`animatedwidgets-gallery`、`animatedwidgetsstyleeditorselections` 验证结果继续有效；遵循项目约定未新增或运行 GUI / 离屏测试。
+- **已知限制与待验证项**：
+  - 真实窗口下快速反向与三态交叉动画渲染帧观感及独立 `demo/` 构建仍待后续运行期验证。
+  - D-082 状态保持待独立复审核销，不提前推进 S07.5。
+
+### S07.4 · 勾选与单选控件完整原生接入（第二轮待复审交付）
+
+- **阶段与状态**：S07.4 · 待复审（源码起始基线 `820d1f7`，保留第一轮已通过的 `SelectionStyle` / `CheckBoxStyle` / `RadioButtonStyle` 类型体系、`propertyFallbacks`、`ThemeBinding` 接入、`iconHint` 语义及轻量绘制架构，本轮仅修复第一轮审查提出的 D-081、D-082）。
+- **本轮增量修改范围（5 个源码/测试文件 + 2 个文档文件；累计相对基线 `820d1f7` 仍为 22 个源码/构建/测试文件；无新增或删除文件，无 `AnimatedWidgetsStyle`、公共头文件或主题层变更）**：
+  - 选择控件动画与外观内部实现：`src/animatedwidgets/buttons/internal/checkableiconanimator.h`、`src/animatedwidgets/buttons/internal/checkableiconanimator.cpp`、`src/animatedwidgets/buttons/internal/selectionappearance.h`、`src/animatedwidgets/buttons/internal/selectionappearance.cpp`。
+  - 非 GUI 回归测试：`tests/tsticonproperties.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **D-081（P2 · 屏蔽信号设置三态后指示器可能停留在旧状态）修正说明**：
+  - 在 `SelectionAppearance` 新增 `syncCheckStateIfOutOfSync(bool immediate)`（`src/animatedwidgets/buttons/internal/selectionappearance.cpp:381–390`），复用既有 `currentAnimatorCheckState()` 直接比对控件原始三态（`Unchecked` / `PartiallyChecked` / `Checked`）与 `m_animator.state()`；仅当两者失步时才触发校正，未失步时立即返回 `false`。
+  - 在 `CheckableIconAnimator` 新增 `setStateImmediate(int state)`（`src/animatedwidgets/buttons/internal/checkableiconanimator.cpp:189–195`），目标已对齐且未运行过渡时直接返回，否则定格至目标槽位，用于隐藏状态下错过通知后的首次显示校正。
+  - 接入三条补偿同步入口：
+    1. `ensureVisualStateFresh()`（`selectionappearance.cpp:401–405`，由 `preparePaint()` `:472–475` 调用）：先调用 `syncCheckStateIfOutOfSync(false)`；若发现三态失步，即使 `StateSet` 同为 `StyleState::Checked` 也会刷新缓存外观并校正动画器目标。
+    2. `handleEventAfterBase(QEvent::Show)`（`:426–430`）：先调用 `syncCheckStateIfOutOfSync(true)` 立即定格，确保隐藏期间在 `QSignalBlocker` 下修改三态后首次显示不出现过时的旧槽位过渡。
+    3. `syncVisualAppearanceFromCachedStyle(bool emitUpdate)`（`:549–586`）：同步调用 `syncCheckStateIfOutOfSync(false)` 并将 `checkStateCorrected` 纳入重绘触发条件，确保后续主题或颜色刷新也能同步校正未对准的动画目标。
+  - 保持 `Qt::Checked` 与 `Qt::PartiallyChecked` 共用 `StyleState::Checked` 的设计，未新增任何公共状态枚举或组合枚举。
+  - **静态推演核对**：
+    - `Checked -> PartiallyChecked` / `PartiallyChecked -> Checked`（`QSignalBlocker` 下）：`setCheckState()` 跳过 `checkStateSet()` 且屏蔽 `stateChanged()`，但仍触发 `update()`；下一帧 `preparePaint()` 命中 `m_animator.state() != currentAnimatorCheckState()`，立即驱动动画器切换至真实目标槽位并同步外观。
+    - `Unchecked <-> Checked` / `Unchecked <-> PartiallyChecked`（`QSignalBlocker` 下）：同步校正目标槽位与 `StyleState::Checked`。
+    - 隐藏期间 `QSignalBlocker` 下设置任意三态：随后 `show()` 触发 `QEvent::Show`，`syncCheckStateIfOutOfSync(true)` 直接定格到最新三态，首帧无多余过渡。
+    - 正常信号路径：`checkStateSet()` 或 `stateChanged()` 已通过 `syncCheckState()` 将 `m_animator.state()` 更新为最新目标，后续 `preparePaint()` 与 `syncVisualAppearanceFromCachedStyle()` 中 `m_animator.state() == actualState` 直接短路返回，不会重复启动过渡动画。
+- **D-082（P2 · 无关色槽变化会丢弃反向动画的混合起点）修正说明**：
+  - 移除 `CheckableIconAnimator` 中的离屏烘焙快照 `m_transitionPixmap` / `m_transitionUsesPixmap` 与单源状态字段 `m_fromState` / `m_toState`（`src/animatedwidgets/buttons/internal/checkableiconanimator.h:22–76`、`checkableiconanimator.cpp:11–42`），改为实时维护三槽位混合权重结构 `CheckableIconAnimator::BlendWeights`（`start` 与 `target`）：
+    - 过渡中任一进度 `mix ∈ [0, 1]` 的实时槽位权重为 `w[i] = start[i] * (1 - mix) + (i == target ? mix : 0)`，权重和恒为 `1.0`。
+    - `beginTransition(nextState, currentMix, running)` 在中途反向或三态连续交叉切换时，直接将当前实时权重 `at(currentMix, running)` 捕获为新起点 `start`，保证 `mix == 0` 处视觉权重完全连续、无任何跳变；对同目标请求保持空操作。
+    - `setState()`（`:166–187`）在重置进度至 `0.0` 时以 `QSignalBlocker` 屏蔽中间 `valueChanged` 信号，仅在启动过渡时驱动正常动画；当 `duration == 0` 或宿主隐藏时调用 `reset()` 单次定格（`m_blend.snapTo(target)`）。
+  - 提取纯逻辑判定 `CheckableIconAnimator::appearanceChangeAffectsRendering(colorChanged, opacityChanged, iconHint, slotWeight)`（`:89–94`）并接入 `setStateAppearance()`（`:96–110`）与 `stateWeight()`（`:118–124`）：
+    - 仅更新目标槽位的颜色与不透明度，不再调用 `reset()`、停止动画或丢弃混合起点。
+    - 仅当 `(opacityChanged || (colorChanged && iconHint)) && slotWeight > 0.0` 时返回视觉已变化；对未参与当前过渡的零权重槽位或 `iconHint == false` 下的纯颜色更新，直接静默写入且不产生无效重绘。
+  - `paint()`（`:203–224`）按实时权重遍历绘制各活跃源槽位（最后绘制 `targetState`），实时读取当前 `m_iconHint`、`m_colors` 与 `m_opacities`：过渡期间主题颜色刷新与 `Disabled` 透明度变化均在当前精确混合权重上平滑生效，无需中断或重置动画。
+  - **非 GUI 单元测试覆盖**（`tests/tsticonproperties.cpp:412–463`）：在 `selectionThemePropertiesAndIsolation()` 中补充 `BlendWeights` 数值连续性用例（正向 20%、20% 处反向零跳变起点与中点、同目标空操作、三态连续交叉混合及权重和守恒、`snapTo` 定格）及 `appearanceChangeAffectsRendering()` 判定用例（`iconHint == false`、零权重无关槽位、活跃着色槽位、不透明度变化）。
+- **双 Qt 编译与非 GUI 验证结果（最终代码版本）**：
+  - **静态检查**：`git diff --check` 通过，核对修改文件无敏感信息或本机环境路径。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`tsticonproperties` **1/1 Passed**（`0.31s`，含新增 D-082 混合权重与无效重绘过滤断言）。
+    - 受影响 GUI 目标编译：`tststage4theme`（仅编译）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`tsticonproperties` **1/1 Passed**（`0.21s`）。
+    - 受影响 GUI 目标编译：`tststage4theme`（仅编译）、`animatedwidgets-gallery`（仅编译），均 `exitCode: 0`。
+  - **复用有效前序验证**：本轮未修改 `AnimatedWidgetsStyle`、`ThemeBinding`、`ThemeManager` 或任何公开头文件，第一轮在 Qt 6.8.3 与 Qt 5.15.2 下通过的 `tstthemeresolver`（各 1/1 Passed）、`tstthememanager`（各 1/1 Passed）、`animatedwidgetsdesigner`（仅编译）及 `animatedwidgetsstyleeditorselections`（仅编译）结果继续有效。
+- **已知限制与待验证项**：
+  - 遵循项目 GUI 验证约定未新增或运行 GUI、交互、焦点、悬停及离屏测试：真实窗口下 `QSignalBlocker` 三态切换渲染、快速反向及三态连续交叉切换中的动画帧观感、主题动态切换与禁用态透明度过渡以及独立 `demo/` 构建仍待后续运行期验证。
+  - D-081、D-082 状态保持待独立复审核销，不提前推进 S07.5。
+
+### S07.4 · 勾选与单选控件完整原生接入（第一轮待复审交付）
+
+- **阶段与状态**：S07.4 · 待复审（源码起始基线 `820d1f7`，仅迁移 `CheckBox` 与 `RadioButton`，保持轻量绘制不接入 `SurfacePipeline` / `Glass` / `VisualEffect` / `Renderer`）。
+- **1. 实施起始基线与修改范围（4 个新增文件 + 18 个修改源码/构建/测试文件 + 2 个文档文件）**：
+  - 起始基线：`820d1f7`（`refactor(inputs,style): migrate composite inputs to native v2 styles`）。
+  - `AnimatedWidgetsStyle`（纯数据层，无 `Qt::Widgets` / `QWidget` / 动画对象 / 图标资源依赖）：
+    - 新增：`include/animatedwidgets/style/selectionstyles.h`、`src/animatedwidgets/style/selectionstyles.cpp`。
+    - 修改：`include/animatedwidgets/style/styleprimitives.h`、`src/animatedwidgets/style/styleprimitives.cpp`（新增 `checkedIconColor`、`uncheckedIconColor`、`partiallyCheckedIconColor` 规范属性键）；`include/animatedwidgets/style/resolvedstylev2.h`、`src/animatedwidgets/style/resolvedstylev2.cpp`（新增选择颜色读取接口、`matchedStatesForProperty()` 及 `StyleChangeCategory::Color` 归类）；`include/animatedwidgets/style/styleresolverv2.h`、`src/animatedwidgets/style/internal/resolvedstateplan.h`、`src/animatedwidgets/style/styleresolverv2.cpp`（新增 `propertyFallbacks` 跨层属性回退、`ColorOnly` 校验、`standardSelectionBindings()` 与 `standardSelectionPropertyFallbacks()`）。
+  - `AnimatedWidgetsWidgets`（绑定透传、内部共享辅助与选择控件）：
+    - 新增：`src/animatedwidgets/buttons/internal/selectionappearance.h`、`src/animatedwidgets/buttons/internal/selectionappearance.cpp`。
+    - 修改：`include/animatedwidgets/theme/themebinding.h`、`src/animatedwidgets/theme/themebinding.cpp`（透传 `WidgetThemeSpec::propertyFallbacks`）；`src/animatedwidgets/buttons/internal/checkableiconanimator.h`、`src/animatedwidgets/buttons/internal/checkableiconanimator.cpp`；`include/animatedwidgets/buttons/checkbox.h`、`src/animatedwidgets/buttons/checkbox.cpp`；`include/animatedwidgets/buttons/radiobutton.h`、`src/animatedwidgets/buttons/radiobutton.cpp`；`CMakeLists.txt`。
+  - 非 GUI 回归测试：`tests/tstthemeresolver.cpp`、`tests/tsticonproperties.cpp`。
+  - 文档：`docs/style_system_review.md`、`docs/theme_public_api_design.md`。
+- **2. 新增公开 API**：
+  - **样式类型**（`include/animatedwidgets/style/selectionstyles.h`）：
+    - `SelectionStateProxy`（支持 `hover`、`pressed`、`checked`、`focus`、`disabled` 任意顺序组合；支持 `setCheckedIconColor`、`setUncheckedIconColor`、`setTextColor` 及 `Inherit`）。
+    - `CheckBoxStateProxy`（在 `SelectionStateProxy` 状态与属性集合基础上增加 `CheckBox` 专属 `setPartiallyCheckedIconColor` 及 `Inherit`）。
+    - `SelectionStyleBase<Derived, StateProxy>`（CRTP 链式 Setter，保持派生类型不退化，临时对象的状态代理调用 `&& = delete`）：支持 `setCheckedIconColor`、`setUncheckedIconColor`、`setTextColor`、`setAnimationDuration`、`setIconHint` 及各自 `Inherit`。
+    - 具体样式类型：`SelectionStyle`（`"Selection"`）、`CheckBoxStyle`（`"CheckBox"`，额外公开 `setPartiallyCheckedIconColor`）、`RadioButtonStyle`（`"RadioButton"`，不含 `partiallyCheckedIconColor`）。
+  - **解析器与结果扩展**：`StylePropertyNames::{checkedIconColor,uncheckedIconColor,partiallyCheckedIconColor}()`、`StyleResolveInputV2::propertyFallbacks`、`StyleResolverV2::standardSelectionBindings()` / `standardSelectionPropertyFallbacks()`、`ResolvedStyleV2::{checkedIconColor,uncheckedIconColor,partiallyCheckedIconColor,matchedStatesForProperty}()`。
+  - **控件主题接入 API**（保持 `CheckBox : public QCheckBox` 与 `RadioButton : public QRadioButton` 继承及原公开头文件路径不变）：
+    - 两者新增 `Q_PROPERTY(QString styleRole ...)`、`Q_PROPERTY(QColor textColor ...)`、`styleRole()` / `setStyleRole()`、`themeContext()` / `setThemeContext()`、`themeBinding()`、`resolvedStyle()`、`currentStyleStates()`、`resolvedCheckedIconColor()`、`resolvedUncheckedIconColor()`、`resolvedTextColor()`、状态重载 setter、`resetThemeOverrides()`、`clearCheckedIconColorOverride()`、`clearUncheckedIconColorOverride()`、`clearTextColorOverride()`、`clearAnimationDurationOverride()`、`clearIconHintOverride()`。
+    - `CheckBox` 额外提供 `resolvedPartiallyCheckedIconColor()`、`setPartiallyCheckedIconColor(StateSet, QColor)`、`clearPartiallyCheckedIconColorOverride()`；`RadioButton` 不暴露任何半选字段。
+- **3. 样式类型链、半选状态与颜色回退语义**：
+  - 类型链：`CheckBox -> Selection`、`RadioButton -> Selection`，遵守已有同层角色优先、字段级跨层回退、`ThemeScope`（`Inherit` / `Replace`）与实例覆盖优先级；不引入按钮背景 Auto 颜色推导（`derivableProperties` 为空）。
+  - 公共语义与跨层回退：
+    - `checkedIconColor -> accentColor`
+    - `uncheckedIconColor -> borderColor`
+    - `partiallyCheckedIconColor -> 有效 checkedIconColor`（经 `StyleResolveInputV2::propertyFallbacks` 跨层回退，仅对 `CheckBox` 启用：依次覆盖显式 `partiallyCheckedIconColor` → 有效 `checkedIconColor` → `accentColor`，避免污染 `RadioButton`）
+    - `textColor -> 全局 textColor`（无有效声明时保持无效 `QColor()`，绘制阶段动态回退至 `palette().color(group, QPalette::ButtonText)` / QSS）
+    - `animationDuration -> 全局 animationDuration`（控件默认 `300`）
+  - 状态与半选语义：支持 `normal`、`hover`、`pressed`、`checked`、`focus`、`disabled` 及组合状态；保留 `Qt::CheckState` 作为控件内部选中态用于选择图标与指示器色槽，`Qt::Unchecked` 不含 `StyleState::Checked`（取 `uncheckedIconColor`），`Qt::Checked` 与 `Qt::PartiallyChecked` 均匹配 `StyleState::Checked`（分别取 `checkedIconColor` 与 `partiallyCheckedIconColor`）。
+- **4. `iconHint`、自定义彩色图标、主题着色与禁用透明度约定**：
+  - 默认 `iconHint = false`（与全库一致），保留自定义彩色图标与 `examples/selectionpage.ui` 现有 SVG 原始配色不被 `SourceIn` 着色破坏。
+  - **主题颜色参与指示器着色的条件**：仅当最终生效的 `iconHint == true`（可由主题/作用域经 `SelectionStyle::setIconHint(true)` 统一开启，或由控件实例 `setIconHint(true)` 单独开启）且对应状态解析色为有效 `QColor` 时，对指示器图标执行着色；使用者显式调用 `setIconHint(false)` 记录为实例覆盖，可阻止主题开启着色，调用 `clearIconHintOverride()` 或 `resetThemeOverrides()` 后恢复继承。
+  - **文字颜色**不受 `iconHint` 门控：存在有效解析 `textColor` 时使用解析色，否则动态读取当前 `palette()` / QSS；未配置显式 `Disabled` 规则时按有效 `disabledOpacity`（默认 `0.45`）衰减，存在显式 `Disabled` 命中时（`matchedStatesForProperty(...).contains(StyleState::Disabled)`）直接绘制目标色，不重复叠加禁用透明度。
+  - **指示器禁用透明度**：仅当有效 `iconHint == true`、目标色有效且该颜色来自显式 `Disabled` 规则（含经 `partiallyCheckedIconColor -> checkedIconColor` 传播的显式 `Disabled` 匹配）时使用不透明度 `1.0`；其余情况（未着色或颜色回退自常态/选中态）应用有效 `disabledOpacity`（默认 `0.45`），杜绝双重变淡。
+- **5. 动画刷新、重复启动防护与实例覆盖处理**：
+  - `CheckableIconAnimator::setState()` 入口增加 `if (state == m_toState) return;` 防护，消除 `checkStateSet()` 与随后 `stateChanged()` / `toggled()` 信号对同一目标态重复重启过渡动画的问题；同时保留中途反向切换快照混合及 `IconSpin` 旋转动画，并在隐藏或时长为 0 时单次定格。
+  - `CheckableIconAnimator::setStateAppearance()` 仅在颜色或每状态不透明度确实变化时更新，普通色值刷新不再调用 `reset()` 打断正在进行的勾选切换动画；`setDuration()` / `setIconSize()` 在有效值未变化时直接返回。
+  - 实例 setter（含与当前有效值相同的值）在 `!m_themeBinding->isApplying()` 时均写入 `m_explicitOverrides` 锁定，主题回写不会污染实例覆盖；`clear*Override()` 与 `resetThemeOverrides()` 通过 `ThemeBinding` 同步恢复下层值（含无主题默认行为）。
+  - `paintEvent()` 仅读取缓存的 `CheckableIconAnimator` 与 `m_resolvedTextColor`（仅在当前 `StateSet` 与 `m_appliedVisualStates` 不同时从已解析缓存做 O(1) 读取），不在绘制热路径重算主题样式树；`event()`、`changeEvent()`、`checkStateSet()` 在基类虚调用返回后均以 `QPointer` 检查对象存活。
+- **6. 双 Qt 编译与非 GUI 验证结果（最终代码版本）**：
+  - **静态检查**：`git diff --check` 通过，确认修改及新增文件中无敏感信息或本机环境路径。
+  - **Qt 6.8.3（MSVC Debug）**：
+    - 非 GUI 测试：`tstthemeresolver` **1/1 Passed**（`0.33s`，含新增 `v2Stage7SelectionsStylesHierarchyStatesFallbacksAndIsolation`）、`tsticonproperties` **1/1 Passed**（`0.25s`，含新增 `selectionThemePropertiesAndIsolation`）、`tstthememanager` **1/1 Passed**（`0.45s`）。
+    - 编译通过：`tstthemeresolver`、`tsticonproperties`、`tstthememanager`（覆盖 `AnimatedWidgetsStyle`、`AnimatedWidgetsWidgets`）、`tststage4theme`（仅编译）、`animatedwidgetsdesigner`（仅编译）、`animatedwidgets-gallery`（仅编译）、`animatedwidgetsstyleeditorselections`（仅编译），均 `exitCode: 0`。
+  - **Qt 5.15.2（MSVC Debug）**：
+    - 非 GUI 测试：`tstthemeresolver` **1/1 Passed**（`0.97s`）、`tsticonproperties` **1/1 Passed**（`0.21s`）、`tstthememanager` **1/1 Passed**（`0.25s`）。
+    - 编译通过：`tstthemeresolver`、`tsticonproperties`、`tstthememanager`、`tststage4theme`（仅编译）、`animatedwidgetsdesigner`（仅编译）、`animatedwidgets-gallery`（仅编译）、`animatedwidgetsstyleeditorselections`（仅编译），均 `exitCode: 0`。
+- **7. 已知限制与待验证项**：
+  - 遵循项目 GUI 验证约定未新增或运行 GUI、交互、焦点、悬停及离屏测试：真实窗口下的鼠标/键盘三态切换、`QButtonGroup` 与 `RadioButton` 自动互斥、中途反向动画与旋转动画视觉连贯性、动态 reparent 与隐藏 `scope->apply()`、以及 QSS / `palette()` 动态回退与独立 `demo/` 构建仍待后续运行期验证。
+  - `plugins/styleeditor/selections/selectionstyleproperties.cpp` 对 `styleRole` / `textColor` 的编辑器属性扩展留至 S11 统一接入。
+  - 已将 S07.4 标记为待复审并停止，等待独立复审结论后再推进 S07.5。
 
 ### S07.3 · 组合输入框族完整原生接入与 D-074 修正（第四轮待复审交付）
 

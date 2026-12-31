@@ -163,5 +163,8 @@ QString StylePropertyNames::stepButtonHoverBackground() { return QStringLiteral(
 QString StylePropertyNames::stepButtonPressedBackground() { return QStringLiteral("stepButtonPressedBackground"); }
 QString StylePropertyNames::stepButtonDisabledBackground() { return QStringLiteral("stepButtonDisabledBackground"); }
 QString StylePropertyNames::dividerColor() { return QStringLiteral("dividerColor"); }
+QString StylePropertyNames::checkedIconColor() { return QStringLiteral("checkedIconColor"); }
+QString StylePropertyNames::uncheckedIconColor() { return QStringLiteral("uncheckedIconColor"); }
+QString StylePropertyNames::partiallyCheckedIconColor() { return QStringLiteral("partiallyCheckedIconColor"); }
 
 } // namespace animatedwidgets

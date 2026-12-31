@@ -1,3 +1,4 @@
+#include "animatedwidgets/buttons/internal/checkableiconanimator.h"
 #include "animatedwidgets/buttons/variantbuttons.h"
 #include "animatedwidgets/calendars/calendarstyle.h"
 #include "animatedwidgets/comboboxes/cascadercombobox.h"
@@ -32,6 +33,8 @@
 #include <QImage>
 #include <QMetaProperty>
 #include <QPainter>
+#include <QPair>
+#include <QVector>
 #include <QtTest>
 
 #include <initializer_list>
@@ -49,6 +52,7 @@ private slots:
     void rotationSpeedRejectsInvalidValues();
     void inputFloatBorderWidthGeometryPreservation();
     void compositeDividerGeometryAndEditorPaddingNotify();
+    void selectionThemePropertiesAndIsolation();
 };
 
 void IconPropertiesTest::discoverableProperties() {
@@ -373,6 +377,129 @@ void IconPropertiesTest::compositeDividerGeometryAndEditorPaddingNotify() {
         const QMetaProperty prop = meta->property(idx);
         QVERIFY2(prop.hasNotifySignal(), meta->className());
         QCOMPARE(prop.notifySignal().name(), QByteArray("contentPaddingChanged"));
+    }
+}
+
+void IconPropertiesTest::selectionThemePropertiesAndIsolation() {
+    using namespace animatedwidgets;
+
+    for (const QMetaObject* meta : {&CheckBox::staticMetaObject, &RadioButton::staticMetaObject}) {
+        const int roleIdx = meta->indexOfProperty("styleRole");
+        QVERIFY2(roleIdx >= 0, meta->className());
+        QCOMPARE(meta->property(roleIdx).userType(), int(QMetaType::QString));
+        QVERIFY2(meta->property(roleIdx).isReadable() && meta->property(roleIdx).isWritable(), meta->className());
+
+        for (const char* colorProp : {"checkedIconColor", "uncheckedIconColor", "textColor"}) {
+            const int idx = meta->indexOfProperty(colorProp);
+            QVERIFY2(idx >= 0, colorProp);
+            const QMetaProperty prop = meta->property(idx);
+            QCOMPARE(prop.userType(), int(QMetaType::QColor));
+            QVERIFY2(prop.isReadable() && prop.isWritable(), colorProp);
+        }
+
+        const int durationIdx = meta->indexOfProperty("animationDuration");
+        QVERIFY2(durationIdx >= 0, meta->className());
+        QCOMPARE(meta->property(durationIdx).userType(), int(QMetaType::Int));
+    }
+
+    // partiallyCheckedIconColor belongs exclusively to CheckBox and must not pollute RadioButton.
+    const int partialIdx = CheckBox::staticMetaObject.indexOfProperty("partiallyCheckedIconColor");
+    QVERIFY(partialIdx >= 0);
+    QCOMPARE(CheckBox::staticMetaObject.property(partialIdx).userType(), int(QMetaType::QColor));
+    QCOMPARE(RadioButton::staticMetaObject.indexOfProperty("partiallyCheckedIconColor"), -1);
+
+    // D-082: Per-slot blend weights and fixed-order layer traversal preserve exact visual
+    // continuity across fast reversals and 3-state cross-fades under SourceOver compositing.
+    {
+        auto collectLayers = [](const CheckableIconAnimator::BlendWeights& blend,
+                                qreal mix, bool running) {
+            QVector<QPair<int, qreal>> layers;
+            blend.forEachActiveLayer(mix, running, [&](int slot, qreal weight) {
+                layers.append(qMakePair(slot, weight));
+            });
+            return layers;
+        };
+
+        auto verifyLayersEqual = [](const QVector<QPair<int, qreal>>& actual,
+                                    const QVector<QPair<int, qreal>>& expected) {
+            QCOMPARE(actual.size(), expected.size());
+            for (int i = 0; i < actual.size(); ++i) {
+                QCOMPARE(actual[i].first, expected[i].first);
+                QVERIFY(qFuzzyCompare(actual[i].second + 1.0, expected[i].second + 1.0));
+            }
+        };
+
+        CheckableIconAnimator::BlendWeights blend;
+        QCOMPARE(blend.target, int(CheckableIconAnimator::Unchecked));
+
+        blend.beginTransition(CheckableIconAnimator::Checked, 1.0, false);
+        const auto forwardAt50 = collectLayers(blend, 0.5, true);
+        verifyLayersEqual(forwardAt50, {
+            qMakePair(int(CheckableIconAnimator::Unchecked), qreal(0.5)),
+            qMakePair(int(CheckableIconAnimator::Checked), qreal(0.5)),
+        });
+
+        // Reverse at 50%: draw order and weights must match identically at mix == 0 (no SourceOver color jump).
+        blend.beginTransition(CheckableIconAnimator::Unchecked, 0.5, true);
+        QCOMPARE(blend.target, int(CheckableIconAnimator::Unchecked));
+        const auto reverseAt0From50 = collectLayers(blend, 0.0, true);
+        verifyLayersEqual(reverseAt0From50, forwardAt50);
+
+        // Reset to Unchecked -> Checked at 20%, then reverse and check mid-flight progression.
+        blend.snapTo(CheckableIconAnimator::Unchecked);
+        blend.beginTransition(CheckableIconAnimator::Checked, 1.0, false);
+        const auto forwardAt20 = collectLayers(blend, 0.2, true);
+        verifyLayersEqual(forwardAt20, {
+            qMakePair(int(CheckableIconAnimator::Unchecked), qreal(0.8)),
+            qMakePair(int(CheckableIconAnimator::Checked), qreal(0.2)),
+        });
+
+        blend.beginTransition(CheckableIconAnimator::Unchecked, 0.2, true);
+        verifyLayersEqual(collectLayers(blend, 0.0, true), forwardAt20);
+
+        const auto revMidLayers = collectLayers(blend, 0.5, true);
+        verifyLayersEqual(revMidLayers, {
+            qMakePair(int(CheckableIconAnimator::Unchecked), qreal(0.9)),
+            qMakePair(int(CheckableIconAnimator::Checked), qreal(0.1)),
+        });
+
+        // Same-target transition request is a no-op (prevents duplicate restart).
+        blend.beginTransition(CheckableIconAnimator::Unchecked, 0.5, true);
+        verifyLayersEqual(collectLayers(blend, 0.0, true), forwardAt20);
+
+        // Three-state cross-fade from active blend into PartiallyChecked keeps fixed slot order and continuity.
+        blend.beginTransition(CheckableIconAnimator::PartiallyChecked, 0.5, true);
+        QCOMPARE(blend.target, int(CheckableIconAnimator::PartiallyChecked));
+        verifyLayersEqual(collectLayers(blend, 0.0, true), revMidLayers);
+
+        const auto triMidLayers = collectLayers(blend, 0.5, true);
+        verifyLayersEqual(triMidLayers, {
+            qMakePair(int(CheckableIconAnimator::Unchecked), qreal(0.45)),
+            qMakePair(int(CheckableIconAnimator::PartiallyChecked), qreal(0.5)),
+            qMakePair(int(CheckableIconAnimator::Checked), qreal(0.05)),
+        });
+        QVERIFY(qFuzzyCompare(triMidLayers[0].second + triMidLayers[1].second + triMidLayers[2].second, 1.0));
+
+        // Reversing out of a 3-layer blend preserves all 3 active layers in identical Unchecked -> Partial -> Checked order.
+        blend.beginTransition(CheckableIconAnimator::Unchecked, 0.5, true);
+        verifyLayersEqual(collectLayers(blend, 0.0, true), triMidLayers);
+
+        // Settled / snapped state draws only the target slot with weight 1.0.
+        blend.snapTo(CheckableIconAnimator::PartiallyChecked);
+        verifyLayersEqual(collectLayers(blend, 0.0, false), {
+            qMakePair(int(CheckableIconAnimator::PartiallyChecked), qreal(1.0)),
+        });
+    }
+
+    // D-082: Unrelated slot color updates (weight == 0) and iconHint == false color changes
+    // must not report spurious visual invalidation, while opacity or active tinted slot changes do.
+    {
+        QVERIFY(!CheckableIconAnimator::appearanceChangeAffectsRendering(true, false, false, 1.0));
+        QVERIFY(CheckableIconAnimator::appearanceChangeAffectsRendering(false, true, false, 0.2));
+        QVERIFY(!CheckableIconAnimator::appearanceChangeAffectsRendering(true, false, true, 0.0));
+        QVERIFY(!CheckableIconAnimator::appearanceChangeAffectsRendering(true, true, true, 0.0));
+        QVERIFY(CheckableIconAnimator::appearanceChangeAffectsRendering(true, false, true, 0.2));
+        QVERIFY(CheckableIconAnimator::appearanceChangeAffectsRendering(false, true, true, 0.8));
     }
 }
 

@@ -39,6 +39,7 @@ struct WidgetThemeSpec {
     QStringList typeChain;
     StateSet supportedStates;
     QVector<SemanticPropertyBinding> semanticBindings;
+    QMap<QString, QString> propertyFallbacks;
     QStringList derivableProperties = { StylePropertyNames::backgroundColor() };
     QStringList stateProperties = {
         StylePropertyNames::backgroundColor(),

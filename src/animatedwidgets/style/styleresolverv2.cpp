@@ -96,7 +96,10 @@ public:
             || name == StylePropertyNames::stepButtonHoverBackground()
             || name == StylePropertyNames::stepButtonPressedBackground()
             || name == StylePropertyNames::stepButtonDisabledBackground()
-            || name == StylePropertyNames::dividerColor()) {
+            || name == StylePropertyNames::dividerColor()
+            || name == StylePropertyNames::checkedIconColor()
+            || name == StylePropertyNames::uncheckedIconColor()
+            || name == StylePropertyNames::partiallyCheckedIconColor()) {
             return BuiltInPropertyKind::ColorOnly;
         }
         if (name == StylePropertyNames::hoverIntensity()
@@ -816,6 +819,7 @@ public:
                                             const DerivationCoefficients& coefficients,
                                             const AutoDerivationConfig& autoConfig,
                                             QVariant& valueOut,
+                                            StateSet* matchedStatesOut,
                                             PropertyResolveTrace* traceOut) {
         for (const CompiledCandidateLayer& candidate : candidates) {
             const LayerLookupResult hit = lookupInCandidate(
@@ -824,6 +828,8 @@ public:
                 continue;
 
             valueOut = hit.value;
+            if (matchedStatesOut)
+                *matchedStatesOut = hit.matchedStates;
             if (traceOut) {
                 traceOut->propertyName = propName;
                 traceOut->requestedStates = effectiveStates;
@@ -837,6 +843,49 @@ public:
                 traceOut->resolvedValue = hit.value;
             }
             return true;
+        }
+        return false;
+    }
+
+    static bool resolvePropertyWithFallback(const QVector<CompiledCandidateLayer>& candidates,
+                                            const QVector<SemanticPropertyBinding>& bindings,
+                                            const QMap<QString, QString>& propertyFallbacks,
+                                            const QString& propName,
+                                            StateSet effectiveStates,
+                                            bool derivable,
+                                            const DerivationCoefficients& coefficients,
+                                            const AutoDerivationConfig& autoConfig,
+                                            QVariant& valueOut,
+                                            StateSet* matchedStatesOut,
+                                            PropertyResolveTrace* traceOut) {
+        QString currentProp = propName;
+        QSet<QString> visited;
+        while (!currentProp.isEmpty() && !visited.contains(currentProp)) {
+            visited.insert(currentProp);
+            PropertyResolveTrace localTrace;
+            StateSet localMatched;
+            if (resolvePropertyAcrossLayers(candidates, bindings, currentProp, effectiveStates,
+                                            derivable, coefficients, autoConfig,
+                                            valueOut, &localMatched, traceOut ? &localTrace : nullptr)) {
+                if (matchedStatesOut)
+                    *matchedStatesOut = localMatched;
+                if (traceOut) {
+                    localTrace.propertyName = propName;
+                    if (currentProp != propName) {
+                        localTrace.origin = ResolveValueOrigin::Derived;
+                        const QString fallbackNote = QStringLiteral("fallback(%1)").arg(currentProp);
+                        localTrace.derivationNote = localTrace.derivationNote.isEmpty()
+                            ? fallbackNote
+                            : (fallbackNote + QStringLiteral(" -> ") + localTrace.derivationNote);
+                    }
+                    *traceOut = std::move(localTrace);
+                }
+                return true;
+            }
+            const auto fallbackIt = propertyFallbacks.constFind(currentProp);
+            if (fallbackIt == propertyFallbacks.constEnd())
+                break;
+            currentProp = fallbackIt.value();
         }
         return false;
     }
@@ -1202,13 +1251,16 @@ const CachedStateEntry& ResolvedStatePlan::resolveState(StateSet normalizedState
         // Populate missing trace entries in place without moving the cached ResolvedStateStyle address.
         for (const QString& propName : statePropertyNames) {
             QVariant resolved;
+            StateSet matchedStates;
             PropertyResolveTrace traceEntry;
-            const bool found = ResolverV2Helpers::resolvePropertyAcrossLayers(
-                candidates, semanticBindings, propName, normalizedStates,
+            const bool found = ResolverV2Helpers::resolvePropertyWithFallback(
+                candidates, semanticBindings, propertyFallbacks, propName, normalizedStates,
                 derivableProperties.contains(propName), effectiveCoefficients, autoDerivation,
-                resolved, &traceEntry);
-            if (found)
+                resolved, &matchedStates, &traceEntry);
+            if (found) {
+                it->second.matchedStates.insert(propName, matchedStates);
                 it->second.traces.insert(propName, std::move(traceEntry));
+            }
         }
         it->second.hasTraces = true;
         return it->second;
@@ -1221,13 +1273,15 @@ const CachedStateEntry& ResolvedStatePlan::resolveState(StateSet normalizedState
 
     for (const QString& propName : statePropertyNames) {
         QVariant resolved;
+        StateSet matchedStates;
         PropertyResolveTrace traceEntry;
-        const bool found = ResolverV2Helpers::resolvePropertyAcrossLayers(
-            candidates, semanticBindings, propName, normalizedStates,
+        const bool found = ResolverV2Helpers::resolvePropertyWithFallback(
+            candidates, semanticBindings, propertyFallbacks, propName, normalizedStates,
             derivableProperties.contains(propName), effectiveCoefficients, autoDerivation,
-            resolved, buildTraces ? &traceEntry : nullptr);
+            resolved, &matchedStates, buildTraces ? &traceEntry : nullptr);
         if (found) {
             entry.style.properties.insert(propName, resolved);
+            entry.matchedStates.insert(propName, matchedStates);
             if (buildTraces)
                 entry.traces.insert(propName, std::move(traceEntry));
         }
@@ -1242,6 +1296,7 @@ bool ResolvedStatePlan::structurallyEquals(const ResolvedStatePlan& other) const
         || effectiveCoefficients != other.effectiveCoefficients
         || autoDerivation != other.autoDerivation
         || semanticBindings != other.semanticBindings
+        || propertyFallbacks != other.propertyFallbacks
         || derivableProperties != other.derivableProperties
         || statePropertyNames != other.statePropertyNames
         || candidates.size() != other.candidates.size()) {
@@ -1314,6 +1369,16 @@ QSet<QString> ResolvedStatePlan::collectDeclaredStateProperties() const {
             }
         }
     }
+    bool addedFallback = true;
+    while (addedFallback) {
+        addedFallback = false;
+        for (auto it = propertyFallbacks.constBegin(); it != propertyFallbacks.constEnd(); ++it) {
+            if (props.contains(it.value()) && !props.contains(it.key())) {
+                props.insert(it.key());
+                addedFallback = true;
+            }
+        }
+    }
     return props;
 }
 
@@ -1328,38 +1393,52 @@ QVector<StateSet> ResolvedStatePlan::collectDeclaredStatesForProperty(const QStr
         declared.append(normalized);
     };
 
-    for (const CompiledCandidateLayer& candidate : candidates) {
-        if (const WidgetStyleData* rule = candidate.widgetRule()) {
-            const auto& bags = rule->stateProperties();
-            for (auto it = bags.constBegin(); it != bags.constEnd(); ++it) {
-                if (it.value().hasProperty(propName))
-                    addNormalized(it.key());
-            }
-        } else if (const ThemeSnapshot* snapshot = candidate.globalSnapshot()) {
-            const auto& globalBags = snapshot->globalStateProperties();
-            for (const SemanticPropertyBinding& binding : semanticBindings) {
-                if (binding.widgetProperty != propName)
-                    continue;
-                if (!binding.requiredStates.isEmpty()
-                    && (snapshot->hasGlobalProperty(binding.globalProperty)
-                        || (!binding.fallbackGlobalProperty.isEmpty()
-                            && snapshot->hasGlobalProperty(binding.fallbackGlobalProperty)))) {
-                    addNormalized(binding.requiredStates);
+    QStringList propChain;
+    QSet<QString> visitedProps;
+    QString currentProp = propName;
+    while (!currentProp.isEmpty() && !visitedProps.contains(currentProp)) {
+        visitedProps.insert(currentProp);
+        propChain.append(currentProp);
+        const auto fallbackIt = propertyFallbacks.constFind(currentProp);
+        if (fallbackIt == propertyFallbacks.constEnd())
+            break;
+        currentProp = fallbackIt.value();
+    }
+
+    for (const QString& targetProp : propChain) {
+        for (const CompiledCandidateLayer& candidate : candidates) {
+            if (const WidgetStyleData* rule = candidate.widgetRule()) {
+                const auto& bags = rule->stateProperties();
+                for (auto it = bags.constBegin(); it != bags.constEnd(); ++it) {
+                    if (it.value().hasProperty(targetProp))
+                        addNormalized(it.key());
                 }
-                for (auto it = globalBags.constBegin(); it != globalBags.constEnd(); ++it) {
-                    if (!it.value().hasProperty(binding.globalProperty)
-                        && (binding.fallbackGlobalProperty.isEmpty()
-                            || !it.value().hasProperty(binding.fallbackGlobalProperty))) {
+            } else if (const ThemeSnapshot* snapshot = candidate.globalSnapshot()) {
+                const auto& globalBags = snapshot->globalStateProperties();
+                for (const SemanticPropertyBinding& binding : semanticBindings) {
+                    if (binding.widgetProperty != targetProp)
                         continue;
+                    if (!binding.requiredStates.isEmpty()
+                        && (snapshot->hasGlobalProperty(binding.globalProperty)
+                            || (!binding.fallbackGlobalProperty.isEmpty()
+                                && snapshot->hasGlobalProperty(binding.fallbackGlobalProperty)))) {
+                        addNormalized(binding.requiredStates);
                     }
-                    if (binding.interactiveStatesOnly) {
-                        constexpr StateSet kActiveFillMask =
-                            StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
-                        const StateSet norm = ResolvedStyleV2::normalizeStates(it.key(), supportedStates);
-                        if (!norm.containsAny(kActiveFillMask) || norm.contains(StyleState::Disabled))
+                    for (auto it = globalBags.constBegin(); it != globalBags.constEnd(); ++it) {
+                        if (!it.value().hasProperty(binding.globalProperty)
+                            && (binding.fallbackGlobalProperty.isEmpty()
+                                || !it.value().hasProperty(binding.fallbackGlobalProperty))) {
                             continue;
+                        }
+                        if (binding.interactiveStatesOnly) {
+                            constexpr StateSet kActiveFillMask =
+                                StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Checked;
+                            const StateSet norm = ResolvedStyleV2::normalizeStates(it.key(), supportedStates);
+                            if (!norm.containsAny(kActiveFillMask) || norm.contains(StyleState::Disabled))
+                                continue;
+                        }
+                        addNormalized(it.key() | binding.requiredStates);
                     }
-                    addNormalized(it.key() | binding.requiredStates);
                 }
             }
         }
@@ -1423,6 +1502,24 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardInputBindings(const QS
     };
 }
 
+QVector<SemanticPropertyBinding> StyleResolverV2::standardSelectionBindings(const QString&) {
+    return {
+        {StylePropertyNames::checkedIconColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::uncheckedIconColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}}
+    };
+}
+
+QMap<QString, QString> StyleResolverV2::standardSelectionPropertyFallbacks(const QString& selectionType) {
+    if (selectionType == QLatin1String("CheckBox")) {
+        return {
+            {StylePropertyNames::partiallyCheckedIconColor(), StylePropertyNames::checkedIconColor()}
+        };
+    }
+    return {};
+}
+
 QVector<StyleValidationError> StyleResolverV2::validateSnapshot(
     const ThemeSnapshot& snapshot,
     const CustomPropertyValidator& customValidator,
@@ -1467,6 +1564,7 @@ StyleResolveResultV2 StyleResolverV2::resolve(const StyleResolveInputV2& input) 
     plan->supportedStates = input.supportedStates;
     plan->autoDerivation = input.autoDerivation;
     plan->semanticBindings = input.semanticBindings;
+    plan->propertyFallbacks = input.propertyFallbacks;
     plan->collectTrace = input.collectTrace;
 
     ThemeSnapshotPtr effectiveBaseTheme;
@@ -1509,6 +1607,8 @@ StyleResolveResultV2 StyleResolverV2::resolve(const StyleResolveInputV2& input) 
         if (!binding.requiredStates.isEmpty())
             statePropertySet.insert(binding.widgetProperty);
     }
+    for (auto it = input.propertyFallbacks.constBegin(); it != input.propertyFallbacks.constEnd(); ++it)
+        basePropertySet.insert(it.key());
 
     for (const CompiledCandidateLayer& candidate : plan->candidates) {
         if (const WidgetStyleData* rule = candidate.widgetRule()) {
@@ -1540,10 +1640,10 @@ StyleResolveResultV2 StyleResolverV2::resolve(const StyleResolveInputV2& input) 
     for (const QString& propName : basePropertySet) {
         QVariant resolved;
         PropertyResolveTrace traceEntry;
-        const bool found = ResolverV2Helpers::resolvePropertyAcrossLayers(
-            plan->candidates, plan->semanticBindings, propName, StateSet(),
+        const bool found = ResolverV2Helpers::resolvePropertyWithFallback(
+            plan->candidates, plan->semanticBindings, plan->propertyFallbacks, propName, StateSet(),
             plan->derivableProperties.contains(propName), coeffs, input.autoDerivation,
-            resolved, input.collectTrace ? &traceEntry : nullptr);
+            resolved, nullptr, input.collectTrace ? &traceEntry : nullptr);
         if (found) {
             result.style.baseProperties.insert(propName, resolved);
             if (input.collectTrace)

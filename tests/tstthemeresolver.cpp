@@ -11,6 +11,7 @@
 #include "animatedwidgets/style/rendererspec.h"
 #include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/resolvedstylev2.h"
+#include "animatedwidgets/style/selectionstyles.h"
 #include "animatedwidgets/style/shadowpatch.h"
 #include "animatedwidgets/style/shadowstyle.h"
 #include "animatedwidgets/style/sheenstyle.h"
@@ -156,6 +157,7 @@ private slots:
     void v2Stage7SingleLineInputsChainSemanticsStatesAndOverrides();
     void v2Stage7MultilineAndSpinBoxChainSemanticsStatesAndOverrides();
     void v2Stage7CompositeInputsStylesChainsDividersAndManagedOverrides();
+    void v2Stage7SelectionsStylesHierarchyStatesFallbacksAndIsolation();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -5426,6 +5428,252 @@ void TstThemeResolver::v2Stage7CompositeInputsStylesChainsDividersAndManagedOver
         badRule.setProperty(StylePropertyNames::dividerColor(), 123);
         badTheme.addWidgetStyle(badRule);
         QVERIFY(!StyleResolverV2::validateSnapshot(*badTheme.snapshot()).isEmpty());
+    }
+}
+
+void TstThemeResolver::v2Stage7SelectionsStylesHierarchyStatesFallbacksAndIsolation() {
+    static_assert(std::is_same_v<decltype(SelectionStyle().setCheckedIconColor(Qt::blue)), SelectionStyle&&>);
+    static_assert(std::is_same_v<decltype(CheckBoxStyle().setCheckedIconColor(Qt::blue).setPartiallyCheckedIconColor(Qt::green)),
+                                 CheckBoxStyle&&>);
+    static_assert(std::is_same_v<decltype(CheckBoxStyle().setPartiallyCheckedIconColor(Qt::green).setCheckedIconColor(Qt::blue)),
+                                 CheckBoxStyle&&>);
+    static_assert(std::is_same_v<decltype(RadioButtonStyle().setCheckedIconColor(Qt::blue).setAnimationDuration(120)),
+                                 RadioButtonStyle&&>);
+
+    const StateSet selectionSupported = StateSet(StyleState::Hover) | StyleState::Pressed
+        | StyleState::Checked | StyleState::Focus | StyleState::Disabled;
+    const QStringList checkChain{QStringLiteral("CheckBox"), QStringLiteral("Selection")};
+    const QStringList radioChain{QStringLiteral("RadioButton"), QStringLiteral("Selection")};
+
+    auto makeSelectionInput = [&](const QStringList& chain,
+                                  bool supportsPartial,
+                                  const ThemeSnapshotPtr& globalTheme,
+                                  const QString& role = {},
+                                  const QVector<ScopeLayerV2>& scopes = {},
+                                  const WidgetStyleData& instanceOverrides = {}) {
+        StyleResolveInputV2 input;
+        input.typeChain = chain;
+        input.role = role;
+        input.defaults.setProperty(StylePropertyNames::animationDuration(), 300);
+        input.defaults.setProperty(StylePropertyNames::iconHint(), false);
+        input.semanticBindings = StyleResolverV2::standardSelectionBindings(chain.first());
+        input.propertyFallbacks = supportsPartial
+            ? StyleResolverV2::standardSelectionPropertyFallbacks(chain.first())
+            : QMap<QString, QString>{};
+        input.derivableProperties = QStringList{};
+        input.stateProperties = QStringList{
+            StylePropertyNames::checkedIconColor(),
+            StylePropertyNames::uncheckedIconColor(),
+            StylePropertyNames::textColor()
+        };
+        if (supportsPartial)
+            input.stateProperties.append(StylePropertyNames::partiallyCheckedIconColor());
+        input.supportedStates = selectionSupported;
+        input.globalTheme = globalTheme;
+        input.scopes = scopes;
+        input.instanceOverrides = instanceOverrides;
+        return input;
+    };
+
+    // 1. Blank theme preserves unthemed defaults (invalid colors for dynamic palette/icon fallback, 300ms, iconHint=false).
+    {
+        Theme blank = Theme::create(QStringLiteral("Blank"));
+        const StyleResolveResultV2 checkBlank =
+            StyleResolverV2::resolve(makeSelectionInput(checkChain, true, blank.snapshot()));
+        const StyleResolveResultV2 radioBlank =
+            StyleResolverV2::resolve(makeSelectionInput(radioChain, false, blank.snapshot()));
+
+        QVERIFY(!checkBlank.style.checkedIconColor(StateSet(StyleState::Checked)).isValid());
+        QVERIFY(!checkBlank.style.uncheckedIconColor().isValid());
+        QVERIFY(!checkBlank.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)).isValid());
+        QVERIFY(!checkBlank.style.textColor().isValid());
+        QCOMPARE(checkBlank.style.animationDuration(), 300);
+        QCOMPARE(checkBlank.style.iconHint(), false);
+
+        QVERIFY(!radioBlank.style.checkedIconColor(StateSet(StyleState::Checked)).isValid());
+        QVERIFY(!radioBlank.style.uncheckedIconColor().isValid());
+        QVERIFY(!radioBlank.style.hasProperty(StylePropertyNames::partiallyCheckedIconColor()));
+        QVERIFY(!radioBlank.style.textColor().isValid());
+        QCOMPARE(radioBlank.style.animationDuration(), 300);
+        QCOMPARE(radioBlank.style.iconHint(), false);
+    }
+
+    // 2. Global semantic fallbacks: checkedIconColor -> accentColor, uncheckedIconColor -> borderColor,
+    //    partiallyCheckedIconColor -> effective checkedIconColor, textColor -> global textColor, animationDuration -> global.
+    {
+        Theme semantic = Theme::create(QStringLiteral("Semantic"));
+        semantic.setAccentColor(QColor(QStringLiteral("#0ea5e9")))
+                .setBorderColor(QColor(QStringLiteral("#94a3b8")))
+                .setTextColor(QColor(QStringLiteral("#172033")))
+                .setAnimationDuration(180);
+        const ThemeSnapshotPtr snap = semantic.snapshot();
+
+        const StyleResolveResultV2 checkRes = StyleResolverV2::resolve(makeSelectionInput(checkChain, true, snap));
+        const StyleResolveResultV2 radioRes = StyleResolverV2::resolve(makeSelectionInput(radioChain, false, snap));
+
+        QCOMPARE(checkRes.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#0ea5e9")));
+        QCOMPARE(checkRes.style.uncheckedIconColor(), QColor(QStringLiteral("#94a3b8")));
+        QCOMPARE(checkRes.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)),
+                 QColor(QStringLiteral("#0ea5e9")));
+        QCOMPARE(checkRes.style.textColor(), QColor(QStringLiteral("#172033")));
+        QCOMPARE(checkRes.style.animationDuration(), 180);
+        // No button-background auto-derivation on Hover/Pressed.
+        QCOMPARE(checkRes.style.checkedIconColor(StateSet(StyleState::Checked) | StyleState::Hover),
+                 QColor(QStringLiteral("#0ea5e9")));
+        QCOMPARE(checkRes.style.uncheckedIconColor(StateSet(StyleState::Pressed)),
+                 QColor(QStringLiteral("#94a3b8")));
+        // Base semantic colors must NOT be marked as explicit Disabled matches (avoid double-dimming).
+        QVERIFY(!checkRes.style.matchedStatesForProperty(StylePropertyNames::checkedIconColor(),
+                                                         StateSet(StyleState::Checked) | StyleState::Disabled)
+                     .contains(StyleState::Disabled));
+        QVERIFY(!checkRes.style.matchedStatesForProperty(StylePropertyNames::textColor(),
+                                                         StateSet(StyleState::Disabled))
+                     .contains(StyleState::Disabled));
+
+        // RadioButton inherits accent/border/text/duration and is never polluted by partiallyCheckedIconColor.
+        QCOMPARE(radioRes.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#0ea5e9")));
+        QCOMPARE(radioRes.style.uncheckedIconColor(), QColor(QStringLiteral("#94a3b8")));
+        QCOMPARE(radioRes.style.textColor(), QColor(QStringLiteral("#172033")));
+        QCOMPARE(radioRes.style.animationDuration(), 180);
+        QVERIFY(!radioRes.style.hasProperty(StylePropertyNames::partiallyCheckedIconColor()));
+        QVERIFY(!radioRes.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)).isValid());
+    }
+
+    // 3. Type inheritance, same-layer role priority, field-level fallback, combined states, Inherit, and isolation.
+    {
+        SelectionStyle baseSelection;
+        baseSelection.setCheckedIconColor(QColor(QStringLiteral("#10b981")))
+                     .setUncheckedIconColor(QColor(QStringLiteral("#64748b")))
+                     .setTextColor(QColor(QStringLiteral("#0f172a")))
+                     .setIconHint(true);
+        baseSelection.hover().setTextColor(QColor(QStringLiteral("#0284c7")));
+        baseSelection.disabled().setCheckedIconColor(QColor(QStringLiteral("#a7f3d0")));
+
+        SelectionStyle dangerSelection(QStringLiteral("danger"));
+        dangerSelection.setUncheckedIconColor(QColor(QStringLiteral("#fca5a5")));
+        dangerSelection.checked().hover().setCheckedIconColor(QColor(QStringLiteral("#b91c1c")));
+
+        CheckBoxStyle baseCheck;
+        baseCheck.setUncheckedIconColor(QColor(QStringLiteral("#475569")))
+                 .setPartiallyCheckedIconColor(QColor(QStringLiteral("#f59e0b")));
+        baseCheck.hover().checked().setPartiallyCheckedIconColor(QColor(QStringLiteral("#d97706")));
+        baseCheck.checked().disabled().setPartiallyCheckedIconColor(QColor(QStringLiteral("#fde68a")));
+
+        CheckBoxStyle dangerCheck(QStringLiteral("danger"));
+        dangerCheck.setCheckedIconColor(QColor(QStringLiteral("#dc2626")));
+        // Order independence check: hover().checked() == checked().hover().
+        dangerCheck.hover().checked().setTextColor(QColor(QStringLiteral("#991b1b")));
+
+        RadioButtonStyle baseRadio;
+        baseRadio.setCheckedIconColor(QColor(QStringLiteral("#7c3aed")))
+                 .setAnimationDuration(150);
+
+        Theme theme = Theme::create(QStringLiteral("SelectionsRich"));
+        theme.setAccentColor(QColor(QStringLiteral("#0ea5e9")));
+        theme.add(baseSelection)
+             .add(dangerSelection)
+             .add(baseCheck)
+             .add(dangerCheck)
+             .add(baseRadio);
+        const ThemeSnapshotPtr snap = theme.snapshot();
+
+        // Unroled CheckBox: CheckBoxStyle overrides SelectionStyle per field; keeps SelectionStyle's checked/iconHint.
+        const StyleResolveResultV2 checkPlain = StyleResolverV2::resolve(makeSelectionInput(checkChain, true, snap));
+        QCOMPARE(checkPlain.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#10b981")));
+        QCOMPARE(checkPlain.style.uncheckedIconColor(), QColor(QStringLiteral("#475569")));
+        QCOMPARE(checkPlain.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)),
+                 QColor(QStringLiteral("#f59e0b")));
+        QCOMPARE(checkPlain.style.partiallyCheckedIconColor(StateSet(StyleState::Checked) | StyleState::Hover),
+                 QColor(QStringLiteral("#d97706")));
+        QCOMPARE(checkPlain.style.partiallyCheckedIconColor(StateSet(StyleState::Checked) | StyleState::Disabled),
+                 QColor(QStringLiteral("#fde68a")));
+        QVERIFY(checkPlain.style.matchedStatesForProperty(StylePropertyNames::partiallyCheckedIconColor(),
+                                                          StateSet(StyleState::Checked) | StyleState::Disabled)
+                    .contains(StyleState::Disabled));
+        QVERIFY(checkPlain.style.matchedStatesForProperty(StylePropertyNames::checkedIconColor(),
+                                                          StateSet(StyleState::Checked) | StyleState::Disabled)
+                    .contains(StyleState::Disabled));
+        QCOMPARE(checkPlain.style.iconHint(), true);
+
+        // Role "danger" CheckBox:
+        // - checkedIconColor from CheckBox.danger (#dc2626), and Checked|Hover from Selection.danger (#b91c1c)
+        //   Wait: CheckBox.danger sits above Selection.danger, so its base #dc2626 wins on Checked|Hover unless
+        //   CheckBox.danger omitted checkedIconColor; Selection.danger beats unroled CheckBox for uncheckedIconColor!
+        const StyleResolveResultV2 checkDanger =
+            StyleResolverV2::resolve(makeSelectionInput(checkChain, true, snap, QStringLiteral("danger")));
+        QCOMPARE(checkDanger.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#dc2626")));
+        QCOMPARE(checkDanger.style.uncheckedIconColor(), QColor(QStringLiteral("#fca5a5")));
+        // Field-level fallback: CheckBox.danger did not set partiallyCheckedIconColor, so CheckBox's #f59e0b applies.
+        QCOMPARE(checkDanger.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)),
+                 QColor(QStringLiteral("#f59e0b")));
+        QCOMPARE(checkDanger.style.textColor(StateSet(StyleState::Checked) | StyleState::Hover),
+                 QColor(QStringLiteral("#991b1b")));
+        QCOMPARE(checkDanger.style.textColor(StateSet(StyleState::Hover)), QColor(QStringLiteral("#0284c7")));
+
+        // RadioButton gets RadioButtonStyle's checkedIconColor and duration, inherits SelectionStyle's unchecked/iconHint,
+        // and is completely unaffected by CheckBoxStyle's partiallyCheckedIconColor or uncheckedIconColor.
+        const StyleResolveResultV2 radioPlain = StyleResolverV2::resolve(makeSelectionInput(radioChain, false, snap));
+        QCOMPARE(radioPlain.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#7c3aed")));
+        QCOMPARE(radioPlain.style.uncheckedIconColor(), QColor(QStringLiteral("#64748b")));
+        QCOMPARE(radioPlain.style.animationDuration(), 150);
+        QCOMPARE(radioPlain.style.iconHint(), true);
+        QVERIFY(!radioPlain.style.hasProperty(StylePropertyNames::partiallyCheckedIconColor()));
+    }
+
+    // 4. Effective checkedIconColor fallback for partiallyCheckedIconColor (including Inherit, Scope, Instance, and Disabled).
+    {
+        Theme baseTheme = Theme::create(QStringLiteral("FallbackBase"));
+        baseTheme.setAccentColor(QColor(QStringLiteral("#0ea5e9")));
+        SelectionStyle sel;
+        sel.setCheckedIconColor(QColor(QStringLiteral("#10b981")));
+        sel.disabled().setCheckedIconColor(QColor(QStringLiteral("#6ee7b7")));
+        CheckBoxStyle clearedPartial;
+        clearedPartial.setPartiallyCheckedIconColor(QColor(QStringLiteral("#f59e0b")))
+                      .setPartiallyCheckedIconColor(Inherit);
+        baseTheme.add(sel).add(clearedPartial);
+
+        const StyleResolveResultV2 res1 =
+            StyleResolverV2::resolve(makeSelectionInput(checkChain, true, baseTheme.snapshot()));
+        // Clearing partiallyCheckedIconColor with Inherit restores fallback to effective checkedIconColor (#10b981, not accent #0ea5e9).
+        QCOMPARE(res1.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)),
+                 QColor(QStringLiteral("#10b981")));
+        // Explicit Disabled match propagates through partiallyCheckedIconColor -> checkedIconColor fallback.
+        QCOMPARE(res1.style.partiallyCheckedIconColor(StateSet(StyleState::Checked) | StyleState::Disabled),
+                 QColor(QStringLiteral("#6ee7b7")));
+        QVERIFY(res1.style.matchedStatesForProperty(StylePropertyNames::partiallyCheckedIconColor(),
+                                                    StateSet(StyleState::Checked) | StyleState::Disabled)
+                    .contains(StyleState::Disabled));
+
+        // Scope override of checkedIconColor updates partiallyCheckedIconColor and produces a Color StyleDiffV2.
+        Theme scopePatch = Theme::create(QStringLiteral("ScopePatch"));
+        scopePatch.add(CheckBoxStyle().setCheckedIconColor(QColor(QStringLiteral("#e11d48"))));
+        ScopeLayerV2 scope;
+        scope.mode = ScopeMode::Inherit;
+        scope.patch = scopePatch.snapshot();
+
+        const StyleResolveResultV2 res2 =
+            StyleResolverV2::resolve(makeSelectionInput(checkChain, true, baseTheme.snapshot(), {}, {scope}));
+        QCOMPARE(res2.style.checkedIconColor(StateSet(StyleState::Checked)), QColor(QStringLiteral("#e11d48")));
+        QCOMPARE(res2.style.partiallyCheckedIconColor(StateSet(StyleState::Checked)),
+                 QColor(QStringLiteral("#e11d48")));
+
+        const StyleDiffV2 diff = StyleDiffV2::compute(res1.style, res2.style);
+        QVERIFY(!diff.isEmpty());
+        QVERIFY(diff.categories.testFlag(StyleChangeCategory::Color));
+        QVERIFY(diff.updatedBaseProperties.contains(StylePropertyNames::checkedIconColor()));
+        QVERIFY(diff.updatedBaseProperties.contains(StylePropertyNames::partiallyCheckedIconColor()));
+    }
+
+    // 5. Validation rejects non-color / invalid QColor values on selection color properties.
+    {
+        Theme badTheme = Theme::create(QStringLiteral("BadSelection"));
+        WidgetStyleData badRule(StyleTargetKey::make(QStringLiteral("CheckBox")));
+        badRule.setProperty(StylePropertyNames::checkedIconColor(), 42);
+        badRule.setProperty(StylePropertyNames::uncheckedIconColor(), QColor());
+        badRule.setProperty(StylePropertyNames::partiallyCheckedIconColor(), QStringLiteral("not-a-color"));
+        badTheme.addWidgetStyle(badRule);
+        const QVector<StyleValidationError> errors = StyleResolverV2::validateSnapshot(*badTheme.snapshot());
+        QCOMPARE(errors.size(), 3);
     }
 }
 

@@ -52,6 +52,7 @@ struct CompiledCandidateLayer {
 
 struct CachedStateEntry {
     ResolvedStateStyle style;
+    QMap<QString, StateSet> matchedStates;
     QMap<QString, PropertyResolveTrace> traces;
     bool hasTraces = false;
 };
@@ -65,6 +66,7 @@ struct ResolvedStatePlan {
     DerivationCoefficients effectiveCoefficients;
     AutoDerivationConfig autoDerivation;
     QVector<SemanticPropertyBinding> semanticBindings;
+    QMap<QString, QString> propertyFallbacks;
     QSet<QString> derivableProperties;
     QStringList statePropertyNames;
     QVector<CompiledCandidateLayer> candidates;

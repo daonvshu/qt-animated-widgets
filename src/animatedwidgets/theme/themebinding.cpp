@@ -419,6 +419,7 @@ ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
     input.role = m_role;
     input.defaults = m_defaults.style;
     input.semanticBindings = m_spec.semanticBindings;
+    input.propertyFallbacks = m_spec.propertyFallbacks;
     input.derivableProperties = m_spec.derivableProperties;
     input.stateProperties = m_spec.stateProperties;
     input.supportedStates = m_spec.supportedStates;
@@ -871,6 +872,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         input.role = m_role;
         input.defaults = m_defaults.style;
         input.semanticBindings = m_spec.semanticBindings;
+        input.propertyFallbacks = m_spec.propertyFallbacks;
         input.derivableProperties = m_spec.derivableProperties;
         input.stateProperties = m_spec.stateProperties;
         input.supportedStates = m_spec.supportedStates;

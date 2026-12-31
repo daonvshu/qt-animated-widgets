@@ -66,6 +66,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/resolvedstyle.cpp
     include/animatedwidgets/style/resolvedstylev2.h
     src/animatedwidgets/style/resolvedstylev2.cpp
+    include/animatedwidgets/style/selectionstyles.h
+    src/animatedwidgets/style/selectionstyles.cpp
     include/animatedwidgets/style/shadowpatch.h
     include/animatedwidgets/style/shadowstyle.h
     src/animatedwidgets/style/shadowstyle.cpp
@@ -184,6 +186,8 @@ set(animatedwidgets_buttons_sources
     src/animatedwidgets/buttons/internal/buttonstylepainter.h
     src/animatedwidgets/buttons/internal/checkableiconanimator.cpp
     src/animatedwidgets/buttons/internal/checkableiconanimator.h
+    src/animatedwidgets/buttons/internal/selectionappearance.cpp
+    src/animatedwidgets/buttons/internal/selectionappearance.h
 )
 
 set(animatedwidgets_calendars_sources

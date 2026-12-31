@@ -43,7 +43,10 @@ public:
             || name == StylePropertyNames::trailingIconPressedBackground()
             || name == StylePropertyNames::trailingIconDisabledBackground()
             || name == StylePropertyNames::highlightColor()
-            || name == StylePropertyNames::dividerColor()) {
+            || name == StylePropertyNames::dividerColor()
+            || name == StylePropertyNames::checkedIconColor()
+            || name == StylePropertyNames::uncheckedIconColor()
+            || name == StylePropertyNames::partiallyCheckedIconColor()) {
             return StyleChangeCategory::Color;
         }
         if (name == StylePropertyNames::cornerRadius()
@@ -316,6 +319,18 @@ QVariant ResolvedStyleV2::property(const QString& name, StateSet stateSet) const
     return baseProperties.value(trimmed);
 }
 
+StateSet ResolvedStyleV2::matchedStatesForProperty(const QString& name, StateSet stateSet) const {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+
+    const StateSet normalized = normalizeStates(stateSet, supportedStates);
+    if (normalized.isEmpty() || !statePlan)
+        return {};
+
+    return statePlan->resolveState(normalized, statePlan->collectTrace).matchedStates.value(trimmed);
+}
+
 SurfaceFill ResolvedStyleV2::backgroundFill(StateSet stateSet) const {
     return ResolvedStyleV2Helpers::variantToFill(property(StylePropertyNames::backgroundColor(), stateSet));
 }
@@ -330,6 +345,18 @@ QColor ResolvedStyleV2::dividerColor(StateSet stateSet) const {
 
 QColor ResolvedStyleV2::textColor(StateSet stateSet) const {
     return property(StylePropertyNames::textColor(), stateSet).value<QColor>();
+}
+
+QColor ResolvedStyleV2::checkedIconColor(StateSet stateSet) const {
+    return property(StylePropertyNames::checkedIconColor(), stateSet).value<QColor>();
+}
+
+QColor ResolvedStyleV2::uncheckedIconColor(StateSet stateSet) const {
+    return property(StylePropertyNames::uncheckedIconColor(), stateSet).value<QColor>();
+}
+
+QColor ResolvedStyleV2::partiallyCheckedIconColor(StateSet stateSet) const {
+    return property(StylePropertyNames::partiallyCheckedIconColor(), stateSet).value<QColor>();
 }
 
 qreal ResolvedStyleV2::borderWidth(StateSet stateSet, qreal fallback) const {
