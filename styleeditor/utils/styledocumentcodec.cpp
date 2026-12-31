@@ -2,6 +2,7 @@
 #include "styleresourceutils.h"
 
 #include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/style/themecodec.h"
 
 #include <QColor>
 #include <QDir>
@@ -18,7 +19,8 @@
 using animatedwidgets::styleeditor::StyleProperty;
 using animatedwidgets::styleeditor::StylePropertyType;
 
-bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& document, QString& errorMessage) {
+bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& document, QString& errorMessage,
+                                  const animatedwidgets::ThemeCodecContext* context) {
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         errorMessage = file.errorString();
@@ -37,6 +39,19 @@ bool StyleDocumentCodec::readFile(const QString& filePath, StyleDocument& docume
     const QJsonObject root = json.object();
     StyleDocument loaded;
     loaded.filePath = filePath;
+    const auto theme = root.value(QStringLiteral("theme"));
+    if (!theme.isUndefined()) {
+        animatedwidgets::ThemeLoadError issue;
+        const auto& catalog = context ? *context : animatedwidgets::ThemeCodecContext::builtIn();
+        if (!animatedwidgets::ThemeCodec::themeFromJsonObject(theme.toObject(), catalog,
+                animatedwidgets::ThemeLoadMode::Lenient, &issue).isValid()) {
+            issue.source = filePath;
+            errorMessage = issue.message();
+            return false;
+        }
+        loaded.projectTheme = theme.toObject();
+    }
+    loaded.themeDraft = root.value(QStringLiteral("themeDraft")).toString();
     loaded.name = root.value(QStringLiteral("name")).toString(QStringLiteral("Untitled"));
     const QJsonObject documentPreview = root.value(QStringLiteral("preview")).toObject();
     const bool hasSharedBackground = documentPreview.contains(QStringLiteral("background"));
@@ -197,6 +212,10 @@ QJsonObject StyleDocumentCodec::toJson(const StyleDocument& document) {
     QJsonObject root;
     root.insert(QStringLiteral("version"), 1);
     root.insert(QStringLiteral("name"), document.name);
+    if (!document.projectTheme.isEmpty())
+        root.insert(QStringLiteral("theme"), document.projectTheme);
+    if (!document.themeDraft.isNull())
+        root.insert(QStringLiteral("themeDraft"), document.themeDraft);
     if (document.previewBackground.isValid()) {
         QJsonObject preview;
         preview.insert(QStringLiteral("background"), document.previewBackground.name(QColor::HexArgb));

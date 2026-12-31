@@ -23,5 +23,7 @@ struct StyleDocument {
     QList<StyleDocumentItem> items;
     StyleResourceSettings resources;
     QColor previewBackground;
+    QJsonObject projectTheme;
+    QString themeDraft;
     bool modified = false;
 };

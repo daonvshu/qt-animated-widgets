@@ -15,6 +15,7 @@ class StyleDocumentSessionTest : public QObject {
 private slots:
     void temporaryEditsAndMetadata();
     void saveOpenAndUnchangedCollection();
+    void projectThemeDraftAndExport();
     void failedFileOperationsPreserveDocument();
     void newDocumentClearsContent();
     void saveUsesDocumentPath();
@@ -94,6 +95,55 @@ void StyleDocumentSessionTest::saveOpenAndUnchangedCollection() {
     QVERIFY2(reopened.saveTo(filePath, error), qPrintable(error));
     QVERIFY2(session.open(filePath, error), qPrintable(error));
     QCOMPARE(session.document().items.at(0).serializedProperties.value(QStringLiteral("customSetting")).toString(), QStringLiteral("updated"));
+}
+
+void StyleDocumentSessionTest::projectThemeDraftAndExport() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    StyleDocumentSession session;
+    StyleDocument content;
+    QJsonParseError parseError;
+    const auto source = QJsonDocument::fromJson(R"({"version":2,"name":"Ocean","accentColor":"#027abc",
+        "nativeStyleSheet":"QLabel { color: blue; }","widgets":{"FilledButton":{"roles":{"primary":{"cornerRadius":8}}}}})", &parseError);
+    QVERIFY2(source.isObject(), qPrintable(parseError.errorString()));
+    content.projectTheme = source.object();
+    QVERIFY(!content.projectTheme.isEmpty());
+    const auto expectedTheme = source.toJson(QJsonDocument::Compact);
+    content.themeDraft = QStringLiteral("{\"version\":2,");
+    session.updateContent(content);
+    QVERIFY(session.document().modified);
+    QString error;
+    const auto path = dir.filePath(QStringLiteral("project.json"));
+    QVERIFY2(session.saveTo(path, error), qPrintable(error));
+    session.newDocument();
+    QVERIFY(session.document().projectTheme.isEmpty());
+    QVERIFY(session.document().themeDraft.isNull());
+    QVERIFY2(session.open(path, error), qPrintable(error));
+    QCOMPARE(QJsonDocument(session.document().projectTheme).toJson(QJsonDocument::Compact), expectedTheme);
+    QCOMPARE(session.document().themeDraft, content.themeDraft);
+    QVERIFY(!session.document().modified);
+
+    StyleEditorItem item;
+    item.typeName = QStringLiteral("animatedwidgets::FilledButton");
+    item.styleSheet = QStringLiteral("font-weight: bold;");
+    const auto code = StyleCodeGenerator::generatePreview(item, {}, nullptr, session.document().projectTheme);
+    const auto setup = StyleCodeGenerator::themeSetup(content.projectTheme);
+    QVERIFY(!setup.isEmpty());
+    QVERIFY(setup.contains(QStringLiteral("Ocean")));
+    QVERIFY(setup.contains(QStringLiteral("primary")));
+    QVERIFY(code.cpp.contains(setup) && code.mixedCpp.contains(setup));
+    QVERIFY(code.cpp.indexOf(setup) < code.cpp.indexOf(item.styleSheet));
+    QVERIFY(code.cpp.contains(QStringLiteral("ThemeBinding::ensureCurrent(widget)")));
+    QVERIFY(code.styleSheet.contains(item.styleSheet));
+
+    QFile bad(dir.filePath(QStringLiteral("bad.json")));
+    QVERIFY(bad.open(QIODevice::WriteOnly));
+    QVERIFY(bad.write(R"({"theme":{"version":2,"name":"bad","cornerRadius":-1}})") > 0);
+    bad.close();
+    QVERIFY(!session.open(bad.fileName(), error));
+    QVERIFY(error.contains(QStringLiteral("cornerRadius")));
+    QCOMPARE(QJsonDocument(session.document().projectTheme).toJson(QJsonDocument::Compact), expectedTheme);
+    QCOMPARE(session.document().filePath, path);
 }
 
 void StyleDocumentSessionTest::failedFileOperationsPreserveDocument() {

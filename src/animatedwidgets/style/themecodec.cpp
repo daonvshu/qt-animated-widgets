@@ -1316,18 +1316,18 @@ public:
         for (const auto& item : raw.toArray()) {
             const QString path = prefix + QStringLiteral("effects[%1]").arg(index++);
             QJsonObject obj = item.toObject();
-            const QString id = obj.take(QStringLiteral("type")).toString().trimmed();
+            const QString id = extractField(obj, QStringLiteral("type")).toString().trimmed();
             const auto* schema = catalog.effectSchemas().find(id);
             const bool glass = id == GlassStyle::staticEffectId();
             if (id.isEmpty() || (strict && !schema && !glass))
                 return fail(path + QStringLiteral(".type"), QStringLiteral("Missing or unknown effect type"), item);
-            const auto enabled = obj.take(QStringLiteral("enabled"));
+            const auto enabled = extractField(obj, QStringLiteral("enabled"));
             if (!enabled.isUndefined() && !enabled.isBool())
                 return fail(path + QStringLiteral(".enabled"), QStringLiteral("Expected a boolean"), enabled);
             EffectStyleData effect = enabled.toBool(true) ? EffectStyleData::enabled(id) : EffectStyleData::disabled(id);
             effect.deferred = !schema && !glass;
             if (obj.contains(QStringLiteral("zOrder"))) {
-                const auto order = obj.take(QStringLiteral("zOrder"));
+                const auto order = extractField(obj, QStringLiteral("zOrder"));
                 int z = 0;
                 if (!CodecPrimitives::decodeInt(order, &z))
                     return fail(path + QStringLiteral(".zOrder"), QStringLiteral("Expected an integer"), order);
@@ -1415,12 +1415,12 @@ public:
     }
 
     bool decodeLayer(QJsonObject object, const QString& prefix, const WidgetStyleSchema* schema, WidgetStyleData& layer) {
-        if (object.contains(QStringLiteral("effects")) && !decodeEffects(object.take(QStringLiteral("effects")), prefix, layer))
+        if (object.contains(QStringLiteral("effects")) && !decodeEffects(extractField(object, QStringLiteral("effects")), prefix, layer))
             return false;
         if (layer.target().isValid() && object.contains(QStringLiteral("renderer"))
-            && !decodeRenderer(object.take(QStringLiteral("renderer")), prefix + QStringLiteral("renderer"), layer))
+            && !decodeRenderer(extractField(object, QStringLiteral("renderer")), prefix + QStringLiteral("renderer"), layer))
             return false;
-        const auto states = object.take(QStringLiteral("states"));
+        const auto states = extractField(object, QStringLiteral("states"));
         if (!states.isUndefined() && !states.isObject())
             return fail(prefix + QStringLiteral("states"), QStringLiteral("Expected an object"), states);
         const auto groups = states.toObject();
@@ -1456,7 +1456,7 @@ public:
                 return fail(path, QStringLiteral("Duplicate widget alias"), it.value());
             seen.insert(name);
             QJsonObject node = it.value().toObject();
-            const auto rawRoles = node.take(QStringLiteral("roles"));
+            const auto rawRoles = extractField(node, QStringLiteral("roles"));
             if (!rawRoles.isUndefined() && !rawRoles.isObject())
                 return fail(path + QStringLiteral(".roles"), QStringLiteral("Expected an object"), rawRoles);
             if (!node.isEmpty() || rawRoles.isUndefined()) {
@@ -1480,18 +1480,18 @@ public:
     }
 
     Theme decode(QJsonObject root) {
-        const auto version = root.take(QStringLiteral("version"));
+        const auto version = extractField(root, QStringLiteral("version"));
         if (!version.isDouble() || version.toDouble() != ThemeCodec::currentSchemaVersion) {
             fail(QStringLiteral("version"), QStringLiteral("Expected theme version 2"), version);
             return {};
         }
-        const auto name = root.take(QStringLiteral("name"));
+        const auto name = extractField(root, QStringLiteral("name"));
         Theme theme = Theme::create(name.toString());
         if (!theme.isValid()) {
             fail(QStringLiteral("name"), QStringLiteral("Expected a non-empty theme name"), name);
             return {};
         }
-        const auto scheme = root.take(QStringLiteral("colorScheme"));
+        const auto scheme = extractField(root, QStringLiteral("colorScheme"));
         if (scheme == QJsonValue(QStringLiteral("light")))
             theme.setColorScheme(ColorScheme::Light);
         else if (scheme == QJsonValue(QStringLiteral("dark")))
@@ -1500,7 +1500,7 @@ public:
             fail(QStringLiteral("colorScheme"), QStringLiteral("Invalid color scheme"), scheme);
             return {};
         }
-        const auto sheet = root.take(QStringLiteral("nativeStyleSheet"));
+        const auto sheet = extractField(root, QStringLiteral("nativeStyleSheet"));
         if (sheet.isString())
             theme.setNativeStyleSheet(sheet.toString());
         else if (!sheet.isUndefined()) {
@@ -1508,7 +1508,7 @@ public:
             return {};
         }
         const QJsonObject source = root;
-        if (!decodeWidgets(root.take(QStringLiteral("widgets")), theme))
+        if (!decodeWidgets(extractField(root, QStringLiteral("widgets")), theme))
             return {};
         WidgetStyleData globals;
         if (!decodeLayer(root, {}, nullptr, globals))
@@ -1525,6 +1525,13 @@ public:
     }
 
 private:
+    // Qt 5 can move a value out of shared storage before QJsonObject::take detaches it.
+    static QJsonValue extractField(QJsonObject& object, const QString& key) {
+        const auto value = object.value(key);
+        object.remove(key);
+        return value;
+    }
+
     const ThemeCodecContext catalog;
     bool strict;
     ThemeLoadError* diagnostic;

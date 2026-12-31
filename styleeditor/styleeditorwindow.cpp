@@ -4,6 +4,7 @@
 #include "dialogs/styleeffectpopup.h"
 #include "dialogs/stylemessagepopup.h"
 #include "navigation/styleworkspacerouter.h"
+#include "pages/exportprojectpage.h"
 #include "pages/thememanagerpage.h"
 #include "pages/workspacepage.h"
 #include "plugins/stylepluginregistry.h"
@@ -179,6 +180,12 @@ void StyleEditorWindow::createLayout() {
     documentSession = new StyleDocumentSession(this);
     connect(documentSession, &StyleDocumentSession::metadataChanged, this, [this] {
         updateDocumentHeader();
+        if (workspaceRouter) {
+            for (auto* page : workspaceRouter->pages()) {
+                if (auto* exportPage = qobject_cast<ExportProjectPage*>(page))
+                    exportPage->loadDocument(documentSession->document());
+            }
+        }
         if (documentSession->document().modified && !documentSession->document().filePath.isEmpty())
             scheduleAutoSave();
     });
@@ -346,7 +353,7 @@ void StyleEditorWindow::openDocument(const QString& filePath) {
         return;
 
     QString errorMessage;
-    if (!documentSession->open(filePath, errorMessage)) {
+    if (!documentSession->open(filePath, errorMessage, &themeManager->themeContext().codecContext())) {
         showError(QStringLiteral("Open failed"), errorMessage);
         return;
     }
@@ -398,6 +405,10 @@ void StyleEditorWindow::updateSaveStatus() {
 
 void StyleEditorWindow::initializePage(WorkspacePage* page) {
     StyleThemeManager::prepareWidget(page);
+    if (auto* exportPage = qobject_cast<ExportProjectPage*>(page)) {
+        exportPage->setEditorTheme(themeManager->theme());
+        connect(themeManager, &StyleThemeManager::themeChanged, exportPage, &ExportProjectPage::setEditorTheme);
+    }
     if (auto* themePage = qobject_cast<ThemeManagerPage*>(page)) {
         themePage->setTheme(themeManager->theme());
         connect(themePage, &ThemeManagerPage::themeRequested, themeManager, &StyleThemeManager::setTheme);
@@ -417,6 +428,7 @@ void StyleEditorWindow::reloadPages() {
         const QSignalBlocker blocker(page);
         page->loadDocument(documentSession->document());
     }
+    themeManager->setProjectTheme(documentSession->document().projectTheme);
 }
 
 void StyleEditorWindow::on_page_contentChanged() {
@@ -430,6 +442,8 @@ void StyleEditorWindow::collectPageContent(WorkspacePage* page) {
     StyleDocument content = documentSession->document();
     page->collectDocument(content);
     documentSession->updateContent(content);
+    if (qobject_cast<ThemeManagerPage*>(page))
+        themeManager->setProjectTheme(content.projectTheme);
 }
 
 void StyleEditorWindow::scheduleAutoSave() {

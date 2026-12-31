@@ -2,6 +2,7 @@
 
 #include "../document/styleeditoritem.h"
 
+#include <QJsonObject>
 #include <QList>
 #include <QStringList>
 
@@ -10,7 +11,9 @@ class QObject;
 class StyleCodeGenerator {
 public:
     static QString generate(const StyleEditorItem& item, const QString& projectDirectory = {});
-    static StyleCodePreview generatePreview(const StyleEditorItem& item, const QString& projectDirectory, const QObject* widget);
+    static QString themeSetup(const QJsonObject& theme);
+    static StyleCodePreview generatePreview(const StyleEditorItem& item, const QString& projectDirectory,
+                                           const QObject* widget, const QJsonObject& theme = {});
 
 private:
     struct StatementEntry {

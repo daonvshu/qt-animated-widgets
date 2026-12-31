@@ -2,6 +2,17 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S11 复审
+
+**已通过自动化与静态验收。** 基线 `ded7e67`。12 个分类插件共用 StyleWidgetTypeBuilder 的可写 styleRole 入口，Designer 包装继承控件元属性。编辑器分开保存项目主题与草稿，导出、预览、代码生成使用已应用配置。Gallery 支持具名切换和导入，独立 demo 的 12 份示例已同步到本地，保留其原有未跟踪状态。
+
+- **D-099 · 已修复。** StylePreviewCatalog 合并控件实际状态和预览状态，ThemeBinding::inspectStyle 共用解析输入并返回来源、命中规则及推导信息。
+- **D-100 · 已修复。** 无项目主题时导出当前预设。生成代码在写入实例值、样式表后完成 polish 与隐藏绑定同步。导出页防止覆盖当前项目。
+- **D-101 · 已修复。** 切换条目或移除原生样式表前释放旧实例及属性闭包，普通属性恢复继承时重新创建并重放显式配置。
+- **D-102 · 已修复。** 资源测试改用 saveTo。Qt 5 项目重开暴露共享 JSON 输入的 version 和 roles 被置空，ThemeCodec 统一先复制字段再移除。decodePreservesSharedInput 和 projectThemeDraftAndExport 对照完整序列化内容通过。
+
+Qt 5.15.2、Qt 6.8.3 MSVC Debug 均通过 tststylepropertybuilder、tststyledocumentsession、tststylepreviewprotocol、tststyleresourceutils、tststylepluginregistry、tstthemecodec、tstthememanager。tststage5theme、StyleEditor、插件、Designer 和 Gallery 编译通过。预览进程交互、Designer 属性编辑、生成片段在外部工程运行及独立示例编译列为待手动验收。
+
 ## S10 复审
 
 **已通过自动化与静态验收。** 基线 `4e4a241`。ThemeCodec 采用版本 2 的声明式主题，文件、资源和内存入口共享编解码上下文。ThemeManager 按文件名处理目录、分项报告、清理导出名并处理同名冲突。移除旧令牌、规则补丁、效果描述和投影层，保留运行期解析所需的通用类型。显式 Light、Dark 写入 colorScheme，Unspecified 省略。

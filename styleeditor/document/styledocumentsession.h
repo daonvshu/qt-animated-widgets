@@ -4,6 +4,10 @@
 
 #include <QObject>
 
+namespace animatedwidgets {
+class ThemeCodecContext;
+}
+
 class StyleDocumentSession : public QObject {
     Q_OBJECT
 
@@ -14,7 +18,8 @@ public:
     void updateContent(const StyleDocument& content);
 
     void newDocument();
-    bool open(const QString& filePath, QString& errorMessage);
+    bool open(const QString& filePath, QString& errorMessage,
+              const animatedwidgets::ThemeCodecContext* context = nullptr);
     // Writes the current content to filePath and stores that path in the document.
     bool saveTo(const QString& filePath, QString& errorMessage);
     // Writes the current content to the document file; fails when it has no file.

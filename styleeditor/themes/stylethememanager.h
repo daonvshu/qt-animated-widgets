@@ -2,6 +2,7 @@
 
 #include "animatedwidgets/theme/themecontext.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 
@@ -24,6 +25,7 @@ public:
 
     QString theme() const;
     bool setTheme(const QString& theme);
+    void setProjectTheme(const QJsonObject& theme);
 
     animatedwidgets::ThemeContext& themeContext();
     const animatedwidgets::ThemeContext& themeContext() const;
@@ -52,4 +54,5 @@ private:
     animatedwidgets::ThemeContext m_themeContext;
     QPointer<animatedwidgets::ThemeScope> m_windowThemeScope;
     QString m_theme;
+    QJsonObject m_projectTheme;
 };

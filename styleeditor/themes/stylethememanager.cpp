@@ -104,6 +104,15 @@ bool StyleThemeManager::setTheme(const QString& theme) {
     return true;
 }
 
+void StyleThemeManager::setProjectTheme(const QJsonObject& theme) {
+    if (!m_window || theme == m_projectTheme)
+        return;
+    m_projectTheme = theme;
+    const auto panels = m_window->findChildren<StylePreviewPanel*>();
+    for (auto* panel : panels)
+        panel->setPreviewTheme(theme.isEmpty() ? QJsonValue(m_theme) : QJsonValue(theme));
+}
+
 StyleThemeManager* StyleThemeManager::forWidget(QWidget* widget) {
     for (QWidget* owner = widget; owner; owner = owner->parentWidget()) {
         if (auto* manager = owner->findChild<StyleThemeManager*>(QString(), Qt::FindDirectChildrenOnly))
@@ -170,7 +179,7 @@ void StyleThemeManager::applyWidgetColors(QWidget* widget) {
         tree->setBranchIconColor(m_scope->mutedText());
     } else if (auto* panel = qobject_cast<StylePreviewPanel*>(widget)) {
         panel->setThemeBackground(m_scope->canvas());
-        panel->setPreviewTheme(m_theme);
+        panel->setPreviewTheme(m_projectTheme.isEmpty() ? QJsonValue(m_theme) : QJsonValue(m_projectTheme));
     } else if (auto* code = qobject_cast<StyleCodeView*>(widget)) {
         code->setThemeColors(*m_scope);
     } else if (auto* row = qobject_cast<StylePropertyRow*>(widget)) {

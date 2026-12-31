@@ -170,6 +170,8 @@ public:
     void setDefaultGlass(const ResolvedGlass& glass);
     const ResolvedStyleV2& lastAppliedStyle() const;
     ResolvedStyleV2 resolveStyleForCurrentOverrides() const;
+    // Resolve property provenance against the last applied theme and the current instance overrides.
+    StyleResolveTrace inspectStyle(StateSet states = {}) const;
     bool hasAppliedStyle() const;
 
     const WidgetStyleData& explicitOverrides() const;
@@ -236,6 +238,8 @@ private:
     void refreshPropertyStates();
     static QSet<ThemeBinding*>& anchoredBindings();
     ScopeSnapshot captureScopeSnapshot() const;
+    StyleResolveInputV2 resolveInput(const ThemeSnapshotPtr& globalTheme, const QVector<ScopeLayerV2>& scopes,
+                                     ThemeContext* context) const;
     bool hasAnyExplicitOverrides() const;
     bool hasAnyEffectiveOverrides() const;
     WidgetStyleData effectiveInstanceOverrides() const;

@@ -5,6 +5,7 @@
 #include "animatedwidgets/styleeditor/utils/stylecodeexpressions.h"
 #include "animatedwidgets/styleeditor/utils/stylepropertystateutils.h"
 
+#include <QJsonDocument>
 #include <QMetaProperty>
 #include <QObject>
 #include <QRegularExpression>
@@ -18,9 +19,32 @@ QString StyleCodeGenerator::generate(const StyleEditorItem& item, const QString&
     return generatePreview(item, projectDirectory, nullptr).cpp;
 }
 
-StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item, const QString& projectDirectory, const QObject* widget) {
+QString StyleCodeGenerator::themeSetup(const QJsonObject& theme) {
+    if (theme.isEmpty())
+        return {};
+    const auto bytes = QJsonDocument(theme).toJson(QJsonDocument::Compact);
+    const auto expression = StyleCodeExpressions::text(QString::fromUtf8(bytes));
+    return QStringLiteral(
+        "// Include <animatedwidgets/theme/themecontext.h>, <animatedwidgets/theme/themescope.h>\n"
+        "// and <animatedwidgets/theme/themebinding.h>.\n"
+        "{\n"
+        "    auto& context = animatedwidgets::ThemeContext::defaultContext();\n"
+        "    const auto theme = animatedwidgets::Theme::fromJson(%1.toUtf8(), context.codecContext());\n"
+        "    if (theme.isValid()) {\n"
+        "        if (!theme.nativeStyleSheet().isEmpty())\n"
+        "            widget->setStyleSheet(theme.nativeStyleSheet() + QLatin1Char('\\n') + widget->styleSheet());\n"
+        "        if (auto* scope = animatedwidgets::ThemeScope::create(widget, theme, &context))\n"
+        "            scope->apply();\n"
+        "    }\n"
+        "}\n")
+        .arg(expression);
+}
+
+StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item, const QString& projectDirectory,
+                                                       const QObject* widget, const QJsonObject& theme) {
     StyleCodePreview code;
     code.cpp = QStringLiteral("// %1\nauto* widget = new %2(parent);\n").arg(item.displayName.simplified(), item.typeName);
+    code.cpp += themeSetup(theme);
     code.mixedCpp = code.cpp;
     if (!item.styleSheet.isEmpty()) {
         code.cpp += QStringLiteral("widget->setStyleSheet(widget->styleSheet() + QLatin1Char('\\n') + %1);\n")
@@ -117,6 +141,11 @@ StyleCodePreview StyleCodeGenerator::generatePreview(const StyleEditorItem& item
             "}\n");
     }
     code.mixedCpp += renderStatements(mixedStatements);
+    if (!theme.isEmpty()) {
+        const auto sync = QStringLiteral("widget->ensurePolished();\nanimatedwidgets::ThemeBinding::ensureCurrent(widget);\n");
+        code.cpp += sync;
+        code.mixedCpp += sync;
+    }
     return code;
 }
 

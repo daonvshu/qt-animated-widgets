@@ -38,6 +38,7 @@ signals:
     void settingsEdited(const StylePreviewSettings& settings);
     void backgroundEdited(const QColor& color);
     void previewStateChanged();
+    void previewThemeChanged();
     void styleSheetEdited(const QString& itemId, const QString& styleSheet);
     void dialogRequested(StylePopupDialog* popup);
     void previewUpdated(const QString& itemId, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code);

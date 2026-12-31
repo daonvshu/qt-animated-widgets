@@ -268,7 +268,8 @@ void StylePreviewPanel::receivePreview(const QJsonObject& message) {
     emit previewUpdated(itemId, properties, {
         code.value(QStringLiteral("cpp")).toString(),
         code.value(QStringLiteral("mixedCpp")).toString(),
-        code.value(QStringLiteral("styleSheet")).toString()
+        code.value(QStringLiteral("styleSheet")).toString(),
+        code.value(QStringLiteral("styleSources")).toString()
     });
 }
 
@@ -401,6 +402,7 @@ void StylePreviewPanel::setPreviewTheme(const QJsonValue& theme) {
     if (m_previewTheme == theme && m_previewTheme.type() == theme.type())
         return;
     m_previewTheme = theme;
+    emit previewThemeChanged();
     requestPreview();
 }
 

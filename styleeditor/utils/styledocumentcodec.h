@@ -4,9 +4,14 @@
 
 #include "animatedwidgets/styleeditor/api/styleproperty.h"
 
+namespace animatedwidgets {
+class ThemeCodecContext;
+}
+
 class StyleDocumentCodec {
 public:
-    static bool readFile(const QString& filePath, StyleDocument& document, QString& errorMessage);
+    static bool readFile(const QString& filePath, StyleDocument& document, QString& errorMessage,
+                         const animatedwidgets::ThemeCodecContext* context = nullptr);
     static bool writeFile(const QString& filePath, const StyleDocument& document, QString& errorMessage);
     static QJsonObject toJson(const StyleDocument& document);
     static QJsonObject serializeProperties(const QList<animatedwidgets::styleeditor::StyleProperty>& properties);

@@ -14,6 +14,8 @@
 #include <QPixmap>
 #include <QSize>
 
+#include <utility>
+
 namespace animatedwidgets::styleeditor {
 
 class StylePropertyBuilder {
@@ -34,6 +36,25 @@ public:
 
     QObject* defaults() const {
         return m_defaults.data();
+    }
+
+    void addStyleRole() {
+        if (!m_object)
+            return;
+        const int index = m_object->metaObject()->indexOfProperty("styleRole");
+        if (index < 0)
+            return;
+        const auto meta = m_object->metaObject()->property(index);
+        if (!meta.isReadable() || !meta.isWritable() || meta.userType() != QMetaType::QString)
+            return;
+        for (const auto& property : std::as_const(m_properties)) {
+            if (property.name == QLatin1String("styleRole"))
+                return;
+        }
+        const QString group = m_group;
+        setGroup(QObject::tr("Theme"));
+        add(QStringLiteral("styleRole"), QObject::tr("Style role"), QObject::tr("Role name in the theme's widget rules."));
+        setGroup(group);
     }
 
     bool addGroups(const QList<StylePropertyGroup>& groups) {

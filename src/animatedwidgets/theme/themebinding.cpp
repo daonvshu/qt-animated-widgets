@@ -570,7 +570,8 @@ const ResolvedStyleV2& ThemeBinding::lastAppliedStyle() const {
     return m_lastAppliedStyle;
 }
 
-ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
+StyleResolveInputV2 ThemeBinding::resolveInput(const ThemeSnapshotPtr& globalTheme, const QVector<ScopeLayerV2>& scopes,
+                                               ThemeContext* ctx) const {
     StyleResolveInputV2 input;
     input.typeChain = m_spec.typeChain;
     input.role = m_role;
@@ -580,16 +581,28 @@ ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
     input.derivableProperties = m_spec.derivableProperties;
     input.stateProperties = m_spec.stateProperties;
     input.supportedStates = m_spec.supportedStates;
-    input.globalTheme = m_appliedGlobalSnapshot;
-    input.scopes = m_appliedScopeLayers;
+    input.globalTheme = globalTheme;
+    input.scopes = scopes;
     input.instanceOverrides = effectiveInstanceOverrides();
     input.autoDerivation = m_spec.autoDerivation;
-    ThemeContext* ctx = context();
     input.effectSchemas = ctx ? &ctx->effectSchemas() : nullptr;
     input.defaultGlass = m_defaults.glass;
     input.defaultShadow = m_defaults.shadow;
     input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
+    return input;
+}
 
+StyleResolveTrace ThemeBinding::inspectStyle(StateSet states) const {
+    auto input = resolveInput(m_appliedGlobalSnapshot, m_appliedScopeLayers, context());
+    input.collectTrace = true;
+    if (!states.isEmpty())
+        input.requestedStates.append(states);
+    return StyleResolverV2::resolve(input).trace;
+}
+
+ResolvedStyleV2 ThemeBinding::resolveStyleForCurrentOverrides() const {
+    auto* ctx = context();
+    const auto input = resolveInput(m_appliedGlobalSnapshot, m_appliedScopeLayers, ctx);
     StyleResolveResultV2 resolved = StyleResolverV2::resolve(input);
     if (!m_explicitGlassOverrides.isEmpty())
         resolved.style.glass = m_explicitGlassOverrides.applyTo(resolved.style.glass);
@@ -1036,24 +1049,7 @@ ThemeBinding::SyncOutcome ThemeBinding::syncNow(bool immediate, ThemeCommitDiagn
         const ThemeSnapshotPtr capturedGlobalSnapshot =
             snapshot.context ? snapshot.context->themeManager().currentSnapshot() : ThemeSnapshotPtr{};
 
-        StyleResolveInputV2 input;
-        input.typeChain = m_spec.typeChain;
-        input.role = m_role;
-        input.defaults = m_defaults.style;
-        input.semanticBindings = m_spec.semanticBindings;
-        input.propertyFallbacks = m_spec.propertyFallbacks;
-        input.derivableProperties = m_spec.derivableProperties;
-        input.stateProperties = m_spec.stateProperties;
-        input.supportedStates = m_spec.supportedStates;
-        input.globalTheme = capturedGlobalSnapshot;
-        input.scopes = snapshot.layers;
-        input.instanceOverrides = effectiveInstanceOverrides();
-        input.autoDerivation = m_spec.autoDerivation;
-        input.effectSchemas = snapshot.context ? &snapshot.context->effectSchemas() : nullptr;
-        input.defaultGlass = m_defaults.glass;
-        input.defaultShadow = m_defaults.shadow;
-        input.handlesShadowBuiltIn = m_spec.handlesShadowBuiltIn;
-
+        const auto input = resolveInput(capturedGlobalSnapshot, snapshot.layers, snapshot.context);
         QPointer<ThemeManager> contextGuard = snapshot.context ? &snapshot.context->themeManager() : nullptr;
         QString propertyField;
         if (extension && !extension->prepare(m_widget, input, &propertyField, &propertyError)) {

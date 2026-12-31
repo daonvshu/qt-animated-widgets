@@ -138,6 +138,11 @@ void StyleEditorSession::setPropertyValues(int itemIndex, const QList<QPair<QStr
     emit propertyValuesChanged(itemIndex);
 }
 
+void StyleEditorSession::invalidateGeneratedCode() {
+    for (auto& item : m_items)
+        item.generatedCode = {};
+}
+
 void StyleEditorSession::resetProperties(int itemIndex) {
     if (itemIndex < 0 || itemIndex >= m_items.size())
         return;
@@ -192,8 +197,7 @@ void StyleEditorSession::setResourceSettings(const StyleResourceSettings& settin
     const bool changed = m_resources.projectDirectory != settings.projectDirectory || m_resources.source != settings.source || historyChanged;
     m_resources = settings;
     if (changed) {
-        for (StyleEditorItem& item : m_items)
-            item.generatedCode = {};
+        invalidateGeneratedCode();
         emit contentChanged();
     }
 }

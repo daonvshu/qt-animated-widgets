@@ -24,11 +24,54 @@ for custom-painted trees and popup style objects that cannot consume QSS directl
 their colors are defined in each theme's `palette.css`. Newly created rows,
 dialogs and editor dropdown menus receive the current theme automatically.
 The preview runs in a separate process with its own QApplication and widget tree.
-Its built-in widget factories and property definitions are linked into the
-executable. Isolated previews are available for built-in widget types.
-Editor stylesheets therefore need no per-widget isolation marker. Changing the
-editor theme preserves widget properties, generated code and explicit preview
-backgrounds; only a preview using the default canvas background follows the theme.
+The worker links the built-in preview catalog and loads extensions from the same
+application plugin directory as the editor. Each process attaches its own
+`StyleEditorThemePlugin` registrations to its own `ThemeContext`. Plugin-provided
+widget IDs, property codecs, effects and renderers must match across processes.
+
+## Project themes
+
+In **Theme manager**, import a version 2 theme or enter JSON and choose
+**Apply to previews**. A role can specialize a widget family or a concrete type.
+For example, create a Filled Button and enter `primary` in **Theme / Style role**.
+
+```json
+{
+  "version": 2,
+  "name": "Ocean",
+  "accentColor": "#0284c7",
+  "widgets": {
+    "FilledButton": {
+      "roles": {
+        "primary": {
+          "cornerRadius": 12,
+          "states": { "hover": { "backgroundColor": "#0369a1" } },
+          "effects": [{ "type": "sheen", "duration": 900 }]
+        }
+      }
+    }
+  }
+}
+```
+
+The project stores the applied theme in `theme`. Unapplied text is stored in
+`themeDraft` and can be resumed after reopening the document. Validation errors
+leave the applied theme intact. **Use editor theme** clears both fields and
+follows the Light or Dark workspace selection. An explicit project theme stays
+active when the editor appearance changes. The canvas background remains a
+separate preview setting.
+
+Use **Style sources** in the code panel to inspect the effective values for the
+preview state, matching roles and states, derived colors and instance overrides.
+Reset a property to its default to let the theme supply its value again.
+
+**Export project** saves the active theme as standalone JSON and provides the
+C++ setup for an existing `widget`. The style editor's C++ and mixed code views
+include the same setup plus the selected widget's explicit edits. Register any
+custom types in the target application's theme context before loading the theme.
+The gallery's **Import theme** action registers JSON by name and selects it.
+Qt Designer exposes the inherited `styleRole` property on the widget wrappers.
+Set this property in a form and apply the theme to the form's scope at runtime.
 
 The application links AnimatedWidgets; the plugin API target remains
 independent of the widget library.
@@ -47,7 +90,8 @@ The application separates its implementation by responsibility:
 - `pages/StyleEditorPage` owns the editor layout, selection and property editing.
 - `pages/WorkspacePage` defines the page document contract: `loadDocument`,
   `collectDocument` and `contentChanged`.
-- `pages/ThemeManagerPage` selects the editor appearance without editing documents.
+- `pages/ThemeManagerPage` edits the project theme and selects the workspace appearance.
+- `pages/ExportProjectPage` exports the active theme and its C++ setup.
 - The remaining workspace pages currently display their purpose and reserved status;
   they share the `WorkspaceSectionPage` presentation layout.
 - `document/StyleDocumentSession` manages serializable content, file persistence
@@ -381,8 +425,8 @@ callbacks and code expressions execute in the worker. Property metadata, includi
 defaults and enable conditions, travels back as data.
 
 Only changed properties are applied to an existing preview, preserving running
-animations when the canvas background or size changes. Switching document items
-creates a new preview widget. The embedded canvas uses QWindow::fromWinId and
+animations when the canvas background or size changes. Switching items, changing native style sheets or resetting a regular
+property recreates the preview to release previous setter overrides. The embedded canvas uses QWindow::fromWinId and
 QWidget::createWindowContainer; native embedding requires platform support and
 is intended for the Windows editor. The attach message supplies the native host
 handle and viewport dimensions so the worker establishes its Qt window parent

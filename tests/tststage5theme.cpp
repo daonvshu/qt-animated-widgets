@@ -925,16 +925,18 @@ void Stage5ThemeTest::previewWorkerCommitFailureDiagnostics() {
     };
 
     const QJsonObject missingRendererTheme = QJsonDocument::fromJson(R"({
-        "version": 1,
-        "id": "invalid-renderer",
-        "rules": {
-            "button:filled": { "renderer": { "id": "missing.renderer" } }
+        "version": 2,
+        "name": "invalid-renderer",
+        "widgets": {
+            "FilledButton": { "renderer": { "type": "missing.renderer" } }
         }
     })").object();
 
-    // 1. Existing preview widget: valid theme succeeds, then unregistered renderer returns error + rolls back.
+    // 1. Existing preview widget: valid theme succeeds, then registered failing renderer returns error + rolls back.
     {
         StylePreviewWorker worker;
+        QVERIFY(worker.previewCanvas()->previewThemeContext().rendererRegistry().registerButtonRenderer(
+            QStringLiteral("missing.renderer"), [](const QVariantMap&) { return QSharedPointer<const ButtonRenderer>{}; }));
         const QJsonObject okReply = worker.processPreviewRequest(makeButtonRequest(QStringLiteral("1"), QStringLiteral("light")));
         QCOMPARE(okReply.value(QStringLiteral("type")).toString(), QStringLiteral("updated"));
         QCOMPARE(okReply.value(QStringLiteral("revision")).toString(), QStringLiteral("1"));
@@ -944,21 +946,21 @@ void Stage5ThemeTest::previewWorkerCommitFailureDiagnostics() {
         QCOMPARE(failReply.value(QStringLiteral("type")).toString(), QStringLiteral("error"));
         QCOMPARE(failReply.value(QStringLiteral("revision")).toString(), QStringLiteral("2"));
         const QString msg = failReply.value(QStringLiteral("message")).toString();
-        QVERIFY2(msg.contains(QStringLiteral("button:filled")), qPrintable(msg));
+        QVERIFY2(msg.contains(QStringLiteral("FilledButton")), qPrintable(msg));
         QVERIFY2(msg.contains(QStringLiteral("missing.renderer")), qPrintable(msg));
         // Previous valid light theme must remain active after rollback.
         const std::optional<Theme> activeAfterRollback = worker.previewCanvas()->previewThemeContext().themeManager().currentTheme();
         QVERIFY(activeAfterRollback.has_value());
-        QCOMPARE(*activeAfterRollback, makeLightTheme());
+        QCOMPARE(*activeAfterRollback, ThemePresets::light());
 
         // 2. Registered renderer factory returning nullptr must also report error with selector & reason.
         QVERIFY(worker.previewCanvas()->previewThemeContext().rendererRegistry().registerButtonRenderer(
             QStringLiteral("failing.factory"), [](const QVariantMap&) { return QSharedPointer<const ButtonRenderer>{}; }));
         const QJsonObject failingFactoryTheme = QJsonDocument::fromJson(R"({
-            "version": 1,
-            "id": "failing-factory",
-            "rules": {
-                "button:filled": { "renderer": { "id": "failing.factory" } }
+            "version": 2,
+            "name": "failing-factory",
+            "widgets": {
+                "FilledButton": { "renderer": { "type": "failing.factory" } }
             }
         })").object();
         const QJsonObject factoryFailReply = worker.processPreviewRequest(
@@ -966,19 +968,21 @@ void Stage5ThemeTest::previewWorkerCommitFailureDiagnostics() {
         QCOMPARE(factoryFailReply.value(QStringLiteral("type")).toString(), QStringLiteral("error"));
         QCOMPARE(factoryFailReply.value(QStringLiteral("revision")).toString(), QStringLiteral("3"));
         const QString factoryMsg = factoryFailReply.value(QStringLiteral("message")).toString();
-        QVERIFY2(factoryMsg.contains(QStringLiteral("button:filled")), qPrintable(factoryMsg));
+        QVERIFY2(factoryMsg.contains(QStringLiteral("FilledButton")), qPrintable(factoryMsg));
         QVERIFY2(factoryMsg.contains(QStringLiteral("failing.factory")), qPrintable(factoryMsg));
     }
 
-    // 3. First creation (theme applied before widget exists): syncPreviewBindings catches unregistered renderer.
+    // 3. First creation (theme applied before widget exists): syncPreviewBindings catches registered failing renderer.
     {
         StylePreviewWorker freshWorker;
+        QVERIFY(freshWorker.previewCanvas()->previewThemeContext().rendererRegistry().registerButtonRenderer(
+            QStringLiteral("missing.renderer"), [](const QVariantMap&) { return QSharedPointer<const ButtonRenderer>{}; }));
         const QJsonObject firstFailReply = freshWorker.processPreviewRequest(
             makeButtonRequest(QStringLiteral("10"), missingRendererTheme));
         QCOMPARE(firstFailReply.value(QStringLiteral("type")).toString(), QStringLiteral("error"));
         QCOMPARE(firstFailReply.value(QStringLiteral("revision")).toString(), QStringLiteral("10"));
         const QString msg = firstFailReply.value(QStringLiteral("message")).toString();
-        QVERIFY2(msg.contains(QStringLiteral("button:filled")), qPrintable(msg));
+        QVERIFY2(msg.contains(QStringLiteral("FilledButton")), qPrintable(msg));
         QVERIFY2(msg.contains(QStringLiteral("missing.renderer")), qPrintable(msg));
     }
 

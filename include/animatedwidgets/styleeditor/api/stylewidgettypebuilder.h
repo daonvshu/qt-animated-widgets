@@ -33,6 +33,7 @@ public:
             const auto defaults = std::make_unique<Widget>();
             StylePropertyBuilder builder(widget, defaults.get());
             defineProperties(builder);
+            builder.addStyleRole();
             for (const QString& error : builder.errors())
                 qWarning().noquote() << QStringLiteral("Style property definition:") << error;
             return builder.properties();

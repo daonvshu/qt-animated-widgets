@@ -25,6 +25,7 @@ add_executable(animatedwidgets-styleeditor
     pages/thememanagerpage.ui
     pages/exportprojectpage.h
     pages/exportprojectpage.cpp
+    pages/exportprojectpage.ui
     pages/designguidelinespage.h
     pages/designguidelinespage.cpp
     pages/helpdocumentationpage.h

@@ -6,4 +6,5 @@ struct StyleCodePreview {
     QString cpp;
     QString mixedCpp;
     QString styleSheet;
+    QString styleSources;
 };

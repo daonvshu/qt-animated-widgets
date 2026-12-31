@@ -60,7 +60,9 @@ void StyleWorkspaceRouter::navigate(Section section) {
     if (section == Section::StyleEditor) {
         emit sectionChanged(QStringLiteral("Custom widget styles"), QStringLiteral("Adjust properties visually and generate style code in real time."));
     } else if (section == Section::ThemeManager) {
-        emit sectionChanged(QStringLiteral("Theme manager"), QStringLiteral("Choose the appearance of the editor workspace."));
+        emit sectionChanged(tr("Theme manager"), tr("Edit the project theme and choose the workspace appearance."));
+    } else if (section == Section::ExportProject) {
+        emit sectionChanged(tr("Export project"), tr("Export the applied theme or copy its C++ setup."));
     } else if (const auto* page = qobject_cast<WorkspaceSectionPage*>(router.current())) {
         emit sectionChanged(page->title(), page->description());
     }

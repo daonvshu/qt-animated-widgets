@@ -4,6 +4,7 @@
 #include "stylepreviewcatalog.h"
 #include "stylepreviewchannel.h"
 #include "stylepreviewprotocol.h"
+#include "../plugins/stylepluginregistry.h"
 #include "../utils/stylecodegenerator.h"
 #include "../utils/styledocumentcodec.h"
 #include "../utils/stylepreviewutils.h"
@@ -13,6 +14,8 @@
 #include "animatedwidgets/effects/spotlighteffect.h"
 #include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/style/surfacefill.h"
+#include "animatedwidgets/style/themecodec.h"
+#include "animatedwidgets/theme/thememanager.h"
 #include "animatedwidgets/styleeditor/utils/stylepropertystateutils.h"
 
 #include <QApplication>
@@ -63,6 +66,10 @@ StylePreviewWorker::StylePreviewWorker(QObject* parent)
 StylePreviewWorker::StylePreviewWorker(const QString& serverName, const QString& token)
     : m_canvas(std::make_unique<StylePreviewCanvas>())
 {
+    m_plugins = std::make_unique<StylePluginRegistry>();
+    m_plugins->setThemeContext(&m_canvas->previewThemeContext());
+    m_plugins->load(QApplication::applicationDirPath() + QStringLiteral("/plugins/styleeditor"));
+
     auto* socket = new QLocalSocket;
     m_channel = new StylePreviewChannel(socket, this);
     connect(socket, &QLocalSocket::connected, this, [this, token] {
@@ -82,7 +89,14 @@ StylePreviewWorker::StylePreviewWorker(const QString& serverName, const QString&
     socket->connectToServer(serverName);
 }
 
-StylePreviewWorker::~StylePreviewWorker() = default;
+StylePreviewWorker::~StylePreviewWorker() {
+    if (!m_plugins)
+        return;
+    clearPreview();
+    m_canvas->setPreviewTheme(std::nullopt);
+    m_canvas->previewThemeContext().themeManager().clearThemes();
+    m_plugins->setThemeContext(nullptr);
+}
 
 StylePreviewCanvas* StylePreviewWorker::previewCanvas() const {
     return m_canvas.get();
@@ -135,22 +149,33 @@ void StylePreviewWorker::resizeCanvas(const QJsonObject& message) {
         m_canvas->setGeometry(QRect(QPoint(), size));
 }
 
+void StylePreviewWorker::clearPreview() {
+    m_item = {};
+    delete m_preview.data();
+    m_defaultSizePolicy = {};
+    m_defaultMinimumSize = {};
+    m_defaultMaximumSize = {};
+}
+
 bool StylePreviewWorker::createPreview(const QJsonObject& data) {
     const QString typeId = data.value(QStringLiteral("typeId")).toString();
     const auto* type = StylePreviewCatalog::findType(typeId);
+    if (!type && m_plugins)
+        type = m_plugins->findType(typeId);
     if (!type || !type->create || !type->properties)
         return false;
 
-    delete m_preview.data();
-    m_item = {};
+    clearPreview();
     m_item.id = data.value(QStringLiteral("id")).toString();
     m_item.widgetTypeId = typeId;
     m_item.typeName = type->typeName;
     m_item.suggestedSize = type->suggestedSize;
-    m_preview = type->create(m_canvas.get());
+    // Read plugin defaults before parenting so inherited values cannot become saved overrides.
+    m_preview = type->create(nullptr);
     if (!m_preview)
         return false;
     m_item.properties = type->properties(m_preview);
+    m_preview->setParent(m_canvas.get(), m_preview->windowFlags() & ~Qt::WindowType_Mask);
     m_defaultSizePolicy = m_preview->sizePolicy();
     m_defaultMinimumSize = m_preview->minimumSize();
     m_defaultMaximumSize = m_preview->maximumSize();
@@ -188,43 +213,34 @@ QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message
     m_canvas->setBackgroundImage(message.value(QStringLiteral("backgroundImage")).toString());
     m_canvas->setBoundsOverlay(message.value(QStringLiteral("boundsVisible")).toBool(),
                                QColor(message.value(QStringLiteral("boundsColor")).toString()));
-    if (message.contains(QStringLiteral("theme"))) {
+    const auto data = message.value(QStringLiteral("item")).toObject();
+    const auto styleSheet = data.value(QStringLiteral("styleSheet")).toString();
+    const auto theme = message.value(QStringLiteral("theme"));
+    const auto current = m_canvas->previewThemeContext().themeManager().currentSnapshot();
+    const auto nativeStyleSheet = current ? current->nativeStyleSheet() : QString();
+    const bool changedSheet = !theme.isUndefined()
+        && theme.toObject().value(QStringLiteral("nativeStyleSheet")).toString() != nativeStyleSheet;
+    // Retired widgets must not validate the next item or retain qproperty setters from removed style sheets.
+    if (data.isEmpty() || changedSheet || m_item.id != data.value(QStringLiteral("id")).toString()
+        || m_item.widgetTypeId != data.value(QStringLiteral("typeId")).toString() || m_item.styleSheet != styleSheet)
+        clearPreview();
+    if (!theme.isUndefined()) {
         QString themeError;
-        if (!m_canvas->applyThemeValue(message.value(QStringLiteral("theme")), &themeError))
+        if (!m_canvas->applyThemeValue(theme, &themeError))
             return makeErrorReply(message, themeError);
     }
-    const QJsonObject data = message.value(QStringLiteral("item")).toObject();
-    if (data.isEmpty()) {
-        delete m_preview.data();
-        m_item = {};
-        m_defaultSizePolicy = {};
-        m_defaultMinimumSize = {};
-        m_defaultMaximumSize = {};
+    if (data.isEmpty())
         return {};
-    }
-    const QString styleSheet = data.value(QStringLiteral("styleSheet")).toString();
-    // Removing a stylesheet does not restore properties previously set by qproperty rules.
-    const bool created = !m_preview || m_item.id != data.value(QStringLiteral("id")).toString()
-        || m_item.widgetTypeId != data.value(QStringLiteral("typeId")).toString() || m_item.styleSheet != styleSheet;
+    bool created = !m_preview;
     if (created && !createPreview(data)) {
-        delete m_preview.data();
-        m_item = {};
-        m_defaultSizePolicy = {};
-        m_defaultMinimumSize = {};
-        m_defaultMaximumSize = {};
-        return makeErrorReply(message, QStringLiteral("An isolated preview is unavailable for this widget type."));
+        clearPreview();
+        return makeErrorReply(message, tr("An isolated preview is unavailable for this widget type."));
     }
     if (!created) {
         m_preview->setSizePolicy(m_defaultSizePolicy);
         m_preview->setMinimumSize(m_defaultMinimumSize);
         m_preview->setMaximumSize(m_defaultMaximumSize);
     }
-    m_item.displayName = data.value(QStringLiteral("name")).toString();
-    m_item.styleSheet = styleSheet;
-    if (created && !styleSheet.isEmpty())
-        m_preview->setStyleSheet(m_preview->styleSheet() + QLatin1Char('\n') + styleSheet);
-    const bool resourcesChanged = updateResources(message.value(QStringLiteral("resources")).toObject());
-
     QList<StyleProperty> values = m_item.properties;
     for (StyleProperty& property : values)
         property.apply = {};
@@ -234,6 +250,25 @@ QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message
     StyleDocumentCodec::applyCompatibleProperties(values, inherited);
     if (inherited.isEmpty())
         StyleDocumentCodec::applySerializedProperties(values, data.value(QStringLiteral("properties")).toObject());
+
+    // Resetting a regular setter to its default would lock the field. Rebuild once and replay only explicit edits.
+    if (!created) {
+        for (int index = 0; index < values.size(); ++index) {
+            const auto& previous = m_item.properties.at(index);
+            if (effectGroupKey(previous).isEmpty() && StylePropertyStateUtils::isExplicitOverride(previous)
+                && StylePropertyStateUtils::isDefaultValue(values.at(index))) {
+                if (!createPreview(data) || m_item.properties.size() != values.size())
+                    return makeErrorReply(message, tr("Could not restore inherited widget properties."));
+                created = true;
+                break;
+            }
+        }
+    }
+    m_item.displayName = data.value(QStringLiteral("name")).toString();
+    m_item.styleSheet = styleSheet;
+    if (created && !styleSheet.isEmpty())
+        m_preview->setStyleSheet(m_preview->styleSheet() + QLatin1Char('\n') + styleSheet);
+    const bool resourcesChanged = updateResources(message.value(QStringLiteral("resources")).toObject());
 
     // Identify effect groups where any previously overridden property returned to its default value so
     // explicit overrides can be cleared and remaining non-default overrides re-applied cleanly.
@@ -273,6 +308,8 @@ QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message
         if (!created && property.value == values.at(index).value && !((icon || surfaceFill) && resourcesChanged))
             continue;
         property.value = values.at(index).value;
+        if (!StylePropertyStateUtils::isExplicitOverride(property))
+            continue;
         if (property.apply) {
             QVariant value = property.value;
             if (icon) {
@@ -367,11 +404,19 @@ QJsonObject StylePreviewWorker::processPreviewRequest(const QJsonObject& message
     reply.insert(QStringLiteral("hintWidth"), hint.width());
     reply.insert(QStringLiteral("hintHeight"), hint.height());
     reply.insert(QStringLiteral("properties"), StylePreviewProtocol::encodeProperties(m_item.properties));
-    const StyleCodePreview code = StyleCodeGenerator::generatePreview(m_item, m_resources.projectDirectory, m_preview.data());
+    auto projectTheme = message.value(QStringLiteral("theme")).toObject();
+    if (projectTheme.isEmpty()) {
+        const auto& context = m_canvas->previewThemeContext();
+        if (const auto current = context.themeManager().currentTheme())
+            projectTheme = animatedwidgets::ThemeCodec::themeToJsonObject(*current, context.codecContext());
+    }
+    const auto code = StyleCodeGenerator::generatePreview(m_item, m_resources.projectDirectory, m_preview.data(), projectTheme);
+    const auto sources = StylePreviewCatalog::styleSources(m_preview, message.value(QStringLiteral("state")).toInt());
     reply.insert(QStringLiteral("code"), QJsonObject{
         {QStringLiteral("cpp"), code.cpp},
         {QStringLiteral("mixedCpp"), code.mixedCpp},
-        {QStringLiteral("styleSheet"), code.styleSheet}
+        {QStringLiteral("styleSheet"), code.styleSheet},
+        {QStringLiteral("styleSources"), sources}
     });
     return reply;
 }

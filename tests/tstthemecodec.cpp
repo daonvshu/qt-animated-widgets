@@ -18,6 +18,7 @@ class ThemeCodecTest : public QObject {
 
 private slots:
     void roundTripBuiltInThemes();
+    void decodePreservesSharedInput();
     void resourceFileAndMemoryPreserveEffectOrder();
     void roundTripRichCustomThemeAndResolveMatch();
     void losslessNumericTypesAndReservedKeyMaps();
@@ -35,6 +36,23 @@ void ThemeCodecTest::roundTripBuiltInThemes() {
         QVERIFY2(loaded.isValid(), qPrintable(error.message()));
         QCOMPARE(loaded.toJson(QJsonDocument::Compact), bytes);
     }
+}
+
+void ThemeCodecTest::decodePreservesSharedInput() {
+    const auto document = QJsonDocument::fromJson(R"({
+        "version": 2, "name": "Ocean", "colorScheme": "dark", "nativeStyleSheet": "QLabel { color: blue; }",
+        "widgets": {"FilledButton": {"roles": {"primary": {
+            "effects": [{"type": "sheen", "enabled": true, "zOrder": 2, "duration": 500}],
+            "renderer": null, "states": {"hover": {"backgroundColor": "#027abc"}}
+        }}}}
+    })");
+    QVERIFY(document.isObject());
+    const auto original = document.toJson(QJsonDocument::Compact);
+    const auto shared = document.object();
+    const auto theme = ThemeCodec::themeFromJsonObject(shared);
+    QVERIFY(theme.isValid());
+    QCOMPARE(QJsonDocument(shared).toJson(QJsonDocument::Compact), original);
+    QCOMPARE(document.toJson(QJsonDocument::Compact), original);
 }
 
 void ThemeCodecTest::resourceFileAndMemoryPreserveEffectOrder() {

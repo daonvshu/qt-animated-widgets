@@ -106,7 +106,7 @@ void StyleEditorPage::createCodeViews() {
     ui.codeSplitter->setStretchFactor(1, 1);
 
     const QSignalBlocker blocker(ui.codeModeCombo);
-    ui.codeModeCombo->addItems({tr("C++ code"), tr("C++ / Style sheet")});
+    ui.codeModeCombo->addItems({tr("C++ code"), tr("C++ / Style sheet"), tr("Style sources")});
     ui.codeModeCombo->setCurrentIndex(StyleEditorSettings::useStyleSheetForCodePreview() ? 1 : 0);
 }
 
@@ -117,6 +117,10 @@ void StyleEditorPage::connectEditorSignals() {
     });
     connect(ui.previewPanel, &StylePreviewPanel::backgroundEdited, this, &WorkspacePage::contentChanged);
     connect(ui.previewPanel, &StylePreviewPanel::previewStateChanged, this, &StyleEditorPage::refreshDocumentPreview);
+    connect(ui.previewPanel, &StylePreviewPanel::previewThemeChanged, this, [this] {
+        editorSession->invalidateGeneratedCode();
+        rebuildCode();
+    });
     connect(ui.previewPanel, &StylePreviewPanel::styleSheetEdited, this, [this](const QString& itemId, const QString& styleSheet) {
         const int index = editorSession->indexOfItem(itemId);
         editorSession->setStyleSheet(index, styleSheet);
@@ -402,7 +406,10 @@ void StyleEditorPage::rebuildCode() {
     const int index = currentItemIndex();
     const StyleCodePreview code = index >= 0 ? editorSession->items().at(index).generatedCode : StyleCodePreview{};
     const bool mixed = ui.codeModeCombo->currentIndex() == 1;
-    const QString& cpp = mixed ? code.mixedCpp : code.cpp;
+    const bool inspect = ui.codeModeCombo->currentIndex() == 2;
+    const QString& cpp = inspect ? code.styleSources : mixed ? code.mixedCpp : code.cpp;
+    ui.codeTitle->setText(inspect ? tr("Style sources") : tr("Generated code"));
+    ui.copyButton->setText(inspect ? tr("Copy sources") : tr("Copy C++"));
 
     cppCodeView->setText(cpp);
     styleSheetCodeView->setText(mixed ? code.styleSheet : QString());
@@ -432,7 +439,8 @@ void StyleEditorPage::on_copyStyleSheetButton_clicked() {
 void StyleEditorPage::on_codeModeCombo_currentIndexChanged(int index) {
     if (index < 0)
         return;
-    StyleEditorSettings::setUseStyleSheetForCodePreview(index == 1);
+    if (index < 2)
+        StyleEditorSettings::setUseStyleSheetForCodePreview(index == 1);
     rebuildCode();
 }
 

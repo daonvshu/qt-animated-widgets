@@ -70,6 +70,11 @@
        </property>
       </widget>
      </item>
+     <item>
+      <widget class="QPushButton" name="importThemeButton">
+       <property name="text"><string>Import theme</string></property>
+      </widget>
+     </item>
     </layout>
    </item>
    <item>

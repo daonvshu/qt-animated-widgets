@@ -118,7 +118,7 @@ void StyleResourceUtilsTest::documentSettingsRoundTrip() {
     QVERIFY(session.document().modified);
     QString error;
     const QString path = project.filePath(QStringLiteral("styles/buttons.json"));
-    QVERIFY2(session.save(path, error), qPrintable(error));
+    QVERIFY2(session.saveTo(path, error), qPrintable(error));
     QFile saved(path);
     QVERIFY(saved.open(QIODevice::ReadOnly));
     const QByteArray json = saved.readAll();
@@ -137,7 +137,7 @@ void StyleResourceUtilsTest::documentSettingsRoundTrip() {
     QCOMPARE(reopened.document().resources.qrcFiles.at(1), QStringLiteral("extra.qrc"));
     reopened.updateContent(reopened.document());
     QVERIFY(!reopened.document().modified);
-    QVERIFY2(reopened.save(project.filePath(QStringLiteral("buttons.json")), error), qPrintable(error));
+    QVERIFY2(reopened.saveTo(project.filePath(QStringLiteral("buttons.json")), error), qPrintable(error));
     StyleDocument loaded;
     QVERIFY2(StyleDocumentCodec::readFile(project.filePath(QStringLiteral("buttons.json")), loaded, error), qPrintable(error));
     QCOMPARE(QDir::cleanPath(loaded.resources.projectDirectory), QDir::cleanPath(project.path()));

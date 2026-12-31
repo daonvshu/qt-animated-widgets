@@ -12,6 +12,8 @@
 #include "ui_gallery.h"
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/buttonstyles.h"
+#include "animatedwidgets/style/sheenstyle.h"
 #include "animatedwidgets/style/theme.h"
 #include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/theme/thememanager.h"
@@ -19,6 +21,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDebug>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QSignalBlocker>
 #include <QTabBar>
 
 #ifdef Q_OS_WIN
@@ -58,47 +63,45 @@ int main(int argc, char* argv[]) {
     addPage(new PopupMenusPage(&gallery), QObject::tr("Popup Menus"));
     addPage(new GlassPage(&gallery), QObject::tr("Glass & Cards"));
 
-    const aw::Theme lightTheme = aw::Theme::create(QStringLiteral("light"), aw::ThemePresets::light());
-    const aw::Theme darkTheme = aw::Theme::create(QStringLiteral("dark"), aw::ThemePresets::dark());
-    aw::Theme brandTheme = aw::Theme::create(QStringLiteral("brand-violet"), lightTheme);
-    brandTheme.setAccentColor(QColor(QStringLiteral("#7c3aed"))).setCornerRadius(12);
-
     auto& themeManager = aw::ThemeManager::instance();
-    themeManager.addTheme(lightTheme);
-    themeManager.addTheme(darkTheme);
-    themeManager.addTheme(brandTheme);
+    themeManager.addTheme(aw::ThemePresets::light());
+    themeManager.addTheme(aw::ThemePresets::dark());
 
-    ui.themeCombo->addItem(QObject::tr("Default"));
-    ui.themeCombo->addItem(QObject::tr("Light"));
-    ui.themeCombo->addItem(QObject::tr("Dark"));
-    ui.themeCombo->addItem(QObject::tr("Violet Brand"));
+    auto brand = aw::Theme::create(QStringLiteral("Violet Brand"), aw::ThemePresets::light());
+    brand.setAccentColor(QColor(0x7c3aed)).setCornerRadius(12).setHoverIntensity(0.12);
+    aw::FilledButtonStyle primary(QStringLiteral("primary"));
+    primary.setBackgroundColor(QColor(0x5b21b6)).add(aw::SheenStyle().setDuration(900));
+    primary.hover().setBackgroundColor(QColor(0x6d28d9));
+    themeManager.addTheme(brand.add(primary));
 
+    ui.themeCombo->addItem(QObject::tr("Default"), QString());
+    for (const auto& name : themeManager.themeNames())
+        ui.themeCombo->addItem(name, name);
     QObject::connect(ui.themeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &gallery,
-                     [](int index) {
-                         auto& manager = aw::ThemeManager::instance();
-                         aw::ThemeCommitReport report;
-                         switch (index) {
-                             case 1:
-                                 report = manager.setTheme(QStringLiteral("light"));
-                                 break;
-                             case 2:
-                                 report = manager.setTheme(QStringLiteral("dark"));
-                                 break;
-                             case 3:
-                                 report = manager.setTheme(QStringLiteral("brand-violet"));
-                                 break;
-                             default:
-                                 report = manager.resetTheme();
-                                 break;
-                         }
-                         if (!report.ok || report.partialFailure) {
-                             for (const aw::ThemeCommitDiagnostic& diag : report.diagnostics) {
-                                 qWarning("Gallery theme commit issue [%s %s]: %s",
-                                          qPrintable(diag.selector), qPrintable(diag.field),
-                                          qPrintable(diag.reason));
-                             }
-                         }
-                     });
+                     [combo = ui.themeCombo, &themeManager](int index) {
+        const auto name = combo->itemData(index).toString();
+        const auto report = name.isEmpty() ? themeManager.resetTheme() : themeManager.setTheme(name);
+        if (!report.ok) {
+            const QSignalBlocker blocker(combo);
+            combo->setCurrentIndex(combo->findData(themeManager.currentThemeName()));
+        }
+        for (const auto& issue : report.diagnostics)
+            qWarning().noquote() << issue.selector << issue.field << issue.reason;
+    });
+    QObject::connect(ui.importThemeButton, &QPushButton::clicked, &gallery, [&gallery, combo = ui.themeCombo, &themeManager] {
+        const auto path = QFileDialog::getOpenFileName(&gallery, QObject::tr("Import theme"), {}, QObject::tr("Theme files (*.json)"));
+        if (path.isEmpty())
+            return;
+        aw::ThemeLoadError error;
+        const auto report = themeManager.loadTheme(path, &error);
+        if (!report.ok) {
+            QMessageBox::warning(&gallery, QObject::tr("Theme import failed"), error.message());
+            return;
+        }
+        if (combo->findData(report.themeName) < 0)
+            combo->addItem(report.themeName, report.themeName);
+        combo->setCurrentIndex(combo->findData(report.themeName));
+    });
 
     QObject::connect(ui.tabs, &QTabBar::currentChanged, ui.stack, &QStackedWidget::setCurrentIndex);
     ui.stack->setCurrentIndex(ui.tabs->currentIndex());

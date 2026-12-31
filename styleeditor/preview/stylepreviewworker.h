@@ -9,6 +9,7 @@
 #include <QSizePolicy>
 #include <memory>
 
+class StylePluginRegistry;
 class StylePreviewCanvas;
 class StylePreviewChannel;
 class QWindow;
@@ -30,6 +31,7 @@ private:
     void attachWindow(const QJsonObject& message);
     void resizeCanvas(const QJsonObject& message);
     void updatePreview(const QJsonObject& message);
+    void clearPreview();
     bool createPreview(const QJsonObject& data);
     bool updateResources(const QJsonObject& data);
     static QJsonObject makeErrorReply(const QJsonObject& request, const QString& error);
@@ -37,6 +39,7 @@ private:
 
     std::unique_ptr<QWindow> m_hostWindow;
     std::unique_ptr<StylePreviewCanvas> m_canvas;
+    std::unique_ptr<StylePluginRegistry> m_plugins;
     StylePreviewChannel* m_channel = nullptr;
     QPointer<QWidget> m_preview;
     QSizePolicy m_defaultSizePolicy;

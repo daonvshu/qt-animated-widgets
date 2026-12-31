@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ExportProjectPage</class>
+ <widget class="QWidget" name="ExportProjectPage">
+  <layout class="QVBoxLayout" name="pageLayout">
+   <property name="leftMargin"><number>20</number></property>
+   <property name="topMargin"><number>20</number></property>
+   <property name="rightMargin"><number>20</number></property>
+   <property name="bottomMargin"><number>20</number></property>
+   <item><layout class="QHBoxLayout" name="actions">
+    <item><widget class="QLabel" name="themeName"><property name="textFormat"><enum>Qt::PlainText</enum></property></widget></item>
+    <item><spacer name="spacer">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property>
+    </spacer></item>
+    <item><widget class="aw::OutlineButton" name="copyButton"><property name="text"><string>Copy C++</string></property></widget></item>
+    <item><widget class="aw::FilledButton" name="saveButton"><property name="text"><string>Export theme JSON</string></property></widget></item>
+   </layout></item>
+   <item><widget class="QPlainTextEdit" name="setupCode">
+    <property name="accessibleName"><string>Project theme C++</string></property>
+    <property name="readOnly"><bool>true</bool></property>
+    <property name="lineWrapMode"><enum>QPlainTextEdit::NoWrap</enum></property>
+    <property name="placeholderText"><string>Apply a project theme in Theme manager to enable export.</string></property>
+   </widget></item>
+   <item><widget class="QLabel" name="status">
+    <property name="wordWrap"><bool>true</bool></property>
+    <property name="textFormat"><enum>Qt::PlainText</enum></property>
+   </widget></item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget><class>aw::OutlineButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/outlinebutton.h</header></customwidget>
+  <customwidget><class>aw::FilledButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/filledbutton.h</header></customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

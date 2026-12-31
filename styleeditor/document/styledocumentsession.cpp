@@ -4,6 +4,8 @@
 
 #include <QFileInfo>
 
+#include <utility>
+
 StyleDocumentSession::StyleDocumentSession(QObject* parent)
     : QObject(parent)
 {
@@ -18,12 +20,12 @@ void StyleDocumentSession::updateContent(const StyleDocument& content) {
     updated.items = content.items;
     updated.resources = content.resources;
     updated.previewBackground = content.previewBackground;
+    updated.projectTheme = content.projectTheme;
+    updated.themeDraft = content.themeDraft;
     if (StyleDocumentCodec::toJson(updated) == StyleDocumentCodec::toJson(m_document))
         return;
 
-    m_document.items = updated.items;
-    m_document.resources = updated.resources;
-    m_document.previewBackground = updated.previewBackground;
+    m_document = std::move(updated);
     markModified();
 }
 
@@ -32,9 +34,10 @@ void StyleDocumentSession::newDocument() {
     emit metadataChanged();
 }
 
-bool StyleDocumentSession::open(const QString& filePath, QString& errorMessage) {
+bool StyleDocumentSession::open(const QString& filePath, QString& errorMessage,
+                                const animatedwidgets::ThemeCodecContext* context) {
     StyleDocument loaded;
-    if (!StyleDocumentCodec::readFile(filePath, loaded, errorMessage))
+    if (!StyleDocumentCodec::readFile(filePath, loaded, errorMessage, context))
         return false;
 
     m_document = loaded;

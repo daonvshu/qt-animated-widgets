@@ -26,6 +26,7 @@ public:
     void setPropertyValue(int itemIndex, const QString& name, const QVariant& value);
     void setPropertyValues(int itemIndex, const QList<QPair<QString, QVariant>>& changes);
     void resetProperties(int itemIndex);
+    void invalidateGeneratedCode();
     void updatePreviewResult(int itemIndex, const QList<animatedwidgets::styleeditor::StyleProperty>& properties, const StyleCodePreview& code);
 
     void setPreviewSettings(int itemIndex, const StylePreviewSettings& settings);

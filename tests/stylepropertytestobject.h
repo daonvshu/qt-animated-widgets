@@ -11,6 +11,7 @@
 class StylePropertyTestObject : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString text MEMBER text)
+    Q_PROPERTY(QString styleRole MEMBER styleRole)
     Q_PROPERTY(int cornerRadius MEMBER cornerRadius)
     Q_PROPERTY(double borderWidth MEMBER borderWidth)
     Q_PROPERTY(bool animateContentColor MEMBER animateContentColor)
@@ -57,6 +58,7 @@ public:
         m_icon = icon;
     }
 
+    QString styleRole;
     QString text;
     QSize iconSize = QSize(16, 16);
     QKeySequence shortcut;

@@ -25,6 +25,7 @@ class StylePropertyBuilderTest : public QObject {
 
 private slots:
     void scalarBindingsAndDefaults();
+    void themeRoleBindingAndExport();
     void enumAndFlagBindings();
     void splitAlignmentBindingAndPersistence();
     void sparseExportAfterDocumentRestore();
@@ -50,6 +51,25 @@ private slots:
     void structuredGroupsAreAtomic_data();
     void structuredGroupsAreAtomic();
 };
+
+void StylePropertyBuilderTest::themeRoleBindingAndExport() {
+    StylePropertyTestObject defaults;
+    StylePropertyTestObject object;
+    StylePropertyBuilder builder(&object, &defaults);
+    builder.addStyleRole();
+    builder.addStyleRole();
+    QVERIFY(builder.errors().isEmpty());
+    StyleEditorItem item;
+    item.typeName = QStringLiteral("ExampleWidget");
+    item.properties = builder.properties();
+    QCOMPARE(item.properties.size(), 1);
+    QVERIFY(!StyleCodeGenerator::generate(item).contains(QStringLiteral("setStyleRole")));
+    StyleDocumentCodec::applySerializedProperties(item.properties, {{QStringLiteral("styleRole"), QStringLiteral("danger")}});
+    QCOMPARE(object.styleRole, QStringLiteral("danger"));
+    const auto code = StyleCodeGenerator::generatePreview(item, {}, &object);
+    QVERIFY(code.cpp.contains(QStringLiteral("setStyleRole")));
+    QVERIFY(code.mixedCpp.contains(QStringLiteral("setStyleRole")));
+}
 
 void StylePropertyBuilderTest::structuredGroupsAndBindings() {
     StylePropertyTestObject defaults;

@@ -56,14 +56,28 @@ animatedwidgets--ComboBox#themeCombo {
         <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
        </spacer></item>
       </layout></item>
-      <item><widget class="QLabel" name="sectionStatus">
-       <property name="text"><string>The editor theme preserves your widget styles and custom preview backgrounds.</string></property>
-       <property name="wordWrap"><bool>true</bool></property>
+      <item><layout class="QHBoxLayout" name="projectActions">
+       <item><widget class="QLabel" name="projectTitle">
+        <property name="text"><string>Project theme</string></property>
+       </widget></item>
+       <item><spacer name="actionSpacer">
+        <property name="orientation"><enum>Qt::Horizontal</enum></property>
+        <property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property>
+       </spacer></item>
+       <item><widget class="aw::OutlineButton" name="importButton"><property name="text"><string>Import JSON</string></property></widget></item>
+       <item><widget class="aw::OutlineButton" name="clearButton"><property name="text"><string>Use editor theme</string></property></widget></item>
+       <item><widget class="aw::FilledButton" name="applyButton"><property name="text"><string>Apply to previews</string></property></widget></item>
+      </layout></item>
+      <item><widget class="QPlainTextEdit" name="themeJson">
+       <property name="accessibleName"><string>Project theme JSON</string></property>
+       <property name="lineWrapMode"><enum>QPlainTextEdit::NoWrap</enum></property>
+       <property name="placeholderText"><string>{&quot;version&quot;: 2, &quot;name&quot;: &quot;Ocean&quot;, &quot;accentColor&quot;: &quot;#0284c7&quot;}</string></property>
       </widget></item>
-      <item><spacer name="sectionSpacer">
-       <property name="orientation"><enum>Qt::Vertical</enum></property>
-       <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
-      </spacer></item>
+      <item><widget class="QLabel" name="sectionStatus">
+       <property name="textFormat"><enum>Qt::PlainText</enum></property>
+       <property name="wordWrap"><bool>true</bool></property>
+       <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+      </widget></item>
      </layout>
     </widget>
    </item>
@@ -71,6 +85,8 @@ animatedwidgets--ComboBox#themeCombo {
  </widget>
  <customwidgets>
   <customwidget><class>aw::ComboBox</class><extends>QComboBox</extends><header>animatedwidgets/comboboxes/combobox.h</header></customwidget>
+  <customwidget><class>aw::OutlineButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/outlinebutton.h</header></customwidget>
+  <customwidget><class>aw::FilledButton</class><extends>QPushButton</extends><header>animatedwidgets/buttons/filledbutton.h</header></customwidget>
  </customwidgets>
  <resources/>
  <connections/>
