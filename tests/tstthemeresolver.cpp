@@ -16,6 +16,12 @@
 #include "animatedwidgets/style/resolvedstyle.h"
 #include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/selectionstyles.h"
+#include "animatedwidgets/style/sliderstyles.h"
+#include "animatedwidgets/style/progressbarstyles.h"
+#include "animatedwidgets/style/scrollbarstyles.h"
+#include "animatedwidgets/style/switchstyles.h"
+#include "animatedwidgets/style/labelstyles.h"
+#include "animatedwidgets/style/themepresets.h"
 #include "animatedwidgets/style/shadowpatch.h"
 #include "animatedwidgets/style/shadowstyle.h"
 #include "animatedwidgets/style/sheenstyle.h"
@@ -166,6 +172,7 @@ private slots:
     void v2Stage7PopupsStylesHierarchySelectedRoleAndValidation();
     void v2Stage7ComboBoxesStylesChainsSemanticsAndIsolation();
     void v2Stage7CalendarsStyleHierarchySemanticsStatesAndIsolation();
+    void v2Stage8ControlStylesAndPresets();
 };
 
 void TstThemeResolver::noThemeFixedAndSameValueOverride() {
@@ -6135,6 +6142,68 @@ void TstThemeResolver::v2Stage7CalendarsStyleHierarchySemanticsStatesAndIsolatio
     badRule.setProperty(StylePropertyNames::rangeBackgroundColor(), 99);
     badTheme.addWidgetStyle(badRule);
     QCOMPARE(StyleResolverV2::validateSnapshot(*badTheme.snapshot()).size(), 2);
+}
+
+void TstThemeResolver::v2Stage8ControlStylesAndPresets() {
+    const Theme light = ThemePresets::light();
+    const Theme dark = ThemePresets::dark();
+    QCOMPARE(light.colorScheme(), ColorScheme::Light);
+    QCOMPARE(dark.colorScheme(), ColorScheme::Dark);
+    QVERIFY(light.snapshot()->globalProperty(StylePropertyNames::hoverIntensity()).toReal() > 0.0);
+    QVERIFY(dark.snapshot()->globalProperty(StylePropertyNames::hoverIntensity()).toReal() < 0.0);
+    QVERIFY(StyleResolverV2::validateSnapshot(*dark.snapshot()).isEmpty());
+
+    Theme theme = Theme::create(QStringLiteral("custom"), dark);
+    theme.setAccentColor(Qt::magenta).setBorderColor(Qt::gray).setSuccessColor(Qt::green);
+    QVERIFY(dark.snapshot()->globalProperty(StylePropertyNames::accentColor()).value<QColor>() != QColor(Qt::magenta));
+    SliderStyle slider;
+    slider.focus().pressed().setTrackColor(Qt::blue);
+    slider.focus().setHandleColor(Qt::red);
+    slider.setTickColor(Qt::yellow).setTickColor(Inherit);
+    theme.add(slider);
+    SwitchStyle toggle;
+    toggle.checked().hover().setThumbColor(Qt::cyan);
+    theme.add(toggle);
+    theme.add(LabelStyle(QStringLiteral("muted")).setTextColor(Qt::gray));
+    theme.add(MarqueeLabelStyle().setTextColor(Qt::white));
+    theme.add(TagStyle().setBorderWidth(2.0));
+
+    StyleResolveInputV2 input;
+    input.globalTheme = theme.snapshot();
+    input.typeChain = QStringList{QStringLiteral("Slider2"), SliderStyle::staticWidgetType()};
+    input.semanticBindings = StyleResolverV2::standardSliderBindings();
+    input.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Focus | StyleState::Disabled;
+    const auto sliderResult = StyleResolverV2::resolve(input);
+    QVERIFY(sliderResult.ok);
+    QCOMPARE(sliderResult.style.fill(StylePropertyNames::trackColor()), SurfaceFill::solid(Qt::magenta));
+    QCOMPARE(sliderResult.style.fill(StylePropertyNames::trackColor(), StateSet(StyleState::Pressed) | StyleState::Focus),
+             SurfaceFill::solid(Qt::blue));
+    QCOMPARE(sliderResult.style.fill(StylePropertyNames::handleColor(), StyleState::Focus), SurfaceFill::solid(Qt::red));
+    QCOMPARE(sliderResult.style.property(StylePropertyNames::tickColor()).value<QColor>(),
+             theme.snapshot()->globalProperty(StylePropertyNames::textColor()).value<QColor>());
+
+    input.typeChain = QStringList{ProgressBarStyle::staticWidgetType()};
+    input.semanticBindings = StyleResolverV2::standardProgressBarBindings();
+    const auto progress = StyleResolverV2::resolve(input).style;
+    QCOMPARE(progress.fill(StylePropertyNames::successProgressColor()), SurfaceFill::solid(Qt::green));
+    QCOMPARE(progress.fill(StylePropertyNames::progressColor()), SurfaceFill::solid(Qt::magenta));
+    input.typeChain = QStringList{ScrollBarStyle::staticWidgetType()};
+    input.semanticBindings = StyleResolverV2::standardScrollBarBindings();
+    const auto scroll = StyleResolverV2::resolve(input).style;
+    QCOMPARE(scroll.backgroundFill(), SurfaceFill::solid(Qt::gray));
+    QCOMPARE(scroll.backgroundFill(StyleState::Pressed), SurfaceFill::solid(Qt::magenta));
+
+    input.typeChain = QStringList{SwitchStyle::staticWidgetType()};
+    input.semanticBindings = StyleResolverV2::standardSwitchBindings();
+    input.supportedStates |= StyleState::Checked;
+    const auto switchStyle = StyleResolverV2::resolve(input).style;
+    QCOMPARE(switchStyle.backgroundFill(StyleState::Checked), SurfaceFill::solid(Qt::magenta));
+    QCOMPARE(switchStyle.fill(StylePropertyNames::thumbColor(), StateSet(StyleState::Hover) | StyleState::Checked),
+             SurfaceFill::solid(Qt::cyan));
+    input.role = QStringLiteral("muted");
+    input.typeChain = QStringList{MarqueeLabelStyle::staticWidgetType(), LabelStyle::staticWidgetType()};
+    input.semanticBindings = StyleResolverV2::standardLabelBindings();
+    QCOMPARE(StyleResolverV2::resolve(input).style.textColor(), QColor(Qt::gray));
 }
 
 QTEST_APPLESS_MAIN(TstThemeResolver)

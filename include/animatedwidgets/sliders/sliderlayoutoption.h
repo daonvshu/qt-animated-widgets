@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/sliders/sliderappearance.h"
 
 #include <QFont>
 #include <QSlider>
@@ -21,7 +21,7 @@ struct SliderLayoutOption {
     QSlider::TickPosition tickPosition = QSlider::NoTicks;
     int tickInterval = 0;
     QVector<SliderMark> marks;
-    SliderStyle style;
+    SliderAppearance style;
     QFont font;
     Qt::LayoutDirection direction = Qt::LeftToRight;
 };

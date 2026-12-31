@@ -1,41 +1,43 @@
 #include "animatedwidgets/sliders/internal/sliderthemesync.h"
 
+#include <QWidget>
+
 namespace animatedwidgets {
 
-namespace {
-
-bool extractSliderFillExtra(const QVariant& value, SurfaceFill* out) {
-    if (value.userType() == qMetaTypeId<SurfaceFill>()) {
-        *out = value.value<SurfaceFill>();
-        return true;
-    }
-    if (value.userType() == QMetaType::QColor) {
-        const QColor c = value.value<QColor>();
-        *out = c.isValid() ? SurfaceFill::solid(c) : SurfaceFill::none();
-        return true;
-    }
-    return false;
+StateSet SliderThemeSync::interactionStates(const QWidget& widget, StateSet states) {
+    if (!widget.isEnabled())
+        return StateSet(StyleState::Disabled);
+    return widget.hasFocus() ? states.with(StyleState::Focus) : states;
 }
 
-bool extractSliderColorExtra(const QVariant& value, QColor* out) {
-    if (value.userType() == QMetaType::QColor) {
-        *out = value.value<QColor>();
-        return true;
-    }
-    return false;
+void SliderThemeSync::applyMarkStates(const ResolvedStyleV2& target, StateSet states, SliderAppearance& style) {
+    if (states.isEmpty() || states.contains(StyleState::Disabled))
+        return;
+    const auto assign = [&](const QString& name, QColor& normal, QColor* active) {
+        if (!target.matchedStatesForProperty(name, states).isEmpty())
+            normal = target.property(name, states).value<QColor>();
+        const StateSet activeStates = states.with(StyleState::Checked);
+        if (active && !target.matchedStatesForProperty(name, activeStates).isEmpty())
+            *active = target.property(name, activeStates).value<QColor>();
+    };
+    assign(StylePropertyNames::markDotColor(), style.mark.dotNormal, &style.mark.dotActive);
+    assign(StylePropertyNames::markDotBorderColor(), style.mark.dotBorderNormal, &style.mark.dotBorderActive);
+    assign(StylePropertyNames::textColor(), style.mark.labelColor, &style.mark.activeLabelColor);
+    assign(StylePropertyNames::tickColor(), style.tick.normal, nullptr);
 }
-
-} // namespace
 
 WidgetThemeSpec SliderThemeSync::buildWidgetSpec(const QStringList& typeChain) {
     WidgetThemeSpec spec;
     spec.typeChain = typeChain;
     spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
-        | StyleState::Checked | StyleState::Disabled;
+        | StyleState::Focus | StyleState::Checked | StyleState::Disabled;
+    spec.semanticBindings = StyleResolverV2::standardSliderBindings();
+    spec.derivableProperties << StylePropertyNames::trackColor() << StylePropertyNames::handleColor();
+    spec.stateProperties << StylePropertyNames::trackColor() << StylePropertyNames::handleColor();
     return spec;
 }
 
-ThemeWidgetDefaults SliderThemeSync::captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline) {
+ThemeWidgetDefaults SliderThemeSync::captureDefaults(const SliderAppearance& style, const SurfacePipeline* pipeline) {
     ThemeWidgetDefaults defaults;
     const StateSet hover(StyleState::Hover);
     const StateSet pressed(StyleState::Pressed);
@@ -45,31 +47,41 @@ ThemeWidgetDefaults SliderThemeSync::captureDefaults(const SliderStyle& style, c
     defaults.style.setProperty(StylePropertyNames::backgroundColor(),
                                QVariant::fromValue(style.rail.resolvedNormalFill()));
     defaults.style.setStateProperty(hover, StylePropertyNames::backgroundColor(),
-                                    QVariant::fromValue(style.rail.resolvedHoverFill()));
+                                    QVariant::fromValue(style.rail.resolveStateFill(true, true)));
     defaults.style.setStateProperty(disabled, StylePropertyNames::backgroundColor(),
                                     QVariant::fromValue(style.rail.resolvedDisabledFill()));
 
     defaults.style.setProperty(StylePropertyNames::borderColor(), style.handle.borderNormal);
-    defaults.style.setStateProperty(hover, StylePropertyNames::borderColor(), style.handle.borderHover);
-    defaults.style.setStateProperty(pressed, StylePropertyNames::borderColor(), style.handle.borderPressed);
+    defaults.style.setStateProperty(hover, StylePropertyNames::borderColor(), style.handle.resolveBorderColor(true, true, false));
+    defaults.style.setStateProperty(pressed, StylePropertyNames::borderColor(), style.handle.resolveBorderColor(true, false, true));
     defaults.style.setStateProperty(disabled, StylePropertyNames::borderColor(), style.handle.borderDisabled);
 
+    defaults.style.setProperty(StylePropertyNames::markDotColor(), style.mark.dotNormal);
+    defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::markDotColor(), style.mark.dotActive);
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::markDotColor(), style.mark.dotDisabled);
+    defaults.style.setProperty(StylePropertyNames::markDotBorderColor(), style.mark.dotBorderNormal);
+    defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::markDotBorderColor(), style.mark.dotBorderActive);
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::markDotBorderColor(), style.mark.dotBorderDisabled);
+    if (style.tick.normal.isValid())
+        defaults.style.setProperty(StylePropertyNames::tickColor(), style.tick.normal);
+    if (style.tick.disabled.isValid())
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::tickColor(), style.tick.disabled);
     defaults.style.setProperty(StylePropertyNames::textColor(), style.mark.labelColor);
     defaults.style.setStateProperty(checked, StylePropertyNames::textColor(), style.mark.activeLabelColor);
     defaults.style.setStateProperty(disabled, StylePropertyNames::textColor(), style.mark.disabledLabelColor);
     defaults.style.setProperty(StylePropertyNames::animationDuration(), style.stateAnimationDuration);
 
-    defaults.style.setProperty(QStringLiteral("trackNormal"), QVariant::fromValue(style.track.resolvedNormalFill()));
-    defaults.style.setProperty(QStringLiteral("trackHover"), QVariant::fromValue(style.track.resolvedHoverFill()));
-    defaults.style.setProperty(QStringLiteral("trackPressed"), QVariant::fromValue(style.track.resolvedPressedFill()));
-    defaults.style.setProperty(QStringLiteral("trackDisabled"), QVariant::fromValue(style.track.resolvedDisabledFill()));
-    defaults.style.setProperty(QStringLiteral("handleNormal"), QVariant::fromValue(style.handle.resolvedNormalFill()));
-    defaults.style.setProperty(QStringLiteral("handleHover"), QVariant::fromValue(style.handle.resolvedHoverFill()));
-    defaults.style.setProperty(QStringLiteral("handlePressed"), QVariant::fromValue(style.handle.resolvedPressedFill()));
-    defaults.style.setProperty(QStringLiteral("handleDisabled"), QVariant::fromValue(style.handle.resolvedDisabledFill()));
-    defaults.style.setProperty(QStringLiteral("handleFocusRing"), style.handle.focusRingColor);
-    defaults.style.setProperty(QStringLiteral("tooltipBackground"), QVariant::fromValue(style.tooltip.resolvedBackgroundFill()));
-    defaults.style.setProperty(QStringLiteral("tooltipText"), style.tooltip.textColor);
+    defaults.style.setProperty(StylePropertyNames::trackColor(), QVariant::fromValue(style.track.resolvedNormalFill()));
+    defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::trackColor(), QVariant::fromValue(style.track.resolveStateFill(true, true, false)));
+    defaults.style.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::trackColor(), QVariant::fromValue(style.track.resolveStateFill(true, false, true)));
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::trackColor(), QVariant::fromValue(style.track.resolvedDisabledFill()));
+    defaults.style.setProperty(StylePropertyNames::handleColor(), QVariant::fromValue(style.handle.resolvedNormalFill()));
+    defaults.style.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::handleColor(), QVariant::fromValue(style.handle.resolveStateFill(true, true, false)));
+    defaults.style.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::handleColor(), QVariant::fromValue(style.handle.resolveStateFill(true, false, true)));
+    defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::handleColor(), QVariant::fromValue(style.handle.resolvedDisabledFill()));
+    defaults.style.setProperty(StylePropertyNames::focusRingColor(), style.handle.focusRingColor);
+    defaults.style.setProperty(StylePropertyNames::tooltipBackgroundColor(), QVariant::fromValue(style.tooltip.resolvedBackgroundFill()));
+    defaults.style.setProperty(StylePropertyNames::tooltipTextColor(), style.tooltip.textColor);
 
     defaults.style.setRenderer(RendererRef::none());
     defaults.glass = PipelineEffectSync::captureGlassDefaults(pipeline);
@@ -77,7 +89,7 @@ ThemeWidgetDefaults SliderThemeSync::captureDefaults(const SliderStyle& style, c
 }
 
 void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
-                                       SliderStyle& style,
+                                       SliderAppearance& style,
                                        ThemeApplyChanges& changes) {
     const bool full = context.options.forceFullSync || context.diff.statePlanChanged
         || context.diff.replaceStates;
@@ -138,6 +150,23 @@ void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
     applyColor(statePropChanged(disabled, StylePropertyNames::borderColor()),
                style.handle.borderDisabled, context.target.borderColor(disabled));
 
+    const bool colorsChanged = full || context.diff.categories.testFlag(StyleChangeCategory::Color);
+    applyColor(colorsChanged, style.mark.dotNormal,
+               context.target.property(StylePropertyNames::markDotColor()).value<QColor>());
+    applyColor(colorsChanged, style.mark.dotActive,
+               context.target.property(StylePropertyNames::markDotColor(), checked).value<QColor>());
+    applyColor(colorsChanged, style.mark.dotDisabled,
+               context.target.property(StylePropertyNames::markDotColor(), disabled).value<QColor>());
+    applyColor(colorsChanged, style.mark.dotBorderNormal,
+               context.target.property(StylePropertyNames::markDotBorderColor()).value<QColor>());
+    applyColor(colorsChanged, style.mark.dotBorderActive,
+               context.target.property(StylePropertyNames::markDotBorderColor(), checked).value<QColor>());
+    applyColor(colorsChanged, style.mark.dotBorderDisabled,
+               context.target.property(StylePropertyNames::markDotBorderColor(), disabled).value<QColor>());
+    applyColor(colorsChanged, style.tick.normal,
+               context.target.property(StylePropertyNames::tickColor()).value<QColor>());
+    applyColor(colorsChanged, style.tick.disabled,
+               context.target.property(StylePropertyNames::tickColor(), disabled).value<QColor>());
     applyColor(propChanged(StylePropertyNames::textColor()),
                style.mark.labelColor, context.target.textColor());
     applyColor(statePropChanged(checked, StylePropertyNames::textColor()),
@@ -153,67 +182,47 @@ void SliderThemeSync::applyStyleFields(const ThemeApplyContext& context,
         }
     }
 
-    const auto applyExtraFill = [&](const QString& key, auto getCurrent, auto setFill) {
-        if (!propChanged(key))
-            return;
-        const QVariant val = context.target.property(key);
-        SurfaceFill parsed;
-        if (val.isValid() && extractSliderFillExtra(val, &parsed)
-            && !ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
-            setFill(parsed);
-            changes.stateRefreshNeeded = true;
-            changes.visualChanged = true;
-        }
+    const auto applyFillProperty = [&](const QString& key, StateSet states, auto getCurrent, auto setFill) {
+        if (statePropChanged(states, key))
+            applyFill(true, getCurrent(), context.target.fill(key, states), setFill);
     };
-    const auto applyExtraColor = [&](const QString& key, QColor& dest) {
-        if (!propChanged(key))
-            return;
-        const QVariant val = context.target.property(key);
-        QColor parsed;
-        if (val.isValid() && extractSliderColorExtra(val, &parsed) && dest != parsed) {
-            dest = parsed;
-            changes.stateRefreshNeeded = true;
-            changes.visualChanged = true;
-        }
-    };
-
-    applyExtraFill(QStringLiteral("trackNormal"),
+    applyFillProperty(StylePropertyNames::trackColor(), {},
                    [&] { return style.track.resolvedNormalFill(); },
                    [&](const SurfaceFill& f) { style.track.setNormalFillValue(f); });
-    applyExtraFill(QStringLiteral("trackHover"),
+    applyFillProperty(StylePropertyNames::trackColor(), StateSet(StyleState::Hover),
                    [&] { return style.track.resolvedHoverFill(); },
                    [&](const SurfaceFill& f) { style.track.setHoverFillValue(f); });
-    applyExtraFill(QStringLiteral("trackPressed"),
+    applyFillProperty(StylePropertyNames::trackColor(), StateSet(StyleState::Pressed),
                    [&] { return style.track.resolvedPressedFill(); },
                    [&](const SurfaceFill& f) { style.track.setPressedFillValue(f); });
-    applyExtraFill(QStringLiteral("trackDisabled"),
+    applyFillProperty(StylePropertyNames::trackColor(), StateSet(StyleState::Disabled),
                    [&] { return style.track.resolvedDisabledFill(); },
                    [&](const SurfaceFill& f) { style.track.setDisabledFillValue(f); });
 
-    applyExtraFill(QStringLiteral("handleNormal"),
+    applyFillProperty(StylePropertyNames::handleColor(), {},
                    [&] { return style.handle.resolvedNormalFill(); },
                    [&](const SurfaceFill& f) { style.handle.setNormalFillValue(f); });
-    applyExtraFill(QStringLiteral("handleHover"),
+    applyFillProperty(StylePropertyNames::handleColor(), StateSet(StyleState::Hover),
                    [&] { return style.handle.resolvedHoverFill(); },
                    [&](const SurfaceFill& f) { style.handle.setHoverFillValue(f); });
-    applyExtraFill(QStringLiteral("handlePressed"),
+    applyFillProperty(StylePropertyNames::handleColor(), StateSet(StyleState::Pressed),
                    [&] { return style.handle.resolvedPressedFill(); },
                    [&](const SurfaceFill& f) { style.handle.setPressedFillValue(f); });
-    applyExtraFill(QStringLiteral("handleDisabled"),
+    applyFillProperty(StylePropertyNames::handleColor(), StateSet(StyleState::Disabled),
                    [&] { return style.handle.resolvedDisabledFill(); },
                    [&](const SurfaceFill& f) { style.handle.setDisabledFillValue(f); });
 
-    applyExtraColor(QStringLiteral("handleFocusRing"), style.handle.focusRingColor);
-    applyExtraFill(QStringLiteral("tooltipBackground"),
+    applyColor(propChanged(StylePropertyNames::focusRingColor()), style.handle.focusRingColor, context.target.property(StylePropertyNames::focusRingColor()).value<QColor>());
+    applyFillProperty(StylePropertyNames::tooltipBackgroundColor(), {},
                    [&] { return style.tooltip.resolvedBackgroundFill(); },
                    [&](const SurfaceFill& f) { style.tooltip.setBackgroundFillValue(f); });
-    applyExtraColor(QStringLiteral("tooltipText"), style.tooltip.textColor);
+    applyColor(propChanged(StylePropertyNames::tooltipTextColor()), style.tooltip.textColor, context.target.property(StylePropertyNames::tooltipTextColor()).value<QColor>());
 }
 
-ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle& style,
+ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderAppearance& style,
                                                                     SliderStyleFieldTracker& tracker,
                                                                     ThemeBinding* binding) {
-    const SliderStyle defaults;
+    const SliderAppearance defaults;
     const int clampedAnimDuration = qMax(0, style.stateAnimationDuration);
     style.stateAnimationDuration = clampedAnimDuration;
 
@@ -239,6 +248,14 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
     tracker.handleBorderPressed.setFromStyle(style.handle.borderPressed, style.handle.borderPressed != defaults.handle.borderPressed);
     tracker.handleBorderDisabled.setFromStyle(style.handle.borderDisabled, style.handle.borderDisabled != defaults.handle.borderDisabled);
 
+    tracker.markDotNormal.setFromStyle(style.mark.dotNormal, style.mark.dotNormal != defaults.mark.dotNormal);
+    tracker.markDotActive.setFromStyle(style.mark.dotActive, style.mark.dotActive != defaults.mark.dotActive);
+    tracker.markDotDisabled.setFromStyle(style.mark.dotDisabled, style.mark.dotDisabled != defaults.mark.dotDisabled);
+    tracker.markDotBorderNormal.setFromStyle(style.mark.dotBorderNormal, style.mark.dotBorderNormal != defaults.mark.dotBorderNormal);
+    tracker.markDotBorderActive.setFromStyle(style.mark.dotBorderActive, style.mark.dotBorderActive != defaults.mark.dotBorderActive);
+    tracker.markDotBorderDisabled.setFromStyle(style.mark.dotBorderDisabled, style.mark.dotBorderDisabled != defaults.mark.dotBorderDisabled);
+    tracker.tickNormal.setFromStyle(style.tick.normal, style.tick.normal != defaults.tick.normal);
+    tracker.tickDisabled.setFromStyle(style.tick.disabled, style.tick.disabled != defaults.tick.disabled);
     tracker.markLabelColor.setFromStyle(style.mark.labelColor, style.mark.labelColor != defaults.mark.labelColor);
     tracker.markActiveLabelColor.setFromStyle(style.mark.activeLabelColor, style.mark.activeLabelColor != defaults.mark.activeLabelColor);
     tracker.markDisabledLabelColor.setFromStyle(style.mark.disabledLabelColor, style.mark.disabledLabelColor != defaults.mark.disabledLabelColor);
@@ -273,6 +290,22 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
         style.handle.borderPressed = *eff;
     if (const auto eff = tracker.handleBorderDisabled.effective())
         style.handle.borderDisabled = *eff;
+    if (const auto eff = tracker.markDotNormal.effective())
+        style.mark.dotNormal = *eff;
+    if (const auto eff = tracker.markDotActive.effective())
+        style.mark.dotActive = *eff;
+    if (const auto eff = tracker.markDotDisabled.effective())
+        style.mark.dotDisabled = *eff;
+    if (const auto eff = tracker.markDotBorderNormal.effective())
+        style.mark.dotBorderNormal = *eff;
+    if (const auto eff = tracker.markDotBorderActive.effective())
+        style.mark.dotBorderActive = *eff;
+    if (const auto eff = tracker.markDotBorderDisabled.effective())
+        style.mark.dotBorderDisabled = *eff;
+    if (const auto eff = tracker.tickNormal.effective())
+        style.tick.normal = *eff;
+    if (const auto eff = tracker.tickDisabled.effective())
+        style.tick.disabled = *eff;
     if (const auto eff = tracker.markLabelColor.effective())
         style.mark.labelColor = *eff;
     if (const auto eff = tracker.markActiveLabelColor.effective())
@@ -307,7 +340,7 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
     if (!binding || binding->isApplying())
         return ThemeBinding::SyncOutcome::Unchanged;
 
-    binding->editExplicitOverrides([&](WidgetStyleData& patch) {
+    return binding->editExplicitOverrides([&](WidgetStyleData& patch) {
         const auto writeBaseFill = [&](const QString& name, const std::optional<SurfaceFill>& eff) {
             if (eff.has_value())
                 patch.setProperty(name, QVariant::fromValue(*eff));
@@ -347,6 +380,14 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
         writeStateColor(pressed, StylePropertyNames::borderColor(), tracker.handleBorderPressed.effective());
         writeStateColor(disabled, StylePropertyNames::borderColor(), tracker.handleBorderDisabled.effective());
 
+        writeBaseColor(StylePropertyNames::markDotColor(), tracker.markDotNormal.effective());
+        writeStateColor(StateSet(StyleState::Checked), StylePropertyNames::markDotColor(), tracker.markDotActive.effective());
+        writeStateColor(StateSet(StyleState::Disabled), StylePropertyNames::markDotColor(), tracker.markDotDisabled.effective());
+        writeBaseColor(StylePropertyNames::markDotBorderColor(), tracker.markDotBorderNormal.effective());
+        writeStateColor(StateSet(StyleState::Checked), StylePropertyNames::markDotBorderColor(), tracker.markDotBorderActive.effective());
+        writeStateColor(StateSet(StyleState::Disabled), StylePropertyNames::markDotBorderColor(), tracker.markDotBorderDisabled.effective());
+        writeBaseColor(StylePropertyNames::tickColor(), tracker.tickNormal.effective());
+        writeStateColor(StateSet(StyleState::Disabled), StylePropertyNames::tickColor(), tracker.tickDisabled.effective());
         writeBaseColor(StylePropertyNames::textColor(), tracker.markLabelColor.effective());
         writeStateColor(checked, StylePropertyNames::textColor(), tracker.markActiveLabelColor.effective());
         writeStateColor(disabled, StylePropertyNames::textColor(), tracker.markDisabledLabelColor.effective());
@@ -355,26 +396,20 @@ ThemeBinding::SyncOutcome SliderThemeSync::syncStyleObjectOverrides(SliderStyle&
         else
             patch.clearProperty(StylePropertyNames::animationDuration());
 
-        writeBaseFill(QStringLiteral("trackNormal"), tracker.trackNormal.effective());
-        writeBaseFill(QStringLiteral("trackHover"), tracker.trackHover.effective());
-        writeBaseFill(QStringLiteral("trackPressed"), tracker.trackPressed.effective());
-        writeBaseFill(QStringLiteral("trackDisabled"), tracker.trackDisabled.effective());
+        writeBaseFill(StylePropertyNames::trackColor(), tracker.trackNormal.effective());
+        writeStateFill(StateSet(StyleState::Hover), StylePropertyNames::trackColor(), tracker.trackHover.effective());
+        writeStateFill(StateSet(StyleState::Pressed), StylePropertyNames::trackColor(), tracker.trackPressed.effective());
+        writeStateFill(StateSet(StyleState::Disabled), StylePropertyNames::trackColor(), tracker.trackDisabled.effective());
 
-        writeBaseFill(QStringLiteral("handleNormal"), tracker.handleNormal.effective());
-        writeBaseFill(QStringLiteral("handleHover"), tracker.handleHover.effective());
-        writeBaseFill(QStringLiteral("handlePressed"), tracker.handlePressed.effective());
-        writeBaseFill(QStringLiteral("handleDisabled"), tracker.handleDisabled.effective());
+        writeBaseFill(StylePropertyNames::handleColor(), tracker.handleNormal.effective());
+        writeStateFill(StateSet(StyleState::Hover), StylePropertyNames::handleColor(), tracker.handleHover.effective());
+        writeStateFill(StateSet(StyleState::Pressed), StylePropertyNames::handleColor(), tracker.handlePressed.effective());
+        writeStateFill(StateSet(StyleState::Disabled), StylePropertyNames::handleColor(), tracker.handleDisabled.effective());
 
-        writeBaseColor(QStringLiteral("handleFocusRing"), tracker.handleFocusRing.effective());
-        writeBaseFill(QStringLiteral("tooltipBackground"), tracker.tooltipBackground.effective());
-        writeBaseColor(QStringLiteral("tooltipText"), tracker.tooltipTextColor.effective());
-    });
-
-    if (binding->hasAppliedStyle() || binding->isDirty()) {
-        binding->markLocalDirty();
-        return binding->syncNow(true);
-    }
-    return ThemeBinding::SyncOutcome::Unchanged;
+        writeBaseColor(StylePropertyNames::focusRingColor(), tracker.handleFocusRing.effective());
+        writeBaseFill(StylePropertyNames::tooltipBackgroundColor(), tracker.tooltipBackground.effective());
+        writeBaseColor(StylePropertyNames::tooltipTextColor(), tracker.tooltipTextColor.effective());
+    }, true);
 }
 
 } // namespace animatedwidgets

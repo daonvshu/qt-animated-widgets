@@ -27,6 +27,7 @@ MultilineLabel::MultilineLabel(QWidget* parent)
     QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred, QSizePolicy::Label);
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
+    initializeLabelTheme(QStringLiteral("MultilineLabel"));
 }
 
 MultilineLabel::~MultilineLabel() = default;
@@ -142,7 +143,8 @@ void MultilineLabel::changeEvent(QEvent* event) {
 
 void MultilineLabel::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    drawBackground(painter);
+    if (!drawThemeBackground(painter))
+        drawBackground(painter);
 
     const QRect area = rect().marginsRemoved(textMargins());
     if (area.isEmpty() || d->m_text.isEmpty())
@@ -168,7 +170,7 @@ void MultilineLabel::drawText(QPainter& painter, const QRect& textRect) {
     top = qMax<qreal>(textRect.top(), top);
 
     painter.setClipRect(textRect);
-    painter.setPen(palette().color(QPalette::WindowText));
+    painter.setPen(labelTextColor());
     painter.setFont(font());
     for (int index = 0; index < layout.lineCount(); ++index) {
         const auto line = layout.lineAt(index);

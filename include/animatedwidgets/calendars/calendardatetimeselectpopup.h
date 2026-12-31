@@ -34,9 +34,9 @@ public:
     void setCalendarStyle(const CalendarAppearance& style);
 
     /** @brief Returns the configured time-list scrollbar appearance. */
-    ScrollBarStyle scrollBarStyle() const;
+    ScrollBarAppearance scrollBarStyle() const;
     /** @brief Sets the scrollbar appearance of the time selector. */
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString scrollBarHandleNormal() const;
     void setScrollBarHandleNormal(const QString& value);

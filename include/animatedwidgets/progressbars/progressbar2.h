@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/progressbars/progressbarrenderer.h"
-#include "animatedwidgets/progressbars/progressbarstyle.h"
+#include "animatedwidgets/progressbars/progressbarappearance.h"
 
 #include <QEasingCurve>
 #include <QProgressBar>
@@ -150,8 +150,8 @@ public:
     ProgressBarTextFormatter textFormatter() const;
     void setTextFormatter(ProgressBarTextFormatter formatter);
 
-    const ProgressBarStyle& progressBarStyle() const;
-    void setProgressBarStyle(const ProgressBarStyle& style);
+    const ProgressBarAppearance& progressBarStyle() const;
+    void setProgressBarStyle(const ProgressBarAppearance& style);
 
     int stateAnimationDuration() const;
     void setStateAnimationDuration(int duration);

@@ -24,6 +24,7 @@ struct SwitchPaintOption : SwitchLayoutOption {
     bool enabled = true;
     bool checked = false;
     bool focused = false;
+    QColor textColor;
     // Animated handle position in [0.0, 1.0].
     qreal position = 0.0;
     SwitchHandleOptions handle;

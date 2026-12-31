@@ -55,9 +55,9 @@ public:
     void resetThemeOverrides();
 
     /** @brief Returns the configured time-list scrollbar appearance. */
-    ScrollBarStyle scrollBarStyle() const;
+    ScrollBarAppearance scrollBarStyle() const;
     /** @brief Sets the scrollbar appearance of the hour, minute and second lists. */
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString scrollBarHandleNormal() const;
     void setScrollBarHandleNormal(const QString& value);

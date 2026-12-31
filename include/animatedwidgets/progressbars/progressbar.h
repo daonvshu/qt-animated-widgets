@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/resolvedstylev2.h"
 
 #include <QScopedPointer>
 #include <QColor>
@@ -12,8 +13,12 @@ class QStyleOptionProgressBar;
 
 namespace animatedwidgets {
 
+class ThemeBinding;
+class ThemeContext;
+
 class ProgressBar : public QProgressBar {
     Q_OBJECT
+    Q_PROPERTY(QString styleRole READ styleRole WRITE setStyleRole)
     Q_PROPERTY(bool animationEnabled READ animationEnabled WRITE setAnimationEnabled)
     Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
     Q_PROPERTY(QEasingCurve::Type animationEasingCurve READ animationEasingCurve WRITE setAnimationEasingCurve)
@@ -29,6 +34,21 @@ class ProgressBar : public QProgressBar {
 public:
     explicit ProgressBar(QWidget* parent = nullptr);
     ~ProgressBar() override;
+
+    QString styleRole() const;
+    void setStyleRole(const QString& role);
+    ThemeContext* themeContext() const;
+    void setThemeContext(ThemeContext* context);
+    const ThemeBinding* themeBinding() const;
+    const ResolvedStyleV2& resolvedStyle() const;
+    void resetThemeOverrides();
+    void clearTrackColorOverride();
+    void clearProgressColorOverride();
+    void clearBorderOverride();
+    void clearTextColorOverride();
+    void clearBorderWidthOverride();
+    void clearCornerRadiusOverride();
+    void clearAnimationDurationOverride();
 
     bool animationEnabled() const;
     void setAnimationEnabled(bool enabled);

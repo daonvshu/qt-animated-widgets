@@ -95,19 +95,6 @@ QColor representativeColor(const SurfaceFill& fill, const QColor& fallback) {
     return fallback;
 }
 
-bool extractProgressFillExtra(const QVariant& value, SurfaceFill* out) {
-    if (value.userType() == qMetaTypeId<SurfaceFill>()) {
-        *out = value.value<SurfaceFill>();
-        return true;
-    }
-    if (value.userType() == QMetaType::QColor) {
-        const QColor c = value.value<QColor>();
-        *out = c.isValid() ? SurfaceFill::solid(c) : SurfaceFill::none();
-        return true;
-    }
-    return false;
-}
-
 struct ProgressBarFieldTracker {
     LayeredOverrideSlot<SurfaceFill> trackNormal;
     LayeredOverrideSlot<SurfaceFill> trackDisabled;
@@ -166,6 +153,9 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
         WidgetThemeSpec spec;
         spec.typeChain = QStringList{QStringLiteral("ProgressBar2"), QStringLiteral("ProgressBar")};
         spec.supportedStates = StateSet(StyleState::Disabled);
+        spec.semanticBindings = StyleResolverV2::standardProgressBarBindings();
+        spec.derivableProperties << StylePropertyNames::progressColor();
+        spec.stateProperties << StylePropertyNames::progressColor();
         return spec;
     }
 
@@ -184,13 +174,13 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
         defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(),
                                         m_style.text.disabled);
         defaults.style.setProperty(StylePropertyNames::animationDuration(), m_style.stateAnimationDuration);
-        defaults.style.setProperty(QStringLiteral("fillNormal"), QVariant::fromValue(m_style.fill.resolvedNormalFill()));
-        defaults.style.setProperty(QStringLiteral("fillSuccess"), QVariant::fromValue(m_style.fill.resolvedSuccessFill()));
-        defaults.style.setProperty(QStringLiteral("fillWarning"), QVariant::fromValue(m_style.fill.resolvedWarningFill()));
-        defaults.style.setProperty(QStringLiteral("fillError"), QVariant::fromValue(m_style.fill.resolvedErrorFill()));
-        defaults.style.setProperty(QStringLiteral("fillDisabled"), QVariant::fromValue(m_style.fill.resolvedDisabledFill()));
-        defaults.style.setProperty(QStringLiteral("fillBuffer"), QVariant::fromValue(m_style.fill.resolvedBufferFill()));
-        defaults.style.setProperty(QStringLiteral("textInside"), m_style.text.inside);
+        defaults.style.setProperty(StylePropertyNames::progressColor(), QVariant::fromValue(m_style.fill.resolvedNormalFill()));
+        defaults.style.setProperty(StylePropertyNames::successProgressColor(), QVariant::fromValue(m_style.fill.resolvedSuccessFill()));
+        defaults.style.setProperty(StylePropertyNames::warningProgressColor(), QVariant::fromValue(m_style.fill.resolvedWarningFill()));
+        defaults.style.setProperty(StylePropertyNames::errorProgressColor(), QVariant::fromValue(m_style.fill.resolvedErrorFill()));
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::progressColor(), QVariant::fromValue(m_style.fill.resolvedDisabledFill()));
+        defaults.style.setProperty(StylePropertyNames::bufferColor(), QVariant::fromValue(m_style.fill.resolvedBufferFill()));
+        defaults.style.setProperty(StylePropertyNames::insideTextColor(), m_style.text.inside);
         defaults.style.setRenderer(RendererRef::none());
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
         return defaults;
@@ -320,7 +310,7 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
                 }
             }
             if (propChanged(StylePropertyNames::cornerRadius())) {
-                const int cr = qMax(-1, applyCtx.target.cornerRadius());
+                const int cr = qMax(-1, applyCtx.target.cornerRadius(-1));
                 if (m_style.track.cornerRadius != cr) {
                     m_style.track.cornerRadius = cr;
                     changes.geometryChanged = true;
@@ -351,40 +341,38 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
                 }
             }
 
-            const auto applyExtraFill = [&](const QString& key, auto getCurrent, auto setFill) {
-                if (!propChanged(key))
+            const auto applyFillProperty = [&](const QString& key, StateSet states, auto getCurrent, auto setFill) {
+                if (!statePropChanged(states, key))
                     return;
-                const QVariant val = applyCtx.target.property(key);
-                SurfaceFill parsed;
-                if (val.isValid() && extractProgressFillExtra(val, &parsed)
-                    && !ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
+                const SurfaceFill parsed = applyCtx.target.fill(key, states);
+                if (!ResolvedSurface::fillsEqual(getCurrent(), parsed)) {
                     setFill(parsed);
                     changes.stateRefreshNeeded = true;
                     changes.visualChanged = true;
                 }
             };
 
-            applyExtraFill(QStringLiteral("fillNormal"),
+            applyFillProperty(StylePropertyNames::progressColor(), {},
                            [&] { return m_style.fill.resolvedNormalFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setNormalFillValue(f); });
-            applyExtraFill(QStringLiteral("fillSuccess"),
+            applyFillProperty(StylePropertyNames::successProgressColor(), {},
                            [&] { return m_style.fill.resolvedSuccessFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setSuccessFillValue(f); });
-            applyExtraFill(QStringLiteral("fillWarning"),
+            applyFillProperty(StylePropertyNames::warningProgressColor(), {},
                            [&] { return m_style.fill.resolvedWarningFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setWarningFillValue(f); });
-            applyExtraFill(QStringLiteral("fillError"),
+            applyFillProperty(StylePropertyNames::errorProgressColor(), {},
                            [&] { return m_style.fill.resolvedErrorFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setErrorFillValue(f); });
-            applyExtraFill(QStringLiteral("fillDisabled"),
+            applyFillProperty(StylePropertyNames::progressColor(), StateSet(StyleState::Disabled),
                            [&] { return m_style.fill.resolvedDisabledFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setDisabledFillValue(f); });
-            applyExtraFill(QStringLiteral("fillBuffer"),
+            applyFillProperty(StylePropertyNames::bufferColor(), {},
                            [&] { return m_style.fill.resolvedBufferFill(); },
                            [&](const SurfaceFill& f) { m_style.fill.setBufferFillValue(f); });
 
-            if (propChanged(QStringLiteral("textInside"))) {
-                const QVariant val = applyCtx.target.property(QStringLiteral("textInside"));
+            if (propChanged(StylePropertyNames::insideTextColor())) {
+                const QVariant val = applyCtx.target.property(StylePropertyNames::insideTextColor());
                 if (val.userType() == QMetaType::QColor) {
                     const QColor color = val.value<QColor>();
                     if (m_style.text.inside != color) {
@@ -444,7 +432,7 @@ struct ProgressBar2::Private : public IThemeStyleAdapter {
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
 
-    ProgressBarStyle m_style;
+    ProgressBarAppearance m_style;
     ProgressBarFieldTracker m_fieldTracker;
     ProgressBarTextFormatter m_textFormatter;
 
@@ -863,12 +851,12 @@ void ProgressBar2::setTextFormatter(ProgressBarTextFormatter formatter) {
     update();
 }
 
-const ProgressBarStyle& ProgressBar2::progressBarStyle() const {
+const ProgressBarAppearance& ProgressBar2::progressBarStyle() const {
     return d->m_style;
 }
 
-void ProgressBar2::setProgressBarStyle(const ProgressBarStyle& style) {
-    const ProgressBarStyle defaults;
+void ProgressBar2::setProgressBarStyle(const ProgressBarAppearance& style) {
+    const ProgressBarAppearance defaults;
     const int clampedBorderWidth = qMax(0, style.track.borderWidth);
     const int clampedCornerRadius = qMax(-1, style.track.cornerRadius);
     const int clampedAnimDuration = qMax(0, style.stateAnimationDuration);
@@ -987,13 +975,13 @@ void ProgressBar2::setProgressBarStyle(const ProgressBarStyle& style) {
             else
                 patch.clearProperty(StylePropertyNames::animationDuration());
 
-            writeBaseFill(QStringLiteral("fillNormal"), ft.fillNormal.effective());
-            writeBaseFill(QStringLiteral("fillSuccess"), ft.fillSuccess.effective());
-            writeBaseFill(QStringLiteral("fillWarning"), ft.fillWarning.effective());
-            writeBaseFill(QStringLiteral("fillError"), ft.fillError.effective());
-            writeBaseFill(QStringLiteral("fillDisabled"), ft.fillDisabled.effective());
-            writeBaseFill(QStringLiteral("fillBuffer"), ft.fillBuffer.effective());
-            writeBaseColor(QStringLiteral("textInside"), ft.textInside.effective());
+            writeBaseFill(StylePropertyNames::progressColor(), ft.fillNormal.effective());
+            writeBaseFill(StylePropertyNames::successProgressColor(), ft.fillSuccess.effective());
+            writeBaseFill(StylePropertyNames::warningProgressColor(), ft.fillWarning.effective());
+            writeBaseFill(StylePropertyNames::errorProgressColor(), ft.fillError.effective());
+            writeStateFill(StateSet(StyleState::Disabled), StylePropertyNames::progressColor(), ft.fillDisabled.effective());
+            writeBaseFill(StylePropertyNames::bufferColor(), ft.fillBuffer.effective());
+            writeBaseColor(StylePropertyNames::insideTextColor(), ft.textInside.effective());
         });
         if (d->m_themeBinding->hasAppliedStyle() || d->m_themeBinding->isDirty()) {
             d->m_themeBinding->markLocalDirty();
@@ -1184,7 +1172,7 @@ void ProgressBar2::setFillNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillNormal.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillNormal"), QVariant::fromValue(fill));
+            patch.setProperty(StylePropertyNames::progressColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedNormalFill() == fill && d->m_style.fill.hasNormalFill)
@@ -1213,7 +1201,7 @@ void ProgressBar2::setFillSuccessFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillSuccess.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillSuccess"), QVariant::fromValue(fill));
+            patch.setProperty(StylePropertyNames::successProgressColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedSuccessFill() == fill && d->m_style.fill.hasSuccessFill)
@@ -1242,7 +1230,7 @@ void ProgressBar2::setFillWarningFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillWarning.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillWarning"), QVariant::fromValue(fill));
+            patch.setProperty(StylePropertyNames::warningProgressColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedWarningFill() == fill && d->m_style.fill.hasWarningFill)
@@ -1271,7 +1259,7 @@ void ProgressBar2::setFillErrorFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillError.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillError"), QVariant::fromValue(fill));
+            patch.setProperty(StylePropertyNames::errorProgressColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedErrorFill() == fill && d->m_style.fill.hasErrorFill)
@@ -1300,7 +1288,7 @@ void ProgressBar2::setFillDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillDisabled.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillDisabled"), QVariant::fromValue(fill));
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::progressColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedDisabledFill() == fill && d->m_style.fill.hasDisabledFill)
@@ -1329,7 +1317,7 @@ void ProgressBar2::setFillBufferFill(const SurfaceFill& fill) {
     d->m_fieldTracker.fillBuffer.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("fillBuffer"), QVariant::fromValue(fill));
+            patch.setProperty(StylePropertyNames::bufferColor(), QVariant::fromValue(fill));
         });
     }
     if (d->m_style.fill.resolvedBufferFill() == fill && d->m_style.fill.hasBufferFill)
@@ -1386,7 +1374,7 @@ void ProgressBar2::setTextInside(const QColor& color) {
     d->m_fieldTracker.textInside.setDirect(color);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("textInside"), color);
+            patch.setProperty(StylePropertyNames::insideTextColor(), color);
         });
     }
     if (d->m_style.text.inside == color)

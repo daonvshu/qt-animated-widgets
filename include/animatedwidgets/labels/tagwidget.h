@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/labels/tagrenderer.h"
-#include "animatedwidgets/labels/tagstyle.h"
+#include "animatedwidgets/labels/tagappearance.h"
 #include "animatedwidgets/namespacealias.h"
 
 #include <QMargins>
@@ -79,8 +79,8 @@ public:
     bool iconHint() const;
     void setIconHint(bool enabled);
 
-    TagStyle tagStyle() const;
-    void setTagStyle(const TagStyle& style);
+    TagAppearance tagStyle() const;
+    void setTagStyle(const TagAppearance& style);
     QString background() const;
     QColor backgroundColor() const;
     void setBackground(const QString& css);

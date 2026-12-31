@@ -61,7 +61,7 @@ struct PopupMenu::Private {
     PopupMenuListStyle* m_listStyle = nullptr;
     SurfaceFillPainter::Cache m_backgroundFillCache;
     ViewFactory m_viewFactory;
-    std::optional<ScrollBarStyle> m_scrollBarStyle;
+    std::optional<ScrollBarAppearance> m_scrollBarStyle;
     QString m_scrollBarStyleSheet;
     bool m_autoClose = true;
     QPointer<PopupMenu> m_parentMenu;
@@ -1055,12 +1055,12 @@ void PopupMenu::setGroupTitleText(const QColor& color) {
     applyStyle();
 }
 
-ScrollBarStyle PopupMenu::scrollBarStyle() const {
+ScrollBarAppearance PopupMenu::scrollBarStyle() const {
     const auto* style = configuredScrollBarStyle();
-    return style ? *style : ScrollBarStyle{};
+    return style ? *style : ScrollBarAppearance{};
 }
 
-void PopupMenu::setScrollBarStyle(const ScrollBarStyle& style) {
+void PopupMenu::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_scrollBarStyle = style;
     refreshScrollBarStyles();
 }
@@ -1803,7 +1803,7 @@ void PopupMenu::applyScrollBarStyle() {
         applyScrollBarStyleTo(*d->m_view);
 }
 
-const ScrollBarStyle* PopupMenu::configuredScrollBarStyle() const {
+const ScrollBarAppearance* PopupMenu::configuredScrollBarStyle() const {
     if (d->m_scrollBarStyle)
         return &*d->m_scrollBarStyle;
 

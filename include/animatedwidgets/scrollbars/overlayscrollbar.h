@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarrenderer.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 
 #include <QObject>
 #include <QRect>
@@ -40,7 +40,7 @@ public:
     ScrollBar* verticalScrollBar() const;
     ScrollBar* horizontalScrollBar() const;
 
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    void setScrollBarStyle(const ScrollBarAppearance& style);
     void setScrollBarRenderer(const RendererPtr& renderer);
     RendererPtr scrollBarRenderer() const;
     void resetScrollBarRenderer();

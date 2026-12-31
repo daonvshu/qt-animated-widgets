@@ -47,6 +47,11 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/buttonstyles.cpp
     include/animatedwidgets/style/calendarstyles.h
     src/animatedwidgets/style/calendarstyles.cpp
+    include/animatedwidgets/style/labelstyles.h
+    include/animatedwidgets/style/progressbarstyles.h
+    include/animatedwidgets/style/scrollbarstyles.h
+    include/animatedwidgets/style/sliderstyles.h
+    include/animatedwidgets/style/switchstyles.h
     include/animatedwidgets/style/colorpalette.h
     src/animatedwidgets/style/colorpalette.cpp
     include/animatedwidgets/style/comboboxstyles.h
@@ -102,6 +107,8 @@ set(animatedwidgets_style_sources
     src/animatedwidgets/style/surfacefilltransition.cpp
     include/animatedwidgets/style/theme.h
     src/animatedwidgets/style/theme.cpp
+    include/animatedwidgets/style/themepresets.h
+    src/animatedwidgets/style/themepresets.cpp
     include/animatedwidgets/style/themecodec.h
     src/animatedwidgets/style/themecodec.cpp
     include/animatedwidgets/style/themepatch.h
@@ -373,7 +380,7 @@ set(animatedwidgets_labels_sources
     include/animatedwidgets/labels/tagpaintoption.h
     include/animatedwidgets/labels/tagrenderer.h
     src/animatedwidgets/labels/tagrenderer.cpp
-    include/animatedwidgets/labels/tagstyle.h
+    include/animatedwidgets/labels/tagappearance.h
     include/animatedwidgets/labels/tagwidget.h
     src/animatedwidgets/labels/tagwidget.cpp
 
@@ -447,7 +454,7 @@ set(animatedwidgets_progressbars_sources
     include/animatedwidgets/progressbars/progressbarpaintoption.h
     include/animatedwidgets/progressbars/progressbarrenderer.h
     src/animatedwidgets/progressbars/progressbarrenderer.cpp
-    include/animatedwidgets/progressbars/progressbarstyle.h
+    include/animatedwidgets/progressbars/progressbarappearance.h
 
     src/animatedwidgets/progressbars/internal/progressbarstylepainter.cpp
     src/animatedwidgets/progressbars/internal/progressbarstylepainter.h
@@ -463,7 +470,7 @@ set(animatedwidgets_scrollbars_sources
     include/animatedwidgets/scrollbars/scrollbarpaintoption.h
     include/animatedwidgets/scrollbars/scrollbarrenderer.h
     src/animatedwidgets/scrollbars/scrollbarrenderer.cpp
-    include/animatedwidgets/scrollbars/scrollbarstyle.h
+    include/animatedwidgets/scrollbars/scrollbarappearance.h
 
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.cpp
     src/animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h
@@ -496,7 +503,7 @@ set(animatedwidgets_sliders_sources
     include/animatedwidgets/sliders/sliderpaintoption.h
     include/animatedwidgets/sliders/sliderrenderer.h
     src/animatedwidgets/sliders/sliderrenderer.cpp
-    include/animatedwidgets/sliders/sliderstyle.h
+    include/animatedwidgets/sliders/sliderappearance.h
 
     src/animatedwidgets/sliders/internal/slidermath.cpp
     src/animatedwidgets/sliders/internal/slidermath.h
@@ -524,7 +531,6 @@ set(animatedwidgets_switches_sources
 )
 
 set(animatedwidgets_theme_sources
-    include/animatedwidgets/theme/effectbuilders.h
     include/animatedwidgets/theme/effectregistry.h
     src/animatedwidgets/theme/effectregistry.cpp
     include/animatedwidgets/theme/nativestylesheetpolicy.h

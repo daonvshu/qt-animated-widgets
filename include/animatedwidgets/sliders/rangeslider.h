@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/sliders/sliderrenderer.h"
-#include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/sliders/sliderappearance.h"
 
 #include <QEasingCurve>
 #include <QScopedPointer>
@@ -230,8 +230,8 @@ public:
     void setMarks(const QVector<SliderMark>& marks);
     void clearMarks();
 
-    const SliderStyle& sliderStyle() const;
-    void setSliderStyle(const SliderStyle& style);
+    const SliderAppearance& sliderStyle() const;
+    void setSliderStyle(const SliderAppearance& style);
 
     int stateAnimationDuration() const;
     void setStateAnimationDuration(int duration);

@@ -175,7 +175,7 @@ struct MultiSelectComboBox::Private {
     QPointer<PopupMenu> m_popup;
     QPointer<QLabel> m_emptyLabel;
     QString m_emptyText = MultiSelectComboBox::tr("No results");
-    TagStyle m_tagStyle;
+    TagAppearance m_tagStyle;
     TagStyleFactory m_tagStyleFactory;
     QColor m_clearNormalColor = QColor(QStringLiteral("#64748b"));
     QColor m_clearHoverColor = QColor(QStringLiteral("#3478f6"));
@@ -189,7 +189,7 @@ struct MultiSelectComboBox::Private {
     bool m_arrowIconHint = false;
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
     std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
-    std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    std::optional<ScrollBarAppearance> m_popupScrollBarStyle;
     QString m_scrollBarStyleSheet;
     int m_contentPadding = 6;
     int m_tagSpacing = 4;
@@ -532,11 +532,11 @@ void MultiSelectComboBox::setTagSpacing(int spacing) {
     ensureEditorVisible();
 }
 
-TagStyle MultiSelectComboBox::tagStyle() const {
+TagAppearance MultiSelectComboBox::tagStyle() const {
     return d->m_tagStyle;
 }
 
-void MultiSelectComboBox::setTagStyle(const TagStyle& style) {
+void MultiSelectComboBox::setTagStyle(const TagAppearance& style) {
     d->m_tagStyle = style;
     d->syncTagLayouts();
     updateContentLayout();
@@ -1065,11 +1065,11 @@ void MultiSelectComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& sty
     }
 }
 
-ScrollBarStyle MultiSelectComboBox::popupScrollBarStyle() const {
-    return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+ScrollBarAppearance MultiSelectComboBox::popupScrollBarStyle() const {
+    return d->m_popupScrollBarStyle.value_or(ScrollBarAppearance{});
 }
 
-void MultiSelectComboBox::setPopupScrollBarStyle(const ScrollBarStyle& style) {
+void MultiSelectComboBox::setPopupScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_popupScrollBarStyle = style;
     if (d->m_popup)
         d->m_popup->setScrollBarStyle(style);
@@ -1157,7 +1157,7 @@ void MultiSelectComboBox::applyCompositeThemeStyle(const ResolvedStyleV2& target
         }, true);
     }
 
-    const TagStyle defaults;
+    const TagAppearance defaults;
     const QVariant background = target.property(StylePropertyNames::tagBackgroundColor());
     if (background.isValid()) {
         d->m_tagStyle.setBackgroundFillValue(background.userType() == qMetaTypeId<SurfaceFill>()

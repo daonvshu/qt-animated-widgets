@@ -3,7 +3,7 @@
 #include "animatedwidgets/popups/basepopupdlg.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
 #include "animatedwidgets/popups/popupmenugroup.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 #include "animatedwidgets/style/surfacefill.h"
 
 #include <QScopedPointer>
@@ -145,8 +145,8 @@ public:
     QColor groupTitleText() const;
     void setGroupTitleText(const QColor& color);
 
-    ScrollBarStyle scrollBarStyle() const;
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    ScrollBarAppearance scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString scrollBarHandleNormal() const;
     void setScrollBarHandleNormal(const QString& value);
@@ -239,7 +239,7 @@ protected:
 private:
     void createDefaultView();
     void applyStyle();
-    const ScrollBarStyle* configuredScrollBarStyle() const;
+    const ScrollBarAppearance* configuredScrollBarStyle() const;
     void refreshScrollBarStyles();
     void connectViewSignals();
     void connectCurrentIndexSignal();

@@ -218,11 +218,11 @@ CalendarAppearance CalendarDateTimeSelectPopup::calendarStyle() const {
     return d->m_calendarStyle;
 }
 
-ScrollBarStyle CalendarDateTimeSelectPopup::scrollBarStyle() const {
+ScrollBarAppearance CalendarDateTimeSelectPopup::scrollBarStyle() const {
     return d->timeSelector->scrollBarStyle();
 }
 
-void CalendarDateTimeSelectPopup::setScrollBarStyle(const ScrollBarStyle& style) {
+void CalendarDateTimeSelectPopup::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_calendarStyle.scrollbarStyle = style;
     d->timeSelector->setScrollBarStyle(style);
 }

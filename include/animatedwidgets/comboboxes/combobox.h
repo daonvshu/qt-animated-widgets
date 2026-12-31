@@ -195,8 +195,8 @@ public:
     DefaultPopupMenuListStyle popupListStyle() const;
     void setPopupListStyle(const DefaultPopupMenuListStyle& style);
 
-    ScrollBarStyle popupScrollBarStyle() const;
-    void setPopupScrollBarStyle(const ScrollBarStyle& style);
+    ScrollBarAppearance popupScrollBarStyle() const;
+    void setPopupScrollBarStyle(const ScrollBarAppearance& style);
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 

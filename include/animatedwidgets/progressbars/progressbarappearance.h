@@ -247,7 +247,7 @@ struct ProgressBarMotionStyle {
     double indeterminateSpan = 0.32;
 };
 
-struct ProgressBarStyle {
+struct ProgressBarAppearance {
     ProgressBarTrackStyle track;
     ProgressBarFillStyle fill;
     ProgressBarTextStyle text;
@@ -258,4 +258,4 @@ struct ProgressBarStyle {
 
 } // namespace animatedwidgets
 
-Q_DECLARE_METATYPE(animatedwidgets::ProgressBarStyle)
+Q_DECLARE_METATYPE(animatedwidgets::ProgressBarAppearance)

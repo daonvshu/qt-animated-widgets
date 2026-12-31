@@ -344,11 +344,11 @@ void TextBrowser::setEasingCurve(QEasingCurve::Type curve) {
     d->m_appearance.setEasingCurve(curve);
 }
 
-const ScrollBarStyle& TextBrowser::scrollBarStyle() const {
+const ScrollBarAppearance& TextBrowser::scrollBarStyle() const {
     return d->m_appearance.scrollBarStyle();
 }
 
-void TextBrowser::setScrollBarStyle(const ScrollBarStyle& style) {
+void TextBrowser::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_appearance.setScrollBarStyle(style);
 }
 

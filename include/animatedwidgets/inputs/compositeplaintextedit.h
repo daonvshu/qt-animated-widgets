@@ -5,7 +5,7 @@
 #include <QScopedPointer>
 
 #include "animatedwidgets/inputs/compositeinputbase.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 
 namespace animatedwidgets {
 
@@ -58,8 +58,8 @@ public:
     int contentPadding() const;
     void setContentPadding(int padding);
 
-    const ScrollBarStyle& scrollBarStyle() const;
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    const ScrollBarAppearance& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString scrollBarHandleNormal() const;
     void setScrollBarHandleNormal(const QString& value);

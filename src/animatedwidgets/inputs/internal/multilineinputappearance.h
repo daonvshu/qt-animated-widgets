@@ -4,7 +4,7 @@
 #include "animatedwidgets/effects/surfaceeffects.h"
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/inputs/internal/inputpalettesync.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 #include "animatedwidgets/style/resolvedstylev2.h"
 #include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
@@ -148,8 +148,8 @@ public:
     QEasingCurve::Type easingCurve() const;
     void setEasingCurve(QEasingCurve::Type curve);
 
-    const ScrollBarStyle& scrollBarStyle() const;
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    const ScrollBarAppearance& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     void refreshGlassBackdrop() override;
 
@@ -198,7 +198,7 @@ private:
     void updateScrollBarStyles();
     void syncHiddenScrollBarTheme(bool repolish);
     void scheduleHiddenScrollBarThemeSync();
-    ScrollBarStyle fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const;
+    ScrollBarAppearance fitScrollBarStyle(const ScrollBarAppearance& style, Qt::Orientation orientation) const;
     static void makeScrollSurfaceTransparent(QWidget* widget);
 
     void refreshInputState(bool immediate = false);
@@ -219,7 +219,7 @@ private:
     bool m_hasAppliedVisualStates = false;
 
     InputPaletteSync m_paletteSync;
-    ScrollBarStyle m_scrollBarStyle;
+    ScrollBarAppearance m_scrollBarStyle;
 
     ValueTransition m_borderTransition;
     mutable InputSurfaceFillState m_backgroundFill;

@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/inputs/inputrenderer.h"
 #include "animatedwidgets/namespacealias.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 #include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 
@@ -152,8 +152,8 @@ public:
     QEasingCurve::Type easingCurve() const;
     void setEasingCurve(QEasingCurve::Type curve);
 
-    const ScrollBarStyle& scrollBarStyle() const;
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    const ScrollBarAppearance& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString scrollBarHandleNormal() const;
     void setScrollBarHandleNormal(const QString& value);

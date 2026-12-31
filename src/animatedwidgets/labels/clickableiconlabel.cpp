@@ -22,11 +22,6 @@ struct ClickableIconLabel::Private {
     }
 
     IconLabelContent m_content;
-    QColor m_contentNormal;
-    QColor m_contentHover;
-    QColor m_contentPressed;
-    QColor m_contentDisabled;
-    QColor m_contentChecked;
     ValueTransition m_contentTransition;
     bool m_underlineOnFocus = false;
     bool m_animateContentColor = true;
@@ -49,6 +44,7 @@ ClickableIconLabel::ClickableIconLabel(QWidget* parent)
     connect(this, &LabelBase::released, this, [this] { refreshContentColor(); });
     connect(this, &LabelBase::toggled, this, [this] { refreshContentColor(); });
     refreshContentColor(true);
+    initializeLabelTheme(QStringLiteral("ClickableIconLabel"));
 }
 
 ClickableIconLabel::~ClickableIconLabel() = default;
@@ -166,58 +162,43 @@ void ClickableIconLabel::setContentVerticalPadding(int contentVerticalPadding) {
 }
 
 QColor ClickableIconLabel::contentNormal() const {
-    return d->m_contentNormal;
+    return resolvedStyle().textColor({});
 }
 
 void ClickableIconLabel::setContentNormal(const QColor& color) {
-    if (d->m_contentNormal == color)
-        return;
-    d->m_contentNormal = color;
-    refreshContentColor();
+    setLabelTextColor({}, color);
 }
 
 QColor ClickableIconLabel::contentHover() const {
-    return d->m_contentHover;
+    return resolvedStyle().textColor(StateSet(StyleState::Hover));
 }
 
 void ClickableIconLabel::setContentHover(const QColor& color) {
-    if (d->m_contentHover == color)
-        return;
-    d->m_contentHover = color;
-    refreshContentColor();
+    setLabelTextColor(StateSet(StyleState::Hover), color);
 }
 
 QColor ClickableIconLabel::contentPressed() const {
-    return d->m_contentPressed;
+    return resolvedStyle().textColor(StateSet(StyleState::Pressed));
 }
 
 void ClickableIconLabel::setContentPressed(const QColor& color) {
-    if (d->m_contentPressed == color)
-        return;
-    d->m_contentPressed = color;
-    refreshContentColor();
+    setLabelTextColor(StateSet(StyleState::Pressed), color);
 }
 
 QColor ClickableIconLabel::contentDisabled() const {
-    return d->m_contentDisabled;
+    return resolvedStyle().textColor(StateSet(StyleState::Disabled));
 }
 
 void ClickableIconLabel::setContentDisabled(const QColor& color) {
-    if (d->m_contentDisabled == color)
-        return;
-    d->m_contentDisabled = color;
-    refreshContentColor();
+    setLabelTextColor(StateSet(StyleState::Disabled), color);
 }
 
 QColor ClickableIconLabel::contentChecked() const {
-    return d->m_contentChecked;
+    return resolvedStyle().textColor(StateSet(StyleState::Checked));
 }
 
 void ClickableIconLabel::setContentChecked(const QColor& color) {
-    if (d->m_contentChecked == color)
-        return;
-    d->m_contentChecked = color;
-    refreshContentColor();
+    setLabelTextColor(StateSet(StyleState::Checked), color);
 }
 
 bool ClickableIconLabel::underlineOnFocus() const {
@@ -247,9 +228,13 @@ int ClickableIconLabel::animationDuration() const {
 }
 
 void ClickableIconLabel::setAnimationDuration(int duration) {
-    d->m_contentTransition.setDuration(duration);
-    if (d->m_contentTransition.duration() == 0)
-        refreshContentColor(true);
+    setLabelAnimationDuration(duration);
+}
+
+void ClickableIconLabel::onLabelStyleChanged() {
+    d->m_contentTransition.setDuration(resolvedStyle().animationDuration(300));
+    refreshContentColor(d->m_contentTransition.duration() == 0);
+    update();
 }
 
 int ClickableIconLabel::darkerStep() const {
@@ -272,9 +257,38 @@ ButtonState ClickableIconLabel::contentState() const {
 }
 
 QColor ClickableIconLabel::targetContentColor() const {
-    const QColor normal = d->m_contentNormal.isValid() ? d->m_contentNormal : palette().color(QPalette::Link);
-    const QColor disabled = d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText);
-    return ButtonStateColorUtils::resolve({normal, d->m_contentHover, d->m_contentPressed, d->m_contentChecked, disabled}, contentState(), d->m_darkerStep);
+    StateSet states;
+    if (!isEnabled()) {
+        states |= StyleState::Disabled;
+    } else {
+        if (isChecked())
+            states |= StyleState::Checked;
+        if (isDown())
+            states |= StyleState::Pressed;
+        if (underMouse())
+            states |= StyleState::Hover;
+    }
+    const auto& style = resolvedStyle();
+    const auto& coefficients = style.effectiveCoefficients;
+    const auto explicitColor = [&](StyleState state) {
+        return style.matchedStatesForProperty(StylePropertyNames::textColor(), state).contains(state)
+            ? style.textColor(state) : QColor();
+    };
+    const StateSet matched = style.matchedStatesForProperty(StylePropertyNames::textColor(), states);
+    const ButtonState current = contentState();
+    const bool hasCoefficient = (current == ButtonState::Hover && coefficients.hoverIntensity)
+        || (current == ButtonState::Pressed && coefficients.pressedIntensity)
+        || (current == ButtonState::Checked && coefficients.checkedIntensity)
+        || (current == ButtonState::Disabled && coefficients.disabledOpacity);
+    if ((matched.count() > 1 || hasCoefficient) && style.textColor(states).isValid())
+        return style.textColor(states);
+
+    const QColor normal = contentNormal().isValid() ? contentNormal() : palette().color(QPalette::Link);
+    QColor disabled = explicitColor(StyleState::Disabled);
+    if (!disabled.isValid())
+        disabled = palette().color(QPalette::Disabled, QPalette::WindowText);
+    return ButtonStateColorUtils::resolve({normal, explicitColor(StyleState::Hover), explicitColor(StyleState::Pressed),
+                                          explicitColor(StyleState::Checked), disabled}, current, d->m_darkerStep);
 }
 
 void ClickableIconLabel::refreshContentColor(bool immediate) {

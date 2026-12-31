@@ -293,7 +293,7 @@ void CalendarTimeSelector::applyVisualAppearance(const CalendarAppearance& style
     update();
 }
 
-ScrollBarStyle CalendarTimeSelector::scrollBarStyle() const {
+ScrollBarAppearance CalendarTimeSelector::scrollBarStyle() const {
     if (Private::hasExplicitScrollBarSettings(d->m_calendarStyle))
         return d->m_calendarStyle.timeScrollBarStyle();
 
@@ -304,7 +304,7 @@ ScrollBarStyle CalendarTimeSelector::scrollBarStyle() const {
     return d->m_calendarStyle.timeScrollBarStyle();
 }
 
-void CalendarTimeSelector::setScrollBarStyle(const ScrollBarStyle& style) {
+void CalendarTimeSelector::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_calendarStyle.scrollbarStyle = style;
     applyScrollBarStyle();
 }

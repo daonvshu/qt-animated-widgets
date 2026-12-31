@@ -2,6 +2,15 @@
 
 源码基线 `bf543af`，[主题系统对外 API 调整设计](theme_public_api_design.md) 修订基线 `3a1921e0`。D-001 至 D-013 均已明确设计处理方式，待实现验证。原静态扫描覆盖 style 和 theme 的 60 个头文件及实现文件，人工核对示例、按钮、特效管线及序列化路径。修订后复核了设计条款、JSON 示例语法、数组顺序及禁用标记。运行时行为仍待验证。
 
+## S08 复审
+
+**已通过自动化与静态验收。** 基线 `2056d1d`。核对 Slider、Slider2、RangeSlider、ProgressBar、ProgressBar2、ScrollBar、OverlayScrollBar、Switch、TagWidget、IconLabel、ClickableIconLabel、MultilineLabel、MarqueeLabel 及 LabelBase。四个旧外观类型改为 Appearance 后缀，迁移使用方与测试，移除 effectbuilders.h。ThemePresets 的 Light 与 Dark 通过具名主题和正负系数独立派生。
+
+- **D-088 · P2 · 已修复。** ClickableIconLabel::targetContentColor 在未配置推导系数时保留 darkerStep 与禁用调色板回退，显式组合色按状态解析。
+- **D-089 · P2 · 已修复。** SliderThemeSync 捕获原生悬停和按下的有效填充，避免缺省值成为显式空填充。刻度激活态叠加 Checked 查询，整体外观写入触发同步。
+
+Qt 5.15.2 与 Qt 6.8.3 MSVC Debug 下 tstthemeresolver、tsticonproperties 均通过。v2Stage8ControlStylesAndPresets 核对派生隔离、明暗系数、组合状态、语义继承及角色。两套配置均编译通过 tstsliders、tstprogressbars、tststage5theme、tstbuttontheme、tsteffecttheme、tststage4theme、tstsurfacefill、StyleEditor、Designer 插件和 Gallery。待手动验收包括原生 QStyle 调色板和 QSS 优先级、滚动条联动、滑块焦点和动画及明暗切换的视觉效果。独立 demo 在未跟踪目录内同步调用，未纳入本次提交。
+
 ## S07.5～S07.8 合并复审
 
 ### 第二轮结论

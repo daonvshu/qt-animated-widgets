@@ -36,7 +36,7 @@ struct LayoutMetrics {
 };
 
 LayoutMetrics computeLayoutMetrics(const SliderLayoutOptions& options, qreal visualRadius, qreal handleRadius, bool labelsVisible) {
-    const SliderStyle& style = *options.style;
+    const SliderAppearance& style = *options.style;
     LayoutMetrics m;
     m.visualRadius = visualRadius;
     m.handleRadius = handleRadius;
@@ -85,7 +85,7 @@ qreal verticalMarkWidth(const QVector<SliderMark>& sortedMarks, const QFont& mar
 }
 
 void computeHorizontalLayout(const SliderLayoutOptions& options, const LayoutMetrics& m, SliderLayout& layout) {
-    const SliderStyle& style = *options.style;
+    const SliderAppearance& style = *options.style;
     const qreal markHeight = m.labelsVisible ? horizontalMarkHeight(options.marks(), m.markFont, style.mark.labelSpacing) : 0.0;
     const qreal aboveCenter = qMax(m.trackAreaExtent / 2.0, m.tickAbove > 0.0 ? (m.markBaseOffset + m.tickAbove) : 0.0);
     const qreal belowContent = m.markBaseOffset + m.tickBelow + markHeight;
@@ -162,7 +162,7 @@ void computeHorizontalLayout(const SliderLayoutOptions& options, const LayoutMet
 }
 
 void computeVerticalLayout(const SliderLayoutOptions& options, const LayoutMetrics& m, SliderLayout& layout) {
-    const SliderStyle& style = *options.style;
+    const SliderAppearance& style = *options.style;
     const qreal markWidth = m.labelsVisible ? verticalMarkWidth(options.marks(), m.markFont, style.mark.labelSpacing) : 0.0;
     const qreal leftOfCenter = qMax(m.trackAreaExtent / 2.0, m.tickAbove > 0.0 ? (m.markBaseOffset + m.tickAbove) : 0.0);
     const qreal rightContent = m.markBaseOffset + m.tickBelow + markWidth;
@@ -242,7 +242,7 @@ void computeVerticalLayout(const SliderLayoutOptions& options, const LayoutMetri
 void drawMarkDot(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options,
                  int val, const QColor& customNormal, const QColor& customActive) {
     const SliderLayout& layout = *context.layout;
-    const SliderStyle& style = *context.style;
+    const SliderAppearance& style = *context.style;
     const qreal dotSize = qMax(2, style.mark.dotSize);
     const qreal coord = SliderMath::valueToCoordinate(double(val), context.range, context.axis);
     const QRectF dotRect = SliderPainter::handleRectAt(layout, context.axis.orientation, coord, dotSize);
@@ -298,7 +298,7 @@ QColor resolveMarkLabelColor(const SliderMark& mark, const SliderMarkStyle& styl
 
 void drawMarkLabels(QPainter& painter, const SliderDrawContext& context, const SliderMarkPaintOptions& options) {
     const SliderLayout& layout = *context.layout;
-    const SliderStyle& style = *context.style;
+    const SliderAppearance& style = *context.style;
     const QVector<SliderMark>& sortedMarks = options.marks();
     if (sortedMarks.isEmpty() || layout.marksRect.isEmpty())
         return;
@@ -391,7 +391,7 @@ bool SliderPainter::isValueInActiveRanges(double value, const QVector<QPair<doub
     return false;
 }
 
-qreal SliderPainter::handleVisualRadius(const SliderStyle& style) {
+qreal SliderPainter::handleVisualRadius(const SliderAppearance& style) {
     const int maxHandle = qMax(qMax(style.handle.normalSize, style.handle.hoverSize), qMax(style.handle.pressedSize, 6));
     if (style.handle.shape == SliderHandleShape::None && !style.handle.icon.isNull()) {
         const qreal maxScale = style.handle.normalSize > 0 ? qreal(maxHandle) / qreal(style.handle.normalSize) : 1.0;
@@ -401,7 +401,7 @@ qreal SliderPainter::handleVisualRadius(const SliderStyle& style) {
     return maxHandle / 2.0;
 }
 
-qreal SliderPainter::effectiveHandleRadius(const SliderStyle& style) {
+qreal SliderPainter::effectiveHandleRadius(const SliderAppearance& style) {
     const qreal visualRadius = handleVisualRadius(style);
     if (style.handle.shape == SliderHandleShape::None)
         return visualRadius + 1.0;
@@ -414,7 +414,7 @@ SliderLayout SliderPainter::computeLayout(const SliderLayoutOptions& options) {
     if (options.widgetRect.isEmpty() || !options.style)
         return layout;
 
-    const SliderStyle& style = *options.style;
+    const SliderAppearance& style = *options.style;
     const LayoutMetrics m = computeLayoutMetrics(options, handleVisualRadius(style), effectiveHandleRadius(style),
                                                  hasMarkLabels(options.marks()));
     layout.handleRadius = m.handleRadius;
@@ -432,7 +432,7 @@ QSize SliderPainter::computeSizeHint(const SliderLayoutOptions& options) {
     if (!options.style)
         return QSize(180, 24);
 
-    const SliderStyle& style = *options.style;
+    const SliderAppearance& style = *options.style;
     const LayoutMetrics m = computeLayoutMetrics(options, handleVisualRadius(style), effectiveHandleRadius(style),
                                                  hasMarkLabels(options.marks()));
     const QFontMetricsF baseMetrics(options.widgetFont);
@@ -668,7 +668,7 @@ void SliderPainter::drawDecorations(QPainter& painter, const SliderDrawContext& 
     if (!context.layout || !context.style)
         return;
     const SliderLayout& layout = *context.layout;
-    const SliderStyle& style = *context.style;
+    const SliderAppearance& style = *context.style;
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
@@ -716,7 +716,7 @@ void SliderPainter::drawTicks(QPainter& painter, const SliderDrawContext& contex
         return;
 
     const SliderLayout& layout = *context.layout;
-    const SliderStyle& style = *context.style;
+    const SliderAppearance& style = *context.style;
     const SliderTickStyle& tickStyle = style.tick;
     if (tickStyle.width <= 0 || tickStyle.height <= 0)
         return;

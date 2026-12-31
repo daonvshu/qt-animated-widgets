@@ -66,11 +66,26 @@ public:
     static BuiltInPropertyKind builtInPropertyKind(const QString& name) {
         if (name == StylePropertyNames::backgroundColor()
             || name == StylePropertyNames::surfaceColor()
+            || name == StylePropertyNames::trackColor()
+            || name == StylePropertyNames::handleColor()
+            || name == StylePropertyNames::tooltipBackgroundColor()
+            || name == StylePropertyNames::progressColor()
+            || name == StylePropertyNames::successProgressColor()
+            || name == StylePropertyNames::warningProgressColor()
+            || name == StylePropertyNames::errorProgressColor()
+            || name == StylePropertyNames::bufferColor()
+            || name == StylePropertyNames::thumbColor()
             || name == StylePropertyNames::tagBackgroundColor()) {
             return BuiltInPropertyKind::FillOrColor;
         }
         if (name == StylePropertyNames::accentColor()
             || name == StylePropertyNames::textColor()
+            || name == StylePropertyNames::focusRingColor()
+            || name == StylePropertyNames::markDotColor()
+            || name == StylePropertyNames::markDotBorderColor()
+            || name == StylePropertyNames::tickColor()
+            || name == StylePropertyNames::tooltipTextColor()
+            || name == StylePropertyNames::insideTextColor()
             || name == StylePropertyNames::borderColor()
             || name == StylePropertyNames::successColor()
             || name == StylePropertyNames::warningColor()
@@ -1645,6 +1660,59 @@ QVector<SemanticPropertyBinding> StyleResolverV2::standardCalendarBindings(const
         {StylePropertyNames::navigationColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
         {StylePropertyNames::navigationHoverColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
         {StylePropertyNames::actionBackgroundColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}}
+    };
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardSliderBindings() {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::trackColor(), StylePropertyNames::accentColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::borderColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::focusRingColor(), StylePropertyNames::accentColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::tickColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::markDotBorderColor(), StylePropertyNames::borderColor(), {}, false, false, {}, StateSet(StyleState::Checked)},
+        {StylePropertyNames::markDotBorderColor(), StylePropertyNames::accentColor(), {}, false, false, StateSet(StyleState::Checked), {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}}
+    };
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardProgressBarBindings() {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), StylePropertyNames::backgroundColor(), true, false, {}, {}},
+        {StylePropertyNames::progressColor(), StylePropertyNames::accentColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::successProgressColor(), StylePropertyNames::successColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::warningProgressColor(), StylePropertyNames::warningColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::errorProgressColor(), StylePropertyNames::errorColor(), {}, true, false, {}, {}},
+        {StylePropertyNames::borderColor(), StylePropertyNames::borderColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}},
+        {StylePropertyNames::borderWidth(), StylePropertyNames::borderWidth(), {}, false, false, {}, {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}}
+    };
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardSwitchBindings() {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::accentColor(), {}, true, false, StateSet(StyleState::Checked), {}},
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), {}, true, false, {}, StateSet(StyleState::Checked)},
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}}
+    };
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardScrollBarBindings() {
+    return {
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::accentColor(), {}, true, false, StateSet(StyleState::Pressed), {}},
+        {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), {}, true, false, {}, StateSet(StyleState::Pressed)},
+        {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false, false, {}, {}},
+        {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false, false, {}, {}}
+    };
+}
+
+QVector<SemanticPropertyBinding> StyleResolverV2::standardLabelBindings() {
+    return {
+        {StylePropertyNames::textColor(), StylePropertyNames::textColor(), {}, false, false, {}, {}}
     };
 }
 

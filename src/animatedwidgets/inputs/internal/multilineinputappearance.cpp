@@ -577,7 +577,7 @@ void MultilineInputAppearance::updateScrollBarStyles() {
         if (!scrollBar && bar->orientation() == Qt::Vertical)
             scrollBar = horizontal;
 
-        const ScrollBarStyle& style = scrollBar ? scrollBar->scrollBarStyle() : m_scrollBarStyle;
+        const ScrollBarAppearance& style = scrollBar ? scrollBar->scrollBarStyle() : m_scrollBarStyle;
         const Qt::Orientation orientation = bar->orientation();
         const QSize oldSizeHint = bar->sizeHint();
         ScrollBar::applyStyleSheet(*bar, fitScrollBarStyle(style, orientation));
@@ -629,7 +629,7 @@ void MultilineInputAppearance::scheduleHiddenScrollBarThemeSync() {
     });
 }
 
-ScrollBarStyle MultilineInputAppearance::fitScrollBarStyle(const ScrollBarStyle& style, Qt::Orientation orientation) const {
+ScrollBarAppearance MultilineInputAppearance::fitScrollBarStyle(const ScrollBarAppearance& style, Qt::Orientation orientation) const {
     const QSize size = m_owner->size();
     if (size.isEmpty())
         return style;
@@ -641,7 +641,7 @@ ScrollBarStyle MultilineInputAppearance::fitScrollBarStyle(const ScrollBarStyle&
     const int border = m_borderVisible ? qMin(availableBorder, borderInt) : 0;
     const int minimumSideInset = qMin(availableBorder, border + (m_cornerRadius > 0 ? 1 : 0));
 
-    ScrollBarStyle effectiveStyle = style;
+    ScrollBarAppearance effectiveStyle = style;
     effectiveStyle.extent = qMax(extent, thickness + 2 * minimumSideInset);
     effectiveStyle.handleThickness = thickness;
     const int sideInset = (effectiveStyle.extent - thickness) / 2;
@@ -1348,11 +1348,11 @@ void MultilineInputAppearance::setEasingCurve(QEasingCurve::Type curve) {
     recomputeLocalResolvedStyle(false);
 }
 
-const ScrollBarStyle& MultilineInputAppearance::scrollBarStyle() const {
+const ScrollBarAppearance& MultilineInputAppearance::scrollBarStyle() const {
     return m_scrollBarStyle;
 }
 
-void MultilineInputAppearance::setScrollBarStyle(const ScrollBarStyle& style) {
+void MultilineInputAppearance::setScrollBarStyle(const ScrollBarAppearance& style) {
     m_scrollBarStyle = style;
     QPointer<QAbstractScrollArea> ownerGuard(m_owner);
     for (auto* bar : {m_owner->verticalScrollBar(), m_owner->horizontalScrollBar()}) {

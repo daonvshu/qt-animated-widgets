@@ -13,7 +13,7 @@
 #include "animatedwidgets/style/buttonstyles.h"
 #include "animatedwidgets/style/theme.h"
 #include "testlegacythemehelper.h"
-#include "animatedwidgets/theme/effectbuilders.h"
+#include "animatedwidgets/style/sheenstyle.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
 #include "animatedwidgets/theme/themecontext.h"
@@ -870,7 +870,7 @@ void TstButtonTheme::outerSyncDestructionGuardsSizeHintEffectAndGlass() {
     LegacyThemeDraft builder = LegacyThemeDraft::light().setId(QStringLiteral("lr03-theme"));
     builder.rule(QStringLiteral("button:filled"), [](StyleRulePatch& r) {
         r.setRenderer(RendererSpec::registered(QStringLiteral("lr03.guard")));
-        r.addEffect(SheenSpecBuilder().color(QColor(Qt::white)).build());
+        r.addEffect(LegacyThemeDraft::effect(SheenStyle().setColor(QColor(Qt::white)).styleData()));
         r.glass().enabled = true;
         r.glass().blurRadius = 10.0;
     });
@@ -949,7 +949,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     builder.rule(QStringLiteral("button:filled.roleB"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(redBg);
         r.surface().cornerRadius = 12;
-        r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
+        r.addEffect(LegacyThemeDraft::effect(SheenStyle().setColor(QColor(Qt::yellow)).styleData()));
     });
     builder.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(blueBg);
@@ -1030,7 +1030,7 @@ void TstButtonTheme::reentrantRoleRevertDuringApplyTriggersFullSync() {
     builderFailC.rule(QStringLiteral("button:filled.roleB"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(redBg);
         r.surface().cornerRadius = 12;
-        r.addEffect(SheenSpecBuilder().color(QColor(Qt::yellow)).build());
+        r.addEffect(LegacyThemeDraft::effect(SheenStyle().setColor(QColor(Qt::yellow)).styleData()));
     });
     builderFailC.rule(QStringLiteral("button:filled.roleC"), [&](StyleRulePatch& r) {
         r.surface().background.normal = SurfaceFill::solid(blueBg);

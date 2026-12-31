@@ -125,14 +125,14 @@ void CompositePlainTextEdit::setContentPadding(int padding) {
     updateGeometry();
 }
 
-const ScrollBarStyle& CompositePlainTextEdit::scrollBarStyle() const {
+const ScrollBarAppearance& CompositePlainTextEdit::scrollBarStyle() const {
     if (d->m_editor)
         return d->m_editor->scrollBarStyle();
-    static const ScrollBarStyle kDefaultScrollBarStyle;
+    static const ScrollBarAppearance kDefaultScrollBarStyle;
     return kDefaultScrollBarStyle;
 }
 
-void CompositePlainTextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
+void CompositePlainTextEdit::setScrollBarStyle(const ScrollBarAppearance& style) {
     if (d->m_editor)
         d->m_editor->setScrollBarStyle(style);
 }

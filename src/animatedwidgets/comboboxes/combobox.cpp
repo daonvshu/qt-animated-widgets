@@ -512,7 +512,7 @@ struct ComboBox::Private : public IThemeStyleAdapter {
     QSize m_arrowIconSize = QSize(14, 14);
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
     std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
-    std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    std::optional<ScrollBarAppearance> m_popupScrollBarStyle;
     QString m_popupScrollBarStyleSheet;
     int m_borderWidth = 1;
     int m_activeBorderWidth = 1;
@@ -1417,11 +1417,11 @@ void ComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
     }
 }
 
-ScrollBarStyle ComboBox::popupScrollBarStyle() const {
-    return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+ScrollBarAppearance ComboBox::popupScrollBarStyle() const {
+    return d->m_popupScrollBarStyle.value_or(ScrollBarAppearance{});
 }
 
-void ComboBox::setPopupScrollBarStyle(const ScrollBarStyle& style) {
+void ComboBox::setPopupScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_popupScrollBarStyle = style;
     if (d->m_popup)
         d->m_popup->setScrollBarStyle(style);

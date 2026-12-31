@@ -845,7 +845,7 @@ void SurfaceFillTest::controlsSurfaceFillIntegration() {
     ScrollBar scrollBar(Qt::Horizontal);
     QVERIFY(scrollBar.handleHoverFill().isEmpty());
     QVERIFY(scrollBar.handlePressedFill().isEmpty());
-    ScrollBarStyle sbStyle = scrollBar.scrollBarStyle();
+    ScrollBarAppearance sbStyle = scrollBar.scrollBarStyle();
     sbStyle.animationDuration = 0;
     sbStyle.autoHideEnabled = false;
     sbStyle.extent = 16;
@@ -1660,7 +1660,7 @@ void SurfaceFillTest::surfacePipelineSafetyAndIntegration() {
         verifyWidgetPipeline(rangeSlider, 1, true);
 
         ScrollBar scrollBar(Qt::Horizontal);
-        ScrollBarStyle sbStyle = scrollBar.scrollBarStyle();
+        ScrollBarAppearance sbStyle = scrollBar.scrollBarStyle();
         sbStyle.animationDuration = 0;
         sbStyle.autoHideEnabled = false;
         sbStyle.extent = 16;

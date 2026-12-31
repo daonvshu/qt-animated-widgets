@@ -48,7 +48,7 @@ public:
 };
 
 template <typename Derived>
-class ShadowWidgetStyleBase : public WidgetStyleTag {
+class SurfaceWidgetStyleBase : public WidgetStyleTag {
 public:
     StyleTargetKey target() const {
         return m_data.target();
@@ -212,7 +212,7 @@ public:
     }
 
 protected:
-    ShadowWidgetStyleBase(const QString& widgetType, const QString& role = {})
+    SurfaceWidgetStyleBase(const QString& widgetType, const QString& role = {})
         : m_data(StyleTargetKey::make(widgetType, role))
     {
     }
@@ -233,13 +233,13 @@ private:
     WidgetStyleData m_data;
 };
 
-class ShadowWidgetStyle : public ShadowWidgetStyleBase<ShadowWidgetStyle> {
+class ShadowWidgetStyle : public SurfaceWidgetStyleBase<ShadowWidgetStyle> {
 public:
     explicit ShadowWidgetStyle(const QString& role = {});
     static QString staticWidgetType();
 };
 
-class CardBoxStyle : public ShadowWidgetStyleBase<CardBoxStyle> {
+class CardBoxStyle : public SurfaceWidgetStyleBase<CardBoxStyle> {
 public:
     explicit CardBoxStyle(const QString& role = {});
     static QString staticWidgetType();

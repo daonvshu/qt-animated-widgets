@@ -86,6 +86,7 @@ public:
     QSize sizeHint() const override;
 
 protected:
+    void onLabelStyleChanged() override;
     virtual ButtonState contentState() const;
     void refreshContentColor(bool immediate = false);
     QColor animatedContentColor() const;

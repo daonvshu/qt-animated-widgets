@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/sliders/sliderappearance.h"
 
 #include <QPoint>
 #include <QSizeF>

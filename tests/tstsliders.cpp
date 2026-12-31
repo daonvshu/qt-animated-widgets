@@ -589,7 +589,7 @@ void SlidersTest::sliderAndRangeSliderStyleSheetProperties() {
     slider->ensurePolished();
     range->ensurePolished();
 
-    const SliderStyle& sliderStyle = slider->sliderStyle();
+    const SliderAppearance& sliderStyle = slider->sliderStyle();
     QCOMPARE(sliderStyle.stateAnimationDuration, 180);
     QCOMPARE(sliderStyle.rail.normal, QColor(QStringLiteral("#202636")));
     QCOMPARE(sliderStyle.rail.thickness, 6);
@@ -608,7 +608,7 @@ void SlidersTest::sliderAndRangeSliderStyleSheetProperties() {
     QCOMPARE(sliderStyle.tick.height, 7);
     QCOMPARE(sliderStyle.tick.spacing, 3);
 
-    const SliderStyle& rangeStyle = range->sliderStyle();
+    const SliderAppearance& rangeStyle = range->sliderStyle();
     QCOMPARE(rangeStyle.stateAnimationDuration, 180);
     QCOMPARE(rangeStyle.rail.normal, QColor(QStringLiteral("#202636")));
     QCOMPARE(rangeStyle.track.normal, QColor(QStringLiteral("#5b67f1")));

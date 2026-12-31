@@ -1,6 +1,6 @@
 #pragma once
 
-#include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/sliders/sliderappearance.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
 
 namespace animatedwidgets {
@@ -23,6 +23,14 @@ struct SliderStyleFieldTracker {
     LayeredOverrideSlot<QColor> handleBorderPressed;
     LayeredOverrideSlot<QColor> handleBorderDisabled;
     LayeredOverrideSlot<QColor> handleFocusRing;
+    LayeredOverrideSlot<QColor> markDotNormal;
+    LayeredOverrideSlot<QColor> markDotActive;
+    LayeredOverrideSlot<QColor> markDotDisabled;
+    LayeredOverrideSlot<QColor> markDotBorderNormal;
+    LayeredOverrideSlot<QColor> markDotBorderActive;
+    LayeredOverrideSlot<QColor> markDotBorderDisabled;
+    LayeredOverrideSlot<QColor> tickNormal;
+    LayeredOverrideSlot<QColor> tickDisabled;
     LayeredOverrideSlot<QColor> markLabelColor;
     LayeredOverrideSlot<QColor> markActiveLabelColor;
     LayeredOverrideSlot<QColor> markDisabledLabelColor;
@@ -38,16 +46,18 @@ struct SliderStyleFieldTracker {
 // Shared theme default capture, override recording, and diff application for Slider2 and RangeSlider.
 class SliderThemeSync final {
 public:
+    static StateSet interactionStates(const QWidget& widget, StateSet states);
+    static void applyMarkStates(const ResolvedStyleV2& target, StateSet states, SliderAppearance& style);
     static WidgetThemeSpec buildWidgetSpec(const QStringList& typeChain);
 
-    static ThemeWidgetDefaults captureDefaults(const SliderStyle& style, const SurfacePipeline* pipeline);
+    static ThemeWidgetDefaults captureDefaults(const SliderAppearance& style, const SurfacePipeline* pipeline);
 
     static void applyStyleFields(const ThemeApplyContext& context,
-                                 SliderStyle& style,
+                                 SliderAppearance& style,
                                  ThemeApplyChanges& changes);
 
     // Reconciles layered direct vs style-object overrides and immediately merges active theme values.
-    static ThemeBinding::SyncOutcome syncStyleObjectOverrides(SliderStyle& style,
+    static ThemeBinding::SyncOutcome syncStyleObjectOverrides(SliderAppearance& style,
                                                               SliderStyleFieldTracker& tracker,
                                                               ThemeBinding* binding);
 };

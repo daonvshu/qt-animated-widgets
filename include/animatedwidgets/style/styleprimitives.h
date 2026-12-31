@@ -251,6 +251,23 @@ public:
     static QString navigationHoverColor();
     static QString actionBackgroundColor();
     static QString actionTextColor();
+
+    // Slider, progress and switch surfaces
+    static QString trackColor();
+    static QString handleColor();
+    static QString tooltipBackgroundColor();
+    static QString progressColor();
+    static QString successProgressColor();
+    static QString warningProgressColor();
+    static QString errorProgressColor();
+    static QString bufferColor();
+    static QString thumbColor();
+    static QString focusRingColor();
+    static QString markDotColor();
+    static QString markDotBorderColor();
+    static QString tickColor();
+    static QString tooltipTextColor();
+    static QString insideTextColor();
 };
 
 // Tag bases used to disambiguate widget styles from effect styles in container APIs.

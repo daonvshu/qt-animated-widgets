@@ -115,6 +115,7 @@ struct ResolvedStyleV2 {
     // Returns the state selector that matched the winning rule for `(name, stateSet)` in on-demand plans.
     StateSet matchedStatesForProperty(const QString& name, StateSet stateSet = {}) const;
 
+    SurfaceFill fill(const QString& name, StateSet stateSet = {}) const;
     SurfaceFill backgroundFill(StateSet stateSet = {}) const;
     QColor borderColor(StateSet stateSet = {}) const;
     QColor dividerColor(StateSet stateSet = {}) const;

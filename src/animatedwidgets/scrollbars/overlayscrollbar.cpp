@@ -56,7 +56,7 @@ struct OverlayScrollBar::Private {
     QPointer<QWidget> m_host;
     BoundsProvider m_boundsProvider;
 
-    std::optional<ScrollBarStyle> m_style;
+    std::optional<ScrollBarAppearance> m_style;
     RendererPtr m_renderer;
     QString m_customStyleSheet;
     QString m_styleRole;
@@ -97,7 +97,7 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
         return;
 
     if (m_style) {
-        axis.overlayBar->setScrollBarStyle(*m_style);
+        axis.overlayBar->applyHostAppearance(*m_style);
         if (!ownerGuard || !axis.overlayBar)
             return;
     } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
@@ -106,7 +106,7 @@ void OverlayScrollBar::Private::attachAxis(OverlayScrollBar* owner, Axis& axis) 
             return;
     }
     if (m_renderer) {
-        axis.overlayBar->setScrollBarRenderer(m_renderer);
+        axis.overlayBar->setInheritedBaseRenderer(m_renderer);
     } else if (auto* styledSource = qobject_cast<ScrollBar*>(source)) {
         axis.overlayBar->setInheritedBaseRenderer(styledSource->explicitScrollBarRenderer());
     }
@@ -335,12 +335,12 @@ ScrollBar* OverlayScrollBar::horizontalScrollBar() const {
     return d->m_horizontal.overlayBar;
 }
 
-void OverlayScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
+void OverlayScrollBar::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_style = style;
     const QPointer<OverlayScrollBar> selfGuard(this);
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (axis->overlayBar)
-            axis->overlayBar->setScrollBarStyle(style);
+            axis->overlayBar->applyHostAppearance(style);
         if (!selfGuard)
             return;
     }
@@ -351,7 +351,7 @@ void OverlayScrollBar::setScrollBarRenderer(const RendererPtr& renderer) {
     d->m_renderer = renderer;
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (axis->overlayBar)
-            axis->overlayBar->setScrollBarRenderer(renderer);
+            axis->overlayBar->setInheritedBaseRenderer(renderer);
     }
 }
 
@@ -363,7 +363,7 @@ void OverlayScrollBar::resetScrollBarRenderer() {
     d->m_renderer.clear();
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (axis->overlayBar)
-            axis->overlayBar->resetScrollBarRenderer();
+            axis->overlayBar->setInheritedBaseRenderer({});
     }
 }
 
@@ -417,7 +417,7 @@ void OverlayScrollBar::resetThemeOverrides() {
     for (auto* axis : {&d->m_vertical, &d->m_horizontal}) {
         if (!axis->overlayBar)
             continue;
-        axis->overlayBar->resetThemeOverrides();
+        axis->overlayBar->applyHostAppearance(ScrollBarAppearance{});
         if (!selfGuard)
             return;
         if (!axis->overlayBar)
@@ -429,6 +429,8 @@ void OverlayScrollBar::resetThemeOverrides() {
             if (!axis->overlayBar)
                 continue;
             axis->overlayBar->setInheritedBaseRenderer(styledSource->explicitScrollBarRenderer());
+        } else {
+            axis->overlayBar->setInheritedBaseRenderer({});
         }
     }
     if (selfGuard)

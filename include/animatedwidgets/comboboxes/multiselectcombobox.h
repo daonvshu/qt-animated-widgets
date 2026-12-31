@@ -7,7 +7,7 @@
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
 #include "animatedwidgets/popups/popupmenuitem.h"
-#include "animatedwidgets/labels/tagstyle.h"
+#include "animatedwidgets/labels/tagappearance.h"
 
 #include <QScopedPointer>
 #include <QModelIndex>
@@ -66,7 +66,7 @@ class MultiSelectComboBox : public CompositeInputBase {
     Q_PROPERTY(QString popupScrollBarStyleSheet READ popupScrollBarStyleSheet WRITE setPopupScrollBarStyleSheet)
 
 public:
-    using TagStyleFactory = std::function<TagStyle(const QModelIndex&)>;
+    using TagStyleFactory = std::function<TagAppearance(const QModelIndex&)>;
 
     explicit MultiSelectComboBox(QWidget* parent = nullptr);
     ~MultiSelectComboBox() override;
@@ -94,8 +94,8 @@ public:
     void setContentPadding(int padding);
     int tagSpacing() const;
     void setTagSpacing(int spacing);
-    TagStyle tagStyle() const;
-    void setTagStyle(const TagStyle& style);
+    TagAppearance tagStyle() const;
+    void setTagStyle(const TagAppearance& style);
     // Receives a source-model index; an empty factory restores the shared tag style.
     void setTagStyleFactory(TagStyleFactory factory);
     void refreshTags();
@@ -175,8 +175,8 @@ public:
     void setPopupStyle(const DefaultPopupMenuStyle& style);
     DefaultPopupMenuListStyle popupListStyle() const;
     void setPopupListStyle(const DefaultPopupMenuListStyle& style);
-    ScrollBarStyle popupScrollBarStyle() const;
-    void setPopupScrollBarStyle(const ScrollBarStyle& style);
+    ScrollBarAppearance popupScrollBarStyle() const;
+    void setPopupScrollBarStyle(const ScrollBarAppearance& style);
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 

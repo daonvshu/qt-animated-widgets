@@ -16,7 +16,9 @@
 #include "animatedwidgets/shadow/shadowwidget.h"
 #include "animatedwidgets/style/theme.h"
 #include "testlegacythemehelper.h"
-#include "animatedwidgets/theme/effectbuilders.h"
+#include "animatedwidgets/style/shadowstyle.h"
+#include "animatedwidgets/style/sheenstyle.h"
+#include "animatedwidgets/style/spotlightstyle.h"
 #include "animatedwidgets/theme/nativestylesheetpolicy.h"
 #include "animatedwidgets/theme/rendererregistry.h"
 #include "animatedwidgets/theme/themebinding.h"
@@ -371,15 +373,11 @@ void TstStage4Theme::shadowWidgetAndCardBoxThemeAndSameValueLocking() {
         cardRule.surface().cornerRadius = 16;
         cardRule.shadow().radius = 22;
         cardRule.shadow().color = QColor(0, 0, 0, 120);
-        cardRule.addEffect(SheenSpecBuilder()
-                               .enabled(true)
-                               .color(QColor(255, 255, 255, 110))
-                               .duration(750)
-                               .build());
-        cardRule.addEffect(SpotlightSpecBuilder()
-                               .enabled(true)
-                               .color(QColor(90, 150, 255, 70))
-                               .build());
+        cardRule.addEffect(LegacyThemeDraft::effect(SheenStyle()
+                               .setColor(QColor(255, 255, 255, 110))
+                               .setDuration(750).styleData()).setEnabled(true));
+        cardRule.addEffect(LegacyThemeDraft::effect(SpotlightStyle()
+                               .setColor(QColor(90, 150, 255, 70)).styleData()).setEnabled(true));
     }
     Theme themeA = builderA.build(&ctx.effectSchemas());
     QVERIFY(themeA.isValid());
@@ -413,7 +411,7 @@ void TstStage4Theme::shadowWidgetAndCardBoxThemeAndSameValueLocking() {
     // Duplicate DropShadowEffect in effects is rejected on ShadowWidget (supportsShadowPatch() == true).
     auto badBuilder = LegacyThemeDraft::light().setId(QStringLiteral("shadow-dup"));
     badBuilder.rule(QStringLiteral("shadow")).addEffect(
-        DropShadowSpecBuilder().enabled(true).blurRadius(10).build());
+        LegacyThemeDraft::effect(ShadowStyle().setBlurRadius(10).styleData()).setEnabled(true));
     Theme badTheme = badBuilder.build(&ctx.effectSchemas());
     QVERIFY(badTheme.isValid());
     const ThemeCommitReport badReport = ctx.themeManager().setTheme(badTheme);

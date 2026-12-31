@@ -83,7 +83,7 @@ CardBoxStateProxy CardBoxStateProxy::setBorderWidth(InheritTag) && {
 }
 
 ShadowWidgetStyle::ShadowWidgetStyle(const QString& role)
-    : ShadowWidgetStyleBase<ShadowWidgetStyle>(staticWidgetType(), role)
+    : SurfaceWidgetStyleBase<ShadowWidgetStyle>(staticWidgetType(), role)
 {
 }
 
@@ -92,7 +92,7 @@ QString ShadowWidgetStyle::staticWidgetType() {
 }
 
 CardBoxStyle::CardBoxStyle(const QString& role)
-    : ShadowWidgetStyleBase<CardBoxStyle>(staticWidgetType(), role)
+    : SurfaceWidgetStyleBase<CardBoxStyle>(staticWidgetType(), role)
 {
 }
 

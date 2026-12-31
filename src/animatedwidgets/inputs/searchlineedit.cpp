@@ -80,7 +80,7 @@ struct SearchLineEdit::Private {
     QPointer<PopupMenu> popup;
     std::optional<DefaultPopupMenuStyle> m_popupStyle;
     std::optional<DefaultPopupMenuListStyle> m_popupListStyle;
-    std::optional<ScrollBarStyle> m_popupScrollBarStyle;
+    std::optional<ScrollBarAppearance> m_popupScrollBarStyle;
     QString m_popupScrollBarStyleSheet;
     QPointer<QStandardItemModel> suggestionModel;
     int maximumVisibleItemsValue = 8;
@@ -412,11 +412,11 @@ void SearchLineEdit::setPopupListStyle(const DefaultPopupMenuListStyle& style) {
     }
 }
 
-ScrollBarStyle SearchLineEdit::popupScrollBarStyle() const {
-    return d->m_popupScrollBarStyle.value_or(ScrollBarStyle{});
+ScrollBarAppearance SearchLineEdit::popupScrollBarStyle() const {
+    return d->m_popupScrollBarStyle.value_or(ScrollBarAppearance{});
 }
 
-void SearchLineEdit::setPopupScrollBarStyle(const ScrollBarStyle& style) {
+void SearchLineEdit::setPopupScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_popupScrollBarStyle = style;
     if (d->popup)
         d->popup->setScrollBarStyle(style);

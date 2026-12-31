@@ -43,7 +43,7 @@ public:
 };
 
 template <typename Derived>
-class PopupStyleBase : public ShadowWidgetStyleBase<Derived> {
+class PopupStyleBase : public SurfaceWidgetStyleBase<Derived> {
 public:
     PopupStateProxy hover() & {
         return PopupStateProxy(this->storage(), StateSet(StyleState::Hover));
@@ -155,7 +155,7 @@ public:
 
 protected:
     PopupStyleBase(const QString& widgetType, const QString& role = {})
-        : ShadowWidgetStyleBase<Derived>(widgetType, role)
+        : SurfaceWidgetStyleBase<Derived>(widgetType, role)
     {
     }
 };

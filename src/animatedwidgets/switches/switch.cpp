@@ -23,23 +23,6 @@
 
 namespace animatedwidgets {
 
-namespace {
-
-bool extractFillFromExtra(const QVariant& value, SurfaceFill* out) {
-    if (value.userType() == qMetaTypeId<SurfaceFill>()) {
-        *out = value.value<SurfaceFill>();
-        return true;
-    }
-    if (value.userType() == QMetaType::QColor) {
-        const QColor c = value.value<QColor>();
-        *out = c.isValid() ? SurfaceFill::solid(c) : SurfaceFill::none();
-        return true;
-    }
-    return false;
-}
-
-} // namespace
-
 struct Switch::Private : public IThemeStyleAdapter {
     IconSpin m_iconSpin;
 
@@ -79,10 +62,8 @@ struct Switch::Private : public IThemeStyleAdapter {
         spec.typeChain = QStringList{QStringLiteral("Switch")};
         spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed
             | StyleState::Checked | StyleState::Focus | StyleState::Disabled;
-        spec.semanticBindings = {
-            {StylePropertyNames::backgroundColor(), StylePropertyNames::borderColor(), {}, true},
-            {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false},
-        };
+        spec.semanticBindings = StyleResolverV2::standardSwitchBindings();
+        spec.stateProperties << StylePropertyNames::thumbColor();
         return spec;
     }
 
@@ -94,9 +75,9 @@ struct Switch::Private : public IThemeStyleAdapter {
         defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
                                         QVariant::fromValue(m_disabledTrackFill));
         defaults.style.setProperty(StylePropertyNames::animationDuration(), m_position.duration());
-        defaults.style.setProperty(QStringLiteral("thumbNormal"), QVariant::fromValue(m_uncheckedThumbFill));
-        defaults.style.setProperty(QStringLiteral("thumbChecked"), QVariant::fromValue(m_checkedThumbFill));
-        defaults.style.setProperty(QStringLiteral("thumbDisabled"), QVariant::fromValue(m_disabledThumbFill));
+        defaults.style.setProperty(StylePropertyNames::thumbColor(), QVariant::fromValue(m_uncheckedThumbFill));
+        defaults.style.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::thumbColor(), QVariant::fromValue(m_checkedThumbFill));
+        defaults.style.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::thumbColor(), QVariant::fromValue(m_disabledThumbFill));
         defaults.glass = PipelineEffectSync::captureGlassDefaults(m_pipeline.get());
         return defaults;
     }
@@ -188,25 +169,12 @@ struct Switch::Private : public IThemeStyleAdapter {
                 }
             }
 
-            const auto applyExtraFill = [&](const QString& key, SurfaceFill& dest) {
-                if (!applyCtx.forceFullSync()
-                    && !applyCtx.diff.updatedBaseProperties.contains(key)
-                    && !applyCtx.diff.removedBaseProperties.contains(key)) {
-                    return;
-                }
-                const QVariant val = applyCtx.target.property(key);
-                if (val.isValid()) {
-                    SurfaceFill parsed;
-                    if (extractFillFromExtra(val, &parsed) && !ResolvedSurface::fillsEqual(dest, parsed)) {
-                        dest = parsed;
-                        changes.stateRefreshNeeded = true;
-                        changes.visualChanged = true;
-                    }
-                }
-            };
-            applyExtraFill(QStringLiteral("thumbNormal"), m_uncheckedThumbFill);
-            applyExtraFill(QStringLiteral("thumbChecked"), m_checkedThumbFill);
-            applyExtraFill(QStringLiteral("thumbDisabled"), m_disabledThumbFill);
+            m_style = target;
+            m_uncheckedThumbFill = target.fill(StylePropertyNames::thumbColor());
+            m_checkedThumbFill = target.fill(StylePropertyNames::thumbColor(), StateSet(StyleState::Checked));
+            m_disabledThumbFill = target.fill(StylePropertyNames::thumbColor(), StateSet(StyleState::Disabled));
+            changes.stateRefreshNeeded = true;
+            changes.visualChanged = true;
 
             if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Animation)) {
                 const int bounded = qMax(0, applyCtx.target.animationDuration(m_position.duration()));
@@ -277,29 +245,22 @@ struct Switch::Private : public IThemeStyleAdapter {
     RendererPtr m_explicitRenderer;
     ThemeBinding* m_themeBinding = nullptr;
 
-    SurfaceFill resolveTrackFill(bool enabled, bool checked) const {
-        const SurfaceFill base = checked
-            ? (!m_checkedTrackFill.isEmpty() ? m_checkedTrackFill
-                                             : (!m_uncheckedTrackFill.isEmpty() ? m_uncheckedTrackFill.adjusted(115) : SurfaceFill::none()))
-            : m_uncheckedTrackFill;
-        if (!enabled) {
-            if (!m_disabledTrackFill.isEmpty())
-                return m_disabledTrackFill;
-            return !base.isEmpty() ? base.adjusted(100, 0.45) : SurfaceFill::none();
-        }
-        return base;
-    }
+    ResolvedStyleV2 m_style;
+    StateSet m_lastStates;
 
-    SurfaceFill resolveThumbFill(bool enabled, bool checked) const {
-        const SurfaceFill& base = checked
-            ? (!m_checkedThumbFill.isEmpty() ? m_checkedThumbFill : m_uncheckedThumbFill)
-            : m_uncheckedThumbFill;
-        if (!enabled) {
-            if (!m_disabledThumbFill.isEmpty())
-                return m_disabledThumbFill;
-            return !base.isEmpty() ? base.adjusted(100, 0.45) : SurfaceFill::none();
-        }
-        return base;
+    StateSet states() const {
+        StateSet current;
+        if (m_owner->isChecked())
+            current |= StyleState::Checked;
+        if (!m_owner->isEnabled())
+            return current | StyleState::Disabled;
+        if (m_owner->isDown())
+            current |= StyleState::Pressed;
+        if (m_owner->underMouse())
+            current |= StyleState::Hover;
+        if (m_owner->hasFocus())
+            current |= StyleState::Focus;
+        return current;
     }
 
     static QColor solidFromFill(const SurfaceFill& fill) {
@@ -317,6 +278,7 @@ Switch::Switch(QWidget* parent)
     , d(new Private(this))
 {
     setTristate(false);
+    setAttribute(Qt::WA_Hover);
     d->m_position.setDuration(300);
     d->m_trackFill.setDuration(300);
     d->m_thumbFill.setDuration(300);
@@ -324,8 +286,9 @@ Switch::Switch(QWidget* parent)
     connect(&d->m_trackFill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(&d->m_thumbFill, &SurfaceFillTransition::updated, this, [this] { update(); });
     connect(this, &QCheckBox::toggled, this, [this] { updateTargets(); });
-    updateTargets(true);
     d->m_themeBinding = new ThemeBinding(this, Private::buildWidgetSpec(), d.get());
+    d->m_style = d->m_themeBinding->resolveStyleForCurrentOverrides();
+    updateTargets(true);
     SurfaceEffectsBridge::setThemeBinding(d->m_effects.get(), d->m_themeBinding);
 }
 
@@ -408,6 +371,24 @@ void Switch::resetThemeOverrides() {
         d->m_pipeline->clearThemeManagedEffects();
 }
 
+void Switch::clearTrackColorOverride(StateSet states) {
+    d->m_themeBinding->editExplicitOverrides([states](WidgetStyleData& overrides) {
+        if (states.isEmpty())
+            overrides.clearProperty(StylePropertyNames::backgroundColor());
+        else
+            overrides.clearStateProperty(states, StylePropertyNames::backgroundColor());
+    }, true);
+}
+
+void Switch::clearThumbColorOverride(StateSet states) {
+    d->m_themeBinding->editExplicitOverrides([states](WidgetStyleData& overrides) {
+        if (states.isEmpty())
+            overrides.clearProperty(StylePropertyNames::thumbColor());
+        else
+            overrides.clearStateProperty(states, StylePropertyNames::thumbColor());
+    }, true);
+}
+
 void Switch::clearAnimationDurationOverride() {
     if (d->m_themeBinding) {
         d->m_themeBinding->editExplicitOverrides(
@@ -478,12 +459,8 @@ void Switch::setUncheckedTrackFill(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             overrides.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-        });
+        }, true);
     }
-    if (d->m_uncheckedTrackFill == fill)
-        return;
-    d->m_uncheckedTrackFill = fill;
-    updateTargets(true);
 }
 
 QString Switch::checkedTrackColor() const {
@@ -510,12 +487,8 @@ void Switch::setCheckedTrackFill(const SurfaceFill& fill) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::backgroundColor(),
                                        QVariant::fromValue(fill));
-        });
+        }, true);
     }
-    if (d->m_checkedTrackFill == fill)
-        return;
-    d->m_checkedTrackFill = fill;
-    updateTargets(true);
 }
 
 QString Switch::disabledTrackColor() const {
@@ -542,12 +515,8 @@ void Switch::setDisabledTrackFill(const SurfaceFill& fill) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
             overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::backgroundColor(),
                                        QVariant::fromValue(fill));
-        });
+        }, true);
     }
-    if (d->m_disabledTrackFill == fill)
-        return;
-    d->m_disabledTrackFill = fill;
-    updateTargets(true);
 }
 
 QString Switch::uncheckedThumbColor() const {
@@ -572,13 +541,9 @@ SurfaceFill Switch::uncheckedThumbFill() const {
 void Switch::setUncheckedThumbFill(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
-            overrides.setProperty(QStringLiteral("thumbNormal"), QVariant::fromValue(fill));
-        });
+            overrides.setProperty(StylePropertyNames::thumbColor(), QVariant::fromValue(fill));
+        }, true);
     }
-    if (d->m_uncheckedThumbFill == fill)
-        return;
-    d->m_uncheckedThumbFill = fill;
-    updateTargets(true);
 }
 
 QString Switch::checkedThumbColor() const {
@@ -603,13 +568,9 @@ SurfaceFill Switch::checkedThumbFill() const {
 void Switch::setCheckedThumbFill(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
-            overrides.setProperty(QStringLiteral("thumbChecked"), QVariant::fromValue(fill));
-        });
+            overrides.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::thumbColor(), QVariant::fromValue(fill));
+        }, true);
     }
-    if (d->m_checkedThumbFill == fill)
-        return;
-    d->m_checkedThumbFill = fill;
-    updateTargets(true);
 }
 
 QString Switch::disabledThumbColor() const {
@@ -634,13 +595,9 @@ SurfaceFill Switch::disabledThumbFill() const {
 void Switch::setDisabledThumbFill(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& overrides) {
-            overrides.setProperty(QStringLiteral("thumbDisabled"), QVariant::fromValue(fill));
-        });
+            overrides.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::thumbColor(), QVariant::fromValue(fill));
+        }, true);
     }
-    if (d->m_disabledThumbFill == fill)
-        return;
-    d->m_disabledThumbFill = fill;
-    updateTargets(true);
 }
 
 QSize Switch::trackSize() const {
@@ -772,10 +729,11 @@ void Switch::updateTargets(bool immediate) {
     const bool instant = immediate || !isVisible();
     const qreal dpr = devicePixelRatioF();
     d->m_position.setTarget(isChecked() ? 1.0 : 0.0, instant);
-    d->m_trackFill.setTarget(d->resolveTrackFill(isEnabled(), isChecked()),
+    d->m_lastStates = d->states();
+    d->m_trackFill.setTarget(d->m_style.backgroundFill(d->m_lastStates),
                              instant, QSizeF(d->m_trackSize), dpr);
     const int thumbDiam = qMax(2, 2 * handleRadius());
-    d->m_thumbFill.setTarget(d->resolveThumbFill(isEnabled(), isChecked()),
+    d->m_thumbFill.setTarget(d->m_style.fill(StylePropertyNames::thumbColor(), d->m_lastStates),
                              instant, QSizeF(thumbDiam, thumbDiam), dpr);
 }
 
@@ -812,6 +770,7 @@ void Switch::initPaintOption(SwitchPaintOption& option) const {
     option.enabled = isEnabled();
     option.checked = isChecked();
     option.focused = hasFocus();
+    option.textColor = d->m_style.textColor(d->m_lastStates);
     option.position = animatedPosition();
     option.handle.icon = d->m_handleIcon;
     option.handle.iconVisible = d->m_handleIconVisible;
@@ -821,6 +780,8 @@ void Switch::initPaintOption(SwitchPaintOption& option) const {
 }
 
 void Switch::paintEvent(QPaintEvent*) {
+    if (d->m_lastStates != d->states())
+        updateTargets();
     d->m_iconSpin.setIconVisible(d->m_handleIconVisible && !d->m_handleIcon.isNull());
     const auto renderer = switchRenderer();
     SwitchPaintOption option;

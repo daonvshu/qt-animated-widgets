@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/namespacealias.h"
+#include "animatedwidgets/style/styleprimitives.h"
 #include "animatedwidgets/style/surfacefill.h"
 #include "animatedwidgets/switches/switchrenderer.h"
 
@@ -57,6 +58,8 @@ public:
     const ThemeBinding* themeBinding() const;
 
     void resetThemeOverrides();
+    void clearTrackColorOverride(StateSet states = {});
+    void clearThumbColorOverride(StateSet states = {});
     void clearAnimationDurationOverride();
     void clearRendererOverride();
 

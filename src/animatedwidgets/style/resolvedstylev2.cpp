@@ -14,6 +14,15 @@ public:
     static StyleChangeCategories categoryForProperty(const QString& name) {
         if (name == StylePropertyNames::backgroundColor()
             || name == StylePropertyNames::surfaceColor()
+            || name == StylePropertyNames::trackColor()
+            || name == StylePropertyNames::handleColor()
+            || name == StylePropertyNames::tooltipBackgroundColor()
+            || name == StylePropertyNames::progressColor()
+            || name == StylePropertyNames::successProgressColor()
+            || name == StylePropertyNames::warningProgressColor()
+            || name == StylePropertyNames::errorProgressColor()
+            || name == StylePropertyNames::bufferColor()
+            || name == StylePropertyNames::thumbColor()
             || name == StylePropertyNames::tagBackgroundColor()
             || name == StylePropertyNames::hoverIntensity()
             || name == StylePropertyNames::pressedIntensity()
@@ -23,6 +32,12 @@ public:
         }
         if (name == StylePropertyNames::borderColor()
             || name == StylePropertyNames::textColor()
+            || name == StylePropertyNames::focusRingColor()
+            || name == StylePropertyNames::markDotColor()
+            || name == StylePropertyNames::markDotBorderColor()
+            || name == StylePropertyNames::tickColor()
+            || name == StylePropertyNames::tooltipTextColor()
+            || name == StylePropertyNames::insideTextColor()
             || name == StylePropertyNames::accentColor()
             || name == StylePropertyNames::successColor()
             || name == StylePropertyNames::warningColor()
@@ -371,8 +386,12 @@ StateSet ResolvedStyleV2::matchedStatesForProperty(const QString& name, StateSet
     return statePlan->resolveState(normalized, statePlan->collectTrace).matchedStates.value(trimmed);
 }
 
+SurfaceFill ResolvedStyleV2::fill(const QString& name, StateSet stateSet) const {
+    return ResolvedStyleV2Helpers::variantToFill(property(name, stateSet));
+}
+
 SurfaceFill ResolvedStyleV2::backgroundFill(StateSet stateSet) const {
-    return ResolvedStyleV2Helpers::variantToFill(property(StylePropertyNames::backgroundColor(), stateSet));
+    return fill(StylePropertyNames::backgroundColor(), stateSet);
 }
 
 QColor ResolvedStyleV2::borderColor(StateSet stateSet) const {

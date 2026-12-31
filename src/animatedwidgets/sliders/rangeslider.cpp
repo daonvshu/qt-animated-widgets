@@ -183,7 +183,12 @@ struct RangeSlider::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
+            m_liveStyle = applyCtx.target;
             SliderThemeSync::applyStyleFields(applyCtx, m_style, changes);
+            if (applyCtx.diff.statePlanChanged || applyCtx.diff.replaceStates) {
+                changes.stateRefreshNeeded = true;
+                changes.visualChanged = true;
+            }
 
             if (applyCtx.options.forceFullSync || applyCtx.diff.categories.testFlag(StyleChangeCategory::Glass)) {
                 if (PipelineEffectSync::applyGlass(m_pipeline.get(), applyCtx.target.glass, applyCtx.options.forceFullSync)) {
@@ -257,7 +262,8 @@ struct RangeSlider::Private : public IThemeStyleAdapter {
     ThemeBinding* m_themeBinding = nullptr;
 
     std::vector<std::unique_ptr<HandleNode>> m_handles;
-    SliderStyle m_style;
+    SliderAppearance m_style;
+    ResolvedStyleV2 m_liveStyle;
     SliderStyleFieldTracker m_fieldTracker;
     QVector<SliderMark> m_rawMarks;
     QVector<SliderMark> m_sortedMarks;
@@ -960,11 +966,11 @@ void RangeSlider::clearMarks() {
     update();
 }
 
-const SliderStyle& RangeSlider::sliderStyle() const {
+const SliderAppearance& RangeSlider::sliderStyle() const {
     return d->m_style;
 }
 
-void RangeSlider::setSliderStyle(const SliderStyle& style) {
+void RangeSlider::setSliderStyle(const SliderAppearance& style) {
     d->m_style = style;
     if (SliderThemeSync::syncStyleObjectOverrides(d->m_style, d->m_fieldTracker, d->m_themeBinding)
         == ThemeBinding::SyncOutcome::Destroyed) {
@@ -1012,7 +1018,8 @@ void RangeSlider::setRailNormalFill(const SurfaceFill& fill) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-        });
+        }, true);
+        return;
     }
     if (d->m_style.rail.resolvedNormalFill() == fill && d->m_style.rail.hasNormalFill)
         return;
@@ -1042,7 +1049,8 @@ void RangeSlider::setRailHoverFill(const SurfaceFill& fill) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Hover),
                                    StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-        });
+        }, true);
+        return;
     }
     if (d->m_style.rail.resolvedHoverFill() == fill && d->m_style.rail.hasHoverFill)
         return;
@@ -1072,7 +1080,8 @@ void RangeSlider::setRailDisabledFill(const SurfaceFill& fill) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Disabled),
                                    StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
-        });
+        }, true);
+        return;
     }
     if (d->m_style.rail.resolvedDisabledFill() == fill && d->m_style.rail.hasDisabledFill)
         return;
@@ -1122,8 +1131,9 @@ void RangeSlider::setTrackNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackNormal.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("trackNormal"), QVariant::fromValue(fill));
-        });
+            patch.setProperty(StylePropertyNames::trackColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.track.resolvedNormalFill() == fill && d->m_style.track.hasNormalFill)
         return;
@@ -1151,8 +1161,9 @@ void RangeSlider::setTrackHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackHover.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("trackHover"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::trackColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.track.resolvedHoverFill() == fill && d->m_style.track.hasHoverFill)
         return;
@@ -1180,8 +1191,9 @@ void RangeSlider::setTrackPressedFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackPressed.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("trackPressed"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::trackColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.track.resolvedPressedFill() == fill && d->m_style.track.hasPressedFill)
         return;
@@ -1209,8 +1221,9 @@ void RangeSlider::setTrackDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.trackDisabled.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("trackDisabled"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::trackColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.track.resolvedDisabledFill() == fill && d->m_style.track.hasDisabledFill)
         return;
@@ -1260,8 +1273,9 @@ void RangeSlider::setHandleNormalFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleNormal.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("handleNormal"), QVariant::fromValue(fill));
-        });
+            patch.setProperty(StylePropertyNames::handleColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.handle.resolvedNormalFill() == fill && d->m_style.handle.hasNormalFill)
         return;
@@ -1289,8 +1303,9 @@ void RangeSlider::setHandleHoverFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleHover.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("handleHover"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::handleColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.handle.resolvedHoverFill() == fill && d->m_style.handle.hasHoverFill)
         return;
@@ -1318,8 +1333,9 @@ void RangeSlider::setHandlePressedFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handlePressed.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("handlePressed"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::handleColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.handle.resolvedPressedFill() == fill && d->m_style.handle.hasPressedFill)
         return;
@@ -1347,8 +1363,9 @@ void RangeSlider::setHandleDisabledFill(const SurfaceFill& fill) {
     d->m_fieldTracker.handleDisabled.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("handleDisabled"), QVariant::fromValue(fill));
-        });
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::handleColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.handle.resolvedDisabledFill() == fill && d->m_style.handle.hasDisabledFill)
         return;
@@ -1365,7 +1382,8 @@ void RangeSlider::setHandleBorderNormal(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setProperty(StylePropertyNames::borderColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.handle.borderNormal == color)
         return;
@@ -1382,7 +1400,8 @@ void RangeSlider::setHandleBorderHover(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Hover), StylePropertyNames::borderColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.handle.borderHover == color)
         return;
@@ -1399,7 +1418,8 @@ void RangeSlider::setHandleBorderPressed(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Pressed), StylePropertyNames::borderColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.handle.borderPressed == color)
         return;
@@ -1416,7 +1436,8 @@ void RangeSlider::setHandleBorderDisabled(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::borderColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.handle.borderDisabled == color)
         return;
@@ -1443,8 +1464,9 @@ void RangeSlider::setHandleFocusRingColor(const QColor& color) {
     d->m_fieldTracker.handleFocusRing.setDirect(color);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("handleFocusRing"), color);
-        });
+            patch.setProperty(StylePropertyNames::focusRingColor(), color);
+        }, true);
+        return;
     }
     if (d->m_style.handle.focusRingColor == color)
         return;
@@ -1611,6 +1633,13 @@ QColor RangeSlider::markDotNormal() const {
 }
 
 void RangeSlider::setMarkDotNormal(const QColor& color) {
+    d->m_fieldTracker.markDotNormal.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::markDotColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotNormal == color)
         return;
     d->m_style.mark.dotNormal = color;
@@ -1622,6 +1651,13 @@ QColor RangeSlider::markDotActive() const {
 }
 
 void RangeSlider::setMarkDotActive(const QColor& color) {
+    d->m_fieldTracker.markDotActive.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::markDotColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotActive == color)
         return;
     d->m_style.mark.dotActive = color;
@@ -1633,6 +1669,13 @@ QColor RangeSlider::markDotDisabled() const {
 }
 
 void RangeSlider::setMarkDotDisabled(const QColor& color) {
+    d->m_fieldTracker.markDotDisabled.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::markDotColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotDisabled == color)
         return;
     d->m_style.mark.dotDisabled = color;
@@ -1644,6 +1687,13 @@ QColor RangeSlider::markDotBorderNormal() const {
 }
 
 void RangeSlider::setMarkDotBorderNormal(const QColor& color) {
+    d->m_fieldTracker.markDotBorderNormal.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::markDotBorderColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotBorderNormal == color)
         return;
     d->m_style.mark.dotBorderNormal = color;
@@ -1655,6 +1705,13 @@ QColor RangeSlider::markDotBorderActive() const {
 }
 
 void RangeSlider::setMarkDotBorderActive(const QColor& color) {
+    d->m_fieldTracker.markDotBorderActive.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::markDotBorderColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotBorderActive == color)
         return;
     d->m_style.mark.dotBorderActive = color;
@@ -1666,6 +1723,13 @@ QColor RangeSlider::markDotBorderDisabled() const {
 }
 
 void RangeSlider::setMarkDotBorderDisabled(const QColor& color) {
+    d->m_fieldTracker.markDotBorderDisabled.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::markDotBorderColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.mark.dotBorderDisabled == color)
         return;
     d->m_style.mark.dotBorderDisabled = color;
@@ -1703,7 +1767,8 @@ void RangeSlider::setMarkLabelColor(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setProperty(StylePropertyNames::textColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.mark.labelColor == color)
         return;
@@ -1720,7 +1785,8 @@ void RangeSlider::setMarkActiveLabelColor(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Checked), StylePropertyNames::textColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.mark.activeLabelColor == color)
         return;
@@ -1737,7 +1803,8 @@ void RangeSlider::setMarkDisabledLabelColor(const QColor& color) {
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
             patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::textColor(), color);
-        });
+        }, true);
+        return;
     }
     if (d->m_style.mark.disabledLabelColor == color)
         return;
@@ -1761,6 +1828,13 @@ QColor RangeSlider::tickNormal() const {
 }
 
 void RangeSlider::setTickNormal(const QColor& color) {
+    d->m_fieldTracker.tickNormal.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setProperty(StylePropertyNames::tickColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.tick.normal == color)
         return;
     d->m_style.tick.normal = color;
@@ -1772,6 +1846,13 @@ QColor RangeSlider::tickDisabled() const {
 }
 
 void RangeSlider::setTickDisabled(const QColor& color) {
+    d->m_fieldTracker.tickDisabled.setDirect(color);
+    if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
+        d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
+            patch.setStateProperty(StateSet(StyleState::Disabled), StylePropertyNames::tickColor(), color);
+        }, true);
+        return;
+    }
     if (d->m_style.tick.disabled == color)
         return;
     d->m_style.tick.disabled = color;
@@ -1857,8 +1938,9 @@ void RangeSlider::setTooltipBackgroundFill(const SurfaceFill& fill) {
     d->m_fieldTracker.tooltipBackground.setDirect(fill);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("tooltipBackground"), QVariant::fromValue(fill));
-        });
+            patch.setProperty(StylePropertyNames::tooltipBackgroundColor(), QVariant::fromValue(fill));
+        }, true);
+        return;
     }
     if (d->m_style.tooltip.resolvedBackgroundFill() == fill && d->m_style.tooltip.hasBackgroundFill)
         return;
@@ -1874,8 +1956,9 @@ void RangeSlider::setTooltipTextColor(const QColor& color) {
     d->m_fieldTracker.tooltipTextColor.setDirect(color);
     if (d->m_themeBinding && !d->m_themeBinding->isApplying()) {
         d->m_themeBinding->editExplicitOverrides([&](WidgetStyleData& patch) {
-            patch.setProperty(QStringLiteral("tooltipText"), color);
-        });
+            patch.setProperty(StylePropertyNames::tooltipTextColor(), color);
+        }, true);
+        return;
     }
     if (d->m_style.tooltip.textColor == color)
         return;
@@ -2229,8 +2312,16 @@ void RangeSlider::refreshStateTargets(bool immediate) {
     const bool anyPressed = widgetEnabled && (d->m_pressedHandle >= 0 || d->m_draggingSegment >= 0);
     const bool anyHovered = widgetEnabled && (d->m_hovered || d->m_hoveredHandle >= 0 || d->m_hoveredSegment >= 0);
 
-    const SurfaceFill railTarget = d->m_style.rail.resolveStateFill(widgetEnabled, anyHovered);
-    const SurfaceFill trackTarget = d->m_style.track.resolveStateFill(widgetEnabled, anyHovered, anyPressed);
+    StateSet states = SliderThemeSync::interactionStates(*this, {});
+    if (anyHovered)
+        states |= StyleState::Hover;
+    if (anyPressed)
+        states |= StyleState::Pressed;
+    const bool themed = d->m_liveStyle.statePlan != nullptr;
+    const SurfaceFill railTarget = themed ? d->m_liveStyle.backgroundFill(states)
+                                          : d->m_style.rail.resolveStateFill(widgetEnabled, anyHovered);
+    const SurfaceFill trackTarget = themed ? d->m_liveStyle.fill(StylePropertyNames::trackColor(), states)
+                                           : d->m_style.track.resolveStateFill(widgetEnabled, anyHovered, anyPressed);
 
     const qreal dpr = devicePixelRatioF();
     d->m_railFill.setTarget(railTarget, instant, d->m_layout.railRect.size(), dpr);
@@ -2247,8 +2338,17 @@ void RangeSlider::refreshStateTargets(bool immediate) {
         const bool hPressed = hEnabled && d->isHandleDragging(i);
         const bool hHovered = hEnabled && d->m_hoveredHandle == i;
 
-        const SurfaceFill fillTarget = d->m_style.handle.resolveStateFill(hEnabled, hHovered, hPressed);
-        const QColor border = d->m_style.handle.resolveBorderColor(hEnabled, hHovered, hPressed);
+        StateSet handleStates = hEnabled ? StateSet() : StateSet(StyleState::Disabled);
+        if (hHovered)
+            handleStates |= StyleState::Hover;
+        if (hPressed)
+            handleStates |= StyleState::Pressed;
+        if (hasFocus() && d->m_activeHandle == i)
+            handleStates |= StyleState::Focus;
+        const SurfaceFill fillTarget = themed ? d->m_liveStyle.fill(StylePropertyNames::handleColor(), handleStates)
+            : d->m_style.handle.resolveStateFill(hEnabled, hHovered, hPressed);
+        const QColor border = themed ? d->m_liveStyle.borderColor(handleStates)
+            : d->m_style.handle.resolveBorderColor(hEnabled, hHovered, hPressed);
         const QColor iconCol = d->m_style.handle.resolveIconColor(hEnabled, hHovered, hPressed, border);
         const double size = !hEnabled ? double(d->m_style.handle.normalSize)
                                       : (hPressed ? double(d->m_style.handle.pressedSize)
@@ -2659,6 +2759,12 @@ void RangeSlider::initPaintOption(SliderPaintOption& option) const {
     option.contentRect = QRectF(contentsRect());
     option.enabled = widgetEnabled;
     option.hovered = widgetEnabled && (d->m_hovered || d->m_hoveredHandle >= 0 || d->m_hoveredSegment >= 0);
+    StateSet states = SliderThemeSync::interactionStates(*this, {});
+    if (option.hovered)
+        states |= StyleState::Hover;
+    if (d->m_pressedHandle >= 0 || d->m_draggingSegment >= 0)
+        states |= StyleState::Pressed;
+    SliderThemeSync::applyMarkStates(d->m_liveStyle, states, option.style);
     option.included = d->m_included;
     option.showDots = d->m_showDots;
     option.draggableTrack = d->m_draggableTrack;
@@ -2683,7 +2789,14 @@ void RangeSlider::initPaintOption(SliderPaintOption& option) const {
             seg.hovered = widgetEnabled && d->m_hoveredSegment == index;
             seg.pressed = widgetEnabled && d->m_draggingSegment == index;
             if (!widgetEnabled || seg.pressed || (seg.hovered && d->m_draggableTrack)) {
-                seg.overrideFill = d->m_style.track.resolveStateFill(widgetEnabled, seg.hovered && d->m_draggableTrack, seg.pressed);
+                StateSet segmentStates = SliderThemeSync::interactionStates(*this, {});
+                if (seg.hovered && d->m_draggableTrack)
+                    segmentStates |= StyleState::Hover;
+                if (seg.pressed)
+                    segmentStates |= StyleState::Pressed;
+                seg.overrideFill = d->m_liveStyle.statePlan
+                    ? d->m_liveStyle.fill(StylePropertyNames::trackColor(), segmentStates)
+                    : d->m_style.track.resolveStateFill(widgetEnabled, seg.hovered && d->m_draggableTrack, seg.pressed);
                 seg.hasOverrideFill = true;
             }
             return seg;
@@ -3234,11 +3347,13 @@ void RangeSlider::focusInEvent(QFocusEvent* event) {
         if (first >= 0)
             setActiveHandle(first);
     }
+    refreshStateTargets();
     update();
 }
 
 void RangeSlider::focusOutEvent(QFocusEvent* event) {
     QWidget::focusOutEvent(event);
+    refreshStateTargets();
     update();
 }
 

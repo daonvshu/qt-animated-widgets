@@ -44,7 +44,7 @@ ScrollBarHandleAnimation::ScrollBarHandleAnimation(QScrollBar& bar)
     m_bar.installEventFilter(this);
 }
 
-void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarStyle& style, bool useNativeHandle,
+void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarAppearance& style, bool useNativeHandle,
                                      const RendererPtr& renderer, SurfacePipeline* pipeline) {
     const RendererPtr resolvedRenderer = renderer ? renderer : ScrollBarStylePainter::defaultRenderer();
     const bool hasCustomRenderer = resolvedRenderer != ScrollBarStylePainter::defaultRenderer();
@@ -63,7 +63,7 @@ void ScrollBarHandleAnimation::apply(QScrollBar& bar, const ScrollBarStyle& styl
     animation->setStyle(style, enabled, resolvedRenderer, pipeline);
 }
 
-void ScrollBarHandleAnimation::setStyle(const ScrollBarStyle& style, bool enabled,
+void ScrollBarHandleAnimation::setStyle(const ScrollBarAppearance& style, bool enabled,
                                         const RendererPtr& renderer, SurfacePipeline* pipeline) {
     const bool wasAutoHideEnabled = m_enabled && m_style.autoHideEnabled;
     const bool autoHideEnabled = enabled && style.autoHideEnabled;

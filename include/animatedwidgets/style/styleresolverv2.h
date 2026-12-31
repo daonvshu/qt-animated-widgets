@@ -126,6 +126,12 @@ public:
     static QVector<SemanticPropertyBinding> standardPopupBindings(const QString& popupType = {});
     static QVector<SemanticPropertyBinding> standardComboBoxBindings(const QString& comboBoxType = {});
     static QVector<SemanticPropertyBinding> standardCalendarBindings(const QString& calendarType = {});
+    // Built-in semantic bindings shared by native and layered controls in each family.
+    static QVector<SemanticPropertyBinding> standardSliderBindings();
+    static QVector<SemanticPropertyBinding> standardProgressBarBindings();
+    static QVector<SemanticPropertyBinding> standardSwitchBindings();
+    static QVector<SemanticPropertyBinding> standardScrollBarBindings();
+    static QVector<SemanticPropertyBinding> standardLabelBindings();
 };
 
 } // namespace animatedwidgets

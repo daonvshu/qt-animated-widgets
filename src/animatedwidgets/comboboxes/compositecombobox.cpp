@@ -219,11 +219,11 @@ void CompositeComboBox::setPopupListStyle(const DefaultPopupMenuListStyle& style
         d->m_editor->setPopupListStyle(style);
 }
 
-ScrollBarStyle CompositeComboBox::popupScrollBarStyle() const {
-    return d->m_editor ? d->m_editor->popupScrollBarStyle() : ScrollBarStyle{};
+ScrollBarAppearance CompositeComboBox::popupScrollBarStyle() const {
+    return d->m_editor ? d->m_editor->popupScrollBarStyle() : ScrollBarAppearance{};
 }
 
-void CompositeComboBox::setPopupScrollBarStyle(const ScrollBarStyle& style) {
+void CompositeComboBox::setPopupScrollBarStyle(const ScrollBarAppearance& style) {
     if (d->m_editor)
         d->m_editor->setPopupScrollBarStyle(style);
 }

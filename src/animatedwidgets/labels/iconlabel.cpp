@@ -15,8 +15,6 @@ struct IconLabel::Private {
     QIcon m_icon;
     QSize m_iconSize{16, 16};
     IconLabelContent m_content;
-    QColor m_contentNormal;
-    QColor m_contentDisabled;
 };
 
 IconLabel::IconLabel(QWidget* parent)
@@ -24,6 +22,7 @@ IconLabel::IconLabel(QWidget* parent)
     , d(new Private)
 {
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    initializeLabelTheme(QStringLiteral("IconLabel"));
 }
 
 IconLabel::~IconLabel() = default;
@@ -177,25 +176,19 @@ void IconLabel::setContentVerticalPadding(int contentVerticalPadding) {
 }
 
 QColor IconLabel::contentNormal() const {
-    return d->m_contentNormal;
+    return resolvedStyle().textColor({});
 }
 
 void IconLabel::setContentNormal(const QColor& color) {
-    if (d->m_contentNormal == color)
-        return;
-    d->m_contentNormal = color;
-    update();
+    setLabelTextColor({}, color);
 }
 
 QColor IconLabel::contentDisabled() const {
-    return d->m_contentDisabled;
+    return resolvedStyle().textColor(StateSet(StyleState::Disabled));
 }
 
 void IconLabel::setContentDisabled(const QColor& color) {
-    if (d->m_contentDisabled == color)
-        return;
-    d->m_contentDisabled = color;
-    update();
+    setLabelTextColor(StateSet(StyleState::Disabled), color);
 }
 
 QSize IconLabel::sizeHint() const {
@@ -209,9 +202,7 @@ void IconLabel::paintEvent(QPaintEvent*) {
 }
 
 void IconLabel::drawContent(QPainter& painter, const QRectF& contentRect) {
-    const QColor color = isEnabled()
-            ? (d->m_contentNormal.isValid() ? d->m_contentNormal : palette().color(QPalette::WindowText))
-            : (d->m_contentDisabled.isValid() ? d->m_contentDisabled : palette().color(QPalette::Disabled, QPalette::WindowText));
+    const QColor color = labelTextColor();
     auto options = d->m_content.options(*this, d->m_icon, d->m_iconSize, d->m_text, color);
     options.iconRotation = d->m_iconSpin.angle(options.iconRotation);
     IconTextPainter::draw(painter, contentRect, options);

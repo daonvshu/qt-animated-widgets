@@ -4,7 +4,7 @@
 #include "animatedwidgets/popups/defaultpopupmenuliststyle.h"
 #include "animatedwidgets/popups/defaultpopupmenustyle.h"
 #include "animatedwidgets/popups/popupmenu.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 
 #include <QScopedPointer>
 #include <QColor>
@@ -73,8 +73,8 @@ public:
     DefaultPopupMenuListStyle popupListStyle() const;
     void setPopupListStyle(const DefaultPopupMenuListStyle& style);
 
-    ScrollBarStyle popupScrollBarStyle() const;
-    void setPopupScrollBarStyle(const ScrollBarStyle& style);
+    ScrollBarAppearance popupScrollBarStyle() const;
+    void setPopupScrollBarStyle(const ScrollBarAppearance& style);
     QString popupScrollBarStyleSheet() const;
     void setPopupScrollBarStyleSheet(const QString& styleSheet);
 

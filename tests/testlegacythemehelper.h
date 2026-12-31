@@ -16,6 +16,14 @@ namespace animatedwidgets::testsupport {
 // Test-only fluent wrapper over Theme + LegacyThemeBridge used by pre-S10 V1 test suites.
 class LegacyThemeDraft {
 public:
+    static EffectSpec effect(const EffectStyleData& style, EffectOperation operation = EffectOperation::Add) {
+        EffectSpec result = operation == EffectOperation::Patch
+            ? EffectSpec::patch(style.effectId) : EffectSpec::add(style.effectId);
+        result.properties = style.properties;
+        result.zOrder = style.zOrder;
+        return result;
+    }
+
     static LegacyThemeDraft light(const QString& name = QStringLiteral("light")) {
         return LegacyThemeDraft(LegacyThemeBridge::makeLight(name));
     }

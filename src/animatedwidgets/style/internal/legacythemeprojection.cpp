@@ -358,12 +358,43 @@ public:
 
     static void projectExtras(const QMap<QString, StylePatchValue<QVariant>>& extras,
                               const ThemeTokens& tokens, WidgetStyleData& out) {
+        // Legacy snapshots still feed the pre-codec migration tests and preview tools.
+        static const QMap<QString, QPair<QString, StateSet>> properties = {
+            {QStringLiteral("thumbNormal"), {StylePropertyNames::thumbColor(), {}}},
+            {QStringLiteral("thumbChecked"), {StylePropertyNames::thumbColor(), StyleState::Checked}},
+            {QStringLiteral("thumbDisabled"), {StylePropertyNames::thumbColor(), StyleState::Disabled}},
+            {QStringLiteral("trackNormal"), {StylePropertyNames::trackColor(), {}}},
+            {QStringLiteral("trackHover"), {StylePropertyNames::trackColor(), StyleState::Hover}},
+            {QStringLiteral("trackPressed"), {StylePropertyNames::trackColor(), StyleState::Pressed}},
+            {QStringLiteral("trackDisabled"), {StylePropertyNames::trackColor(), StyleState::Disabled}},
+            {QStringLiteral("handleNormal"), {StylePropertyNames::handleColor(), {}}},
+            {QStringLiteral("handleHover"), {StylePropertyNames::handleColor(), StyleState::Hover}},
+            {QStringLiteral("handlePressed"), {StylePropertyNames::handleColor(), StyleState::Pressed}},
+            {QStringLiteral("handleDisabled"), {StylePropertyNames::handleColor(), StyleState::Disabled}},
+            {QStringLiteral("handleFocusRing"), {StylePropertyNames::focusRingColor(), {}}},
+            {QStringLiteral("tooltipBackground"), {StylePropertyNames::tooltipBackgroundColor(), {}}},
+            {QStringLiteral("tooltipText"), {StylePropertyNames::tooltipTextColor(), {}}},
+            {QStringLiteral("fillNormal"), {StylePropertyNames::progressColor(), {}}},
+            {QStringLiteral("fillSuccess"), {StylePropertyNames::successProgressColor(), {}}},
+            {QStringLiteral("fillWarning"), {StylePropertyNames::warningProgressColor(), {}}},
+            {QStringLiteral("fillError"), {StylePropertyNames::errorProgressColor(), {}}},
+            {QStringLiteral("fillDisabled"), {StylePropertyNames::progressColor(), StyleState::Disabled}},
+            {QStringLiteral("fillBuffer"), {StylePropertyNames::bufferColor(), {}}},
+            {QStringLiteral("textInside"), {StylePropertyNames::insideTextColor(), {}}}
+        };
         for (auto it = extras.constBegin(); it != extras.constEnd(); ++it) {
             if (!it.value().isSet())
                 continue;
             QVariant resolved;
-            if (resolveVariant(it.value().value(), tokens, &resolved))
+            if (!resolveVariant(it.value().value(), tokens, &resolved))
+                continue;
+            const auto mapped = properties.constFind(it.key());
+            if (mapped == properties.constEnd())
                 out.setProperty(it.key(), resolved);
+            else if (mapped->second.isEmpty())
+                out.setProperty(mapped->first, resolved);
+            else
+                out.setStateProperty(mapped->second, mapped->first, resolved);
         }
     }
 

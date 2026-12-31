@@ -8,7 +8,7 @@
 
 namespace animatedwidgets {
 
-struct TagStyle {
+struct TagAppearance {
     QColor background = QColor(QStringLiteral("#f2f3f5"));
     SurfaceFill backgroundFill;
     bool hasBackgroundFill = false;

@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/core/valuetransition.h"
 #include "animatedwidgets/scrollbars/scrollbarrenderer.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 
 #include <QPointer>
@@ -22,7 +22,7 @@ class ScrollBarHandleAnimation final : public QObject {
 public:
     using RendererPtr = QSharedPointer<const ScrollBarRenderer>;
 
-    static void apply(QScrollBar& bar, const ScrollBarStyle& style, bool useNativeHandle,
+    static void apply(QScrollBar& bar, const ScrollBarAppearance& style, bool useNativeHandle,
                       const RendererPtr& renderer = {}, SurfacePipeline* pipeline = nullptr);
 
 protected:
@@ -31,7 +31,7 @@ protected:
 private:
     explicit ScrollBarHandleAnimation(QScrollBar& bar);
 
-    void setStyle(const ScrollBarStyle& style, bool enabled, const RendererPtr& renderer, SurfacePipeline* pipeline);
+    void setStyle(const ScrollBarAppearance& style, bool enabled, const RendererPtr& renderer, SurfacePipeline* pipeline);
     void revealHandle();
     void scheduleHandleHide();
     bool canHideHandle() const;
@@ -41,7 +41,7 @@ private:
 
     QScrollBar& m_bar;
     QPointer<ScrollBar> m_scrollBar;
-    ScrollBarStyle m_style;
+    ScrollBarAppearance m_style;
     RendererPtr m_renderer;
     QPointer<SurfacePipeline> m_pipeline;
     SurfaceFillTransition m_fill;

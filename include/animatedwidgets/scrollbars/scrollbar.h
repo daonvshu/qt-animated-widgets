@@ -2,7 +2,7 @@
 
 #include "animatedwidgets/namespacealias.h"
 #include "animatedwidgets/scrollbars/scrollbarrenderer.h"
-#include "animatedwidgets/scrollbars/scrollbarstyle.h"
+#include "animatedwidgets/scrollbars/scrollbarappearance.h"
 
 #include <QScopedPointer>
 #include <QScrollBar>
@@ -62,8 +62,8 @@ public:
 
     SurfaceEffects* effects() const;
 
-    const ScrollBarStyle& scrollBarStyle() const;
-    void setScrollBarStyle(const ScrollBarStyle& style);
+    const ScrollBarAppearance& scrollBarStyle() const;
+    void setScrollBarStyle(const ScrollBarAppearance& style);
 
     QString handleNormal() const;
     void setHandleNormal(const QString& css);
@@ -114,7 +114,7 @@ public:
     void setCustomStyleSheet(const QString& styleSheet);
 
     static void installOn(QAbstractScrollArea& area, Qt::Orientations orientations = Qt::Horizontal | Qt::Vertical);
-    static void applyStyle(QScrollBar& bar, const ScrollBarStyle& style);
+    static void applyStyle(QScrollBar& bar, const ScrollBarAppearance& style);
 
 signals:
     void scrollBarStyleChanged();
@@ -133,10 +133,11 @@ private:
 
     void setManagedByMultilineInput();
     void applyInheritedBaseStyle(const ScrollBar& source);
+    void applyHostAppearance(const ScrollBarAppearance& appearance);
     void setInheritedBaseRenderer(const RendererPtr& renderer);
     RendererPtr explicitScrollBarRenderer() const;
     void syncHandleAnimation();
-    static void applyStyleSheet(QScrollBar& bar, const ScrollBarStyle& style);
+    static void applyStyleSheet(QScrollBar& bar, const ScrollBarAppearance& style);
     void scheduleStyleUpdate();
 
     template <typename T>

@@ -60,8 +60,11 @@ void SwitchRenderer::drawText(const SwitchPaintContext& ctx) const {
         return;
 
     const int alignment = Qt::AlignVCenter | (ctx.option.direction == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft);
+    QPalette palette = ctx.widget->palette();
+    if (ctx.option.textColor.isValid())
+        palette.setColor(QPalette::WindowText, ctx.option.textColor);
     ctx.widget->style()->drawItemText(&ctx.painter, ctx.geometry.textRect.toAlignedRect(),
-                                      alignment | Qt::TextShowMnemonic, ctx.widget->palette(),
+                                      alignment | Qt::TextShowMnemonic, palette,
                                       ctx.option.enabled, ctx.option.text, QPalette::WindowText);
 }
 

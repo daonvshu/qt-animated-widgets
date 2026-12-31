@@ -2,7 +2,6 @@
 
 #include "animatedwidgets/effects/internal/surfaceeffectsbridge.h"
 #include "animatedwidgets/effects/surfacepipeline.h"
-#include "animatedwidgets/glass/glasssurface.h"
 #include "animatedwidgets/scrollbars/internal/scrollbarhandleanimation.h"
 #include "animatedwidgets/scrollbars/internal/scrollbarstylepainter.h"
 #include "animatedwidgets/theme/internal/pipelineeffectsync.h"
@@ -52,11 +51,6 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
         , m_pipeline(std::make_unique<SurfacePipeline>(owner))
         , m_effects(SurfaceEffectsBridge::create(m_pipeline.get(), owner))
     {
-        m_pipeline->setGlassInitializer([owner](GlassSurface& glass) {
-            glass.setTargetRectProvider([owner] {
-                return QRectF(owner->rect());
-            });
-        });
         SurfaceEffectsBridge::Options opts;
         opts.effectSync = &m_effectSync;
         opts.effectRegistry = [this]() -> const EffectRegistry& { return effectRegistry(); };
@@ -80,10 +74,7 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
         WidgetThemeSpec spec;
         spec.typeChain = QStringList{QStringLiteral("ScrollBar")};
         spec.supportedStates = StateSet(StyleState::Hover) | StyleState::Pressed | StyleState::Disabled;
-        spec.semanticBindings = {
-            {StylePropertyNames::cornerRadius(), StylePropertyNames::cornerRadius(), {}, false},
-            {StylePropertyNames::animationDuration(), StylePropertyNames::animationDuration(), {}, false},
-        };
+        spec.semanticBindings = StyleResolverV2::standardScrollBarBindings();
         return spec;
     }
 
@@ -224,7 +215,7 @@ struct ScrollBar::Private : public IThemeStyleAdapter {
     }
 
     ScrollBar* m_owner = nullptr;
-    ScrollBarStyle m_scrollBarStyle;
+    ScrollBarAppearance m_scrollBarStyle;
     ScrollBarFieldTracker m_fieldTracker;
     QString m_customStyleSheet;
     QString m_generatedStyleSheet;
@@ -390,8 +381,41 @@ void ScrollBar::setManagedByMultilineInput() {
     d->m_managedByMultilineInput = true;
 }
 
+void ScrollBar::applyHostAppearance(const ScrollBarAppearance& appearance) {
+    d->m_scrollBarStyle.extent = appearance.extent;
+    d->m_scrollBarStyle.handleThickness = appearance.handleThickness;
+    d->m_scrollBarStyle.minimumHandleLength = appearance.minimumHandleLength;
+    d->m_scrollBarStyle.endInset = appearance.endInset;
+    d->m_scrollBarStyle.autoHideEnabled = appearance.autoHideEnabled;
+    d->m_scrollBarStyle.autoHideDelay = appearance.autoHideDelay;
+    d->m_scrollBarStyle.autoHideAnimationDuration = appearance.autoHideAnimationDuration;
+    d->m_scrollBarStyle.idleOpacity = qBound(0.0, appearance.idleOpacity, 1.0);
+
+    const ScrollBarAppearance defaults;
+    WidgetStyleData managed;
+    const auto setFill = [&](StateSet states, const SurfaceFill& fill, const SurfaceFill& base) {
+        if (ResolvedSurface::fillsEqual(fill, base))
+            return;
+        if (states.isEmpty())
+            managed.setProperty(StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+        else
+            managed.setStateProperty(states, StylePropertyNames::backgroundColor(), QVariant::fromValue(fill));
+    };
+    setFill({}, appearance.resolvedHandleNormalFill(), defaults.resolvedHandleNormalFill());
+    setFill(StyleState::Hover, appearance.resolvedHandleHoverFill(), defaults.resolvedHandleHoverFill());
+    setFill(StyleState::Pressed, appearance.resolvedHandlePressedFill(), defaults.resolvedHandlePressedFill());
+    setFill(StyleState::Disabled, appearance.resolvedHandleDisabledFill(), defaults.resolvedHandleDisabledFill());
+    if (appearance.cornerRadius != defaults.cornerRadius)
+        managed.setProperty(StylePropertyNames::cornerRadius(), qMax(0, appearance.cornerRadius));
+    if (appearance.animationDuration != defaults.animationDuration)
+        managed.setProperty(StylePropertyNames::animationDuration(), qMax(0, appearance.animationDuration));
+    const auto outcome = d->m_themeBinding->setHostManagedProperties(managed, true);
+    if (outcome != ThemeBinding::SyncOutcome::Destroyed && outcome != ThemeBinding::SyncOutcome::Applied)
+        scheduleStyleUpdate();
+}
+
 void ScrollBar::applyInheritedBaseStyle(const ScrollBar& source) {
-    const ScrollBarStyle& srcStyle = source.d->m_scrollBarStyle;
+    const ScrollBarAppearance& srcStyle = source.d->m_scrollBarStyle;
     // Non-themeable geometry and auto-hide fields inherit directly from the source ScrollBar.
     d->m_scrollBarStyle.extent = srcStyle.extent;
     d->m_scrollBarStyle.handleThickness = srcStyle.handleThickness;
@@ -405,7 +429,7 @@ void ScrollBar::applyInheritedBaseStyle(const ScrollBar& source) {
     // Build base defaults from the source's explicit overrides (or unthemed values) without
     // creating explicit theme locks on this bar, so this bar's own theme/role/context still wins.
     const bool sourceThemed = source.d->m_themeBinding && source.d->m_themeBinding->hasAppliedStyle();
-    ScrollBarStyle inheritedBase;
+    ScrollBarAppearance inheritedBase;
     const auto& srcFt = source.d->m_fieldTracker;
 
     if (const auto eff = srcFt.handleNormal.effective())
@@ -502,12 +526,12 @@ void ScrollBar::syncHandleAnimation() {
                                     scrollBarRenderer(), d->m_pipeline.get());
 }
 
-const ScrollBarStyle& ScrollBar::scrollBarStyle() const {
+const ScrollBarAppearance& ScrollBar::scrollBarStyle() const {
     return d->m_scrollBarStyle;
 }
 
-void ScrollBar::setScrollBarStyle(const ScrollBarStyle& style) {
-    const ScrollBarStyle defaults;
+void ScrollBar::setScrollBarStyle(const ScrollBarAppearance& style) {
+    const ScrollBarAppearance defaults;
     const int clampedCornerRadius = qMax(0, style.cornerRadius);
     const int clampedAnimDuration = qMax(0, style.animationDuration);
 
@@ -899,14 +923,14 @@ void ScrollBar::installOn(QAbstractScrollArea& area, Qt::Orientations orientatio
     }
 }
 
-void ScrollBar::applyStyle(QScrollBar& bar, const ScrollBarStyle& style) {
+void ScrollBar::applyStyle(QScrollBar& bar, const ScrollBarAppearance& style) {
     if (auto* scrollBar = qobject_cast<ScrollBar*>(&bar))
         scrollBar->setScrollBarStyle(style);
     else
         applyStyleSheet(bar, style);
 }
 
-void ScrollBar::applyStyleSheet(QScrollBar& bar, const ScrollBarStyle& style) {
+void ScrollBar::applyStyleSheet(QScrollBar& bar, const ScrollBarAppearance& style) {
     const int extent = qMax(1, style.extent);
     const int thickness = qBound(1, style.handleThickness, extent);
     const int handleInset = extent - thickness;

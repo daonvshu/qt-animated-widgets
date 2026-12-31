@@ -168,7 +168,7 @@ void ProgressBarsTest::progressBar2StyleSheetProperties() {
 
     bar->ensurePolished();
 
-    const ProgressBarStyle& style = bar->progressBarStyle();
+    const ProgressBarAppearance& style = bar->progressBarStyle();
     QCOMPARE(style.stateAnimationDuration, 220);
     QCOMPARE(bar->status(), ProgressBar2::Status::Warning);
     QCOMPARE(bar->isStatusIconVisible(), true);

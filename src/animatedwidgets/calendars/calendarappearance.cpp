@@ -53,11 +53,11 @@ QString CalendarAppearance::timeListStyleSheet() const {
     return QStringLiteral("QListView{border:none;background:%1;}").arg(timeBackground.name(QColor::HexArgb));
 }
 
-ScrollBarStyle CalendarAppearance::timeScrollBarStyle() const {
+ScrollBarAppearance CalendarAppearance::timeScrollBarStyle() const {
     if (scrollbarStyle)
         return *scrollbarStyle;
 
-    ScrollBarStyle style;
+    ScrollBarAppearance style;
     style.handleNormal = scrollbarHandle;
     style.handleHover = scrollbarHandle.darker(112);
     style.handlePressed = scrollbarHandle.darker(125);

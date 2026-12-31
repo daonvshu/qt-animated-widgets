@@ -75,6 +75,7 @@ MarqueeLabel::MarqueeLabel(QWidget* parent)
         else
             beginPass();
     });
+    initializeLabelTheme(QStringLiteral("MarqueeLabel"));
 }
 
 MarqueeLabel::~MarqueeLabel() = default;
@@ -300,7 +301,8 @@ bool MarqueeLabel::event(QEvent* event) {
 
 void MarqueeLabel::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    drawBackground(painter);
+    if (!drawThemeBackground(painter))
+        drawBackground(painter);
 
     const QRect area = rect().marginsRemoved(LabelLayoutUtils::textMargins(*this, d->m_horizontalPadding, d->m_verticalPadding));
     if (area.isEmpty() || d->m_singleLineText.isEmpty())
@@ -317,7 +319,7 @@ void MarqueeLabel::drawBackground(QPainter& painter) {
 
 void MarqueeLabel::drawText(QPainter& painter, const QRect& textRect) {
     painter.setClipRect(textRect);
-    painter.setPen(palette().color(QPalette::WindowText));
+    painter.setPen(labelTextColor());
     painter.setFont(font());
 
     const bool rightToLeft = layoutDirection() == Qt::RightToLeft;

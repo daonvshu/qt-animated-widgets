@@ -186,6 +186,9 @@ struct TagWidget::Private : public IThemeStyleAdapter {
                     changes.visualChanged = true;
             }
 
+            m_resolvedStyle = target;
+            if (applyCtx.diff.statePlanChanged || applyCtx.diff.replaceStates)
+                changes.visualChanged = true;
             if (applyCtx.forceFullSync() || applyCtx.diff.categories.testFlag(StyleChangeCategory::Fill)) {
                 const SurfaceFill nextBg = applyCtx.target.backgroundFill();
                 if (!ResolvedSurface::fillsEqual(m_style.resolvedBackgroundFill(), nextBg)) {
@@ -260,7 +263,8 @@ struct TagWidget::Private : public IThemeStyleAdapter {
     double m_iconRotation = 0.0;
     bool m_iconVisible = true;
 
-    TagStyle m_style;
+    TagAppearance m_style;
+    ResolvedStyleV2 m_resolvedStyle;
     TagStyleFieldTracker m_fieldTracker;
     SurfaceFillPainter::Cache m_fillCache;
     QString m_text;
@@ -489,12 +493,12 @@ void TagWidget::setIconHint(bool enabled) {
     applyStyle();
 }
 
-TagStyle TagWidget::tagStyle() const {
+TagAppearance TagWidget::tagStyle() const {
     return d->m_style;
 }
 
-void TagWidget::setTagStyle(const TagStyle& style) {
-    const TagStyle defaults;
+void TagWidget::setTagStyle(const TagAppearance& style) {
+    const TagAppearance defaults;
     const SurfaceFill incomingBg = style.resolvedBackgroundFill();
     const int clampedBorderWidth = qMax(0, style.borderWidth);
     const int clampedCornerRadius = qMax(0, style.cornerRadius);
@@ -782,12 +786,17 @@ QMargins TagWidget::rendererInsets() const {
 void TagWidget::applyStyle() {
     d->m_closeButton->setIcon(d->m_style.closeIcon.isNull() ? QIcon(QStringLiteral(":/animatedwidgets/inputs/clear.svg")) : d->m_style.closeIcon);
     d->m_closeButton->setIconSize(d->m_style.closeIconSize);
-    d->m_closeButton->setIconHint(d->m_style.iconHint);
     d->m_closeButton->setVisible(d->m_style.closeButtonVisible);
-    d->m_closeButton->setContentNormal(d->m_style.content);
-    d->m_closeButton->setContentHover(d->m_style.content);
-    d->m_closeButton->setContentDisabled(d->m_style.disabledContent);
-    d->m_closeButton->setBackgroundHover(QColor(0, 0, 0, 16));
+    if (ThemeBinding* binding = ThemeBinding::find(d->m_closeButton)) {
+        WidgetStyleData managed;
+        managed.setProperty(StylePropertyNames::iconHint(), d->m_style.iconHint);
+        managed.setProperty(StylePropertyNames::textColor(), d->m_style.content);
+        managed.setStateProperty(StyleState::Hover, StylePropertyNames::textColor(), d->m_style.content);
+        managed.setStateProperty(StyleState::Disabled, StylePropertyNames::textColor(), d->m_style.disabledContent);
+        managed.setStateProperty(StyleState::Hover, StylePropertyNames::backgroundColor(),
+                                 WidgetStyleData::encodeFillColor(QColor(0, 0, 0, 16)));
+        binding->setHostManagedProperties(managed, true);
+    }
     updateCloseGeometry();
     updateGeometry();
     update();
@@ -829,6 +838,13 @@ void TagWidget::initPaintOption(TagPaintOption& option) const {
     option.enabled = isEnabled();
     option.surface.backgroundFill = d->m_style.resolvedBackgroundFill();
     option.surface.border = d->m_style.border;
+    if (!option.enabled) {
+        const auto& style = d->m_resolvedStyle;
+        if (style.matchedStatesForProperty(StylePropertyNames::backgroundColor(), StyleState::Disabled).contains(StyleState::Disabled))
+            option.surface.backgroundFill = style.backgroundFill(StyleState::Disabled);
+        if (style.matchedStatesForProperty(StylePropertyNames::borderColor(), StyleState::Disabled).contains(StyleState::Disabled))
+            option.surface.border = style.borderColor(StyleState::Disabled);
+    }
     option.surface.drawBorder = d->m_style.borderWidth > 0;
     option.content.enabled = option.enabled;
     option.content.color = option.enabled ? d->m_style.content : d->m_style.disabledContent;

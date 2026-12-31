@@ -412,7 +412,7 @@ struct SliderDecorationStyle {
     QColor disabledTextColor = QColor(QStringLiteral("#94a3b8"));
 };
 
-struct SliderStyle {
+struct SliderAppearance {
     SliderRailStyle rail;
     SliderTrackStyle track;
     SliderHandleStyle handle;
@@ -430,4 +430,4 @@ Q_DECLARE_METATYPE(animatedwidgets::SliderTooltipTrigger)
 Q_DECLARE_METATYPE(animatedwidgets::SliderTooltipPlacement)
 Q_DECLARE_METATYPE(animatedwidgets::SliderMark)
 Q_DECLARE_METATYPE(QVector<animatedwidgets::SliderMark>)
-Q_DECLARE_METATYPE(animatedwidgets::SliderStyle)
+Q_DECLARE_METATYPE(animatedwidgets::SliderAppearance)

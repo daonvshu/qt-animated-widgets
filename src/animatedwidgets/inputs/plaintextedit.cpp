@@ -345,11 +345,11 @@ void PlainTextEdit::setEasingCurve(QEasingCurve::Type curve) {
     d->m_appearance.setEasingCurve(curve);
 }
 
-const ScrollBarStyle& PlainTextEdit::scrollBarStyle() const {
+const ScrollBarAppearance& PlainTextEdit::scrollBarStyle() const {
     return d->m_appearance.scrollBarStyle();
 }
 
-void PlainTextEdit::setScrollBarStyle(const ScrollBarStyle& style) {
+void PlainTextEdit::setScrollBarStyle(const ScrollBarAppearance& style) {
     d->m_appearance.setScrollBarStyle(style);
 }
 

@@ -207,4 +207,20 @@ QString StylePropertyNames::navigationHoverColor() { return QStringLiteral("navi
 QString StylePropertyNames::actionBackgroundColor() { return QStringLiteral("actionBackgroundColor"); }
 QString StylePropertyNames::actionTextColor() { return QStringLiteral("actionTextColor"); }
 
+QString StylePropertyNames::trackColor() { return QStringLiteral("trackColor"); }
+QString StylePropertyNames::handleColor() { return QStringLiteral("handleColor"); }
+QString StylePropertyNames::tooltipBackgroundColor() { return QStringLiteral("tooltipBackgroundColor"); }
+QString StylePropertyNames::progressColor() { return QStringLiteral("progressColor"); }
+QString StylePropertyNames::successProgressColor() { return QStringLiteral("successProgressColor"); }
+QString StylePropertyNames::warningProgressColor() { return QStringLiteral("warningProgressColor"); }
+QString StylePropertyNames::errorProgressColor() { return QStringLiteral("errorProgressColor"); }
+QString StylePropertyNames::bufferColor() { return QStringLiteral("bufferColor"); }
+QString StylePropertyNames::thumbColor() { return QStringLiteral("thumbColor"); }
+QString StylePropertyNames::focusRingColor() { return QStringLiteral("focusRingColor"); }
+QString StylePropertyNames::markDotColor() { return QStringLiteral("markDotColor"); }
+QString StylePropertyNames::markDotBorderColor() { return QStringLiteral("markDotBorderColor"); }
+QString StylePropertyNames::tickColor() { return QStringLiteral("tickColor"); }
+QString StylePropertyNames::tooltipTextColor() { return QStringLiteral("tooltipTextColor"); }
+QString StylePropertyNames::insideTextColor() { return QStringLiteral("insideTextColor"); }
+
 } // namespace animatedwidgets

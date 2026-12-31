@@ -150,7 +150,7 @@ ComboBoxesPage::ComboBoxesPage(QWidget* parent)
     ui.comboMultiSearch->setPlaceholderText(QStringLiteral("Filter categories"));
     ui.comboMultiSearch->setMaxVisibleItems(5);
     ui.comboMultiSearch->setTagStyleFactory([tagColorRole](const QModelIndex& index) {
-        animatedwidgets::TagStyle style;
+        animatedwidgets::TagAppearance style;
         style.content = index.data(tagColorRole).value<QColor>();
         style.background = style.content;
         style.background.setAlpha(24);

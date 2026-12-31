@@ -8,7 +8,7 @@
 namespace animatedwidgets {
 
 /** Appearance of a horizontal or vertical scrollbar. Dimensions are in logical pixels. */
-struct ScrollBarStyle {
+struct ScrollBarAppearance {
     QColor handleNormal = QColor(122, 132, 148, 80); // #507A8494
     QColor handleHover;
     QColor handlePressed;

@@ -120,7 +120,7 @@ void IconPropertiesTest::independentTintProperties() {
 
 void IconPropertiesTest::originalColorsByDefault() {
     const animatedwidgets::IconTextOptions content;
-    const animatedwidgets::TagStyle tag;
+    const animatedwidgets::TagAppearance tag;
     const animatedwidgets::DefaultPopupMenuListStyle list;
     const animatedwidgets::CalendarAppearance calendar;
     QVERIFY(!content.iconHint);

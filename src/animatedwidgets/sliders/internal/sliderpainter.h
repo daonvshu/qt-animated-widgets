@@ -1,7 +1,7 @@
 #pragma once
 
 #include "animatedwidgets/sliders/internal/slidermath.h"
-#include "animatedwidgets/sliders/sliderstyle.h"
+#include "animatedwidgets/sliders/sliderappearance.h"
 #include "animatedwidgets/style/surfacefilltransition.h"
 
 #include <QFont>
@@ -36,7 +36,7 @@ struct SliderLayoutOptions {
     Qt::Orientation orientation = Qt::Horizontal;
     bool reverse = false;
     const QVector<SliderMark>* sortedMarks = nullptr;
-    const SliderStyle* style = nullptr;
+    const SliderAppearance* style = nullptr;
     QFont widgetFont;
     int tickAboveExtent = 0;
     int tickBelowExtent = 0;
@@ -49,7 +49,7 @@ struct SliderLayoutOptions {
 
 struct SliderDrawContext {
     const SliderLayout* layout = nullptr;
-    const SliderStyle* style = nullptr;
+    const SliderAppearance* style = nullptr;
     QFont widgetFont;
     QRect widgetRect;
     SliderRange range;
@@ -117,8 +117,8 @@ public:
 private:
     static bool hasMarkLabels(const QVector<SliderMark>& sortedMarks);
     static bool isValueInActiveRanges(double value, const QVector<QPair<double, double>>& activeRanges);
-    static qreal handleVisualRadius(const SliderStyle& style);
-    static qreal effectiveHandleRadius(const SliderStyle& style);
+    static qreal handleVisualRadius(const SliderAppearance& style);
+    static qreal effectiveHandleRadius(const SliderAppearance& style);
 };
 
 } // namespace animatedwidgets

@@ -1,5 +1,7 @@
 #include "animatedwidgets/progressbars/progressbar.h"
 #include "animatedwidgets/core/valuetransition.h"
+#include "animatedwidgets/style/surfacefillpainter.h"
+#include "animatedwidgets/theme/themebinding.h"
 
 #include <QEvent>
 #include <QPainter>
@@ -11,7 +13,45 @@
 
 namespace animatedwidgets {
 
-struct ProgressBar::Private {
+struct ProgressBar::Private : IThemeStyleAdapter {
+    AdapterApplyResult applyResolvedStyle(const ResolvedStyleV2& target, const StyleDiffV2&,
+                                          const StyleApplyOptions&, QString*) override {
+        style = target;
+        m_valueTransition.setDuration(target.animationDuration(300));
+        if (m_valueTransition.duration() == 0)
+            m_valueTransition.setTarget(m_realValue, true);
+        syncColors();
+        return AdapterApplyResult::Applied;
+    }
+
+    void syncColors() {
+        const StateSet states = owner->isEnabled() ? StateSet() : StateSet(StyleState::Disabled);
+        const auto solid = [](const SurfaceFill& fill) {
+            QColor color = fill.solidColor();
+            if (color.isValid())
+                color.setAlphaF(color.alphaF() * fill.opacity());
+            return color;
+        };
+        m_trackColor = solid(style.backgroundFill(states));
+        m_progressColor = solid(style.fill(StylePropertyNames::progressColor(), states));
+        m_borderColor = style.borderColor(states);
+        m_textColor = style.textColor(states);
+        m_borderWidth = qMax(0, qRound(style.borderWidth(states, 1)));
+        m_cornerRadius = style.cornerRadius(-1);
+        owner->scheduleStyleUpdate();
+        owner->update();
+    }
+
+    ProgressBar* owner = nullptr;
+    ThemeBinding* binding = nullptr;
+    ResolvedStyleV2 style;
+
+    ThemeWidgetDefaults captureThemeDefaults() const override {
+        ThemeWidgetDefaults defaults;
+        defaults.style.setProperty(StylePropertyNames::animationDuration(), 300);
+        return defaults;
+    }
+
     ValueTransition m_valueTransition;
     bool m_animationEnabled = true;
     bool m_settingRealValue = false;
@@ -35,11 +75,20 @@ ProgressBar::ProgressBar(QWidget* parent)
     : QProgressBar(parent)
     , d(new Private)
 {
+    d->owner = this;
+    WidgetThemeSpec spec;
+    spec.typeChain = QStringList{QStringLiteral("ProgressBar")};
+    spec.supportedStates = StateSet(StyleState::Disabled);
+    spec.semanticBindings = StyleResolverV2::standardProgressBarBindings();
+    spec.derivableProperties << StylePropertyNames::progressColor();
+    spec.stateProperties << StylePropertyNames::progressColor();
+    d->binding = new ThemeBinding(this, spec, d.data());
+    d->style = d->binding->resolveStyleForCurrentOverrides();
     d->m_valueTransition.setParent(this);
     d->m_lastMinimum = minimum();
     d->m_lastMaximum = maximum();
     d->m_realValue = value();
-    d->m_valueTransition.setDuration(300);
+    d->m_valueTransition.setDuration(d->style.animationDuration(300));
     d->m_valueTransition.setEasingCurve(QEasingCurve::OutCubic);
     d->m_valueTransition.setTarget(d->m_realValue, true);
     connect(&d->m_valueTransition, &ValueTransition::valueChanged, this, [this] { update(); });
@@ -58,7 +107,79 @@ ProgressBar::ProgressBar(QWidget* parent)
     });
 }
 
-ProgressBar::~ProgressBar() = default;
+ProgressBar::~ProgressBar() {
+    delete d->binding;
+}
+
+QString ProgressBar::styleRole() const {
+    return d->binding->role();
+}
+
+void ProgressBar::setStyleRole(const QString& role) {
+    d->binding->setRole(role);
+}
+
+ThemeContext* ProgressBar::themeContext() const {
+    return d->binding->context();
+}
+
+void ProgressBar::setThemeContext(ThemeContext* context) {
+    d->binding->setExplicitContext(context);
+}
+
+const ThemeBinding* ProgressBar::themeBinding() const {
+    return d->binding;
+}
+
+const ResolvedStyleV2& ProgressBar::resolvedStyle() const {
+    return d->style;
+}
+
+void ProgressBar::resetThemeOverrides() {
+    d->binding->resetExplicitOverrides();
+}
+
+void ProgressBar::clearTrackColorOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::backgroundColor());
+    }, true);
+}
+
+void ProgressBar::clearProgressColorOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::progressColor());
+    }, true);
+}
+
+void ProgressBar::clearBorderOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::borderColor());
+    }, true);
+}
+
+void ProgressBar::clearTextColorOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::textColor());
+    }, true);
+}
+
+void ProgressBar::clearBorderWidthOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::borderWidth());
+    }, true);
+}
+
+void ProgressBar::clearCornerRadiusOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::cornerRadius());
+    }, true);
+}
+
+void ProgressBar::clearAnimationDurationOverride() {
+    d->binding->editExplicitOverrides([](WidgetStyleData& overrides) {
+        overrides.clearProperty(StylePropertyNames::animationDuration());
+    }, true);
+}
 
 bool ProgressBar::animationEnabled() const {
     return d->m_animationEnabled;
@@ -77,7 +198,9 @@ int ProgressBar::animationDuration() const {
 }
 
 void ProgressBar::setAnimationDuration(int duration) {
-    d->m_valueTransition.setDuration(duration);
+    d->binding->editExplicitOverrides([duration](WidgetStyleData& overrides) {
+        overrides.setProperty(StylePropertyNames::animationDuration(), qMax(0, duration));
+    }, true);
     if (duration <= 0)
         d->m_valueTransition.setTarget(d->m_realValue, true);
 }
@@ -122,10 +245,12 @@ QColor ProgressBar::trackColor() const {
 }
 
 void ProgressBar::setTrackColor(const QColor& color) {
-    if (d->m_trackColor == color)
-        return;
-    d->m_trackColor = color;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([color](WidgetStyleData& overrides) {
+        if (color.isValid())
+            overrides.setProperty(StylePropertyNames::backgroundColor(), WidgetStyleData::encodeFillColor(color));
+        else
+            overrides.clearProperty(StylePropertyNames::backgroundColor());
+    }, true);
 }
 
 QColor ProgressBar::progressColor() const {
@@ -133,10 +258,12 @@ QColor ProgressBar::progressColor() const {
 }
 
 void ProgressBar::setProgressColor(const QColor& color) {
-    if (d->m_progressColor == color)
-        return;
-    d->m_progressColor = color;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([color](WidgetStyleData& overrides) {
+        if (color.isValid())
+            overrides.setProperty(StylePropertyNames::progressColor(), WidgetStyleData::encodeFillColor(color));
+        else
+            overrides.clearProperty(StylePropertyNames::progressColor());
+    }, true);
 }
 
 QColor ProgressBar::border() const {
@@ -144,10 +271,12 @@ QColor ProgressBar::border() const {
 }
 
 void ProgressBar::setBorder(const QColor& color) {
-    if (d->m_borderColor == color)
-        return;
-    d->m_borderColor = color;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([color](WidgetStyleData& overrides) {
+        if (color.isValid())
+            overrides.setProperty(StylePropertyNames::borderColor(), color);
+        else
+            overrides.clearProperty(StylePropertyNames::borderColor());
+    }, true);
 }
 
 QColor ProgressBar::textColor() const {
@@ -155,10 +284,12 @@ QColor ProgressBar::textColor() const {
 }
 
 void ProgressBar::setTextColor(const QColor& color) {
-    if (d->m_textColor == color)
-        return;
-    d->m_textColor = color;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([color](WidgetStyleData& overrides) {
+        if (color.isValid())
+            overrides.setProperty(StylePropertyNames::textColor(), color);
+        else
+            overrides.clearProperty(StylePropertyNames::textColor());
+    }, true);
 }
 
 int ProgressBar::borderWidth() const {
@@ -166,11 +297,9 @@ int ProgressBar::borderWidth() const {
 }
 
 void ProgressBar::setBorderWidth(int width) {
-    const int clamped = qMax(0, width);
-    if (d->m_borderWidth == clamped)
-        return;
-    d->m_borderWidth = clamped;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([width](WidgetStyleData& overrides) {
+        overrides.setProperty(StylePropertyNames::borderWidth(), qreal(qMax(0, width)));
+    }, true);
 }
 
 int ProgressBar::cornerRadius() const {
@@ -178,15 +307,18 @@ int ProgressBar::cornerRadius() const {
 }
 
 void ProgressBar::setCornerRadius(int radius) {
-    const int clamped = qMax(-1, radius);
-    if (d->m_cornerRadius == clamped)
-        return;
-    d->m_cornerRadius = clamped;
-    scheduleStyleUpdate();
+    d->binding->editExplicitOverrides([radius](WidgetStyleData& overrides) {
+        if (radius >= 0)
+            overrides.setProperty(StylePropertyNames::cornerRadius(), radius);
+        else
+            overrides.clearProperty(StylePropertyNames::cornerRadius());
+    }, true);
 }
 
 bool ProgressBar::event(QEvent* event) {
     const bool handled = QProgressBar::event(event);
+    if (d && d->binding && event->type() == QEvent::EnabledChange)
+        d->syncColors();
     if ((event->type() == QEvent::StyleChange || event->type() == QEvent::Polish) && d && !d->m_updatingStyleSheet) {
         QString incoming = styleSheet();
         if (!d->m_generatedStyleSheet.isEmpty() && incoming.endsWith(d->m_generatedStyleSheet))
@@ -281,6 +413,14 @@ void ProgressBar::paintEvent(QPaintEvent*) {
             option.text = displayText(displayed);
     }
 
+    const StateSet states = isEnabled() ? StateSet() : StateSet(StyleState::Disabled);
+    if (d->style.hasProperty(StylePropertyNames::backgroundColor(), states))
+        option.palette.setBrush(QPalette::Base, SurfaceFillPainter::createBrush(d->style.backgroundFill(states), rect(), devicePixelRatioF()));
+    if (d->style.hasProperty(StylePropertyNames::progressColor(), states))
+        option.palette.setBrush(QPalette::Highlight, SurfaceFillPainter::createBrush(d->style.fill(StylePropertyNames::progressColor(), states), rect(), devicePixelRatioF()));
+    const QColor inside = d->style.property(StylePropertyNames::insideTextColor(), states).value<QColor>();
+    if (inside.isValid())
+        option.palette.setColor(QPalette::HighlightedText, inside);
     QPainter painter(this);
     drawProgressBar(painter, option);
 }
